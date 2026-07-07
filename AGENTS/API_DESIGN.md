@@ -441,6 +441,39 @@ Check async job status.
 
 ---
 
+## 10a. Internal Endpoints (service-to-service — NOT public)
+
+These are consumed **only** by the AI worker (`serendeva-ai` droplet) to report results back to the API. They are excluded from the public Swagger docs, mounted under `/internal`, HMAC-authenticated, and network-restricted. Clients (mobile/web) never call them.
+
+### `POST /internal/jobs/:jobId/callback`
+Worker reports terminal job state + result payload.
+
+**Auth:** `X-Serendeva-Signature: <HMAC-SHA256(rawBody, INTERNAL_SERVICE_SECRET)>` + `X-Serendeva-Timestamp` (reject if skew > 5 min). No JWT.
+
+```json
+// Request
+{
+  "type": "garment:process",
+  "status": "COMPLETED",          // or "FAILED"
+  "entityId": "gar_123",
+  "result": {
+    "processedImageUrl": "garments/u_1/gar_123/processed.png",
+    "category": "TOP",
+    "primaryColor": "#4A90D9",
+    "asset3DUrl": "garments/u_1/gar_123/model.glb"
+  },
+  "error": null,
+  "contractVersion": "1.0.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+}
+
+// Response (200)
+{ "success": true }
+```
+
+> Preferred path is **BullMQ queue events** (no inbound call needed); this HTTP callback exists for richer payloads / immediate side effects. Either way the contract shape is shared via `@serendeva/types`.
+
+---
+
 ## 11. WebSocket Events
 
 ### Connection

@@ -1,6 +1,8 @@
 # Séréndeva — Monorepo Folder Structure
 
-> Complete directory layout for the Turborepo monorepo.
+> Complete directory layout for the `serendeva-platform` Turborepo monorepo (core backend, web, mobile, shared packages).
+>
+> **Scope note.** The **AI/Python code is NOT in this monorepo** — the worker *and* the FIM model both live in a single separate repository (`serendeva-ai`) on its own droplet. This document covers only `serendeva-platform`. That repo's internal layout is reproduced in §3 for reference only; the authoritative version lives in that repo. See [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md).
 
 ---
 
@@ -9,11 +11,12 @@
 ```
 serendeva-platform/
 │
-├── apps/                              # Deployable applications
+├── apps/                              # Deployable applications (this repo)
 │   ├── api/                           # NestJS backend (core API gateway)
-│   ├── worker/                        # Python FastAPI (AI processing worker)
 │   ├── web/                           # Next.js B2B portal
 │   └── mobile/                        # React Native (Expo) consumer app
+│                                      # NOTE: all AI/Python (worker + FIM) is a
+│                                      #       SEPARATE repo, not an app here (serendeva-ai)
 │
 ├── packages/                          # Shared libraries
 │   ├── database/                      # Prisma schema, client, migrations
@@ -23,12 +26,14 @@ serendeva-platform/
 │   ├── config/                        # Shared ESLint, Prettier, TS configs
 │   └── ui/                            # Shared UI components (Tamagui)
 │
-├── docker/                            # Docker configurations
+├── docker/                            # Docker configurations (this repo only)
 │   ├── api.Dockerfile
-│   ├── worker.Dockerfile
-│   ├── web.Dockerfile
+│   ├── web.Dockerfile                 # worker/FIM Dockerfiles live in serendeva-ai
 │   └── nginx/
 │       └── nginx.conf
+│
+├── infra/                             # Infrastructure as Code (droplets, firewall, DNS)
+│   └── README.md                      # + secret-rotation runbook
 │
 ├── docs/                              # Project documentation
 │   ├── adr/                           # Architecture Decision Records
@@ -42,13 +47,18 @@ serendeva-platform/
 │   ├── CODE_STANDARDS.md
 │   ├── AGENT_GUIDELINES.md
 │   ├── FOLDER_STRUCTURE.md
-│   └── DATABASE_SCHEMA.md
+│   ├── DATABASE_SCHEMA.md
+│   ├── API_DESIGN.md
+│   └── REPOSITORY_MANAGEMENT.md       # Multi-repo GitHub management & maintenance
 │
 ├── .github/                           # GitHub configuration
 │   ├── workflows/
 │   │   ├── ci.yml                     # Lint, test, build pipeline
-│   │   ├── deploy-api.yml            # API deployment
-│   │   └── deploy-web.yml            # Web portal deployment
+│   │   ├── deploy-api.yml            # API deployment (Droplet A)
+│   │   └── deploy-web.yml            # Web portal deployment (Droplet A)
+│   │                                 # (worker/FIM deploy pipelines live in serendeva-ai)
+│   ├── CODEOWNERS
+│   ├── ISSUE_TEMPLATE/
 │   └── PULL_REQUEST_TEMPLATE.md
 │
 ├── .husky/                            # Git hooks
@@ -256,63 +266,54 @@ apps/api/
 
 ---
 
-## 3. `apps/worker/` — Python FastAPI Worker
+## 3. AI Repo — Python *(separate repo: `serendeva-ai` — worker + FIM)*
+
+> **Reference only — this tree lives in the `serendeva-ai` repository, not here.** Shown so contributors understand the shape of the counterpart service. Do not scaffold any of this under `apps/` in the monorepo. `serendeva-ai` is a small Python monorepo holding **two deployables** — the CV/3D **worker** and the **FIM** recommendation model — plus shared code. The worker calls the FIM in-process (no network contract between them).
 
 ```
-apps/worker/
-├── app/
-│   ├── main.py                        # FastAPI entry point
-│   ├── config.py                      # Settings (pydantic BaseSettings)
-│   ├── dependencies.py                # DI container
+serendeva-ai/                          # ← separate repository & droplet(s)
+├── services/
+│   ├── worker/                        # FastAPI + BullMQ consumer (CV, 3D, body, size)
+│   │   ├── app/
+│   │   │   ├── main.py                # FastAPI entry point
+│   │   │   ├── config.py              # Settings (pydantic BaseSettings)
+│   │   │   ├── consumers/             # BullMQ/Redis job consumers
+│   │   │   │   ├── garment_worker.py  # Garment processing pipeline
+│   │   │   │   ├── avatar_worker.py   # Avatar generation pipeline
+│   │   │   │   └── outfit_worker.py   # Recommendation job → calls fim in-process
+│   │   │   ├── services/              # Business logic
+│   │   │   │   ├── background_removal.py  # rembg integration
+│   │   │   │   ├── garment_classifier.py  # CNN/ViT classification
+│   │   │   │   ├── body_detector.py       # MediaPipe body landmarks
+│   │   │   │   ├── mesh_generator.py       # 3D mesh generation
+│   │   │   │   └── size_estimator.py       # Size calculation
+│   │   │   ├── models/                # CV model loading & inference
+│   │   │   │   ├── fashion_clip.py
+│   │   │   │   └── body_pose.py
+│   │   │   └── api/                   # HTTP endpoints (health, manual triggers)
+│   │   │       ├── health.py
+│   │   │       └── jobs.py
+│   │   └── tests/
 │   │
-│   ├── api/                           # HTTP endpoints (health, manual triggers)
-│   │   ├── __init__.py
-│   │   ├── health.py
-│   │   └── jobs.py
-│   │
-│   ├── workers/                       # BullMQ/Redis job consumers
-│   │   ├── __init__.py
-│   │   ├── garment_worker.py          # Garment processing pipeline
-│   │   ├── avatar_worker.py           # Avatar generation pipeline
-│   │   └── outfit_worker.py           # Outfit recommendation pipeline
-│   │
-│   ├── services/                      # Business logic
-│   │   ├── __init__.py
-│   │   ├── background_removal.py      # rembg integration
-│   │   ├── garment_classifier.py      # CNN/ViT classification
-│   │   ├── body_detector.py           # MediaPipe body landmarks
-│   │   ├── mesh_generator.py          # 3D mesh generation
-│   │   ├── size_estimator.py          # Size calculation
-│   │   └── outfit_recommender.py      # FIM model interface
-│   │
-│   ├── models/                        # ML model loading & inference
-│   │   ├── __init__.py
-│   │   ├── fashion_clip.py
-│   │   └── body_pose.py
-│   │
-│   ├── utils/                         # Helpers
-│   │   ├── __init__.py
-│   │   ├── image_processing.py
-│   │   ├── storage.py                 # R2 upload/download
-│   │   └── redis_client.py
-│   │
-│   └── schemas/                       # Pydantic models
-│       ├── __init__.py
-│       ├── garment.py
-│       ├── avatar.py
-│       └── job.py
+│   └── fim/                           # Fashion Intelligence Model (the sellable product)
+│       ├── app/
+│       │   ├── serve.py               # Inference entrypoint (in-process import + optional HTTP)
+│       │   ├── recommender.py         # Hybrid ranking model (CF + content + context)
+│       │   └── features/              # Feature extraction (visual, contextual)
+│       ├── training/                  # Training pipelines, experiments, notebooks
+│       └── tests/
 │
-├── tests/
-│   ├── test_garment_worker.py
-│   ├── test_avatar_worker.py
-│   └── conftest.py
+├── shared/                            # Shared Python across services
+│   ├── contracts/                     # Pydantic models GENERATED from platform JSON Schema (pinned version)
+│   ├── storage.py                     # R2 upload/download
+│   ├── redis_client.py                # Upstash Redis / BullMQ connection
+│   └── config.py
 │
 ├── ml_models/                         # Pre-trained model weights (gitignored)
 │   └── .gitkeep
-│
-├── requirements.txt
-├── pyproject.toml
-├── Dockerfile
+├── Dockerfile.worker                  # → Droplet B
+├── Dockerfile.fim                     # → own box/GPU only when justified
+├── pyproject.toml                     # uv workspace (both services)
 └── .env.example
 ```
 
@@ -473,11 +474,15 @@ packages/database/
 ```
 
 ### `packages/types/`
+
+> **Also the cross-repo contract source of truth.** The BullMQ job-payload / callback Zod schemas here are compiled to JSON Schema in CI and consumed by `serendeva-ai` (generated into Pydantic). See [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) §6.
+
 ```
 packages/types/
 ├── src/
 │   ├── index.ts                       # Barrel export
 │   ├── user.ts                        # User types + Zod schemas
+│   ├── contracts.ts                   # Job payload / callback schemas (cross-repo contract)
 │   ├── garment.ts                     # Garment types + Zod schemas
 │   ├── outfit.ts                      # Outfit types + Zod schemas
 │   ├── avatar.ts                      # Avatar types + Zod schemas

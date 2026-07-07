@@ -254,7 +254,20 @@ Referrer-Policy: strict-origin-when-cross-origin
 - Internal services (Redis, PostgreSQL) not exposed to internet
 - Docker network isolation between containers
 
-### 6.2 Secrets Management
+### 6.2 Cross-Host Worker Communication (two droplets)
+
+Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and reaches the API and queue over the public network, the trust boundary between the two services must be explicit:
+
+| Concern | Control |
+|---|---|
+| **Queue access** | Both droplets authenticate to **Upstash Redis** with its TLS endpoint + token; the token is never shipped to clients. Rotate on staff change. |
+| **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs and is IP/network-restricted where possible. |
+| **No direct DB access from worker** | The worker does **not** hold Neon credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
+| **Asset access** | The worker uses **scoped R2 credentials** limited to the asset prefixes it needs (`garments/*`, `avatars/*`), not full-bucket admin keys. |
+| **Least privilege** | Worker droplet firewall: outbound to Upstash/R2/API only; inbound SSH (key-only) from admin IPs. No public inbound app port unless the signed callback model is inverted. |
+| **Secret isolation** | The two repos have **independent secret stores** (GitHub Environments / DO app-level env). A leak in one repo does not expose the other's full secret set; only the shared `INTERNAL_SERVICE_SECRET` and Upstash/R2 tokens overlap. |
+
+### 6.3 Secrets Management
 
 ```yaml
 # .env files per app (NEVER committed)
@@ -271,7 +284,7 @@ R2_BUCKET_NAME=...
 R2_ENDPOINT=...
 ```
 
-### 6.3 Dependency Security
+### 6.4 Dependency Security
 
 - `pnpm audit` in CI pipeline — block deploys on critical vulnerabilities
 - Dependabot / Renovate for automated dependency updates

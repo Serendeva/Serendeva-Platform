@@ -6,7 +6,9 @@
 
 ## 1. High-Level Architecture
 
-Séréndeva follows a **Modular Monolith** architecture (not full microservices) to optimize for a small team, fast iteration, and minimum cost — while keeping the door open for future service extraction.
+Séréndeva follows a **Modular Monolith + one detached AI worker** topology (not full microservices) to optimize for a small team, fast iteration, and minimum cost — while keeping the door open for future service extraction.
+
+> **Repository & host boundary (important).** All AI/Python code — the **worker** *and* the **Fashion Intelligence Model (FIM)** — lives in a **single separate GitHub repository (`serendeva-ai`) deployed to its own DigitalOcean droplet**. It is *not* part of this monorepo and *not* co-located with the API. The core backend (this repo, `serendeva-platform`) and `serendeva-ai` are two independently deployable units that communicate only through a shared **Upstash Redis (BullMQ)** queue and **Cloudflare R2** object storage. The worker↔FIM call is *internal* to `serendeva-ai`. See [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) for the two-repo contract and workflow.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -82,9 +84,11 @@ The **single entry point** for all client requests. Handles:
 | **Task Dispatch** | Enqueue heavy jobs (3D generation, AI inference) to BullMQ |
 | **WebSocket** | Real-time notifications for job completion (asset ready, recommendation generated) |
 
-### 2.2 AI Worker Service — Python FastAPI
+### 2.2 AI Worker Service — Python FastAPI *(separate repo `serendeva-ai` + separate droplet)*
 
-A **separate process** that handles CPU/GPU-intensive work. Decoupled from the main event loop:
+A **separate deployable** (`serendeva-ai` repo — which also houses the FIM — on its own DigitalOcean droplet) that handles CPU/GPU-intensive work. It is fully decoupled from the API's event loop and lifecycle — it can be redeployed, scaled, or restarted without touching the core backend.
+
+> **MVP runs on CPU, not GPU.** For Stage 1 the worker runs on a **CPU droplet** (see [`TECH_STACK.md` §7.3](./TECH_STACK.md)). rembg/U²-Net, MediaPipe, and FashionCLIP/ResNet inference are acceptable on CPU at MVP volume. GPU is a **Stage-2, on-demand** upgrade only — never a 24/7 GPU droplet — to keep cost minimal.
 
 | Pipeline | Input | Output |
 |---|---|---|
@@ -96,12 +100,21 @@ A **separate process** that handles CPU/GPU-intensive work. Decoupled from the m
 | **Size Estimation** | User measurements + vendor size chart | Recommended size per vendor |
 | **Outfit Recommendation** | User profile + context (event, weather) | Ranked outfit combinations |
 
-**Communication Flow:**
-1. Client uploads image → NestJS validates & stores in R2
-2. NestJS enqueues job to BullMQ (Redis) with asset URL
-3. FastAPI worker picks up job, processes, uploads result to R2
-4. Worker updates job status in Redis
-5. NestJS sends WebSocket notification to client with result URL
+**Communication Flow (cross-host):**
+1. Client uploads image → NestJS validates & stores raw asset in R2
+2. NestJS enqueues a job to **BullMQ on Upstash Redis** with the asset key + a job record (`processing_jobs`, status `QUEUED`)
+3. The FastAPI worker (on its own droplet) consumes the job from the **same Upstash queue**, downloads the asset from R2, processes it, and uploads results back to R2
+4. Worker reports completion via **one of two channels** (see below), never by touching the API's memory directly
+5. NestJS marks the job `COMPLETED` and sends a WebSocket/push notification to the client with the result URL
+
+**How the worker reports back (it lives on a different host).** Because the worker cannot call in-process API code, it signals completion through a decoupled channel:
+
+| Channel | Mechanism | Use |
+|---|---|---|
+| **Queue events (preferred)** | Worker updates the BullMQ job state / a `results` queue; API's BullMQ `QueueEvents` listener reacts | Default path — no inbound network dependency on the API |
+| **Signed internal webhook** | Worker `POST`s to `POST /internal/jobs/:id/callback` on the API, authenticated with a shared **internal service token (HMAC-signed)** | When the API needs richer payloads or immediate side effects |
+
+Both hosts share only three things: **Upstash Redis** (queue), **Cloudflare R2** (assets), and the **job payload schema** (owned by `serendeva-platform`, generated into Pydantic for `serendeva-ai`). Neither repo imports the other's code. The contract is versioned and documented in [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) §6.
 
 ### 2.3 Data Layer
 
@@ -258,50 +271,65 @@ src/
 | Google Calendar | MCP / REST API | Read events, suggest outfits for upcoming occasions |
 | Weather API | REST | Get weather for event location/date for outfit context |
 | Vendor Sites | REST / Webhook | Product catalog sync, redirect attribution tracking |
-| FIM Service | gRPC / REST | Query the Fashion Intelligence Model (separate repo) |
+| FIM (Fashion Intelligence Model) | via AI worker | Not called by the API directly — the worker (same `serendeva-ai` repo) invokes FIM in-process during recommendation jobs |
 
 ---
 
 ## 5. Deployment Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    DigitalOcean Droplet (Ubuntu)                 │
-│                                                                  │
-│  ┌──────────────────────────────────────────────────────────┐   │
-│  │                   Docker Compose                          │   │
-│  │                                                          │   │
-│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐              │   │
-│  │  │ NestJS   │  │ FastAPI  │  │ Next.js  │              │   │
-│  │  │ API      │  │ Worker   │  │ B2B Web  │              │   │
-│  │  │ :3001    │  │ :8000    │  │ :3000    │              │   │
-│  │  └──────────┘  └──────────┘  └──────────┘              │   │
-│  │                                                          │   │
-│  │  ┌──────────┐  ┌──────────┐                             │   │
-│  │  │ Redis    │  │ Nginx    │  ← Reverse Proxy + SSL     │   │
-│  │  │ :6379    │  │ :80/443  │                             │   │
-│  │  └──────────┘  └──────────┘                             │   │
-│  └──────────────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────────────┘
-          │                    │
-          ▼                    ▼
-   ┌──────────────┐    ┌──────────────┐
-   │   Neon       │    │ Cloudflare   │
-   │  PostgreSQL  │    │     R2       │
-   │  (Managed)   │    │ (Object      │
-   │              │    │  Storage)    │
-   └──────────────┘    └──────────────┘
+Two **independent** DigitalOcean droplets, each deployed from its **own repository**, plus fully-managed external services. They share no local network — coordination is entirely through Upstash Redis + R2. This keeps the always-on footprint cheap and lets the (heavier, more volatile) AI worker scale or reboot without any API downtime.
+
+```text
+ ┌──────────────────────────────────────────────┐        ┌──────────────────────────────────────────────┐
+ │   DROPLET A — App  (repo: serendeva-platform) │        │   DROPLET B — AI  (repo: serendeva-ai)         │
+ │   General Purpose / Basic · always-on         │        │   CPU-Optimized · scalable                     │
+ │                                                │        │                                                │
+ │   ┌──────────┐  ┌──────────┐  ┌──────────┐    │        │   ┌────────────────────────────────────────┐   │
+ │   │ NestJS   │  │ Next.js  │  │ Nginx    │    │        │   │  worker: FastAPI + BullMQ consumer :8000 │   │
+ │   │ API :3001│  │ Web :3000│  │ :80/443  │    │        │   │  • Background removal (rembg)            │   │
+ │   └──────────┘  └──────────┘  └────┬─────┘    │        │   │  • Garment classification               │   │
+ │        Docker Compose (SSL, proxy) │          │        │   │  • Body landmark detection (MediaPipe)  │   │
+ └────────────────┬───────────────────┼──────────┘        │   │  • 3D mesh generation · size estimation │   │
+                  │                   │                    │   └───────────────────┬────────────────────┘   │
+                  │                   │                    │      internal call     ▼                        │
+                  │                   │                    │   ┌────────────────────────────────────────┐   │
+                  │                   │                    │   │  fim: Fashion Intelligence Model (recs)  │   │
+                  │                   │                    │   └────────────────────────────────────────┘   │
+                  │                   │                    │        Docker Compose · (GPU: Stage-2, on-demand)│
+                  │                   │                    └────────────────┬───────────────────────────────┘
+                  │                   │                                     │
+                  ▼                   ▼                                     ▼
+        ┌──────────────┐     ┌──────────────┐  ┌──────────────┐
+        │   Neon       │     │  Upstash     │  │ Cloudflare   │
+        │  PostgreSQL  │     │  Redis       │◀─┤     R2       │
+        │  (Managed)   │     │  (BullMQ)    │  │ (Object Store│
+        └──────────────┘     └──────┬───────┘  └──────────────┘
+                                    │  ▲
+                                    └──┴──────────────────────────
+                        Both droplets connect to the SAME Upstash queue + R2 bucket.
+                        worker → fim is an in-process call inside serendeva-ai (no network contract).
 ```
 
+**Why the queue is external (Upstash), not a container.** With two droplets, a Redis instance living inside Droplet A would have to be exposed over the public internet for the worker to reach it. Using **Upstash Redis** (already the chosen provider) means both hosts are *clients* of a managed, TLS-secured, scale-to-zero queue — no self-hosted Redis to secure, patch, or expose.
+
 ### Container Strategy
+
+**Droplet A — App** (`serendeva-platform`):
 
 | Container | Base Image | Resources |
 |---|---|---|
 | `api` (NestJS) | `node:22-alpine` | 512MB RAM, 0.5 CPU |
-| `worker` (FastAPI) | `python:3.12-slim` | 2GB RAM, 1 CPU (GPU optional) |
 | `web` (Next.js) | `node:22-alpine` | 256MB RAM, 0.25 CPU |
-| `redis` | `redis:7-alpine` | 128MB RAM |
 | `nginx` | `nginx:alpine` | 64MB RAM |
+
+**Droplet B — AI** (`serendeva-ai`, documented in that repo):
+
+| Container | Base Image | Resources |
+|---|---|---|
+| `worker` (FastAPI + BullMQ consumer) | `python:3.12-slim` | 4–8GB RAM, 2–4 dedicated vCPU (MVP, CPU-only) |
+| `fim` (recommendation model) | `python:3.12-slim` | co-located at MVP; own box/GPU only when justified |
+
+> Redis is **no longer a self-hosted container** — it is managed Upstash, reachable by both droplets over TLS.
 
 ---
 
@@ -371,10 +399,10 @@ User → "What should I wear tomorrow?"
 
 | Dimension | Current (Stage 1) | Future (Stage 2+) |
 |---|---|---|
-| **API** | Single NestJS instance | Horizontal scaling behind load balancer |
-| **Workers** | Single FastAPI instance | Multiple workers, GPU instances for 3D |
+| **API** | Single NestJS instance (Droplet A) | Horizontal scaling behind load balancer |
+| **Workers** | Single CPU FastAPI worker (Droplet B) | Scale Droplet B vertically → then multiple workers → then **on-demand GPU** droplet(s) for 3D |
 | **Database** | Neon free/pro tier | Neon scale tier with read replicas |
-| **Cache** | Single Redis | Upstash Redis cluster |
+| **Cache/Queue** | Upstash Redis (shared by both droplets) | Upstash Redis Pro / cluster |
 | **Storage** | Cloudflare R2 | R2 + CDN edge caching |
 | **Monitoring** | Basic logs | Prometheus + Grafana + Sentry |
 

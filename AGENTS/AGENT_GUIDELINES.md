@@ -17,6 +17,10 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 | Code Standards | `AGENTS/CODE_STANDARDS.md` | Conventions, patterns, testing |
 | Folder Structure | `AGENTS/FOLDER_STRUCTURE.md` | Monorepo layout and file organization |
 | Database Schema | `AGENTS/DATABASE_SCHEMA.md` | Prisma schema and entity relationships |
+| API Design | `AGENTS/API_DESIGN.md` | REST endpoint contracts and error codes |
+| Repository Management | `AGENTS/REPOSITORY_MANAGEMENT.md` | Multi-repo topology, branching, releases, cross-repo contract |
+
+> **Repo boundary you must respect:** This is the **`serendeva-platform`** monorepo (core API, web, mobile, shared packages). **All AI/Python code — the worker AND the FIM model — lives in the separate `serendeva-ai` repository on its own host.** None of it lives here.
 
 ---
 
@@ -31,6 +35,8 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 - **ALWAYS** follow the module structure: `controller → service → repository`
 - **NEVER** put business logic in controllers — controllers are thin
 - **NEVER** use raw SQL — use Prisma client exclusively
+- **NEVER** add Python / AI code (worker or FIM) to this repo — it belongs in `serendeva-ai`. In this repo you only **enqueue jobs** to BullMQ and **consume results** (queue events or the signed internal callback).
+- **NEVER** change a BullMQ job payload shape without updating the shared contract — the worker in the other repo depends on it (see [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) §"Cross-repo contract"). Job payload/result types live in `@serendeva/types` and must be versioned, additive-only changes preferred.
 
 ### 2.2 TypeScript Rules
 

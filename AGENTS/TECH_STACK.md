@@ -30,7 +30,9 @@
 | **Auth** | **JWT** (access + refresh) | Stateless, scalable, industry standard. Refresh token rotation for security. |
 | **API Docs** | **Swagger** via `@nestjs/swagger` | Auto-generated OpenAPI spec from decorators. |
 
-### 2.2 AI Worker
+### 2.2 AI Worker *(separate repo: `serendeva-ai`, separate droplet)*
+
+> The AI worker is **not** part of this monorepo. It lives in the `serendeva-ai` repository (which also houses the **FIM** recommendation model) and deploys to its own DigitalOcean droplet. The stack below is documented here for platform-wide context; the authoritative version lives in that repo's README. See [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md).
 
 | Component | Choice | Justification |
 |---|---|---|
@@ -167,37 +169,63 @@ We evaluated both extensively:
 
 ---
 
-## 7. Cost Projection (Monthly)
+## 7. Infrastructure & Cost Projection (Monthly)
 
-### Stage 1 (MVP — Development Phase)
+> Two independent droplets: **Droplet A** (App — this repo) and **Droplet B** (AI — `serendeva-ai` repo, worker + FIM). Guiding constraint: **keep cost minimal; MVP does not use a GPU.**
 
-| Item | Cost |
-|---|---|
-| DigitalOcean Droplet (2GB RAM) | ~$12/mo |
-| Neon PostgreSQL (Free) | $0 |
-| Upstash Redis (Free) | $0 |
-| Cloudflare R2 (~10GB) | ~$0.15 |
-| Domain + SSL (Cloudflare) | ~$10/yr |
-| **Total** | **~$13/mo** |
+### 7.1 Stage 1 (MVP — Development Phase)
 
-### Stage 1 (Production — Early Users)
+| Item | Spec | Cost |
+|---|---|---|
+| Droplet A — App | Basic 2 vCPU / 4GB (NestJS + Next.js + Nginx) | ~$24/mo |
+| Droplet B — AI Worker | Basic 2 vCPU / 4GB, **CPU-only** | ~$24/mo |
+| Neon PostgreSQL | Free | $0 |
+| Upstash Redis | Free | $0 |
+| Cloudflare R2 (~10GB) | zero egress | ~$0.15 |
+| Domain + SSL (Cloudflare) | — | ~$10/yr |
+| **Total** | | **~$48/mo** |
 
-| Item | Cost |
-|---|---|
-| DigitalOcean Droplet (4GB RAM) | ~$24/mo |
-| Neon PostgreSQL (Pro) | ~$19/mo |
-| Upstash Redis (Pro) | ~$10/mo |
-| Cloudflare R2 (~100GB) | ~$1.50/mo |
-| Sentry (Free tier) | $0 |
-| **Total** | **~$55/mo** |
+> Cheapest possible start: co-locate everything on **one** $24 droplet and split the worker out to Droplet B the moment CV/3D jobs start starving the API (recommended before any real users). The repos stay separate regardless of how many droplets you run.
 
-### Stage 2 (B2B — Growth)
+### 7.2 Stage 1 (Production — Early Users)
 
-| Item | Cost |
-|---|---|
-| DigitalOcean Droplet (8GB + GPU optional) | ~$48–96/mo |
-| Neon PostgreSQL (Scale) | ~$69/mo |
-| Upstash Redis (Pro+) | ~$30/mo |
-| Cloudflare R2 (~1TB) | ~$15/mo |
-| External APIs | ~$50–200/mo |
-| **Total** | **~$212–410/mo** |
+| Item | Spec | Cost |
+|---|---|---|
+| Droplet A — App | General Purpose 2 vCPU / 8GB | ~$63/mo |
+| Droplet B — AI Worker | **CPU-Optimized 4 vCPU / 8GB** (dedicated cores for inference) | ~$84/mo |
+| Neon PostgreSQL | Pro | ~$19/mo |
+| Upstash Redis | Pay-as-you-go | ~$10/mo |
+| Cloudflare R2 (~100GB) | — | ~$1.50/mo |
+| Sentry | Free tier | $0 |
+| **Total** | | **~$178/mo** |
+
+### 7.3 Droplet Recommendation for the AI Worker (Droplet B)
+
+**MVP → early production: use a CPU droplet, not a GPU droplet.**
+
+| Phase | Recommended droplet | Why |
+|---|---|---|
+| **MVP** | Basic **2 vCPU / 4GB** (~$24/mo) | rembg, MediaPipe, and classification run acceptably on CPU at low volume. Prioritize dependency/pipeline correctness over speed. |
+| **Early production** | **CPU-Optimized 4 vCPU / 8GB** (~$84/mo) | Dedicated (non-shared) 2.6GHz+ cores give consistent inference latency; 2:1 RAM:CPU suits image pipelines. This is the sweet spot for Stage 1. |
+| **Scale-up (still CPU)** | CPU-Optimized 8 vCPU / 16GB (~$168/mo) | Vertical bump before adding GPU; run multiple worker processes across cores. |
+
+**When (and only when) to add a GPU — Stage 2, on-demand:**
+
+- Trigger: real-time/neural **3D garment & avatar generation** or high-volume ViT inference makes CPU latency unacceptable.
+- **Do NOT run a 24/7 GPU droplet.** Instead:
+  1. **Preferred — burst/serverless GPU:** offload only the GPU-heavy job to a per-second serverless GPU (e.g., Runpod, Modal, Replicate, or a DO GPU droplet spun up on demand and destroyed after the batch). You pay only for seconds of actual inference.
+  2. DO GPU droplets start around **~$0.76/GPU/hr** (NVIDIA RTX 4000 Ada, 20GB VRAM tier) — fine for occasional batch 3D generation if you power it down between runs.
+- Keep the always-on worker CPU-only; treat GPU as an ephemeral compute pool the worker dispatches to.
+
+### 7.4 Stage 2 (B2B — Growth)
+
+| Item | Spec | Cost |
+|---|---|---|
+| Droplet A — App | General Purpose 4 vCPU / 16GB | ~$126/mo |
+| Droplet B — AI Worker | CPU-Optimized 8 vCPU / 16GB | ~$168/mo |
+| GPU (on-demand burst) | ~$0.76/GPU/hr, powered down between jobs | ~$30–120/mo (usage-based) |
+| Neon PostgreSQL | Scale | ~$69/mo |
+| Upstash Redis | Pro | ~$30/mo |
+| Cloudflare R2 (~1TB) | — | ~$15/mo |
+| External APIs (FIM infra, size, email) | — | ~$50–200/mo |
+| **Total** | | **~$488–728/mo** (scales with usage) |
