@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Current State
+
+**This repo currently contains only documentation — no application code has been scaffolded yet.** The `apps/`, `packages/`, and config files described in the docs are the *intended* structure. When asked to build features, you are bootstrapping this monorepo from the specs in `AGENTS/`, not modifying existing code. Read the relevant `AGENTS/*.md` before scaffolding anything.
+
+## Authoritative Documentation
+
+`AGENTS/` holds the full, detailed specs. This CLAUDE.md is a pointer + the rules most easily violated. When there is any doubt, the `AGENTS/` docs win:
+
+| Topic | File |
+|---|---|
+| Vision, roadmap, feature scope | `AGENTS/PROJECT_IDEA.md` |
+| Service topology, data flows, module layout | `AGENTS/SYSTEM_ARCHITECTURE.md` |
+| Justified tech choices, infra/cost | `AGENTS/TECH_STACK.md` |
+| Conventions, patterns, testing, git | `AGENTS/CODE_STANDARDS.md` |
+| Auth, RBAC, data protection | `AGENTS/SECURITY.md` |
+| Monorepo directory layout (full trees) | `AGENTS/FOLDER_STRUCTURE.md` |
+| Prisma schema & entity relationships | `AGENTS/DATABASE_SCHEMA.md` |
+| REST endpoint contracts & error codes | `AGENTS/API_DESIGN.md` |
+| Multi-repo topology, branching, releases, cross-repo contract | `AGENTS/REPOSITORY_MANAGEMENT.md` |
+| Agent working rules (also see below) | `AGENTS/AGENT_GUIDELINES.md` |
+
+## The Two-Repo Boundary (most important architectural fact)
+
+Séréndeva spans **two independently deployable repositories** that share **no code** — they communicate only through **Upstash Redis (BullMQ queue)**, **Cloudflare R2 (object storage)**, and a **versioned contract schema**:
+
+- **`serendeva-platform`** (this repo) — TypeScript Turborepo: NestJS API, Next.js B2B web, React Native/Expo mobile, shared packages. Deploys to Droplet A.
+- **`serendeva-ai`** (separate repo/host) — **all** Python/AI code: the CV/3D **worker** *and* the **FIM** (Fashion Intelligence Model). Deploys to Droplet B.
+
+Consequences you must respect:
+- **Never add Python or AI/ML code to this repo.** Here you only *enqueue* BullMQ jobs and *consume* their results (via BullMQ `QueueEvents` or a signed `POST /internal/jobs/:id/callback`).
+- The **cross-repo contract** (BullMQ job payloads, callback bodies, shared enums) is authored **once** as Zod schemas in `packages/types` (`contracts.ts`), compiled to JSON Schema in CI, and consumed by `serendeva-ai` as generated Pydantic. **Never change a job payload shape without versioning the contract** — a mismatch is a silent cross-host runtime failure. Additive-only changes are strongly preferred; every payload carries a `contractVersion`. See `AGENTS/REPOSITORY_MANAGEMENT.md` §6.
+- Heavy work (3D generation, AI inference, background removal) is **always** enqueued to BullMQ — never run synchronously in an API request.
+- MVP AI worker runs **CPU-only**; GPU is a Stage-2, on-demand (burst/serverless) upgrade, never a 24/7 GPU droplet.
+
+## Commands
+
+> These are the *planned* root scripts (from `AGENTS/FOLDER_STRUCTURE.md` §7). Package manager is **pnpm**; task runner is **Turborepo**. They will not run until the monorepo is scaffolded.
+
+```bash
+pnpm dev                 # turbo run dev — all apps in watch mode
+pnpm build               # turbo run build
+pnpm lint                # turbo run lint
+pnpm test                # turbo run test
+pnpm format              # prettier --write .
+pnpm db:generate         # prisma generate (@serendeva/database)
+pnpm db:migrate          # prisma migrate (@serendeva/database)
+pnpm db:seed             # seed the database
+```
+
+Scope a task to one workspace with Turbo's filter, e.g. `pnpm test --filter=@serendeva/api`. Testing is **Vitest** (unit/integration) + **Playwright** (web E2E); run a single test with Vitest's `-t "<name>"` / path argument. NestJS modules keep tests in `__tests__/` (`*.spec.ts`); API E2E lives in `apps/api/test/` (`*.e2e-spec.ts`).
+
+Adding a Prisma model: edit `packages/database/prisma/schema.prisma` → `npx prisma migrate dev --name <descriptive>` → add matching TS interface **and** Zod schema to `@serendeva/types`.
+
+## Non-Obvious Rules (frequently violated)
+
+These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINES.md` §2 and `AGENTS/CODE_STANDARDS.md`.
+
+- **Layering:** `controller → service → repository`. Controllers are **thin** (HTTP only) — no business logic, no direct Prisma calls in controllers.
+- **No cross-app imports.** `apps/*` never import from each other; share via `@serendeva/*` packages. Shared types live **only** in `@serendeva/types` — never duplicate a type.
+- **Data isolation:** body metrics / measurements / photos are consumer-private. **Never** expose them to vendor/B2B APIs, and **never** log them (or passwords/tokens).
+- **Prisma only** — no raw SQL. Use `select` to fetch only needed fields; paginate every list endpoint (max 100/page).
+- **TypeScript:** `strict` always; no `any` (use `unknown` + narrow); no non-null `!`; `const` objects/union types instead of TS `enum`; explicit return types on public functions; `readonly` where possible.
+- **Validation:** Zod schemas (shared) + class-validator DTOs at the NestJS boundary — validate before processing.
+- **Every new endpoint:** Swagger decorators, `@UseGuards(JwtAuthGuard)` (+ `@Roles(...)` where needed), rate limiting where appropriate.
+- **Standard response envelope** — success: `{ success: true, data, meta? }`; error: `{ success: false, error: { code, message, timestamp, path } }`. Use custom exception classes; the global exception filter shapes the output.
+
+## Conventions Quick Reference
+
+Files `kebab-case.type.ts` · Classes/Interfaces `PascalCase` (no `I` prefix) · functions `camelCase` · constants/env `SCREAMING_SNAKE_CASE` · DTOs `PascalCase` + `Dto` · Zod schemas `camelCase` + `Schema` · API routes `kebab-case` under `/api/v1/`.
+
+Conventional Commits enforced (commitlint via Husky). Branch names `<type>/SEV-<n>-<kebab-summary>` off `develop` (hotfixes off `main`); PRs ≤ 400 changed lines. Each app has its **own** `.env` — never share one across apps; never commit `.env` (keep `.env.example` current).
