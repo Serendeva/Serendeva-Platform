@@ -1,0 +1,588 @@
+# Séréndeva — Monorepo Folder Structure
+
+> Complete directory layout for the Turborepo monorepo.
+
+---
+
+## 1. Root Layout
+
+```
+serendeva-platform/
+│
+├── apps/                              # Deployable applications
+│   ├── api/                           # NestJS backend (core API gateway)
+│   ├── worker/                        # Python FastAPI (AI processing worker)
+│   ├── web/                           # Next.js B2B portal
+│   └── mobile/                        # React Native (Expo) consumer app
+│
+├── packages/                          # Shared libraries
+│   ├── database/                      # Prisma schema, client, migrations
+│   ├── types/                         # Shared TypeScript types & Zod schemas
+│   ├── utils/                         # Common utility functions
+│   ├── api-client/                    # TanStack Query hooks & API client
+│   ├── config/                        # Shared ESLint, Prettier, TS configs
+│   └── ui/                            # Shared UI components (Tamagui)
+│
+├── docker/                            # Docker configurations
+│   ├── api.Dockerfile
+│   ├── worker.Dockerfile
+│   ├── web.Dockerfile
+│   └── nginx/
+│       └── nginx.conf
+│
+├── docs/                              # Project documentation
+│   ├── adr/                           # Architecture Decision Records
+│   └── api/                           # API documentation exports
+│
+├── AGENTS/                            # AI agent context documents
+│   ├── PROJECT_IDEA.md
+│   ├── SYSTEM_ARCHITECTURE.md
+│   ├── TECH_STACK.md
+│   ├── SECURITY.md
+│   ├── CODE_STANDARDS.md
+│   ├── AGENT_GUIDELINES.md
+│   ├── FOLDER_STRUCTURE.md
+│   └── DATABASE_SCHEMA.md
+│
+├── .github/                           # GitHub configuration
+│   ├── workflows/
+│   │   ├── ci.yml                     # Lint, test, build pipeline
+│   │   ├── deploy-api.yml            # API deployment
+│   │   └── deploy-web.yml            # Web portal deployment
+│   └── PULL_REQUEST_TEMPLATE.md
+│
+├── .husky/                            # Git hooks
+│   ├── pre-commit                     # lint-staged
+│   └── commit-msg                     # commitlint
+│
+├── docker-compose.yml                 # Local development stack
+├── docker-compose.prod.yml            # Production stack
+├── turbo.json                         # Turborepo pipeline config
+├── pnpm-workspace.yaml                # pnpm workspace definition
+├── package.json                       # Root package.json
+├── .gitignore
+├── .env.example                       # Environment variable template
+├── CHANGELOG.md
+├── LICENSE
+└── README.md
+```
+
+---
+
+## 2. `apps/api/` — NestJS Backend (Detailed)
+
+```
+apps/api/
+├── src/
+│   ├── modules/                       # Feature modules (DDD bounded contexts)
+│   │   │
+│   │   ├── auth/                      # Authentication & authorization
+│   │   │   ├── auth.module.ts
+│   │   │   ├── auth.controller.ts
+│   │   │   ├── auth.service.ts
+│   │   │   ├── strategies/
+│   │   │   │   ├── jwt.strategy.ts
+│   │   │   │   ├── jwt-refresh.strategy.ts
+│   │   │   │   └── google-oauth.strategy.ts
+│   │   │   ├── guards/
+│   │   │   │   ├── jwt-auth.guard.ts
+│   │   │   │   └── roles.guard.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── login.dto.ts
+│   │   │   │   ├── register.dto.ts
+│   │   │   │   └── auth-response.dto.ts
+│   │   │   └── __tests__/
+│   │   │       ├── auth.service.spec.ts
+│   │   │       └── auth.controller.spec.ts
+│   │   │
+│   │   ├── user/                      # User profile & body metrics
+│   │   │   ├── user.module.ts
+│   │   │   ├── user.controller.ts
+│   │   │   ├── user.service.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── update-profile.dto.ts
+│   │   │   │   ├── update-body-metrics.dto.ts
+│   │   │   │   └── user-response.dto.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── wardrobe/                  # Digital wardrobe management
+│   │   │   ├── wardrobe.module.ts
+│   │   │   ├── wardrobe.controller.ts
+│   │   │   ├── wardrobe.service.ts
+│   │   │   ├── wardrobe.repository.ts  # Complex queries
+│   │   │   ├── processors/
+│   │   │   │   └── garment-process.processor.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── create-garment.dto.ts
+│   │   │   │   ├── update-garment.dto.ts
+│   │   │   │   ├── garment-filter.dto.ts
+│   │   │   │   └── garment-response.dto.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── avatar/                    # 3D avatar management
+│   │   │   ├── avatar.module.ts
+│   │   │   ├── avatar.controller.ts
+│   │   │   ├── avatar.service.ts
+│   │   │   ├── processors/
+│   │   │   │   └── avatar-generate.processor.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── create-avatar.dto.ts
+│   │   │   │   ├── avatar-response.dto.ts
+│   │   │   │   └── avatar-status.dto.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── outfit/                    # Outfit generation & suggestions
+│   │   │   ├── outfit.module.ts
+│   │   │   ├── outfit.controller.ts
+│   │   │   ├── outfit.service.ts
+│   │   │   ├── strategies/            # Recommendation strategies
+│   │   │   │   ├── daily.strategy.ts
+│   │   │   │   ├── event-based.strategy.ts
+│   │   │   │   └── weather-based.strategy.ts
+│   │   │   ├── processors/
+│   │   │   │   └── outfit-recommend.processor.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── generate-outfit.dto.ts
+│   │   │   │   ├── schedule-outfit.dto.ts
+│   │   │   │   └── outfit-response.dto.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── calendar/                  # Event scheduling
+│   │   │   ├── calendar.module.ts
+│   │   │   ├── calendar.controller.ts
+│   │   │   ├── calendar.service.ts
+│   │   │   ├── integrations/
+│   │   │   │   └── google-calendar.client.ts
+│   │   │   ├── dto/
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── vendor/                    # B2B vendor management (Stage 2)
+│   │   │   ├── vendor.module.ts
+│   │   │   ├── vendor.controller.ts
+│   │   │   ├── vendor.service.ts
+│   │   │   ├── dto/
+│   │   │   │   ├── create-vendor.dto.ts
+│   │   │   │   ├── catalog-item.dto.ts
+│   │   │   │   └── vendor-response.dto.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── analytics/                 # B2B analytics (Stage 2)
+│   │   │   ├── analytics.module.ts
+│   │   │   ├── analytics.controller.ts
+│   │   │   ├── analytics.service.ts
+│   │   │   ├── dto/
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── size/                      # Size mapping & recommendation
+│   │   │   ├── size.module.ts
+│   │   │   ├── size.controller.ts
+│   │   │   ├── size.service.ts
+│   │   │   ├── dto/
+│   │   │   └── __tests__/
+│   │   │
+│   │   ├── notification/              # Push notifications & WebSocket
+│   │   │   ├── notification.module.ts
+│   │   │   ├── notification.gateway.ts  # WebSocket gateway
+│   │   │   ├── notification.service.ts
+│   │   │   └── __tests__/
+│   │   │
+│   │   └── admin/                     # System administration
+│   │       ├── admin.module.ts
+│   │       ├── admin.controller.ts
+│   │       ├── admin.service.ts
+│   │       ├── dto/
+│   │       └── __tests__/
+│   │
+│   ├── common/                        # Cross-cutting concerns
+│   │   ├── decorators/
+│   │   │   ├── current-user.decorator.ts
+│   │   │   ├── roles.decorator.ts
+│   │   │   └── api-paginated.decorator.ts
+│   │   ├── filters/
+│   │   │   └── all-exceptions.filter.ts
+│   │   ├── interceptors/
+│   │   │   ├── transform.interceptor.ts   # Wraps responses in { success, data }
+│   │   │   ├── logging.interceptor.ts
+│   │   │   └── timeout.interceptor.ts
+│   │   ├── pipes/
+│   │   │   └── zod-validation.pipe.ts
+│   │   ├── guards/
+│   │   │   ├── jwt-auth.guard.ts
+│   │   │   └── roles.guard.ts
+│   │   └── constants/
+│   │       ├── roles.constant.ts
+│   │       ├── queues.constant.ts
+│   │       └── error-codes.constant.ts
+│   │
+│   ├── config/                        # Configuration management
+│   │   ├── app.config.ts
+│   │   ├── database.config.ts
+│   │   ├── redis.config.ts
+│   │   ├── storage.config.ts
+│   │   ├── jwt.config.ts
+│   │   └── config.module.ts
+│   │
+│   ├── infrastructure/                # Infrastructure services
+│   │   ├── database/
+│   │   │   ├── prisma.service.ts
+│   │   │   └── prisma.module.ts
+│   │   ├── storage/
+│   │   │   ├── storage.service.ts       # R2/S3 abstraction
+│   │   │   └── storage.module.ts
+│   │   ├── queue/
+│   │   │   ├── queue.service.ts
+│   │   │   └── queue.module.ts
+│   │   └── cache/
+│   │       ├── cache.service.ts
+│   │       └── cache.module.ts
+│   │
+│   ├── app.module.ts                  # Root module
+│   └── main.ts                        # Application entry point
+│
+├── test/                              # E2E tests
+│   ├── app.e2e-spec.ts
+│   ├── auth.e2e-spec.ts
+│   ├── wardrobe.e2e-spec.ts
+│   └── jest-e2e.json
+│
+├── .env                               # Local env (gitignored)
+├── .env.example                       # Env template
+├── nest-cli.json
+├── tsconfig.json
+├── tsconfig.build.json
+├── vitest.config.ts
+└── package.json
+```
+
+---
+
+## 3. `apps/worker/` — Python FastAPI Worker
+
+```
+apps/worker/
+├── app/
+│   ├── main.py                        # FastAPI entry point
+│   ├── config.py                      # Settings (pydantic BaseSettings)
+│   ├── dependencies.py                # DI container
+│   │
+│   ├── api/                           # HTTP endpoints (health, manual triggers)
+│   │   ├── __init__.py
+│   │   ├── health.py
+│   │   └── jobs.py
+│   │
+│   ├── workers/                       # BullMQ/Redis job consumers
+│   │   ├── __init__.py
+│   │   ├── garment_worker.py          # Garment processing pipeline
+│   │   ├── avatar_worker.py           # Avatar generation pipeline
+│   │   └── outfit_worker.py           # Outfit recommendation pipeline
+│   │
+│   ├── services/                      # Business logic
+│   │   ├── __init__.py
+│   │   ├── background_removal.py      # rembg integration
+│   │   ├── garment_classifier.py      # CNN/ViT classification
+│   │   ├── body_detector.py           # MediaPipe body landmarks
+│   │   ├── mesh_generator.py          # 3D mesh generation
+│   │   ├── size_estimator.py          # Size calculation
+│   │   └── outfit_recommender.py      # FIM model interface
+│   │
+│   ├── models/                        # ML model loading & inference
+│   │   ├── __init__.py
+│   │   ├── fashion_clip.py
+│   │   └── body_pose.py
+│   │
+│   ├── utils/                         # Helpers
+│   │   ├── __init__.py
+│   │   ├── image_processing.py
+│   │   ├── storage.py                 # R2 upload/download
+│   │   └── redis_client.py
+│   │
+│   └── schemas/                       # Pydantic models
+│       ├── __init__.py
+│       ├── garment.py
+│       ├── avatar.py
+│       └── job.py
+│
+├── tests/
+│   ├── test_garment_worker.py
+│   ├── test_avatar_worker.py
+│   └── conftest.py
+│
+├── ml_models/                         # Pre-trained model weights (gitignored)
+│   └── .gitkeep
+│
+├── requirements.txt
+├── pyproject.toml
+├── Dockerfile
+└── .env.example
+```
+
+---
+
+## 4. `apps/web/` — Next.js B2B Portal
+
+```
+apps/web/
+├── src/
+│   ├── app/                           # App Router
+│   │   ├── layout.tsx                 # Root layout
+│   │   ├── page.tsx                   # Landing page
+│   │   ├── globals.css
+│   │   │
+│   │   ├── (auth)/                    # Auth group
+│   │   │   ├── login/page.tsx
+│   │   │   └── register/page.tsx
+│   │   │
+│   │   ├── (dashboard)/               # Protected dashboard group
+│   │   │   ├── layout.tsx             # Dashboard layout with sidebar
+│   │   │   ├── page.tsx               # Dashboard overview
+│   │   │   ├── catalog/
+│   │   │   │   ├── page.tsx           # Product catalog list
+│   │   │   │   └── [id]/page.tsx      # Product detail
+│   │   │   ├── analytics/
+│   │   │   │   └── page.tsx           # Analytics dashboard
+│   │   │   ├── settings/
+│   │   │   │   └── page.tsx           # Vendor settings
+│   │   │   └── api-keys/
+│   │   │       └── page.tsx           # API key management
+│   │   │
+│   │   └── api/                       # API routes (if needed)
+│   │
+│   ├── components/                    # React components
+│   │   ├── ui/                        # Base UI components
+│   │   │   ├── button.tsx
+│   │   │   ├── input.tsx
+│   │   │   ├── modal.tsx
+│   │   │   └── table.tsx
+│   │   ├── layout/
+│   │   │   ├── sidebar.tsx
+│   │   │   ├── header.tsx
+│   │   │   └── footer.tsx
+│   │   ├── catalog/
+│   │   │   ├── product-table.tsx
+│   │   │   └── product-form.tsx
+│   │   └── analytics/
+│   │       ├── chart-card.tsx
+│   │       └── metrics-grid.tsx
+│   │
+│   ├── hooks/                         # Custom React hooks
+│   │   ├── use-auth.ts
+│   │   └── use-vendor.ts
+│   │
+│   ├── lib/                           # Utilities
+│   │   ├── api.ts                     # Fetch wrapper
+│   │   └── auth.ts                    # Auth helpers
+│   │
+│   └── styles/                        # CSS modules
+│       ├── dashboard.module.css
+│       └── catalog.module.css
+│
+├── public/                            # Static assets
+├── .env.local
+├── .env.example
+├── next.config.ts
+├── tsconfig.json
+└── package.json
+```
+
+---
+
+## 5. `apps/mobile/` — React Native (Expo)
+
+```
+apps/mobile/
+├── app/                               # Expo Router (file-based routing)
+│   ├── _layout.tsx                    # Root layout
+│   ├── index.tsx                      # Splash / onboarding
+│   │
+│   ├── (auth)/                        # Auth flow
+│   │   ├── _layout.tsx
+│   │   ├── login.tsx
+│   │   └── register.tsx
+│   │
+│   ├── (tabs)/                        # Main tab navigation
+│   │   ├── _layout.tsx                # Tab bar layout
+│   │   ├── wardrobe/
+│   │   │   ├── index.tsx              # Wardrobe grid
+│   │   │   ├── [id].tsx              # Garment detail
+│   │   │   └── add.tsx               # Add garment flow
+│   │   ├── outfits/
+│   │   │   ├── index.tsx              # Daily suggestions
+│   │   │   └── [id].tsx              # Outfit detail
+│   │   ├── try-on/
+│   │   │   ├── index.tsx              # Avatar try-on
+│   │   │   └── ar.tsx                # AR camera view
+│   │   ├── calendar/
+│   │   │   └── index.tsx              # Outfit calendar
+│   │   └── profile/
+│   │       ├── index.tsx              # User profile
+│   │       ├── body-metrics.tsx       # Body measurements
+│   │       └── settings.tsx           # App settings
+│   │
+│   └── (modals)/                      # Modal screens
+│       ├── camera.tsx                 # Camera capture
+│       └── garment-preview.tsx        # 3D preview
+│
+├── components/                        # React Native components
+│   ├── ui/                            # Base components
+│   ├── wardrobe/                      # Wardrobe-specific
+│   ├── outfit/                        # Outfit-specific
+│   ├── avatar/                        # 3D/AR components
+│   └── common/                        # Shared components
+│
+├── hooks/                             # Custom hooks
+│   ├── use-camera.ts
+│   ├── use-wardrobe.ts
+│   ├── use-auth.ts
+│   └── use-3d-viewer.ts
+│
+├── services/                          # API services
+│   └── api.ts
+│
+├── stores/                            # Zustand stores (client state)
+│   ├── auth.store.ts
+│   └── ui.store.ts
+│
+├── native-modules/                    # JSI native modules
+│   ├── android/                       # Kotlin AR module
+│   └── ios/                           # Swift AR module
+│
+├── assets/                            # Images, fonts
+├── constants/                         # App constants
+├── app.json                           # Expo config
+├── eas.json                          # EAS Build config
+├── tsconfig.json
+└── package.json
+```
+
+---
+
+## 6. `packages/` — Shared Libraries
+
+### `packages/database/`
+```
+packages/database/
+├── prisma/
+│   ├── schema.prisma                  # Database schema
+│   ├── migrations/                    # Migration history
+│   └── seed.ts                        # Seed data
+├── src/
+│   ├── index.ts                       # Export PrismaClient
+│   └── client.ts                      # Client instantiation
+├── tsconfig.json
+└── package.json                       # @serendeva/database
+```
+
+### `packages/types/`
+```
+packages/types/
+├── src/
+│   ├── index.ts                       # Barrel export
+│   ├── user.ts                        # User types + Zod schemas
+│   ├── garment.ts                     # Garment types + Zod schemas
+│   ├── outfit.ts                      # Outfit types + Zod schemas
+│   ├── avatar.ts                      # Avatar types + Zod schemas
+│   ├── vendor.ts                      # Vendor types + Zod schemas
+│   ├── calendar.ts                    # Calendar types + Zod schemas
+│   ├── analytics.ts                   # Analytics types
+│   ├── api.ts                         # API response/error types
+│   └── enums.ts                       # Shared const objects (role, status, etc.)
+├── tsconfig.json
+└── package.json                       # @serendeva/types
+```
+
+### `packages/api-client/`
+```
+packages/api-client/
+├── src/
+│   ├── index.ts
+│   ├── client.ts                      # Base API client (fetch wrapper)
+│   ├── hooks/
+│   │   ├── use-auth.ts               # Auth mutations
+│   │   ├── use-wardrobe.ts           # Wardrobe queries/mutations
+│   │   ├── use-outfits.ts            # Outfit queries
+│   │   ├── use-avatar.ts            # Avatar queries/mutations
+│   │   └── use-vendor.ts            # Vendor queries (B2B)
+│   └── keys.ts                       # Query key factory
+├── tsconfig.json
+└── package.json                       # @serendeva/api-client
+```
+
+### `packages/config/`
+```
+packages/config/
+├── eslint/
+│   ├── base.js                        # Base ESLint config
+│   ├── nestjs.js                      # NestJS-specific rules
+│   ├── react.js                       # React/RN-specific rules
+│   └── next.js                        # Next.js-specific rules
+├── typescript/
+│   ├── base.json                      # Base tsconfig
+│   ├── nestjs.json                    # NestJS tsconfig
+│   ├── react.json                     # React tsconfig
+│   └── next.json                      # Next.js tsconfig
+├── prettier/
+│   └── index.js                       # Prettier config
+└── package.json                       # @serendeva/config
+```
+
+---
+
+## 7. Key Configuration Files
+
+### `turbo.json`
+```json
+{
+  "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["**/.env.*local"],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**"]
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "lint": {},
+    "test": {
+      "dependsOn": ["^build"]
+    },
+    "db:generate": {
+      "cache": false
+    },
+    "db:migrate": {
+      "cache": false
+    }
+  }
+}
+```
+
+### `pnpm-workspace.yaml`
+```yaml
+packages:
+  - "apps/*"
+  - "packages/*"
+```
+
+### Root `package.json`
+```json
+{
+  "name": "serendeva-platform",
+  "private": true,
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "db:generate": "turbo run db:generate --filter=@serendeva/database",
+    "db:migrate": "turbo run db:migrate --filter=@serendeva/database",
+    "db:seed": "turbo run db:seed --filter=@serendeva/database"
+  },
+  "devDependencies": {
+    "turbo": "^2.x",
+    "prettier": "^3.x"
+  },
+  "packageManager": "pnpm@9.x"
+}
+```

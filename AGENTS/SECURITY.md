@@ -1,0 +1,307 @@
+# Séréndeva — Security Architecture
+
+> Security policies, threat model, data protection, and authentication design.
+
+---
+
+## 1. Security Principles
+
+| Principle | Application |
+|---|---|
+| **Defense in Depth** | Multiple security layers — network, application, data |
+| **Least Privilege** | Every service/user gets minimum required permissions |
+| **Zero Trust** | Every request is authenticated and authorized, even internal |
+| **Data Minimization** | Collect only what's needed; anonymize B2B analytics |
+| **Secure by Default** | Security features enabled by default, not opt-in |
+
+---
+
+## 2. Authentication Architecture
+
+### 2.1 JWT Token Strategy
+
+```
+┌─────────────┐     ┌──────────────┐     ┌──────────────┐
+│   Client    │────▶│  /auth/login │────▶│   JWT Pair   │
+│             │     │              │     │              │
+│             │     └──────────────┘     │ Access Token │
+│             │◀────────────────────────│ (15 min)     │
+│             │                          │              │
+│             │                          │ Refresh Token│
+│             │                          │ (7 days)     │
+│             │                          └──────────────┘
+│             │
+│  ┌─────────┴──────────────────────┐
+│  │  Authorization: Bearer <AT>    │
+│  │  Every API request             │
+│  └────────────────────────────────┘
+│
+│  ┌─────────┴──────────────────────┐
+│  │  POST /auth/refresh            │
+│  │  When AT expires, use RT       │
+│  │  → New AT + RT pair issued     │
+│  │  → Old RT invalidated          │
+│  └────────────────────────────────┘
+```
+
+**Token Configuration:**
+
+| Property | Access Token | Refresh Token |
+|---|---|---|
+| **Lifetime** | 15 minutes | 7 days |
+| **Storage (Mobile)** | Secure MMKV (encrypted) | Secure MMKV (encrypted) |
+| **Storage (Web)** | Memory (NOT localStorage) | HttpOnly Secure Cookie |
+| **Rotation** | New on each refresh | Rotated on each use |
+| **Revocation** | Short-lived, no need | Redis blacklist |
+
+### 2.2 Password Security
+
+```typescript
+// Password hashing with Argon2id (winner of PHC)
+import * as argon2 from 'argon2';
+
+const hash = await argon2.hash(password, {
+  type: argon2.argon2id,  // Hybrid: resistant to side-channel + GPU attacks
+  memoryCost: 65536,       // 64 MB
+  timeCost: 3,             // 3 iterations
+  parallelism: 4,          // 4 threads
+});
+```
+
+**Why Argon2id over bcrypt:**
+- Memory-hard: resistant to GPU/ASIC brute-force
+- PHC (Password Hashing Competition) winner
+- Configurable memory/time/parallelism tradeoffs
+
+### 2.3 OAuth 2.0 Social Login (Future)
+
+- Google Sign-In (priority — for Google Calendar integration)
+- Apple Sign-In (required for iOS App Store)
+- Implement via Passport.js strategies in NestJS
+
+---
+
+## 3. Authorization — RBAC
+
+### 3.1 Role Hierarchy
+
+```
+SUPER_ADMIN
+    └── ADMIN
+         ├── VENDOR_ADMIN (B2B portal)
+         │    └── VENDOR_MEMBER
+         └── CONSUMER (mobile app)
+```
+
+### 3.2 Permission Matrix
+
+| Resource | Consumer | Vendor Member | Vendor Admin | Admin | Super Admin |
+|---|---|---|---|---|---|
+| Own wardrobe | CRUD | — | — | R | CRUD |
+| Own avatar | CRUD | — | — | R | CRUD |
+| Own outfits | CRUD | — | — | R | CRUD |
+| Body metrics | CRUD | — | — | — | R |
+| Vendor catalog | R | CRUD | CRUD | R | CRUD |
+| Vendor analytics | — | R | R | R | CRUD |
+| User management | — | — | — | RU | CRUD |
+| System config | — | — | — | R | CRUD |
+| AI job queue | — | — | — | R | CRUD |
+
+### 3.3 Implementation
+
+```typescript
+// Custom decorator
+@Roles(Role.CONSUMER, Role.ADMIN)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Get('wardrobe')
+async getWardrobe(@CurrentUser() user: UserPayload) {
+  return this.wardrobeService.findByUserId(user.id);
+}
+
+// Guard implementation
+@Injectable()
+export class RolesGuard implements CanActivate {
+  canActivate(context: ExecutionContext): boolean {
+    const requiredRoles = this.reflector.getAllAndOverride<Role[]>(
+      ROLES_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+    if (!requiredRoles) return true;
+    const { user } = context.switchToHttp().getRequest();
+    return requiredRoles.some((role) => user.roles?.includes(role));
+  }
+}
+```
+
+---
+
+## 4. Data Protection
+
+### 4.1 Data Classification
+
+| Classification | Examples | Protection Level |
+|---|---|---|
+| **Critical** | Body measurements, photos, biometric data | Encrypted at rest + transit, isolated access |
+| **Sensitive** | Email, password hash, preferences | Encrypted at rest + transit |
+| **Internal** | Wardrobe items, outfits, calendar events | Encrypted in transit |
+| **Public** | Vendor catalog items, style categories | Standard protection |
+
+### 4.2 Biometric Data Isolation
+
+> **NFR-03 (from SRS):** Consumer body metrics must be strictly isolated from B2B analytics.
+
+```
+┌─────────────────────────────────────────┐
+│          Consumer Data Space            │
+│                                          │
+│  body_metrics table                      │
+│  ├── Encrypted at rest (AES-256)        │
+│  ├── Row-Level Security (RLS)           │
+│  ├── Access: only user's own records    │
+│  └── NEVER exposed to vendor APIs       │
+│                                          │
+│  user_photos table                       │
+│  ├── Stored in R2 with signed URLs      │
+│  ├── URLs expire after 1 hour           │
+│  └── NEVER exposed to vendor APIs       │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│          B2B Analytics Space            │
+│                                          │
+│  Only receives:                          │
+│  ├── Anonymized trend data              │
+│  ├── Aggregated size distributions      │
+│  ├── Category popularity metrics        │
+│  └── Recommendation conversion rates    │
+│                                          │
+│  NEVER receives:                         │
+│  ├── Individual user identifiers        │
+│  ├── Body measurements                  │
+│  ├── User photos                        │
+│  └── Personal preferences               │
+└─────────────────────────────────────────┘
+```
+
+### 4.3 Encryption
+
+| Layer | Method |
+|---|---|
+| **In Transit** | TLS 1.3 (enforced via Nginx + Cloudflare) |
+| **At Rest (DB)** | Neon's built-in encryption (AES-256) |
+| **At Rest (Storage)** | Cloudflare R2 built-in encryption |
+| **Sensitive Fields** | Application-level encryption for body metrics (using `@nestjs/crypto`) |
+| **File Access** | Pre-signed URLs with 1-hour expiry for private assets |
+
+---
+
+## 5. API Security
+
+### 5.1 Middleware Pipeline
+
+```typescript
+// Applied globally in main.ts
+app.use(helmet());                           // Security headers
+app.enableCors({
+  origin: [MOBILE_ORIGIN, WEB_ORIGIN],       // Strict origin whitelist
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+});
+app.useGlobalPipes(new ValidationPipe({
+  whitelist: true,                            // Strip unknown properties
+  forbidNonWhitelisted: true,                 // Reject unknown properties
+  transform: true,                            // Auto-transform types
+}));
+```
+
+### 5.2 Rate Limiting
+
+| Endpoint Type | Limit | Window |
+|---|---|---|
+| **Auth endpoints** (login, register) | 5 requests | 1 minute |
+| **Upload endpoints** (photos) | 10 requests | 1 minute |
+| **Read endpoints** (wardrobe, outfits) | 100 requests | 1 minute |
+| **AI processing** (try-on, recommendations) | 20 requests | 1 minute |
+| **B2B API** | 1000 requests | 1 minute |
+
+### 5.3 Input Validation
+
+- **All inputs** validated via Zod schemas (shared) + class-validator (NestJS)
+- **File uploads**: max 10MB, allowed types: `image/jpeg`, `image/png`, `image/webp`
+- **SQL injection**: prevented by Prisma's parameterized queries
+- **XSS**: prevented by Helmet + content type validation
+- **CSRF**: not applicable (JWT-based, no cookies for API auth)
+
+### 5.4 Security Headers (via Helmet)
+
+```
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+X-XSS-Protection: 0 (deprecated, CSP preferred)
+Content-Security-Policy: default-src 'self'
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+Referrer-Policy: strict-origin-when-cross-origin
+```
+
+---
+
+## 6. Infrastructure Security
+
+### 6.1 Network
+
+- DigitalOcean firewall: only ports 80, 443, 22 open
+- SSH: key-based only, no password auth, non-standard port
+- Internal services (Redis, PostgreSQL) not exposed to internet
+- Docker network isolation between containers
+
+### 6.2 Secrets Management
+
+```yaml
+# .env files per app (NEVER committed)
+# Use DigitalOcean environment variables for production
+# Use Doppler or similar for team secret sharing
+
+DATABASE_URL=postgresql://...     # Neon connection string
+REDIS_URL=redis://...             # Upstash connection string
+JWT_SECRET=<256-bit random>       # Generated via crypto.randomBytes(32)
+JWT_REFRESH_SECRET=<256-bit>      
+R2_ACCESS_KEY_ID=...
+R2_SECRET_ACCESS_KEY=...
+R2_BUCKET_NAME=...
+R2_ENDPOINT=...
+```
+
+### 6.3 Dependency Security
+
+- `pnpm audit` in CI pipeline — block deploys on critical vulnerabilities
+- Dependabot / Renovate for automated dependency updates
+- Lock file integrity verification
+
+---
+
+## 7. Compliance Considerations
+
+| Regulation | Applicability | Our Approach |
+|---|---|---|
+| **GDPR** | EU users (body data = biometric) | Explicit consent, right to deletion, data portability |
+| **CCPA** | California users | Privacy policy, opt-out of data sale |
+| **PDPA** | Sri Lankan data protection | Compliance with local regulations |
+
+### User Rights Implementation
+
+| Right | Implementation |
+|---|---|
+| **Right to Access** | `GET /user/data-export` — returns all user data as JSON |
+| **Right to Deletion** | `DELETE /user/account` — cascading delete of all data + R2 assets |
+| **Right to Portability** | Export wardrobe, outfits, measurements as standardized format |
+| **Consent Management** | Explicit opt-in for body metric collection, photo processing |
+
+---
+
+## 8. Incident Response
+
+1. **Detection** — Sentry alerts on unusual error patterns, rate limit triggers
+2. **Containment** — Automated token revocation, IP blocking via Cloudflare
+3. **Investigation** — Structured logging with correlation IDs for request tracing
+4. **Recovery** — Database point-in-time recovery (Neon), R2 versioning
+5. **Post-mortem** — Document and update security measures
