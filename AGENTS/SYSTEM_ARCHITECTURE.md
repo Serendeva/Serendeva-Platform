@@ -101,18 +101,18 @@ A **separate deployable** (`serendeva-ai` repo — which also houses the FIM —
 | **Outfit Recommendation** | User profile + context (event, weather) | Ranked outfit combinations |
 
 **Communication Flow (cross-host):**
-1. Client uploads image → NestJS validates & stores raw asset in R2
-2. NestJS enqueues a job to **BullMQ on Upstash Redis** with the asset key + a job record (`processing_jobs`, status `QUEUED`)
+1. Client uploads image → NestJS **creates the DB record first** (status `UPLOADING`), then validates (magic bytes, dimensions), **re-encodes with `sharp` (EXIF/GPS stripped)**, and streams the asset to R2 — record-before-object is what keeps DB↔R2 reconcilable (`DATA_LIFECYCLE.md` §2, §5)
+2. NestJS enqueues a job to **BullMQ on Upstash Redis** — payload per the envelope in `CONTRACTS_AND_EVENTS.md` §3 (asset referenced by **R2 key, never a signed URL**, which would expire in a backlog); BullMQ `jobId` == `processing_jobs.id`
 3. The FastAPI worker (on its own droplet) consumes the job from the **same Upstash queue**, downloads the asset from R2, processes it, and uploads results back to R2
-4. Worker reports completion via **one of two channels** (see below), never by touching the API's memory directly
-5. NestJS marks the job `COMPLETED` and sends a WebSocket/push notification to the client with the result URL
+4. Worker reports completion via the result channel (see below), never by touching the API's memory directly
+5. NestJS applies the result through an **idempotent state machine** (terminal job states are immutable — duplicate deliveries no-op; `CONTRACTS_AND_EVENTS.md` §4.3), then sends a WebSocket/push notification to the client
 
 **How the worker reports back (it lives on a different host).** Because the worker cannot call in-process API code, it signals completion through a decoupled channel:
 
 | Channel | Mechanism | Use |
 |---|---|---|
-| **Queue events (preferred)** | Worker updates the BullMQ job state / a `results` queue; API's BullMQ `QueueEvents` listener reacts | Default path — no inbound network dependency on the API |
-| **Signed internal webhook** | Worker `POST`s to `POST /internal/jobs/:id/callback` on the API, authenticated with a shared **internal service token (HMAC-signed)** | When the API needs richer payloads or immediate side effects |
+| **Queue events (PRIMARY)** | Worker returns the result from the job handler; API's BullMQ `QueueEvents` listener persists it | The default and only channel for normal operation — no inbound network dependency on the API |
+| **Signed internal webhook (fallback)** | Worker `POST`s to `POST /internal/jobs/:id/callback`, HMAC-signed (`API_DESIGN.md` §10a) | Reserved for rich intermediate side effects. Both channels feed the **same idempotent handler**, so double delivery can never double-apply |
 
 Both hosts share only three things: **Upstash Redis** (queue), **Cloudflare R2** (assets), and the **job payload schema** (owned by `serendeva-platform`, generated into Pydantic for `serendeva-ai`). Neither repo imports the other's code. The contract is versioned and documented in [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) §6.
 
@@ -127,6 +127,8 @@ Both hosts share only three things: **Upstash Redis** (queue), **Cloudflare R2**
 - Pay-per-compute model ideal for early-stage startups
 - ~$0/month on free tier → ~$19/month Pro for production
 
+> **Operational gotchas (decided, not optional):** use the **pooled** connection string for the app and `DIRECT_URL` for migrations; in production **disable scale-to-zero** — cold starts add 300–800 ms to the first query and silently break the latency budgets. Details: `OPERATIONS_AND_RELIABILITY.md` §8.1.
+
 #### Cloudflare R2 (Object Storage)
 
 **Why R2:**
@@ -137,10 +139,12 @@ Both hosts share only three things: **Upstash Redis** (queue), **Cloudflare R2**
 
 #### Redis / Valkey (Cache + Queue)
 
-- **BullMQ job queues** — manages async processing pipeline
+- **BullMQ job queues** — manages async processing pipeline (queue/job registry: `CONTRACTS_AND_EVENTS.md` §2)
 - **Session cache** — JWT blacklist, rate limit counters
-- **API response cache** — frequently accessed outfit suggestions, wardrobe data
+- **API response cache** — frequently accessed outfit suggestions, wardrobe data (TTL/invalidation table: `OPERATIONS_AND_RELIABILITY.md` §6)
 - Use **Upstash Redis** for serverless-compatible, pay-per-request pricing
+
+> **Cost gotcha:** Upstash bills **per command**, and BullMQ workers poll/renew locks continuously — monitor the command count weekly and follow the connection-sharing rules in `OPERATIONS_AND_RELIABILITY.md` §8.2. Escape hatch if costs grow: both droplets can join a **DigitalOcean VPC** and self-host Valkey privately — the "queue must be external" argument below assumes no private network exists between the droplets.
 
 ---
 
@@ -342,11 +346,12 @@ User → Mobile App → POST /wardrobe/garments (image)
                          │
                          ▼
                     NestJS API
-                    ├── Validate image (size, format)
-                    ├── Upload raw image to R2
-                    ├── Create garment record (status: PROCESSING)
-                    ├── Enqueue job: GARMENT_PROCESS
-                    └── Return garmentId + status
+                    ├── Create garment record FIRST (status: UPLOADING)
+                    ├── Validate image (size, magic bytes, dimensions)
+                    ├── Re-encode via sharp (strips EXIF/GPS) & stream to R2
+                    ├── Update record (status: PROCESSING)
+                    ├── Enqueue job: garment:process (jobId == ProcessingJob.id)
+                    └── Return garmentId + jobId + status (202)
                          │
                          ▼
                     BullMQ Queue
@@ -412,8 +417,10 @@ User → "What should I wear tomorrow?"
 
 | Layer | Strategy |
 |---|---|
-| **API** | Global exception filter → standardized error responses |
-| **Jobs** | BullMQ retry (3 attempts, exponential backoff) → dead letter queue |
-| **External APIs** | Circuit breaker pattern (e.g., `opossum`) → graceful degradation |
+| **API** | Global exception filter → standardized error responses (with `requestId`) |
+| **Jobs** | BullMQ retry (3 attempts, exponential backoff; `retryable: false` short-circuits) → failed-set DLQ + runbook (`OPERATIONS_AND_RELIABILITY.md` §4) |
+| **Job results** | Idempotent state machine — terminal states immutable, duplicate deliveries no-op (`CONTRACTS_AND_EVENTS.md` §4.3) |
+| **External APIs** | Circuit breaker pattern (`opossum`) → graceful degradation (timeout table: `OPERATIONS_AND_RELIABILITY.md` §7) |
 | **Database** | Transaction rollback on failure → idempotent operations |
-| **Client** | Optimistic updates with rollback → retry with backoff |
+| **DB ↔ R2 consistency** | Record-before-object ordering + nightly orphan sweeper (`DATA_LIFECYCLE.md` §5) |
+| **Client** | Optimistic updates with rollback → retry with backoff; reconcile jobs on WS reconnect |

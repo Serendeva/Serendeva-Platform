@@ -50,9 +50,12 @@
 |---|---|---|
 | **Lifetime** | 15 minutes | 7 days |
 | **Storage (Mobile)** | Secure MMKV (encrypted) | Secure MMKV (encrypted) |
-| **Storage (Web)** | Memory (NOT localStorage) | HttpOnly Secure Cookie |
-| **Rotation** | New on each refresh | Rotated on each use |
-| **Revocation** | Short-lived, no need | Redis blacklist |
+| **Storage (Web)** | Memory (NOT localStorage) | HttpOnly Secure Cookie (`SameSite=Strict`, path-scoped to `/api/v1/auth`) |
+| **Storage (Server)** | not stored | **SHA-256 hash only** in `refresh_tokens` — a DB leak must never yield usable sessions |
+| **Rotation** | New on each refresh | Rotated on each use, linked by `familyId` |
+| **Revocation** | Redis blacklist by `jti` (logout-all / compromise) | `revokedAt` in DB + family revocation |
+
+**Rotation reuse detection (mandatory):** every login creates a token *family* (`familyId`). Each refresh revokes the presented token and issues a child in the same family. If a client ever presents an **already-revoked** token from a family, that is a stolen-token replay → **revoke the entire family**, force re-login, and log a security event. Without this, rotation is cosmetic.
 
 ### 2.2 Password Security
 
@@ -72,6 +75,14 @@ const hash = await argon2.hash(password, {
 - Memory-hard: resistant to GPU/ASIC brute-force
 - PHC (Password Hashing Competition) winner
 - Configurable memory/time/parallelism tradeoffs
+
+### 2.4 Account-Flow Tokens & Brute-Force Defense
+
+| Token | Rules |
+|---|---|
+| **Password reset** | 32-byte random, stored **hashed**, single-use, 30-min expiry; success revokes all refresh-token families; `forgot-password` always answers 200 (no account-existence oracle) |
+| **Email verification** | Same construction, 24-h expiry; resend rate-limited 3/hour |
+| **Login throttling** | Per-IP rate limit (§5.2) **plus** per-account exponential backoff (2^n s delay after 5 consecutive failures, reset on success) — IP limits alone don't stop distributed credential-stuffing against one account |
 
 ### 2.3 OAuth 2.0 Social Login (Future)
 
@@ -97,15 +108,17 @@ SUPER_ADMIN
 
 | Resource | Consumer | Vendor Member | Vendor Admin | Admin | Super Admin |
 |---|---|---|---|---|---|
-| Own wardrobe | CRUD | — | — | R | CRUD |
-| Own avatar | CRUD | — | — | R | CRUD |
-| Own outfits | CRUD | — | — | R | CRUD |
-| Body metrics | CRUD | — | — | — | R |
+| Own wardrobe | CRUD | — | — | R* | R* |
+| Own avatar | CRUD | — | — | R* | R* |
+| Own outfits | CRUD | — | — | R* | R* |
+| Body metrics | CRUD | — | — | — | **—** |
 | Vendor catalog | R | CRUD | CRUD | R | CRUD |
 | Vendor analytics | — | R | R | R | CRUD |
 | User management | — | — | — | RU | CRUD |
 | System config | — | — | — | R | CRUD |
 | AI job queue | — | — | — | R | CRUD |
+
+> `R*` = moderation-only read, and every admin access to consumer content is **audit-logged** (who, what, when, why). **Nobody — including SUPER_ADMIN — can read body metrics through any API.** Measurements are user-private, period; there is no legitimate admin use case, so no endpoint exists. (Earlier drafts granted SUPER_ADMIN read; that was a privacy bug, not a feature.)
 
 ### 3.3 Implementation
 
@@ -148,21 +161,27 @@ export class RolesGuard implements CanActivate {
 
 ### 4.2 Biometric Data Isolation
 
-> **NFR-03 (from SRS):** Consumer body metrics must be strictly isolated from B2B analytics.
+> **SRS NFR-14 (Vendor Data Access Restriction):** Consumer body metrics must be strictly isolated from B2B analytics. *(Previously miscited as NFR-03, which is AR rendering performance.)* Aggregates shown to vendors additionally enforce a **k-anonymity floor of k = 20** — buckets derived from fewer than 20 distinct users are suppressed (`DATA_LIFECYCLE.md` §6).
 
 ```
 ┌─────────────────────────────────────────┐
 │          Consumer Data Space            │
 │                                          │
 │  body_metrics table                      │
-│  ├── Encrypted at rest (AES-256)        │
-│  ├── Row-Level Security (RLS)           │
+│  ├── Encrypted at rest (Neon AES-256)   │
+│  ├── App-layer scoping: EVERY query     │
+│  │   filters by the JWT's userId        │
 │  ├── Access: only user's own records    │
 │  └── NEVER exposed to vendor APIs       │
 │                                          │
-│  user_photos table                       │
-│  ├── Stored in R2 with signed URLs      │
-│  ├── URLs expire after 1 hour           │
+│  body photos                             │
+│  ├── TRANSIENT ONLY: tmp/body-photos/…  │
+│  │   destroyed after processing         │
+│  │   (SRS FR-09; DATA_LIFECYCLE.md §1)  │
+│  └── never referenced by any table      │
+│                                          │
+│  garment photos (R2, users/… prefix)     │
+│  ├── Signed URLs, 1-hour expiry         │
 │  └── NEVER exposed to vendor APIs       │
 └─────────────────────────────────────────┘
 
@@ -190,8 +209,11 @@ export class RolesGuard implements CanActivate {
 | **In Transit** | TLS 1.3 (enforced via Nginx + Cloudflare) |
 | **At Rest (DB)** | Neon's built-in encryption (AES-256) |
 | **At Rest (Storage)** | Cloudflare R2 built-in encryption |
-| **Sensitive Fields** | Application-level encryption for body metrics (using `@nestjs/crypto`) |
-| **File Access** | Pre-signed URLs with 1-hour expiry for private assets |
+| **Sensitive Fields** | Node's built-in `crypto` (AES-256-GCM, key from env `FIELD_ENCRYPTION_KEY`, per-value random IV) — applied to **OAuth tokens** (`CalendarConnection`) at MVP. *(There is no official `@nestjs/crypto` package — earlier drafts citing it were wrong.)* |
+| **Body metrics** | **Deliberate decision:** stored as plain numeric columns, protected by disk-level encryption + strict app-layer scoping + the vendor-isolation boundary — NOT app-layer encrypted at MVP, because encrypted floats can't be range-queried (size matching is the core feature) and the key would sit in the same process anyway. Revisit if compliance demands it; the mitigation is isolation, not ciphertext. |
+| **File Access** | Pre-signed URLs with 1-hour expiry for private assets; DB stores object keys only (`DATABASE_SCHEMA.md` §3.6) |
+
+**Row-Level Security (honest status):** true Postgres RLS doesn't compose naturally with Prisma (single DB role, no per-request `SET`). MVP relies on **mandatory app-layer scoping** — every consumer-data query filters by the authenticated `userId`, enforced by code review + tests that assert cross-user access returns 404. Real RLS (via a session GUC set per transaction) is a Stage-2 hardening item, not something we claim today.
 
 ---
 
@@ -227,10 +249,10 @@ app.useGlobalPipes(new ValidationPipe({
 ### 5.3 Input Validation
 
 - **All inputs** validated via Zod schemas (shared) + class-validator (NestJS)
-- **File uploads**: max 10MB, allowed types: `image/jpeg`, `image/png`, `image/webp`
+- **File uploads**: max 10MB; type verified by **magic-byte sniffing** (never the extension or `Content-Type` header); allowed: JPEG/PNG/WebP; dimensions 300–8192 px; **re-encoded with `sharp`**, which strips EXIF/GPS metadata and neutralizes malformed-image exploits (`DATA_LIFECYCLE.md` §2)
 - **SQL injection**: prevented by Prisma's parameterized queries
 - **XSS**: prevented by Helmet + content type validation
-- **CSRF**: not applicable (JWT-based, no cookies for API auth)
+- **CSRF**: mobile and bearer-token requests are immune (no ambient credentials). **The web refresh-token cookie is the exception** — `POST /auth/refresh` and `POST /auth/logout` ride a cookie, so they are CSRF-relevant: defended by `SameSite=Strict`, path-scoping the cookie to `/api/v1/auth`, and strict `Origin`-header validation on those routes. *(The earlier blanket "CSRF: not applicable" contradicted our own cookie design.)*
 
 ### 5.4 Security Headers (via Helmet)
 

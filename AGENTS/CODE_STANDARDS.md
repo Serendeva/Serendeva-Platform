@@ -60,6 +60,8 @@ function calculateFitScore(user: any, garment: any) {
 | **DTOs** | `PascalCase` + `Dto` suffix | `CreateGarmentDto` |
 | **Zod schemas** | `camelCase` + `Schema` suffix | `createGarmentSchema` |
 
+> **One source of validation truth:** derive NestJS DTO classes from the shared Zod schemas with `nestjs-zod` (`class CreateGarmentDto extends createZodDto(createGarmentSchema) {}`) instead of hand-writing parallel class-validator rules. Maintaining the same rules twice (Zod in `@serendeva/types` + decorators in DTOs) guarantees they drift apart; `nestjs-zod` keeps pipes and Swagger working while Zod remains the single definition. Queue/socket/cross-repo names (job types, event names, R2 keys, Redis namespaces) follow `CONTRACTS_AND_EVENTS.md` §1.
+
 ### 2.3 File Organization
 
 ```typescript
@@ -149,27 +151,31 @@ export class WardrobeService {
     dto: CreateGarmentDto,
     image: Express.Multer.File,
   ): Promise<GarmentResponseDto> {
-    // 1. Validate business rules
+    // 1. Validate business rules (garment quota, active-job quota)
     await this.validateGarmentLimit(userId);
 
-    // 2. Upload raw image
-    const imageUrl = await this.storage.upload(image, `garments/${userId}`);
-
-    // 3. Create database record
+    // 2. Create the DB record FIRST — every R2 object must have an owning row
+    //    from birth (DATA_LIFECYCLE.md §2, §5)
     const garment = await this.prisma.garment.create({
-      data: {
-        userId,
-        imageUrl,
-        status: GarmentStatus.PROCESSING,
-        ...dto,
-      },
+      data: { userId, status: GarmentStatus.UPLOADING, ...dto },
     });
 
-    // 4. Enqueue async processing
-    await this.queue.add('garment:process', {
-      garmentId: garment.id,
-      imageUrl,
+    // 3. Sanitize (magic bytes, sharp re-encode/EXIF-strip) and stream to R2;
+    //    store the object KEY, never a URL (DATABASE_SCHEMA.md §3.6)
+    const originalImageKey = await this.storage.uploadSanitized(
+      image,
+      `users/${userId}/garments/${garment.id}/original`,
+    );
+
+    // 4. Mark processing + enqueue, payload per CONTRACTS_AND_EVENTS.md §3.2
+    await this.prisma.garment.update({
+      where: { id: garment.id },
+      data: { originalImageKey, status: GarmentStatus.PROCESSING },
     });
+    await this.queue.enqueue('garment', 'garment:process', {
+      userId,
+      data: { garmentId: garment.id, originalImageKey, options: { generate3d: false } },
+    }); // QueueService adds the envelope: contractVersion, jobId (== ProcessingJob.id), traceId
 
     return GarmentResponseDto.from(garment);
   }

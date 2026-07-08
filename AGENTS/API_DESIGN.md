@@ -15,6 +15,14 @@
 | **Docs** | Swagger UI at `/api/docs` |
 | **Rate Limit** | Per-endpoint, per-user (see Security doc) |
 
+### 1.1 Cross-Cutting Request Rules
+
+- **Pagination:** every list endpoint takes `?page=1&limit=20`; `limit` default **20**, hard max **100** (values above are clamped, not rejected). Responses carry the `meta` block. No list endpoint may return unbounded results.
+- **Idempotency:** create-style POSTs that clients retry on flaky mobile networks (garment upload, body-metrics detect, avatar create, outfit create) accept an optional **`Idempotency-Key`** header (client-generated UUID). The API stores the first response for 24 h (`idem:*` Redis namespace) and replays it for retries with the same key; a reused key with a *different* body → `409 IDEMPOTENCY_CONFLICT`.
+- **Correlation:** every response carries `X-Request-Id`. Include it in bug reports; it links logs, jobs (`traceId`), and Sentry events end-to-end.
+- **Asset URLs are ephemeral:** any `…Url` field in a response is a **signed R2 URL that expires in 1 hour**, minted from the stored object key at read time. Clients must re-fetch rather than persist URLs (`DATABASE_SCHEMA.md` §3.6).
+- **Dates/times:** ISO-8601 UTC everywhere; date-only fields (`YYYY-MM-DD`) are interpreted in the user's timezone.
+
 ---
 
 ## 2. Authentication Endpoints
@@ -54,11 +62,17 @@ Exchange refresh token for new token pair.
 ### `POST /auth/logout`
 Revoke refresh token.
 
+### `POST /auth/verify-email`
+Confirm email with the token from the verification email (sets `isVerified`). Registration succeeds and issues tokens immediately, but sensitive flows (body-photo upload, vendor features) require a verified email.
+
+### `POST /auth/resend-verification`
+Re-send the verification email (rate-limited: 3/hour).
+
 ### `POST /auth/forgot-password`
-Send password reset email.
+Send password reset email. **Always responds 200** whether or not the email exists — never leak account existence. Reset tokens are single-use, stored hashed, and expire in 30 minutes (`SECURITY.md` §2.4).
 
 ### `POST /auth/reset-password`
-Reset password with token from email.
+Reset password with token from email. On success, revokes **all** refresh-token families for the user.
 
 ---
 
@@ -122,17 +136,27 @@ referenceObject: "A4_PAPER" | "CREDIT_CARD"
   "success": true,
   "data": {
     "jobId": "job_abc123",
-    "status": "PROCESSING",
-    "estimatedTime": 15
+    "status": "QUEUED",
+    "estimatedSeconds": 20
   }
 }
 ```
 
+> Photos are written **only** to the transient `tmp/body-photos/` prefix and destroyed after processing (SRS FR-09; `DATA_LIFECYCLE.md` §1). Requires prior body-data consent (`SECURITY.md` §7) and a verified email. Only one active `body:measure` job per user (`409 JOB_ALREADY_ACTIVE`).
+
 ### `DELETE /users/me`
-Delete account and all associated data (GDPR compliance).
+Request account deletion (GDPR compliance). Requires the current password in the body. Responds **202**: the account is deactivated immediately (all sessions revoked), then fully purged by an async `user:purge` job after a **30-day grace period**; logging in again within the window cancels deletion. See `DATA_LIFECYCLE.md` §4.
+
+```json
+// Response (202)
+{
+  "success": true,
+  "data": { "status": "DEACTIVATED", "purgeScheduledFor": "2026-08-07T10:00:00Z" }
+}
+```
 
 ### `GET /users/me/data-export`
-Export all user data as JSON (GDPR data portability).
+Export all user data (GDPR data portability). Responds **202** with a `jobId`; when ready, the client receives `job:completed` with a signed download URL (export file auto-deletes after 7 days).
 
 ---
 
@@ -197,6 +221,29 @@ Get 3D asset URLs for a garment.
 ### `GET /wardrobe/stats`
 Get wardrobe statistics (counts by category, most worn, etc.).
 
+### `GET /wardrobe/analysis`
+Wardrobe composition analysis — dominant colors, category/style distribution (SRS FR-23, Story 3.1).
+
+### `GET /wardrobe/gaps`
+Wardrobe gap report — missing essential categories with suggested items (SRS FR-25, Story 3.3).
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "gaps": [
+      { "category": "OUTERWEAR", "severity": "HIGH",
+        "reason": "No rain-appropriate layer; 40% of your events this month are outdoors." }
+    ],
+    "generatedAt": "2026-07-08T10:00:00Z"
+  }
+}
+```
+
+### `GET /styles/recommendations`
+AI-recommended style profiles for the user's body type + wardrobe (SRS FR-24, Story 3.2).
+
 ---
 
 ## 5. Avatar Endpoints
@@ -228,12 +275,18 @@ Get current avatar status and asset URLs.
 }
 ```
 
-### `GET /avatar/try-on`
-Get avatar dressed in a specific outfit.
+### `POST /avatar/try-on`
+Render the avatar dressed in a specific outfit. This is heavy 3D work → **async job, 202** (a GET must never trigger processing).
 
+```json
+// Request
+{ "outfitId": "outfit_123" }
+
+// Response (202)
+{ "success": true, "data": { "jobId": "job_abc123", "status": "QUEUED", "estimatedSeconds": 30 } }
 ```
-GET /avatar/try-on?outfitId=clxyz...
-```
+
+Result arrives via `job:completed` (or `GET /jobs/:jobId`) with a signed preview/scene URL. Previously rendered try-ons are returned from cache immediately with **200**.
 
 ### `DELETE /avatar`
 Delete current avatar.
@@ -378,8 +431,8 @@ Upload/sync product catalog.
 ### `GET /vendors/me/catalog`
 List vendor's catalog items.
 
-### `POST /vendors/me/catalog/:id`
-Add/update a catalog item.
+### `PUT /vendors/me/catalog/:id`
+Full update of a catalog item (create new items with `POST /vendors/me/catalog`; a POST to an id-addressed resource was a REST smell). `PATCH` for partial updates (stock, price).
 
 ### `DELETE /vendors/me/catalog/:id`
 Remove a catalog item.
@@ -416,8 +469,11 @@ Generate API key for FIM access.
 
 ## 10. Job Status Endpoints
 
+### `GET /jobs`
+List the caller's jobs. `?status=active` returns QUEUED + PROCESSING — clients call this after every WebSocket (re)connect to reconcile missed events (§11).
+
 ### `GET /jobs/:jobId`
-Check async job status.
+Check async job status (owner only — a job id from another user returns `JOB_NOT_FOUND`, not 403, to avoid resource enumeration).
 
 ```json
 // Response (200)
@@ -448,7 +504,14 @@ These are consumed **only** by the AI worker (`serendeva-ai` droplet) to report 
 ### `POST /internal/jobs/:jobId/callback`
 Worker reports terminal job state + result payload.
 
-**Auth:** `X-Serendeva-Signature: <HMAC-SHA256(rawBody, INTERNAL_SERVICE_SECRET)>` + `X-Serendeva-Timestamp` (reject if skew > 5 min). No JWT.
+**Auth (exact construction — timestamp is *inside* the signed message so a captured body can't be re-stamped):**
+
+```
+signature = hex( HMAC-SHA256( key = INTERNAL_SERVICE_SECRET,
+                              message = "${X-Serendeva-Timestamp}.${rawRequestBody}" ) )
+```
+
+Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject when skew > 300 s, on signature mismatch (constant-time compare), or body > 1 MB. No JWT. Replays within the window are harmless because the handler is **idempotent**: terminal job states are immutable — a duplicate report no-ops and still returns 200 (`CONTRACTS_AND_EVENTS.md` §4.3).
 
 ```json
 // Request
@@ -470,7 +533,18 @@ Worker reports terminal job state + result payload.
 { "success": true }
 ```
 
-> Preferred path is **BullMQ queue events** (no inbound call needed); this HTTP callback exists for richer payloads / immediate side effects. Either way the contract shape is shared via `@serendeva/types`.
+> **BullMQ queue events are the single primary result channel**; this HTTP callback is the secondary/fallback path. The handler behind both channels is the same idempotent state machine, so double delivery can never double-apply side effects. Full payload/result registry: `CONTRACTS_AND_EVENTS.md`.
+
+---
+
+## 10b. Health Endpoints
+
+| Endpoint | Auth | Purpose |
+|---|---|---|
+| `GET /health` | none | Liveness — process up, no dependency checks |
+| `GET /health/ready` | none | Readiness — DB `SELECT 1` + Redis `PING`; deploy gate |
+
+Unauthenticated, rate-limited, excluded from Swagger, and returns only `{ "status": "ok" }` — no version or topology details (`OPERATIONS_AND_RELIABILITY.md` §2).
 
 ---
 
@@ -487,20 +561,44 @@ const socket = io('wss://api.serendeva.com', {
 
 ### Events (Server → Client)
 
+The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) lives in `CONTRACTS_AND_EVENTS.md` §5. Summary:
+
 | Event | Payload | Description |
 |---|---|---|
-| `job:progress` | `{ jobId, progress, message }` | Real-time job progress |
-| `job:completed` | `{ jobId, type, result }` | Job finished successfully |
-| `job:failed` | `{ jobId, type, error }` | Job failed |
-| `outfit:suggestion` | `{ outfitId, matchScore }` | New outfit suggestion ready |
-| `notification` | `{ title, body, action }` | General notification |
+| `job:progress` | `{ jobId, type, progress, message? }` | Real-time job progress |
+| `job:completed` | `{ jobId, type, entityId, result }` | Job finished successfully (emitted exactly once) |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Job failed after final retry |
+| `outfit:suggested` | `{ outfitIds, requestType }` | New outfit suggestions persisted |
+| `notification` | `{ id, title, body, action? }` | General notification |
+
+> **Reconnect contract:** WebSocket is a hint, not a source of truth. After (re)connecting, clients must reconcile via `GET /jobs?status=active` — a `job:completed` missed while offline must not strand a spinner.
 
 ---
 
 ## 12. Error Codes
 
+### 12a. Error Envelope
+
+```json
+{
+  "success": false,
+  "error": {
+    "code": "GARMENT_NOT_FOUND",
+    "message": "Garment with ID 'gar_123' not found",
+    "timestamp": "2026-07-08T08:00:00.000Z",
+    "path": "/api/v1/wardrobe/garments/gar_123",
+    "requestId": "req_9f2c…"
+  }
+}
+```
+
+`requestId` is mandatory — it is the support handle linking the client error to server logs, the job `traceId`, and Sentry. Validation failures (`VALIDATION_ERROR`) additionally carry `error.details: [{ field, message }]`. Internal error messages are **never** passed through to clients in production (`INTERNAL_ERROR` is generic by design).
+
+### 12b. Code Registry
+
 | Code | HTTP Status | Description |
 |---|---|---|
+| `VALIDATION_ERROR` | 400 | Request body/query failed schema validation (with `details`) |
 | `AUTH_INVALID_CREDENTIALS` | 401 | Wrong email or password |
 | `AUTH_TOKEN_EXPIRED` | 401 | JWT access token expired |
 | `AUTH_REFRESH_TOKEN_INVALID` | 401 | Refresh token revoked or expired |
@@ -516,6 +614,12 @@ const socket = io('wss://api.serendeva.com', {
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
 | `FILE_TOO_LARGE` | 400 | Upload exceeds max size |
-| `FILE_INVALID_TYPE` | 400 | Unsupported file format |
+| `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |
+| `JOB_NOT_FOUND` | 404 | Job doesn't exist or isn't owned by caller |
+| `JOB_ALREADY_ACTIVE` | 409 | A job of this type is already queued/processing for this user |
+| `JOB_QUEUE_LIMIT` | 429 | Per-user active-job quota reached (`OPERATIONS_AND_RELIABILITY.md` §5) |
+| `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` reused with a different request body |
+| `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
+| `CONSENT_REQUIRED` | 403 | Body-data consent not granted (`SECURITY.md` §7) |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
-| `INTERNAL_ERROR` | 500 | Unhandled server error |
+| `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |

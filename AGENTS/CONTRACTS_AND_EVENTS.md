@@ -1,0 +1,308 @@
+# Séréndeva — Contracts, Events & Naming Registry
+
+> The **canonical registry** for every machine-readable name in the system: BullMQ queues and job types, job payload/result envelopes, the worker callback, WebSocket events, in-process domain events, R2 object keys, and Redis key namespaces. If a name crosses a module, process, or repo boundary, it is defined **here first**, then implemented in `@serendeva/types` (`contracts.ts`). Nothing in this file is optional — a payload or event that doesn't match this registry is a bug.
+
+---
+
+## 1. Naming Grammar (memorize this table)
+
+| Thing | Grammar | Example | Why this shape |
+|---|---|---|---|
+| **BullMQ queue** | `kebab-case` domain noun, singular | `garment`, `avatar`, `body`, `outfit`, `platform` | One queue per domain → independent concurrency & rate control |
+| **BullMQ job type** (command) | `<domain>:<imperative-verb>` | `garment:process`, `avatar:generate` | Colon + imperative = "do this" (a command) |
+| **Domain event** (in-process, NestJS `EventEmitter`) | `<domain>.<past-tense>` | `garment.processed`, `user.registered` | Dot + past tense = "this happened" (a fact). Commands and facts must never look alike. |
+| **WebSocket event** (server → client) | `<domain>:<noun-or-past-tense>` | `job:completed`, `job:progress` | Mirrors what mobile/web devs see in dev tools |
+| **Redis key** | `<namespace>:<...>:<id>` | `cache:wardrobe:usr_123:list` | Namespace prefix enables targeted `SCAN`/flush and per-namespace TTL policy |
+| **R2 object key** | `/`-separated path, ids embedded | `users/{userId}/garments/{garmentId}/processed.png` | Prefix-scoped credentials + prefix lifecycle rules depend on it |
+| **Error code** | `SCREAMING_SNAKE_CASE`, `<DOMAIN>_<PROBLEM>` | `GARMENT_NOT_FOUND` | See `API_DESIGN.md` §12 |
+| **Env var** | `SCREAMING_SNAKE_CASE` | `INTERNAL_SERVICE_SECRET` | — |
+
+**Rule of thumb:** `:` = message that crosses a process (queue/socket), `.` = event inside one process, `/` = storage path.
+
+---
+
+## 2. Queue & Job Registry
+
+### 2.1 Queues
+
+| Queue | Consumed by | Job types | Concurrency guidance (MVP) |
+|---|---|---|---|
+| `garment` | `serendeva-ai` worker | `garment:process`, `garment:generate-3d` | 2 (CPU-bound image work) |
+| `body` | `serendeva-ai` worker | `body:measure` | 1 (heaviest CV pipeline; photos are sensitive — drain fast) |
+| `avatar` | `serendeva-ai` worker | `avatar:generate` | 1 |
+| `outfit` | `serendeva-ai` worker | `outfit:recommend` | 4 (lighter, latency-sensitive) |
+| `catalog` *(Stage 2)* | `serendeva-ai` worker | `catalog:process` | 2 |
+| `platform` | **the API itself** (NestJS BullMQ processor) | `user:purge`, `assets:sweep-orphans`, `jobs:prune`, `email:send` | 4 |
+
+> The AI repo consumes only the first five queues. The `platform` queue never leaves the platform — it exists so the API's own heavy/deferrable work (account purges, nightly sweeps, email) also obeys the "never block a request" rule.
+
+### 2.2 Default job options (set once in `QueueService`, override per job type only with a reason)
+
+```ts
+const DEFAULT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 5_000 },   // 5s → 10s → 20s
+  removeOnComplete: { age: 3600, count: 1000 },      // Redis hygiene; durable record lives in processing_jobs
+  removeOnFail: { age: 7 * 24 * 3600 },              // keep failures 7 days for the DLQ runbook
+} as const;
+```
+
+`jobId` passed to BullMQ **must equal** the `ProcessingJob.id` (cuid) row created in the same transaction-ish step — this is what makes retries, callbacks, and progress events correlate, and it makes enqueueing idempotent (BullMQ dedupes on jobId).
+
+---
+
+## 3. Job Payload Contract (platform → worker)
+
+### 3.1 Envelope — every job, no exceptions
+
+```jsonc
+{
+  "contractVersion": "1.0.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
+  "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
+  "userId": "usr_cm3x…",            // owner; null only for system jobs
+  "enqueuedAt": "2026-07-08T10:15:00.000Z",
+  "data": { /* job-type-specific, defined below */ }
+}
+```
+
+**Hard rules:**
+- Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
+- Payloads must stay **< 100 KB**. If the input snapshot is bigger (large wardrobes in `outfit:recommend`), the API writes it to `tmp/jobs/{jobId}/input.json` in R2 and the payload carries `{ "inputKey": "tmp/jobs/…" }` instead.
+- The worker never reads Neon. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
+
+### 3.2 `garment:process`
+
+```jsonc
+// data
+{
+  "garmentId": "gar_cm3x…",
+  "originalImageKey": "users/usr_1/garments/gar_1/original.jpg",
+  "options": { "generate3d": false }          // MVP default false; 3D is a separate job
+}
+
+// result (see §4 result envelope)
+{
+  "processedImageKey": "users/usr_1/garments/gar_1/processed.png",
+  "thumbnailKey": "users/usr_1/garments/gar_1/thumb.webp",
+  "classification": {
+    "category": "TOP",                        // GarmentCategory enum
+    "style": "SMART_CASUAL",                  // GarmentStyle enum, nullable
+    "primaryColor": "#4A90D9",
+    "secondaryColor": "#FFFFFF",
+    "colorPalette": ["#4A90D9", "#FFFFFF"],
+    "fabric": "cotton",                       // nullable
+    "tags": ["oxford", "long-sleeve"],
+    "confidence": 0.91                        // 0–1; below threshold → API leaves category null for user confirmation
+  },
+  "detectedMeasurements": {                   // nullable block
+    "lengthCm": 74.0, "widthCm": 54.5, "sleeveLenCm": 63.0, "sizeLabel": "M"
+  }
+}
+```
+
+### 3.3 `garment:generate-3d` *(Stage 1.5 — behind a feature flag)*
+
+```jsonc
+// data
+{ "garmentId": "gar_…", "processedImageKey": "users/…/processed.png",
+  "measurements": { "lengthCm": 74.0, "widthCm": 54.5 } }
+// result
+{ "meshKey": "users/…/model.glb", "textureKey": "users/…/texture.jpg",
+  "thumbnailKey": "users/…/model-thumb.webp", "polyCount": 12000, "fileSizeBytes": 1848000 }
+```
+
+### 3.4 `body:measure`
+
+```jsonc
+// data — photo keys point into the TRANSIENT prefix (auto-deleted; see DATA_LIFECYCLE.md §3)
+{
+  "frontPhotoKey": "tmp/body-photos/usr_1/job_abc/front.jpg",
+  "sidePhotoKey":  "tmp/body-photos/usr_1/job_abc/side.jpg",
+  "referenceObject": "A4_PAPER",              // "A4_PAPER" | "CREDIT_CARD" | "NONE"
+  "declaredHeightCm": 175.5                   // nullable; improves calibration
+}
+
+// result
+{
+  "measurements": {
+    "heightCm": 175.5, "chestCm": 96.2, "waistCm": 82.1, "hipsCm": 98.0,
+    "shoulderWidthCm": 45.3, "armLengthCm": 62.0, "inseamCm": 79.5, "neckCircCm": 38.0
+  },
+  "confidence": 0.83,
+  "bodyType": "MESOMORPH",                    // nullable, model-dependent
+  "photosDeleted": true                       // worker MUST delete inputs and attest here
+}
+```
+
+### 3.5 `avatar:generate`
+
+```jsonc
+// data — measurements are inlined so the worker needs no DB
+{
+  "avatarId": "avt_…",
+  "measurements": { "heightCm": 175.5, "chestCm": 96.2, "waistCm": 82.1, "hipsCm": 98.0 },
+  "skinTone": "#8D5524",                      // nullable
+  "bodyPhotoKeys": null                       // or transient tmp/ keys when photo-based
+}
+// result
+{ "meshKey": "users/usr_1/avatar/avt_1/model.glb",
+  "thumbnailKey": "users/usr_1/avatar/avt_1/thumb.webp",
+  "polyCount": 15000, "fileSizeBytes": 2400000, "photosDeleted": true }
+```
+
+### 3.6 `outfit:recommend`
+
+```jsonc
+// data — a SNAPSHOT; worker never queries the DB. >100KB → R2 pointer (§3.1).
+{
+  "requestType": "DAILY",                     // "DAILY" | "EVENT"
+  "date": "2026-07-09",
+  "occasion": "WORK",                         // nullable; Occasion enum
+  "calendarEventId": "evt_…",                 // nullable
+  "weather": { "tempC": 29.5, "condition": "RAIN", "isDaytime": true },  // nullable
+  "constraints": { "includeVendorItems": false, "budget": null, "currency": "USD", "maxResults": 5 },
+  "user": { "skinTone": "#8D5524", "bodyType": "MESOMORPH",
+            "preferences": { "preferredStyles": ["SMART_CASUAL"], "dislikedColors": ["#FF0000"] } },
+  "garments": [                               // READY garments only, trimmed projection
+    { "id": "gar_1", "category": "TOP", "style": "CASUAL", "primaryColor": "#4A90D9",
+      "season": ["SUMMER"], "lastWornAt": "2026-07-01", "wearCount": 12, "isFavorite": true }
+  ],
+  "recentOutfits": [ { "garmentIds": ["gar_1","gar_4"], "wornAt": "2026-07-06" } ],  // last 14 days, for non-repetition
+  "catalogCandidates": []                     // Stage 2: pre-filtered vendor items
+}
+
+// result — API persists these as Outfit + OutfitItem rows
+{
+  "outfits": [
+    {
+      "matchScore": 92.5,
+      "occasion": "WORK",
+      "source": "WARDROBE",                   // OutfitSource enum
+      "items": [ { "garmentId": "gar_1", "catalogItemId": null, "category": "TOP" } ],
+      "reasoning": "Light cotton for 29°C; navy pairs with your skin tone; not worn in 8 days."
+    }
+  ],
+  "modelVersion": "fim-0.3.1"                 // NFR-28 explainability + reproducibility
+}
+```
+
+> `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
+
+---
+
+## 4. Result Delivery (worker → platform)
+
+### 4.1 One primary channel
+
+**BullMQ job completion (`QueueEvents` + return value) is the single primary channel.** The worker returns the result object from the job handler; the API's `QueueEvents` listener persists it. The signed HTTP callback (`POST /internal/jobs/:jobId/callback`) is a **fallback/secondary** path used only where a job needs to push rich intermediate side effects — never both for the same terminal state by design, but the handler must tolerate both anyway (§4.3).
+
+### 4.2 Result envelope (same shape on either channel)
+
+```jsonc
+{
+  "contractVersion": "1.0.0",
+  "jobId": "job_cm3x…",
+  "type": "garment:process",
+  "status": "COMPLETED",                      // "COMPLETED" | "FAILED"
+  "entityId": "gar_cm3x…",
+  "result": { /* per-type result, §3 */ },    // null when FAILED
+  "error": null,                              // or { "code": "BG_REMOVAL_FAILED", "message": "…", "retryable": false }
+  "startedAt": "2026-07-08T10:15:02.000Z",
+  "finishedAt": "2026-07-08T10:15:11.000Z",
+  "workerVersion": "serendeva-ai@1.4.2"
+}
+```
+
+Worker error codes are their own namespace (documented in the `serendeva-ai` README, mirrored in `contracts.ts`): `BG_REMOVAL_FAILED`, `CLASSIFICATION_LOW_CONFIDENCE`, `LANDMARKS_NOT_FOUND`, `REFERENCE_OBJECT_NOT_FOUND`, `MESH_GENERATION_FAILED`, `INPUT_ASSET_MISSING`, `CONTRACT_VERSION_MISMATCH`. `retryable: false` short-circuits BullMQ retries (e.g., no person detected in the photo — retrying won't help; the user must re-shoot).
+
+### 4.3 Idempotent result handling (non-negotiable)
+
+The API's result handler (shared by QueueEvents listener and callback controller) must be a **state machine, not a setter**:
+
+1. Load `ProcessingJob` by `jobId`. Unknown id → log warn, return 200 (callback) / ack (event). Never 500 on a duplicate.
+2. Allowed transitions: `QUEUED|PROCESSING → COMPLETED|FAILED`. If the row is already terminal, **no-op and return success** — duplicates arrive whenever both channels fire, a retry overlaps a slow ack, or the worker restarts mid-report.
+3. Apply domain side effects (update `Garment`/`Avatar` row, emit `garment.processed`, push `job:completed` over WS) **inside the same transition guard**, so a duplicate can never double-fire a notification.
+4. Log a `contractVersion` mismatch (major only) as an error metric — that's the drift alarm.
+
+### 4.4 Callback authentication (exact construction)
+
+```
+signature = hex( HMAC-SHA256( key = INTERNAL_SERVICE_SECRET,
+                              message = "${X-Serendeva-Timestamp}.${rawRequestBody}" ) )
+```
+
+Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject if: skew > 300 s, signature mismatch (constant-time compare), or body > 1 MB. The timestamp is **inside** the signed message, so a replayed body can't be re-stamped. Replay of the identical request within the window is harmless because the handler is idempotent (§4.3).
+
+---
+
+## 5. WebSocket Contract (Socket.io)
+
+- **Auth:** JWT in the connection handshake (`auth.token`). Invalid/expired → refuse connection with `4401`.
+- **Rooms:** on connect the gateway joins the socket to `user:{userId}`. All user-scoped emits target that room. Admin dashboards join `admin:metrics` (role-guarded).
+- **Reconnect contract:** WS is a *hint*, not a source of truth. After (re)connect, clients must reconcile via `GET /jobs?status=active` — a missed `job:completed` while offline must not strand a spinner. TanStack Query refetch-on-reconnect handles this for free.
+
+| Event | Payload | Emitted when |
+|---|---|---|
+| `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress |
+| `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED after final retry |
+| `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted |
+| `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications |
+
+Client → server events: none in MVP (all mutations go through REST). Don't add any without updating this table.
+
+---
+
+## 6. R2 Object Key Scheme
+
+```
+users/{userId}/garments/{garmentId}/original.{jpg|png|webp}   # raw upload (EXIF-stripped at API)
+users/{userId}/garments/{garmentId}/processed.png             # background removed
+users/{userId}/garments/{garmentId}/thumb.webp                # ≤ 200KB thumbnail
+users/{userId}/garments/{garmentId}/model.glb                 # 3D asset (optional)
+users/{userId}/garments/{garmentId}/texture.jpg
+users/{userId}/avatar/{avatarId}/model.glb
+users/{userId}/avatar/{avatarId}/thumb.webp
+users/{userId}/outfits/{outfitId}/preview.webp
+vendors/{vendorId}/catalog/{catalogItemId}/original.{ext}
+vendors/{vendorId}/catalog/{catalogItemId}/processed.png
+tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
+tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
+tmp/exports/{userId}/{exportId}.json                          # GDPR export downloads — 7d lifecycle rule
+public/…                                                      # marketing/static only; nothing user-derived
+```
+
+**Rules:**
+- The **database stores keys, never URLs** (`DATABASE_SCHEMA.md` §3.6). Response DTOs mint signed GET URLs (1 h expiry) at read time. Clients must treat asset URLs as ephemeral and re-fetch, never persist them.
+- Everything under `users/` and `tmp/` is private; there is no public ACL on those prefixes, ever.
+- The AI worker's R2 credential is scoped to `users/*`, `vendors/*`, `tmp/*` — it cannot touch `public/` or bucket settings.
+- Key paths embed ids so `user:purge` is a prefix delete (`users/{userId}/`) — cheap and complete.
+
+---
+
+## 7. Redis Key Namespaces
+
+| Namespace | Example | TTL | Owner |
+|---|---|---|---|
+| `bull:{queue}:*` | `bull:garment:…` | managed by BullMQ | BullMQ — never touch manually |
+| `cache:wardrobe:{userId}:*` | `cache:wardrobe:usr_1:list:p1` | 5 min | Wardrobe module (invalidate on any garment mutation) |
+| `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
+| `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
+| `rl:{scope}:{id}` | `rl:auth:ip:1.2.3.4` | window-sized | Throttler |
+| `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1) |
+| `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
+| `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
+
+Never store a value in Redis without a TTL. Upstash bills per command and per byte — unbounded keys are a silent cost leak.
+
+---
+
+## 8. Contract Change Checklist
+
+Any PR touching `packages/types/contracts.ts` must:
+
+1. Bump `CONTRACT_VERSION` per SemVer rules (`REPOSITORY_MANAGEMENT.md` §6.2 — additive = minor, breaking = major + rollout dance).
+2. Update **this document's** registry tables/examples in the same PR.
+3. Carry the `cross-repo` label and link the sibling `serendeva-ai` issue.
+4. Pass the `contract-check` CI job in both repos before either side deploys.

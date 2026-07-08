@@ -19,6 +19,9 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 | Database Schema | `AGENTS/DATABASE_SCHEMA.md` | Prisma schema and entity relationships |
 | API Design | `AGENTS/API_DESIGN.md` | REST endpoint contracts and error codes |
 | Repository Management | `AGENTS/REPOSITORY_MANAGEMENT.md` | Multi-repo topology, branching, releases, cross-repo contract |
+| Contracts & Events | `AGENTS/CONTRACTS_AND_EVENTS.md` | **Canonical registry**: queue/job/event names, payload & result shapes, WS contract, R2/Redis key schemes |
+| Operations & Reliability | `AGENTS/OPERATIONS_AND_RELIABILITY.md` | Latency budgets, health/observability, job failures & DLQ, quotas, caching, provider gotchas, DR |
+| Data Lifecycle | `AGENTS/DATA_LIFECYCLE.md` | Retention, transient body photos, upload sanitization, account deletion, DB↔R2 consistency, anonymization |
 
 > **Repo boundary you must respect:** This is the **`serendeva-platform`** monorepo (core API, web, mobile, shared packages). **All AI/Python code — the worker AND the FIM model — lives in the separate `serendeva-ai` repository on its own host.** None of it lives here.
 
@@ -37,6 +40,12 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 - **NEVER** use raw SQL — use Prisma client exclusively
 - **NEVER** add Python / AI code (worker or FIM) to this repo — it belongs in `serendeva-ai`. In this repo you only **enqueue jobs** to BullMQ and **consume results** (queue events or the signed internal callback).
 - **NEVER** change a BullMQ job payload shape without updating the shared contract — the worker in the other repo depends on it (see [`REPOSITORY_MANAGEMENT.md`](./REPOSITORY_MANAGEMENT.md) §"Cross-repo contract"). Job payload/result types live in `@serendeva/types` and must be versioned, additive-only changes preferred.
+- **NEVER** invent a queue name, job type, WebSocket event, R2 key path, or Redis namespace — every cross-boundary name comes from the registry in [`CONTRACTS_AND_EVENTS.md`](./CONTRACTS_AND_EVENTS.md); add it there first.
+- **ALWAYS** store **R2 object keys** in the database, never URLs; signed URLs (1 h) are minted in response DTOs. Job payloads carry keys too (signed URLs expire in queue backlogs).
+- **ALWAYS** create the DB record **before** uploading its R2 object, and sanitize every image (magic-byte check + `sharp` re-encode, which strips EXIF/GPS) — see `DATA_LIFECYCLE.md` §2.
+- **NEVER** persist body photos anywhere but `tmp/body-photos/…` (transient, auto-deleted). No schema column may reference them (SRS FR-09; `DATA_LIFECYCLE.md` §1).
+- **ALWAYS** use `Decimal` for money — never `Float`.
+- **ALWAYS** make job-result handling idempotent: terminal `ProcessingJob` states are immutable; duplicate deliveries no-op (`CONTRACTS_AND_EVENTS.md` §4.3).
 
 ### 2.2 TypeScript Rules
 

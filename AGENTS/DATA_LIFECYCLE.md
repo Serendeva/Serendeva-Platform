@@ -1,0 +1,107 @@
+# Séréndeva — Data Lifecycle & Privacy Pipeline
+
+> Where every piece of data is born, how long it lives, how it dies, and how the database and R2 stay consistent with each other. This document **resolves the SRS contradiction** between "photos are processed for analysis and not stored" (Scope, FR-09) and schema/flows that persisted photo URLs — the rule below is now authoritative.
+
+---
+
+## 1. The Photo Rule (authoritative resolution of SRS FR-09)
+
+There are **two different kinds of photos** with opposite lifecycles. Conflating them caused the contradiction.
+
+| Photo kind | Contains | Lifecycle |
+|---|---|---|
+| **Garment photos** (flat-lay clothing) | An object the user owns — not biometric | **Persistent.** Stored under `users/{userId}/garments/…`; they *are* the digital wardrobe. Deleted with the garment or the account. |
+| **Body photos** (full-body, front/side) | The user's body — biometric-adjacent, Critical class | **Transient. Never persisted.** Uploaded only to `tmp/body-photos/{userId}/{jobId}/`, consumed by exactly one `body:measure` / `avatar:generate` job, then destroyed. |
+
+**Body-photo destruction is defense-in-depth (three layers):**
+1. **Worker deletes** the input objects immediately after inference and attests with `photosDeleted: true` in the result (`CONTRACTS_AND_EVENTS.md` §3.4).
+2. **R2 lifecycle rule** deletes anything under `tmp/body-photos/` after 24 h — catches crashed jobs and worker bugs.
+3. **No schema column** may reference a body photo. The `Avatar` model stores no `frontPhotoUrl`/`sidePhotoUrl` (removed — see `DATABASE_SCHEMA.md`); only derived outputs (measurements, mesh) persist.
+
+What persists from a body photo: numeric measurements (`BodyMetrics`), detected body type, the generated avatar mesh. What never persists: the pixels.
+
+---
+
+## 2. Upload Ingestion Pipeline (every image, no exceptions)
+
+Order matters — this sequence also fixes the DB↔R2 orphaning flaw in the old flow (which uploaded to R2 *before* any DB record existed):
+
+1. **Create the DB record first** (`Garment` with status `UPLOADING`, or the `ProcessingJob` for body photos). Now every object in R2 has an owning row from birth.
+2. **Validate the file for real:** size ≤ 10 MB; **magic-byte sniffing** (`file-type` package) — never trust `Content-Type` or extension; allowed: JPEG/PNG/WebP; dimensions 300 px – 8192 px per side; reject animated images.
+3. **Re-encode with `sharp`** before storage: strips **EXIF/GPS/XMP metadata** (a garment photo taken at home carries the user's home coordinates — this is a privacy control, not an optimization), normalizes orientation, converts to a canonical format, and neutralizes malformed-image parser exploits in one step.
+4. **Stream to R2** under the key scheme (`CONTRACTS_AND_EVENTS.md` §6), `Cache-Control: private, max-age=0` on user assets.
+5. **Update the record** (status `PROCESSING`) and **enqueue the job** with the object key.
+6. On any failure mid-sequence: mark the record `FAILED`; the sweeper (§5) reconciles whatever half-state remains.
+
+*(Stage-2 consideration, not MVP: NSFW/abuse screening on upload before human moderation exists. Note it, don't build it yet.)*
+
+---
+
+## 3. Retention Table (per entity)
+
+| Data | Created | Deleted / expires | Mechanism |
+|---|---|---|---|
+| Body photos | body-measure/avatar upload | ≤ minutes (worker) / ≤ 24 h (lifecycle rule) | §1 — three layers |
+| `BodyMetrics`, avatar mesh | job completion | account deletion, or user clears them | Cascade + prefix purge |
+| Garment photos + records | upload | garment delete or account deletion | API deletes R2 objects then the row |
+| Outfits, schedules, history | user/AI action | account deletion (history is user-clearable in settings) | Cascade |
+| `ProcessingJob` rows | enqueue | **pruned after 30 days** (`jobs:prune`, nightly) — `payload`/`result` JSON can reference sensitive context; keep aggregate counts only | `platform` queue job |
+| Refresh-token rows | login | on expiry/revocation +7 d grace, then pruned | `jobs:prune` |
+| `tmp/jobs/*`, `tmp/exports/*` | job/export | 7 d | R2 lifecycle rule |
+| Google OAuth tokens (`CalendarConnection`) | consent | user disconnects or account deletion → **also revoke at Google** | API call + row delete |
+| `CatalogEvent` (impressions/clicks) | recommendation serving | raw events aggregated after 90 d, then deleted; aggregates keep no user id | nightly aggregation job |
+| Logs (droplets) | runtime | 7 d rotation | Docker log opts |
+| Sentry events | error | 90 d (plan default) | Sentry retention |
+
+---
+
+## 4. Account Deletion (GDPR/PDPA — `DELETE /users/me`)
+
+Deleting a user touches hundreds of R2 objects and every table — it cannot be a synchronous request (the old spec implied it was). Flow:
+
+1. `DELETE /users/me` (re-auth with current password required) → **soft-deactivate now**: `isActive = false`, all refresh-token families revoked, access tokens blacklisted, user disappears from every query (global `isActive` scoping). Respond `202` with the grace-period end date.
+2. **30-day grace period** (industry standard; protects against account-takeover deletions and remorse). Logging in again within the window cancels deletion and reactivates.
+3. On expiry, `user:purge` job (in the `platform` queue) runs, in order:
+   a. Revoke Google OAuth grant (if connected).
+   b. Delete R2 prefix `users/{userId}/` (paginated batch delete).
+   c. Delete DB rows — the `onDelete: Cascade` graph from `User` handles domain tables.
+   d. Anonymize what must survive: `CatalogEvent` rows lose their user reference (vendor aggregates stay truthful without identity).
+   e. Clear Redis namespaces (`cache:*:{userId}*`, quotas, idempotency keys).
+   f. Write a minimal tombstone (hashed email + deletion timestamp) for legal/abuse defense — no other PII.
+4. Purge failures alert (Sentry) and retry; a half-purged account is a compliance incident, not a warning.
+
+**Data export** (`GET /users/me/data-export`): assembled async into `tmp/exports/{userId}/{exportId}.json` (profile, metrics values, garment metadata + signed originals, outfits, history, events), delivered as a signed URL, auto-deleted after 7 days.
+
+---
+
+## 5. DB ↔ R2 Consistency (the two-phase-write problem)
+
+There is no transaction spanning Postgres and R2. Ordering (§2) plus a nightly reconciler bounds the damage:
+
+**`assets:sweep-orphans`** (nightly, `platform` queue):
+- Rows stuck in `UPLOADING` > 24 h → mark `FAILED`, delete any partial R2 objects.
+- Jobs stuck `QUEUED`/`PROCESSING` beyond thresholds (`OPERATIONS_AND_RELIABILITY.md` §4.1) → mark `FAILED` (`TIMED_OUT`), notify user.
+- R2 objects under `users/` with no owning row (compare against DB by key path) older than 24 h → delete, count in metrics. A rising orphan count means a code path is leaking — investigate, don't just sweep.
+- Deletion inverts the order: **delete R2 objects first, then the row.** A dangling row (asset gone) is visible and fixable; an orphaned object (row gone) is invisible cost and a privacy liability — prefer the failure mode you can see.
+
+---
+
+## 6. Vendor Analytics Anonymization (SRS NFR-14, Story 6.3)
+
+The B2B dashboard must be **irreversibly aggregate**. Pipeline:
+
+1. Raw `CatalogEvent` rows (impression/click, catalogItemId, category, coarse context) are written by the recommendation/redirect paths. They carry a user reference **only** for dedup/attribution and are never queryable by any vendor-facing endpoint — enforced by module boundary: the analytics module reads **only** the aggregate tables, never consumer tables.
+2. A nightly aggregation rolls events into `(vendorId, period, dimension)` aggregate rows: impressions, clicks, CTR, category popularity, size-recommendation distribution.
+3. **k-anonymity floor: k = 20.** Any aggregate bucket derived from fewer than 20 distinct users in the period is suppressed (rendered as `—`), because "size distribution for XXL raincoats in July" with n=2 *is* personal data. The floor is a constant in the analytics module (`ANALYTICS_K_ANONYMITY_MIN`), covered by a test.
+4. Forbidden in any vendor-visible output, permanently: user identifiers (raw or hashed), body measurements, individual wardrobe contents, per-user event trails, free-text user input.
+
+---
+
+## 7. Practical Constraints on the "Prisma only" Rule
+
+Two lifecycle requirements need SQL that Prisma's schema DSL cannot express. **Carve-out:** hand-written SQL is permitted **inside generated migration files only** (`prisma migrate dev --create-only`, then edit) — never at query time:
+
+1. **`OutfitItem` XOR constraint:** `CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))` — exactly one source per item, enforced by the DB, not just the service.
+2. **Case-insensitive email uniqueness:** unique index on `lower(email)` (plus normalize-to-lowercase at the API boundary — `User@X.com` and `user@x.com` must be one account).
+
+Every such migration gets a comment linking to this section. Application code still never issues raw SQL.

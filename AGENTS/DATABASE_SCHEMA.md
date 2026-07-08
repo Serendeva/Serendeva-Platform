@@ -133,13 +133,18 @@ enum JobStatus {
   FAILED
 }
 
+enum CatalogEventType {
+  IMPRESSION      // item shown inside a recommendation
+  CLICK           // user clicked through to the vendor site
+}
+
 // ============================================
 // USER & AUTH
 // ============================================
 
 model User {
   id            String    @id @default(cuid())
-  email         String    @unique
+  email         String    @unique   // ALWAYS stored lowercased; case-insensitive unique index added via migration SQL (see DATA_LIFECYCLE.md §7)
   passwordHash  String
   firstName     String
   lastName      String
@@ -148,6 +153,7 @@ model User {
   isActive      Boolean   @default(true)
   isVerified    Boolean   @default(false)
   lastLoginAt   DateTime?
+  deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -160,6 +166,7 @@ model User {
   outfitHistory    OutfitHistory[]
   preferences      UserPreference[]
   calendarEvents   CalendarEvent[]
+  calendarConnection CalendarConnection?
   refreshTokens    RefreshToken[]
 
   // B2B (if vendor member)
@@ -170,7 +177,8 @@ model User {
 
 model RefreshToken {
   id        String   @id @default(cuid())
-  token     String   @unique
+  tokenHash String   @unique   // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
+  familyId  String              // rotation family: all descendants of one login share a familyId; reuse of a rotated token revokes the whole family (SECURITY.md §2.1)
   userId    String
   expiresAt DateTime
   createdAt DateTime @default(now())
@@ -179,7 +187,7 @@ model RefreshToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-  @@index([token])
+  @@index([familyId])
   @@map("refresh_tokens")
 }
 
@@ -227,13 +235,13 @@ model Avatar {
   userId      String       @unique
   status      AvatarStatus @default(PENDING)
   
-  // 3D asset
-  meshUrl     String?      // GLB file URL in R2
-  thumbnailUrl String?     // Preview image URL
+  // 3D asset — R2 object KEYS, not URLs (signed URLs are minted at read time; see §3.6)
+  meshKey      String?     // GLB object key in R2
+  thumbnailKey String?     // Preview image object key
   
-  // Source photos
-  frontPhotoUrl String?
-  sidePhotoUrl  String?
+  // NOTE: source body photos are intentionally NOT stored here. Body photos are
+  // transient (tmp/body-photos/…, destroyed after processing) per SRS FR-09.
+  // See DATA_LIFECYCLE.md §1 — never add a body-photo column to this model.
   
   // Metadata
   polyCount   Int?         // Number of polygons
@@ -272,10 +280,10 @@ model Garment {
   secondaryColor String?     // Hex
   colorPalette   String[]    // Array of hex codes
   
-  // Images
-  originalImageUrl  String   // Raw upload
-  processedImageUrl String?  // Background removed
-  thumbnailUrl      String?  // Compressed thumbnail
+  // Images — R2 object KEYS, not URLs (see §3.6)
+  originalImageKey  String   // Raw upload (EXIF-stripped at ingestion — DATA_LIFECYCLE.md §2)
+  processedImageKey String?  // Background removed
+  thumbnailKey      String?  // Compressed thumbnail
   
   // AI classification
   brand       String?
@@ -336,9 +344,9 @@ model Garment3DAsset {
   id          String   @id @default(cuid())
   garmentId   String   @unique
   
-  meshUrl     String   // GLB file URL
-  textureUrl  String?  // Texture image URL
-  thumbnailUrl String? // 3D preview thumbnail
+  meshKey     String   // GLB object key in R2
+  textureKey  String?  // Texture image object key
+  thumbnailKey String? // 3D preview thumbnail object key
   
   polyCount   Int?
   fileSize    Int?     // In bytes
@@ -366,7 +374,7 @@ model Outfit {
   matchScore  Float?       // 0-100, how well items match
   
   // Preview
-  previewUrl  String?      // Composite preview image
+  previewKey  String?      // Composite preview image object key (see §3.6)
   
   isGenerated Boolean      @default(false) // AI-generated vs user-created
   isSaved     Boolean      @default(false) // User saved this suggestion
@@ -389,7 +397,13 @@ model OutfitItem {
   id          String   @id @default(cuid())
   outfitId    String
   
-  // Either from wardrobe OR vendor catalog (one must be set)
+  // Either from wardrobe OR vendor catalog — EXACTLY one must be set.
+  // Enforced by a DB CHECK constraint added via migration SQL:
+  //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
+  // (see DATA_LIFECYCLE.md §7) plus service-layer validation.
+  // NOTE: onDelete: SetNull below means a deleted garment can null out garmentId,
+  // which would violate the XOR — so garment deletion must delete its OutfitItems
+  // (and prune empty outfits) in the same service transaction.
   garmentId      String?
   catalogItemId  String?
   
@@ -427,7 +441,10 @@ model OutfitSchedule {
   outfit  Outfit  @relation(fields: [outfitId], references: [id], onDelete: Cascade)
   event   CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
 
-  @@unique([userId, date]) // One outfit per day
+  // NO unique(userId, date): users legitimately plan multiple outfits per day
+  // (gym in the morning, wedding in the evening — SRS UC-14 "events and daily
+  // activities"). "One general outfit per day + one per event" is a service-layer
+  // rule, not a DB constraint. Dates are interpreted in the user's timezone.
   @@index([userId, date])
   @@map("outfit_schedules")
 }
@@ -477,6 +494,7 @@ model CalendarEvent {
   
   // External sync
   googleEventId String?   // Google Calendar event ID
+  timezone      String?   // IANA tz of the event (e.g. "Asia/Colombo") — required for correct outfit-day mapping
   
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -485,7 +503,29 @@ model CalendarEvent {
   schedules OutfitSchedule[]
 
   @@index([userId, startAt])
+  @@unique([userId, googleEventId]) // idempotent Google sync — re-syncing must upsert, not duplicate
   @@map("calendar_events")
+}
+
+model CalendarConnection {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  provider     String   @default("google")
+  
+  // OAuth tokens — encrypted at the application layer (AES-256-GCM, SECURITY.md §4.3)
+  // before storage; these grant live access to the user's calendar.
+  accessTokenEnc  String
+  refreshTokenEnc String
+  tokenExpiresAt  DateTime
+  scope           String
+  
+  lastSyncedAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("calendar_connections")
 }
 
 // ============================================
@@ -566,13 +606,13 @@ model CatalogItem {
   category    GarmentCategory
   style       GarmentStyle?
   
-  // Pricing
-  price       Float
-  currency    String          @default("USD")
+  // Pricing — NEVER Float for money (binary floats can't represent 19.99; sums drift)
+  price       Decimal         @db.Decimal(10, 2)
+  currency    String          @default("USD") // ISO 4217
   
-  // URLs
-  productUrl  String          // Redirect URL to vendor site
-  imageUrl    String
+  // URLs / keys
+  productUrl  String          // Redirect URL to the vendor's own site (external, stays a URL)
+  imageKey    String          // R2 object key of the processed catalog image (see §3.6)
   
   // Colors
   primaryColor String?
@@ -584,7 +624,8 @@ model CatalogItem {
   // Delivery
   estimatedDeliveryDays Int?  // Average delivery time
   
-  // Tracking
+  // Tracking — denormalized convenience counter only; the analytics source of
+  // truth is CatalogEvent (impressions AND clicks), aggregated nightly.
   clickCount  Int             @default(0)
   
   isActive    Boolean         @default(true)
@@ -606,9 +647,9 @@ model Catalog3DAsset {
   id            String   @id @default(cuid())
   catalogItemId String   @unique
   
-  meshUrl       String
-  textureUrl    String?
-  thumbnailUrl  String?
+  meshKey       String
+  textureKey    String?
+  thumbnailKey  String?
   
   polyCount     Int?
   fileSize      Int?
@@ -619,6 +660,27 @@ model Catalog3DAsset {
   catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
   @@map("catalog_3d_assets")
+}
+
+// Raw analytics events — the source of truth behind the vendor dashboard
+// (impressions, clicks, CTR). Without this table the analytics endpoint has
+// nothing to report from. CONSUMER-PRIVATE: userId exists only for dedup and
+// is NEVER exposed to vendor-facing queries; rows are aggregated nightly and
+// pruned after 90 days (DATA_LIFECYCLE.md §3, §6 — k-anonymity floor k=20).
+model CatalogEvent {
+  id            String           @id @default(cuid())
+  catalogItemId String
+  vendorId      String           // denormalized for fast vendor-period aggregation
+  type          CatalogEventType
+  userId        String?          // nulled on account purge; never vendor-visible
+  context       Json?            // coarse context only: { occasion, source } — no body data, ever
+  occurredAt    DateTime         @default(now())
+
+  catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId, occurredAt])
+  @@index([catalogItemId, type, occurredAt])
+  @@map("catalog_events")
 }
 
 // ============================================
@@ -666,15 +728,21 @@ model SizeRecommendation {
 // ============================================
 
 model ProcessingJob {
-  id          String    @id @default(cuid())
-  type        String    // "garment:process", "avatar:generate", "outfit:recommend"
-  status      JobStatus @default(QUEUED)
+  id          String    @id @default(cuid())   // == BullMQ jobId (CONTRACTS_AND_EVENTS.md §2.2)
+  type        String    // canonical job type from the registry: "garment:process", "body:measure", …
+  status      JobStatus @default(QUEUED)      // terminal states are IMMUTABLE — transitions guarded (CONTRACTS_AND_EVENTS.md §4.3)
   
-  // Input/output
-  payload     Json      // Job input data
+  // Contract & tracing
+  contractVersion String              // contract semver the payload was written against
+  traceId         String?             // requestId of the originating HTTP request
+  
+  // Input/output — rows pruned after 30 days (DATA_LIFECYCLE.md §3); payload may
+  // reference sensitive context and must never outlive its usefulness
+  payload     Json      // Job input data (asset references are R2 keys, never URLs)
   result      Json?     // Job output data
   
   // Error tracking
+  errorCode    String?  // worker error code namespace (CONTRACTS_AND_EVENTS.md §4.2)
   errorMessage String?
   attempts     Int      @default(0)
   maxAttempts  Int      @default(3)
@@ -691,6 +759,7 @@ model ProcessingJob {
 
   @@index([status])
   @@index([userId, type])
+  @@index([entityType, entityId]) // "what jobs touched this garment?" lookups
   @@map("processing_jobs")
 }
 ```
@@ -728,6 +797,24 @@ Not every garment or catalog item will have a 3D asset (especially in Stage 1). 
 
 Preferences evolve rapidly during development. Using a flexible JSON key-value structure allows us to add new preference types without database migrations. Once stable, we can normalize specific preferences into their own columns.
 
+### 3.6 Asset Columns Store R2 **Keys**, Never URLs
+
+Every `*Key` column (`meshKey`, `originalImageKey`, …) holds an R2 **object key** (e.g. `users/usr_1/garments/gar_1/processed.png`), not a URL. Reasons:
+
+- Private assets are served via **signed URLs with 1-hour expiry** (`SECURITY.md` §4.3). A URL stored in the DB is either already expired (useless) or permanent (defeats the signing policy).
+- Keys survive domain/CDN changes; URLs rot.
+- Job payloads carry keys too — a signed URL would expire while a job waits in a backlog (`CONTRACTS_AND_EVENTS.md` §3.1).
+
+Response DTOs mint signed URLs from keys at read time. The key scheme is defined in `CONTRACTS_AND_EVENTS.md` §6.
+
+### 3.7 Money Is `Decimal`, Never `Float`
+
+`Float` cannot represent most decimal prices exactly (`19.99` isn't a binary float) and accumulates drift under aggregation. All monetary columns use `Decimal @db.Decimal(10, 2)` + an ISO-4217 `currency` column. `Float` remains fine for measurements and scores.
+
+### 3.8 Where Are the Body Photos?
+
+Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…`, destroyed after processing) per SRS FR-09. Only derived data (`BodyMetrics`, avatar mesh) is persisted. See `DATA_LIFECYCLE.md` §1; never add a body-photo column.
+
 ---
 
 ## 4. Indexes Strategy
@@ -743,14 +830,17 @@ Preferences evolve rapidly during development. Using a flexible JSON key-value s
 | `outfit_history` | `(userId, wornAt)` | Track wearing patterns |
 | `calendar_events` | `(userId, startAt)` | Upcoming events query |
 | `catalog_items` | `(vendorId, category)` | Vendor catalog browsing |
+| `catalog_events` | `(vendorId, occurredAt)` | Nightly analytics aggregation |
 | `processing_jobs` | `(status)` | Worker queue processing |
+| `processing_jobs` | `(entityType, entityId)` | Entity → job history lookups |
 
 ---
 
 ## 5. Data Migration Strategy
 
-1. **Always use Prisma Migrate** — never raw SQL for schema changes
+1. **Always use Prisma Migrate** — application code never issues raw SQL. **One carve-out:** hand-written SQL is allowed *inside generated migration files* for things Prisma's DSL can't express — the `OutfitItem` XOR CHECK constraint and the case-insensitive email index (see `DATA_LIFECYCLE.md` §7). Use `prisma migrate dev --create-only`, edit, and comment the migration with a link to that section.
 2. **Name migrations descriptively** — `add-garment-3d-assets`, not `migration-001`
 3. **Test migrations on Neon branch** before applying to production
-4. **Rollback plan** — keep `down` migrations for critical changes
+4. **Rollback plan** — destructive changes (drop/rename) ship in two releases: additive + backfill first, removal after (`OPERATIONS_AND_RELIABILITY.md` §10). Never `migrate down` against production data.
 5. **Data backfill** — write idempotent scripts for data transformations
+6. **Connection strings** — pooled `DATABASE_URL` for the app, `DIRECT_URL` for migrations (Neon/PgBouncer requirement, `OPERATIONS_AND_RELIABILITY.md` §8.1)

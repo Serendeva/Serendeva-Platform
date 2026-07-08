@@ -49,7 +49,10 @@ serendeva-platform/
 │   ├── FOLDER_STRUCTURE.md
 │   ├── DATABASE_SCHEMA.md
 │   ├── API_DESIGN.md
-│   └── REPOSITORY_MANAGEMENT.md       # Multi-repo GitHub management & maintenance
+│   ├── REPOSITORY_MANAGEMENT.md       # Multi-repo GitHub management & maintenance
+│   ├── CONTRACTS_AND_EVENTS.md        # Canonical name/payload registry (queues, jobs, WS, R2, Redis)
+│   ├── OPERATIONS_AND_RELIABILITY.md  # Latency budgets, observability, failure handling, DR
+│   └── DATA_LIFECYCLE.md              # Retention, privacy pipeline, DB↔R2 consistency
 │
 ├── .github/                           # GitHub configuration
 │   ├── workflows/

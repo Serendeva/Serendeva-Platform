@@ -21,6 +21,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Prisma schema & entity relationships | `AGENTS/DATABASE_SCHEMA.md` |
 | REST endpoint contracts & error codes | `AGENTS/API_DESIGN.md` |
 | Multi-repo topology, branching, releases, cross-repo contract | `AGENTS/REPOSITORY_MANAGEMENT.md` |
+| **Canonical name/payload registry** — queues, job types, payload & result envelopes, WS events, R2 key scheme, Redis namespaces | `AGENTS/CONTRACTS_AND_EVENTS.md` |
+| Latency budgets, health/observability, job failure handling, quotas, caching, provider gotchas, DR | `AGENTS/OPERATIONS_AND_RELIABILITY.md` |
+| Data retention, transient body photos, upload sanitization, account deletion, DB↔R2 consistency, anonymization | `AGENTS/DATA_LIFECYCLE.md` |
 | Agent working rules (also see below) | `AGENTS/AGENT_GUIDELINES.md` |
 
 ## The Two-Repo Boundary (most important architectural fact)
@@ -62,7 +65,10 @@ These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINE
 - **Layering:** `controller → service → repository`. Controllers are **thin** (HTTP only) — no business logic, no direct Prisma calls in controllers.
 - **No cross-app imports.** `apps/*` never import from each other; share via `@serendeva/*` packages. Shared types live **only** in `@serendeva/types` — never duplicate a type.
 - **Data isolation:** body metrics / measurements / photos are consumer-private. **Never** expose them to vendor/B2B APIs, and **never** log them (or passwords/tokens).
-- **Prisma only** — no raw SQL. Use `select` to fetch only needed fields; paginate every list endpoint (max 100/page).
+- **Prisma only** — no raw SQL in application code (sole carve-out: hand-written SQL *inside migration files* for CHECK constraints / functional indexes, per `AGENTS/DATA_LIFECYCLE.md` §7). Use `select` to fetch only needed fields; paginate every list endpoint (max 100/page).
+- **Store R2 object keys in the DB, never URLs** — signed URLs (1 h expiry) are minted in response DTOs; job payloads carry keys too. Money is `Decimal`, never `Float`. Every uploaded image is magic-byte-checked and `sharp`-re-encoded (strips EXIF/GPS) before storage; the DB record is created *before* the R2 upload.
+- **Body photos are transient** — only ever under `tmp/body-photos/` (auto-deleted); no schema column may reference them.
+- **Names come from the registry** — queue names, job types (`garment:process`), WS events (`job:completed`), R2 keys, and Redis namespaces are defined in `AGENTS/CONTRACTS_AND_EVENTS.md`; job-result handling must be idempotent (terminal job states are immutable).
 - **TypeScript:** `strict` always; no `any` (use `unknown` + narrow); no non-null `!`; `const` objects/union types instead of TS `enum`; explicit return types on public functions; `readonly` where possible.
 - **Validation:** Zod schemas (shared) + class-validator DTOs at the NestJS boundary — validate before processing.
 - **Every new endpoint:** Swagger decorators, `@UseGuards(JwtAuthGuard)` (+ `@Roles(...)` where needed), rate limiting where appropriate.

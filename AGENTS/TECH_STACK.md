@@ -26,7 +26,9 @@
 | **Database** | **Neon PostgreSQL** | Serverless Postgres, scales to zero, branch-per-PR, ACID-compliant, $0 free tier. |
 | **Cache/Queue** | **Upstash Redis** | Serverless Redis, pay-per-request, BullMQ-compatible, global replication. |
 | **Job Queue** | **BullMQ** | Mature, Redis-backed, supports priority queues, retries, dead letter queues. |
-| **Validation** | **Zod** (shared) + **class-validator** (NestJS) | Zod schemas shared across frontend/backend; class-validator for NestJS pipe integration. |
+| **Validation** | **Zod** (shared) + **`nestjs-zod`** DTOs | Zod schemas in `@serendeva/types` are the single source; DTO classes are derived via `createZodDto` so validation rules are never duplicated (see `CODE_STANDARDS.md` §2.2). |
+| **Image sanitization** | **`sharp`** + **`file-type`** | Magic-byte sniffing + re-encode on every upload — strips EXIF/GPS, neutralizes malformed-image exploits (`DATA_LIFECYCLE.md` §2). |
+| **Logging** | **pino** via `nestjs-pino` | Structured JSON logs with redaction list + request ids (`OPERATIONS_AND_RELIABILITY.md` §3). |
 | **Auth** | **JWT** (access + refresh) | Stateless, scalable, industry standard. Refresh token rotation for security. |
 | **API Docs** | **Swagger** via `@nestjs/swagger` | Auto-generated OpenAPI spec from decorators. |
 
