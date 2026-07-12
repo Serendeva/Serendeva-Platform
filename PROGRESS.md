@@ -45,9 +45,9 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client` (`lib/api.ts`); CSS Modules setup
 - [-] Actual UI/screens — **deferred until designs are finalized**
 
-### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized**
-- [ ] Expo Router folder structure: `_layout`, `(auth)`, `(tabs)` — bare placeholder screens (no real UI)
-- [ ] Runtime plumbing only: Zustand stores, `services/api.ts`, Metro workspace config
+### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized** *(typecheck/bundle verified in 0.8)*
+- [x] Expo Router folder structure: `_layout`, `(auth)` login/register, `(tabs)` wardrobe/outfits/try-on/calendar/profile — bare placeholder screens
+- [x] Runtime plumbing only: Zustand stores (auth/ui), `services/api.ts`, Metro workspace config, babel/app.json
 - [-] Actual UI/screens — **deferred until designs are finalized**
 - [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
 
