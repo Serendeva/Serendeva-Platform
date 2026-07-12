@@ -10,6 +10,7 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 
 | Document | Location | Purpose |
 |---|---|---|
+| **Progress Tracker** | `PROGRESS.md` (repo root) | **Read first & keep current** — what exists now vs. what's planned; the next unchecked item is your starting point |
 | Project Idea | `AGENTS/PROJECT_IDEA.md` | Full vision, roadmap, and feature scope |
 | System Architecture | `AGENTS/SYSTEM_ARCHITECTURE.md` | Service topology, data flows, module structure |
 | Tech Stack | `AGENTS/TECH_STACK.md` | Justified technology choices |
@@ -31,6 +32,7 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 
 ### 2.1 Architecture Rules
 
+- **ALWAYS** keep `PROGRESS.md` (repo root) current — read it before starting to find the next unchecked item; after finishing a verified unit of work tick its box and add a dated Changelog line. It is the source of truth for project state.
 - **NEVER** create a new top-level directory without explicit instruction
 - **ALWAYS** place code in the correct `apps/` or `packages/` directory
 - **NEVER** duplicate types — use `@serendeva/types` for shared types

@@ -1,0 +1,94 @@
+# Séréndeva Platform — Development Progress
+
+> **Single source of truth for "where are we".** Update this file whenever you finish (or meaningfully advance) a unit of work. It is meant to be skimmed by humans and agents alike.
+>
+> **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
+
+**Last updated:** 2026-07-12 · **Current phase:** Phase 0 — Monorepo scaffold · **Branch:** `develop`
+
+**Legend:** `[ ]` todo · `[~]` in progress · `[x]` done & verified · `[-]` deferred / out of scope for now
+
+---
+
+## Phase 0 — Monorepo Scaffold (make the repo runnable)
+
+Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
+
+### 0.1 Docs & tracking
+- [x] Adopt local self-hosted Postgres (dev + prod) — docs updated, merged to `main`
+- [x] Scaffold spec written + `PROGRESS.md` created + guide docs updated (CLAUDE.md, AGENT_GUIDELINES.md)
+
+### 0.2 Foundation & tooling (root)
+- [ ] `pnpm-workspace.yaml`, `turbo.json`, root `package.json` (scripts + `packageManager: pnpm@9`)
+- [ ] `.nvmrc`, `.npmrc`, `.gitignore`, root `.env.example`
+- [ ] Husky (`pre-commit` → lint-staged) + `commit-msg` → commitlint; `commitlint.config.cjs`
+
+### 0.3 Shared packages
+- [ ] `@serendeva/config` — ESLint flat (base/nest/react/next), Prettier, tsconfig bases
+- [ ] `@serendeva/types` — Zod schemas + `enums.ts` (const objects) + `contracts.ts` (cross-repo, `contractVersion`)
+- [ ] `@serendeva/database` — **full Prisma schema** from `DATABASE_SCHEMA.md`, client export, `seed.ts`
+- [ ] `@serendeva/utils`
+- [ ] `@serendeva/api-client` — TanStack Query client + hook/key-factory skeleton
+- [ ] `@serendeva/ui` — placeholder (Tamagui deferred)
+
+### 0.4 apps/api — NestJS (boots)
+- [ ] `main.ts` + `app.module.ts` + global setup (helmet, CORS, ValidationPipe, Swagger, pino, throttler)
+- [ ] `common/` — transform interceptor (`{success,data,meta}`), all-exceptions filter, zod pipe, decorators, guards
+- [ ] `config/` typed config module
+- [ ] `infrastructure/` — live PrismaService; storage/queue/cache thin services
+- [ ] `health` module — `/health`, `/health/ready` (Postgres `SELECT 1` + Redis `PING`)
+- [ ] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
+- [ ] Vitest configured (unit + e2e)
+
+### 0.5 apps/web — Next.js 15 (boots)
+- [ ] App Router: landing, `(auth)` login/register, `(dashboard)` stubs
+- [ ] TanStack Query provider wired to `@serendeva/api-client`; CSS Modules
+
+### 0.6 apps/mobile — Expo SDK 53 (bundles)
+- [ ] Expo Router: `_layout`, `(auth)`, `(tabs)` stub screens
+- [ ] Zustand stores, `services/api.ts`, Metro workspace config
+- [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
+
+### 0.7 Docker / CI / hooks
+- [ ] `docker-compose.yml` (`postgres:17` + `redis:7`) + `docker-compose.prod.yml`
+- [ ] `docker/*.Dockerfile` + `nginx/nginx.conf`
+- [ ] `.github/workflows/` (ci, deploy-api, deploy-web) + CODEOWNERS + issue/PR templates
+
+### 0.8 Install & verify
+- [ ] `corepack enable` + `pnpm install` clean
+- [ ] `docker compose up -d postgres redis`; `pnpm db:generate` + `pnpm db:migrate` + `pnpm db:seed`
+- [ ] API boots; `GET /health` + `/health/ready` return ok
+- [ ] Web boots (`next dev`)
+- [ ] Mobile: typecheck + Metro bundle OK (simulator not run in this env)
+- [ ] `pnpm lint`, `pnpm build`, `pnpm test` green
+
+**Phase 0 exit criteria:** `pnpm install && docker compose up -d && pnpm db:migrate && pnpm dev` yields a booting API (+ `/health`), a booting web portal, and a bundling mobile app, with the full schema migrated.
+
+---
+
+## Phase 1 — Core consumer backend (first real features)
+
+> Not started. Ordered by dependency. Each becomes its own spec → plan → PR.
+
+- [ ] **Auth** — register/login, JWT access + rotating hashed refresh tokens (familyId reuse detection), guards (`SECURITY.md`, `API_DESIGN.md`)
+- [ ] **User & body metrics** — profile CRUD, consumer-private body metrics (isolation enforced)
+- [ ] **Storage** — R2 upload pipeline (record-before-object, magic-byte + `sharp` re-encode, key-not-URL, signed URLs)
+- [ ] **Wardrobe** — garment CRUD + `garment:process` enqueue + idempotent result handling
+- [ ] **Avatar** — `avatar:generate` enqueue + status
+- [ ] **Outfit** — recommendation strategies + `outfit:recommend` enqueue
+- [ ] **Calendar** — events + Google Calendar integration
+- [ ] **Notifications** — WebSocket gateway + push
+- [ ] Cross-repo contract: publish JSON Schema for `serendeva-ai` (CI step)
+
+## Phase 2 — B2B & mobile UX
+
+- [ ] Vendor management + catalog
+- [ ] Analytics (k=20 anonymization)
+- [ ] Size mapping/recommendation
+- [ ] Web dashboard real screens; mobile wardrobe/try-on/AR
+
+---
+
+## Changelog
+
+- **2026-07-12** — Switched dev/prod DB to self-hosted Postgres (merged to `main`). Started Phase 0 scaffold on `develop`: wrote design spec, created this tracker, updated guide docs.
