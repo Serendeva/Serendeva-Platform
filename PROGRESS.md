@@ -24,12 +24,12 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Husky (`pre-commit` → lint-staged) + `commit-msg` → commitlint; `commitlint.config.cjs`
 
 ### 0.3 Shared packages
-- [ ] `@serendeva/config` — ESLint flat (base/nest/react/next), Prettier, tsconfig bases
-- [ ] `@serendeva/types` — Zod schemas + `enums.ts` (const objects) + `contracts.ts` (cross-repo, `contractVersion`)
-- [ ] `@serendeva/database` — **full Prisma schema** from `DATABASE_SCHEMA.md`, client export, `seed.ts`
-- [ ] `@serendeva/utils`
-- [ ] `@serendeva/api-client` — TanStack Query client + hook/key-factory skeleton
-- [ ] `@serendeva/ui` — placeholder (Tamagui deferred)
+- [x] `@serendeva/config` — ESLint flat (base/nest/react/next), Prettier, tsconfig bases
+- [x] `@serendeva/types` — Zod schemas + `enums.ts` (const objects) + `contracts.ts` (cross-repo, `contractVersion`) + `api.ts` envelope
+- [x] `@serendeva/database` — **full Prisma schema** from `DATABASE_SCHEMA.md` (32 models/enums), client export, `seed.ts` *(migration verified in 0.8)*
+- [x] `@serendeva/utils`
+- [x] `@serendeva/api-client` — fetch client + query key factory + hook skeleton
+- [x] `@serendeva/ui` — placeholder (Tamagui deferred)
 
 ### 0.4 apps/api — NestJS (boots)
 - [ ] `main.ts` + `app.module.ts` + global setup (helmet, CORS, ValidationPipe, Swagger, pino, throttler)
