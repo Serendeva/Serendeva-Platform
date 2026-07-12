@@ -197,7 +197,7 @@ Each repo owns its pipeline; shared logic can live in **reusable workflows** (a 
 **Deployment principles:**
 
 - **Immutable images**, tagged by Git SHA + semver; roll back = redeploy previous tag.
-- **Migrations** (`prisma migrate deploy`) run as a gated step in `deploy-api.yml`, tested first on a **Neon branch** (see [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md) §5).
+- **Migrations** (`prisma migrate deploy`) run as a gated step in `deploy-api.yml`, tested first against a **throwaway Postgres** (CI service container / staging) (see [`DATABASE_SCHEMA.md`](./DATABASE_SCHEMA.md) §5).
 - **Zero-downtime**: health-checked container swap behind Nginx (Droplet A); the worker drains its BullMQ jobs before the old container exits (Droplet B).
 - **Secrets** injected from GitHub Environments at deploy time — never baked into images.
 
@@ -253,7 +253,7 @@ Each repo owns its pipeline; shared logic can live in **reusable workflows** (a 
 | **Per PR** | Delete the source branch on merge (auto-enabled); resolve all threads |
 | **Weekly** | Cut the release train; triage new issues; review stale/long-lived branches |
 | **Monthly** | Maintenance day (deps, base images, audit backlog); prune merged/stale branches; review access |
-| **Quarterly** | Rotate shared secrets; review branch-protection & CODEOWNERS; archive dead repos; disaster-recovery drill (restore Neon PITR + R2 to staging) |
+| **Quarterly** | Rotate shared secrets; review branch-protection & CODEOWNERS; archive dead repos; disaster-recovery drill (restore the latest Postgres backup + R2 to staging) |
 
 - **Housekeeping settings** (both repos): auto-delete head branches, disallow merge commits, require conversation resolution, restrict who can create/delete branches.
 - **Archive, don't delete** repos that are retired — preserves history and links.

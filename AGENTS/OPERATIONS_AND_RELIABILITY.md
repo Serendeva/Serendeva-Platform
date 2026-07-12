@@ -1,6 +1,6 @@
 # Séréndeva — Operations & Reliability
 
-> How the system stays observable, fast, and recoverable in production: latency budgets, health checks, correlation/logging, the job-failure runbook, backpressure, caching, timeouts, provider-specific gotchas (Neon, Upstash), capacity phasing, and disaster recovery. Companion to `SYSTEM_ARCHITECTURE.md` (topology) and `CONTRACTS_AND_EVENTS.md` (message shapes).
+> How the system stays observable, fast, and recoverable in production: latency budgets, health checks, correlation/logging, the job-failure runbook, backpressure, caching, timeouts, provider-specific gotchas (self-hosted PostgreSQL, Upstash), capacity phasing, and disaster recovery. Companion to `SYSTEM_ARCHITECTURE.md` (topology) and `CONTRACTS_AND_EVENTS.md` (message shapes).
 
 ---
 
@@ -34,7 +34,7 @@ The SRS's blanket "≤ 300 ms" (NFR-01) is refined into per-class p95 budgets. M
 | Endpoint | Host | Checks | Used by |
 |---|---|---|---|
 | `GET /health` | API | process up (no dependencies) | Docker healthcheck, Nginx upstream |
-| `GET /health/ready` | API | Neon `SELECT 1` (800 ms cap), Redis `PING` (500 ms cap) | Deploy gate — new container only receives traffic when ready |
+| `GET /health/ready` | API | Postgres `SELECT 1` (800 ms cap), Redis `PING` (500 ms cap) | Deploy gate — new container only receives traffic when ready |
 | `GET /health` | AI worker (FastAPI) | process up + Redis reachable + models loaded | Droplet B healthcheck |
 
 `/health*` is unauthenticated, rate-limited, excluded from Swagger, and returns no version/infra details beyond `{ status: "ok" }` — don't leak topology to scanners. Deep diagnostics live in the admin module behind auth.
@@ -132,7 +132,7 @@ Cache-aside pattern only (read → miss → fill). No write-through complexity a
 | OpenWeather | 3 s | 50% errors / 30 s window | Recommend without weather context (flag `weather: null`) |
 | Google Calendar | 5 s | same | Serve app-local events only, banner "Google sync unavailable" |
 | R2 (per op) | 10 s (30 s uploads) | none — retry ×2 jittered | Fail the request; assets are core |
-| Neon query | 8 s statement timeout | none | Error — investigate, don't mask |
+| Postgres query | 8 s statement timeout | none | Error — investigate, don't mask |
 | Global HTTP interceptor | 30 s (upload routes exempt) | — | 504 |
 
 Graceful-degradation principle (SRS NFR-08): an AI/worker outage must never break auth, wardrobe CRUD, or calendar CRUD. Uploads still accept and queue (status honestly `QUEUED`, ETA "delayed") even when Droplet B is down — the queue *is* the buffer; that's why it exists.
@@ -141,10 +141,11 @@ Graceful-degradation principle (SRS NFR-08): an AI/worker outage must never brea
 
 ## 8. Provider-Specific Gotchas (decided here, not rediscovered in prod)
 
-### 8.1 Neon PostgreSQL
-- **Two connection strings:** pooled (PgBouncer) `DATABASE_URL` for the app; direct `DIRECT_URL` for `prisma migrate`. Prisma requires this split — set it up in the schema datasource from day one.
-- **Cold starts:** scale-to-zero adds 300–800 ms to the first query after idle, which silently violates every budget in §1. Free tier (dev): accept it. Production: disable scale-to-zero / set min-compute on the Pro plan. Write this into the env-promotion checklist.
-- Keep Prisma's pool ≤ Neon's pooler limits (`connection_limit` in the URL); the API is one long-lived process, not serverless.
+### 8.1 PostgreSQL (self-hosted)
+- **Runs in Docker** — a local Postgres for dev, a container on Droplet A for prod. We dropped Neon for now; its free-tier cold starts silently violated the §1 budgets. Pin the major version; run it with a **persistent named volume** and back it up (§10) — an anonymous volume drops the whole database on container recreate.
+- **One connection string:** with no external pooler, a single `DATABASE_URL` serves both the app and `prisma migrate`. Introduce `DIRECT_URL` only once you put **PgBouncer** (transaction mode) in front of the app — migrations then need the direct connection. Don't add the pooler pre-emptively; a single long-lived API process barely needs it.
+- **Connection sizing:** keep Prisma's pool (`connection_limit` in the URL) below the server's `max_connections` (default 100), leaving headroom for migrations and admin sessions.
+- **No scale-to-zero to manage** — but you now own uptime, disk, and backups: monitor free space on the data volume, keep it on encrypted storage (`SECURITY.md` §4.3), and treat the nightly dump (§10) as the durable record.
 
 ### 8.2 Upstash Redis + BullMQ
 - Upstash bills **per command**. BullMQ workers poll and renew locks — a naive setup with many queues/workers can burn hundreds of thousands of commands/day at zero traffic. Mitigations: one shared Redis connection per process; only instantiate `QueueEvents` once (in the API); modest worker concurrency; no repeatable jobs with sub-minute intervals; monitor the Upstash dashboard command count weekly.
@@ -178,11 +179,11 @@ Scale triggers (measure, don't guess): API CPU > 70% sustained → bigger/more D
 
 | Asset | Mechanism | RPO / RTO |
 |---|---|---|
-| Neon (all domain data) | Built-in PITR (7 d free / 30 d Pro) | RPO ≈ 0; RTO < 1 h (restore to branch, repoint `DATABASE_URL`) |
+| Postgres (all domain data) | Nightly `pg_dump` → R2 (encrypted); add WAL archiving to R2 for PITR when RPO matters | RPO ≤ 24 h (nightly), → ≈ 0 with WAL archiving; RTO < 1 h — restore the dump into a fresh Postgres, repoint `DATABASE_URL` |
 | R2 user assets | Versioning on `users/*` + monthly `rclone` sync to a second bucket/account | RPO 1 mo (assets are re-derivable from originals; originals are what matters) |
 | Redis | **None — by design.** Queues/caches are rebuildable; `processing_jobs` is the durable record. Losing Redis loses in-flight jobs → the stuck-job sweeper (§4.1) fails + notifies them. Never put data you can't lose in Redis. |
 | Config/secrets | GitHub Environments + Doppler; rotation runbook in `infra/` | — |
 
-- **Quarterly DR drill** (`REPOSITORY_MANAGEMENT.md` §13): restore Neon PITR to a branch + point staging at it + spot-check signed URLs against the backup bucket. A backup that's never been restored is a hope, not a backup.
-- **Migration safety:** `prisma migrate deploy` runs as a gated deploy step, always exercised on a Neon branch first. Destructive migrations (drop/rename) ship in two releases: additive + backfill first, removal after.
+- **Quarterly DR drill** (`REPOSITORY_MANAGEMENT.md` §13): restore the latest `pg_dump` (or PITR) into a fresh staging Postgres + point staging at it + spot-check signed URLs against the backup bucket. A backup that's never been restored is a hope, not a backup.
+- **Migration safety:** `prisma migrate deploy` runs as a gated deploy step, always exercised against a throwaway Postgres (a CI `services: postgres` container, or staging) first. Destructive migrations (drop/rename) ship in two releases: additive + backfill first, removal after.
 - **Rollback:** immutable images tagged by SHA — rollback is redeploying the previous tag. A migration-dependent rollback needs the two-release pattern above; never `migrate down` in production against live data.

@@ -68,8 +68,8 @@ serendeva-platform/
 │   ├── pre-commit                     # lint-staged
 │   └── commit-msg                     # commitlint
 │
-├── docker-compose.yml                 # Local development stack
-├── docker-compose.prod.yml            # Production stack
+├── docker-compose.yml                 # Local dev stack — self-hosted Postgres + Redis (see TECH_STACK §2.1)
+├── docker-compose.prod.yml            # Production stack (incl. Postgres on Droplet A)
 ├── turbo.json                         # Turborepo pipeline config
 ├── pnpm-workspace.yaml                # pnpm workspace definition
 ├── package.json                       # Root package.json

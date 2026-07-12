@@ -411,7 +411,7 @@ __tests__/
 |---|---|
 | **Coverage Target** | ≥ 80% for services, ≥ 60% overall |
 | **Unit Tests** | Test business logic in isolation, mock dependencies |
-| **Integration Tests** | Use test database (Neon branching), test real DB operations |
+| **Integration Tests** | Use a disposable test database (a local/CI Postgres container), test real DB operations |
 | **E2E Tests** | Test full API flows with SuperTest |
 | **Naming** | `should [expected behavior] when [condition]` |
 | **AAA Pattern** | Arrange → Act → Assert |

@@ -47,7 +47,7 @@ Séréndeva follows a **Modular Monolith + one detached AI worker** topology (no
 │                      │     │                                      │
 │  ┌────────────────┐  │     │  ┌────────────┐  ┌───────────────┐  │
 │  │  PostgreSQL    │  │     │  │  Redis /   │  │  BullMQ       │  │
-│  │  (Neon)        │  │     │  │  Valkey    │  │  Job Queues   │  │
+│  │  (self-hosted) │  │     │  │  Valkey    │  │  Job Queues   │  │
 │  │  via Prisma    │  │     │  │            │  │               │  │
 │  └────────────────┘  │     │  └────────────┘  └───────┬───────┘  │
 │  ┌────────────────┐  │     │                          │          │
@@ -118,16 +118,15 @@ Both hosts share only three things: **Upstash Redis** (queue), **Cloudflare R2**
 
 ### 2.3 Data Layer
 
-#### PostgreSQL (Neon)
+#### PostgreSQL (self-hosted)
 
-**Why Neon:**
-- Serverless PostgreSQL — scales to zero when idle (cost savings)
-- Branch-per-PR for isolated testing environments
-- ACID-compliant transactions
-- Pay-per-compute model ideal for early-stage startups
-- ~$0/month on free tier → ~$19/month Pro for production
+**Why self-hosted PostgreSQL (for now):**
+- Runs in Docker — a **local Postgres** for development, a container on **Droplet A** for production. No managed-provider cold starts.
+- **Neon is dropped for the current phase:** its free-tier cold starts (300–800 ms on the first query after idle) made the dev loop sluggish and silently blew the latency budgets.
+- ACID-compliant transactions; full, unrestricted SQL and extension access.
+- Zero marginal cost at MVP (co-located on Droplet A); **revisit a managed Postgres** (e.g. DO Managed DB) at Stage 2 when read replicas + HA justify the ops trade-off (`TECH_STACK.md` §7.4).
 
-> **Operational gotchas (decided, not optional):** use the **pooled** connection string for the app and `DIRECT_URL` for migrations; in production **disable scale-to-zero** — cold starts add 300–800 ms to the first query and silently break the latency budgets. Details: `OPERATIONS_AND_RELIABILITY.md` §8.1.
+> **Operational gotchas (decided, not optional):** pin the Postgres major version and run it in Docker with a **persistent named volume** (never an anonymous volume — it silently discards data on container recreate); keep the data volume on encrypted disk. Size Prisma's pool below the server's `max_connections`. A single `DATABASE_URL` covers app + migrations; a PgBouncer pooler (and the `DIRECT_URL` split it requires) is a **later** add-on, not an MVP requirement. Details: `OPERATIONS_AND_RELIABILITY.md` §8.1.
 
 #### Cloudflare R2 (Object Storage)
 
@@ -304,9 +303,9 @@ Two **independent** DigitalOcean droplets, each deployed from its **own reposito
                   │                   │                                     │
                   ▼                   ▼                                     ▼
         ┌──────────────┐     ┌──────────────┐  ┌──────────────┐
-        │   Neon       │     │  Upstash     │  │ Cloudflare   │
-        │  PostgreSQL  │     │  Redis       │◀─┤     R2       │
-        │  (Managed)   │     │  (BullMQ)    │  │ (Object Store│
+        │  PostgreSQL  │     │  Upstash     │  │ Cloudflare   │
+        │ (self-hosted)│     │  Redis       │◀─┤     R2       │
+        │ (Droplet A)  │     │  (BullMQ)    │  │ (Object Store│
         └──────────────┘     └──────┬───────┘  └──────────────┘
                                     │  ▲
                                     └──┴──────────────────────────
@@ -406,7 +405,7 @@ User → "What should I wear tomorrow?"
 |---|---|---|
 | **API** | Single NestJS instance (Droplet A) | Horizontal scaling behind load balancer |
 | **Workers** | Single CPU FastAPI worker (Droplet B) | Scale Droplet B vertically → then multiple workers → then **on-demand GPU** droplet(s) for 3D |
-| **Database** | Neon free/pro tier | Neon scale tier with read replicas |
+| **Database** | Self-hosted Postgres on Droplet A (Docker) | Dedicated/managed Postgres with read replicas |
 | **Cache/Queue** | Upstash Redis (shared by both droplets) | Upstash Redis Pro / cluster |
 | **Storage** | Cloudflare R2 | R2 + CDN edge caching |
 | **Monitoring** | Basic logs | Prometheus + Grafana + Sentry |
