@@ -40,9 +40,9 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
 - [x] Vitest configured (unit response.util spec + health e2e)
 
-### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized**
-- [ ] App Router folder structure: landing, `(auth)` login/register, `(dashboard)` — bare placeholder pages (no real UI)
-- [ ] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client`; CSS Modules setup
+### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized** *(boot verified in 0.8)*
+- [x] App Router folder structure: landing, `(auth)` login/register, `(dashboard)` overview/catalog/[id]/analytics/settings/api-keys — bare placeholder pages
+- [x] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client` (`lib/api.ts`); CSS Modules setup
 - [-] Actual UI/screens — **deferred until designs are finalized**
 
 ### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized**
