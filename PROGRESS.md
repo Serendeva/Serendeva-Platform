@@ -19,9 +19,9 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Scaffold spec written + `PROGRESS.md` created + guide docs updated (CLAUDE.md, AGENT_GUIDELINES.md)
 
 ### 0.2 Foundation & tooling (root)
-- [ ] `pnpm-workspace.yaml`, `turbo.json`, root `package.json` (scripts + `packageManager: pnpm@9`)
-- [ ] `.nvmrc`, `.npmrc`, `.gitignore`, root `.env.example`
-- [ ] Husky (`pre-commit` → lint-staged) + `commit-msg` → commitlint; `commitlint.config.cjs`
+- [x] `pnpm-workspace.yaml`, `turbo.json`, root `package.json` (scripts + `packageManager: pnpm@9`), root `tsconfig.json`
+- [x] `.nvmrc`, `.npmrc` (hoisted for RN/Expo), `.gitignore`, root `.env.example`, `.prettierignore`, `CHANGELOG.md`, `LICENSE` (placeholder — choose license)
+- [x] Husky (`pre-commit` → lint-staged) + `commit-msg` → commitlint; `commitlint.config.cjs`
 
 ### 0.3 Shared packages
 - [ ] `@serendeva/config` — ESLint flat (base/nest/react/next), Prettier, tsconfig bases
@@ -40,13 +40,15 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [ ] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
 - [ ] Vitest configured (unit + e2e)
 
-### 0.5 apps/web — Next.js 15 (boots)
-- [ ] App Router: landing, `(auth)` login/register, `(dashboard)` stubs
-- [ ] TanStack Query provider wired to `@serendeva/api-client`; CSS Modules
+### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized**
+- [ ] App Router folder structure: landing, `(auth)` login/register, `(dashboard)` — bare placeholder pages (no real UI)
+- [ ] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client`; CSS Modules setup
+- [-] Actual UI/screens — **deferred until designs are finalized**
 
-### 0.6 apps/mobile — Expo SDK 53 (bundles)
-- [ ] Expo Router: `_layout`, `(auth)`, `(tabs)` stub screens
-- [ ] Zustand stores, `services/api.ts`, Metro workspace config
+### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized**
+- [ ] Expo Router folder structure: `_layout`, `(auth)`, `(tabs)` — bare placeholder screens (no real UI)
+- [ ] Runtime plumbing only: Zustand stores, `services/api.ts`, Metro workspace config
+- [-] Actual UI/screens — **deferred until designs are finalized**
 - [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
 
 ### 0.7 Docker / CI / hooks
