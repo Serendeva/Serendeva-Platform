@@ -1,0 +1,41 @@
+# Local development stack — self-hosted Postgres + Redis.
+#
+# Dev-only convenience: everything runs on one machine (localhost). In PRODUCTION,
+# Redis is Upstash (shared across the two droplets) and Postgres is a container on
+# Droplet A that the API alone reaches — the AI worker never connects to the DB
+# (SYSTEM_ARCHITECTURE.md §2.3). Start with: docker compose up -d
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-serendeva}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-serendeva}
+      POSTGRES_DB: ${POSTGRES_DB:-serendeva}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-serendeva}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+# Persistent NAMED volumes — never anonymous (they silently drop data on recreate).
+volumes:
+  postgres_data:
+  redis_data:

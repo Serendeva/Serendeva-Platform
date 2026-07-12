@@ -52,9 +52,10 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
 
 ### 0.7 Docker / CI / hooks
-- [ ] `docker-compose.yml` (`postgres:17` + `redis:7`) + `docker-compose.prod.yml`
-- [ ] `docker/*.Dockerfile` + `nginx/nginx.conf`
-- [ ] `.github/workflows/` (ci, deploy-api, deploy-web) + CODEOWNERS + issue/PR templates
+- [x] `docker-compose.yml` (`postgres:17` + `redis:7`, named volumes) + `docker-compose.prod.yml` (starting point)
+- [x] `docker/{api,web}.Dockerfile` + `nginx/nginx.conf` (starting points — image builds not verified this pass)
+- [x] `.github/workflows/` (ci with postgres+redis services; deploy-api/web stubs) + CODEOWNERS + PR/issue templates
+- [x] Husky hooks (done in 0.2)
 
 ### 0.8 Install & verify
 - [ ] `corepack enable` + `pnpm install` clean
