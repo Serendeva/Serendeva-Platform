@@ -31,14 +31,14 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] `@serendeva/api-client` — fetch client + query key factory + hook skeleton
 - [x] `@serendeva/ui` — placeholder (Tamagui deferred)
 
-### 0.4 apps/api — NestJS (boots)
-- [ ] `main.ts` + `app.module.ts` + global setup (helmet, CORS, ValidationPipe, Swagger, pino, throttler)
-- [ ] `common/` — transform interceptor (`{success,data,meta}`), all-exceptions filter, zod pipe, decorators, guards
-- [ ] `config/` typed config module
-- [ ] `infrastructure/` — live PrismaService; storage/queue/cache thin services
-- [ ] `health` module — `/health`, `/health/ready` (Postgres `SELECT 1` + Redis `PING`)
-- [ ] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
-- [ ] Vitest configured (unit + e2e)
+### 0.4 apps/api — NestJS (boots) *(files written; boot verified in 0.8)*
+- [x] `main.ts` + `app.module.ts` + global setup (helmet, CORS, ValidationPipe, Swagger, pino, throttler)
+- [x] `common/` — transform interceptor (`{success,data,meta}`, health bypassed), all-exceptions filter, zod pipe, decorators, guards, constants
+- [x] `config/` typed config module (app/database/redis/storage/jwt)
+- [x] `infrastructure/` — live PrismaService; storage/queue/cache thin services
+- [x] `health` module — `/health`, `/health/ready` (Postgres `SELECT 1` + Redis `PING`)
+- [x] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
+- [x] Vitest configured (unit response.util spec + health e2e)
 
 ### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized**
 - [ ] App Router folder structure: landing, `(auth)` login/register, `(dashboard)` — bare placeholder pages (no real UI)

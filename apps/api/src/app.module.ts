@@ -1,0 +1,74 @@
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { LoggerModule } from 'nestjs-pino';
+
+import { ConfigModule } from './config/config.module';
+import { PrismaModule } from './infrastructure/database/prisma.module';
+import { CacheModule } from './infrastructure/cache/cache.module';
+import { QueueModule } from './infrastructure/queue/queue.module';
+import { StorageModule } from './infrastructure/storage/storage.module';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { TransformInterceptor } from './common/interceptors/transform.interceptor';
+
+import { HealthModule } from './modules/health/health.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { UserModule } from './modules/user/user.module';
+import { WardrobeModule } from './modules/wardrobe/wardrobe.module';
+import { AvatarModule } from './modules/avatar/avatar.module';
+import { OutfitModule } from './modules/outfit/outfit.module';
+import { CalendarModule } from './modules/calendar/calendar.module';
+import { VendorModule } from './modules/vendor/vendor.module';
+import { AnalyticsModule } from './modules/analytics/analytics.module';
+import { SizeModule } from './modules/size/size.module';
+import { NotificationModule } from './modules/notification/notification.module';
+import { AdminModule } from './modules/admin/admin.module';
+
+@Module({
+  imports: [
+    ConfigModule,
+    LoggerModule.forRoot({
+      pinoHttp: {
+        transport:
+          process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
+        // Never log secrets or consumer-private data (SECURITY.md).
+        redact: [
+          'req.headers.authorization',
+          'req.headers.cookie',
+          'req.body.password',
+          'req.body.passwordHash',
+          '*.password',
+          '*.token',
+        ],
+      },
+    }),
+    // Default rate limit: 100 req / 60s (per-route overrides in modules).
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+
+    // Infrastructure (all @Global)
+    PrismaModule,
+    CacheModule,
+    QueueModule,
+    StorageModule,
+
+    // Feature modules
+    HealthModule,
+    AuthModule,
+    UserModule,
+    WardrobeModule,
+    AvatarModule,
+    OutfitModule,
+    CalendarModule,
+    VendorModule,
+    AnalyticsModule,
+    SizeModule,
+    NotificationModule,
+    AdminModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
+})
+export class AppModule {}
