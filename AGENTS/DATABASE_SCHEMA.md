@@ -48,7 +48,9 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // Prisma 7: the connection URL is NOT declared here. Migrations/CLI read it from
+  // `prisma.config.ts`; PrismaClient connects via the `@prisma/adapter-pg` driver
+  // adapter at runtime (the "pure TS engine"). See packages/database/src/client.ts.
 }
 
 // ============================================
@@ -198,7 +200,7 @@ model RefreshToken {
 model BodyMetrics {
   id            String   @id @default(cuid())
   userId        String   @unique
-  
+
   // Core measurements (in cm)
   height        Float?
   weight        Float?   // in kg
@@ -209,15 +211,15 @@ model BodyMetrics {
   armLength     Float?
   inseam        Float?
   neckCirc      Float?   // Neck circumference
-  
+
   // Foot
   footLength    Float?   // in cm
   footWidth     Float?
-  
+
   // Source
   source        String   @default("manual") // "manual" | "photo" | "scan"
   confidence    Float?   // 0-1, how confident we are in the measurements
-  
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -234,24 +236,24 @@ model Avatar {
   id          String       @id @default(cuid())
   userId      String       @unique
   status      AvatarStatus @default(PENDING)
-  
+
   // 3D asset — R2 object KEYS, not URLs (signed URLs are minted at read time; see §3.6)
   meshKey      String?     // GLB object key in R2
   thumbnailKey String?     // Preview image object key
-  
+
   // NOTE: source body photos are intentionally NOT stored here. Body photos are
   // transient (tmp/body-photos/…, destroyed after processing) per SRS FR-09.
   // See DATA_LIFECYCLE.md §1 — never add a body-photo column to this model.
-  
+
   // Metadata
   polyCount   Int?         // Number of polygons
   fileSize    Int?         // In bytes
-  
+
   // Processing
   jobId       String?
   errorMessage String?
   processedAt DateTime?
-  
+
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -268,38 +270,38 @@ model Garment {
   id          String         @id @default(cuid())
   userId      String
   status      GarmentStatus  @default(UPLOADING)
-  
+
   // Basic info
   name        String?        // User-provided or AI-generated
   category    GarmentCategory?
   style       GarmentStyle?
   season      Season[]
-  
+
   // Colors (detected by AI)
   primaryColor   String?     // Hex
   secondaryColor String?     // Hex
   colorPalette   String[]    // Array of hex codes
-  
+
   // Images — R2 object KEYS, not URLs (see §3.6)
   originalImageKey  String   // Raw upload (EXIF-stripped at ingestion — DATA_LIFECYCLE.md §2)
   processedImageKey String?  // Background removed
   thumbnailKey      String?  // Compressed thumbnail
-  
+
   // AI classification
   brand       String?
   fabric      String?        // "cotton", "polyester", etc.
   tags        String[]       // Free-form tags
-  
+
   // Processing
   jobId       String?
   errorMessage String?
   processedAt DateTime?
-  
+
   // Usage tracking
   wearCount   Int           @default(0)
   lastWornAt  DateTime?
   isFavorite  Boolean       @default(false)
-  
+
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 
@@ -318,20 +320,20 @@ model Garment {
 model GarmentMetadata {
   id          String   @id @default(cuid())
   garmentId   String   @unique
-  
+
   // AI-detected measurements (from flat-lay photo)
   lengthCm    Float?
   widthCm     Float?
   sleeveLenCm Float?
-  
+
   // Detected size label (if visible)
   sizeLabel   String?  // "M", "L", "XL", etc.
-  
+
   // Fabric properties (for physics simulation)
   fabricWeight    Float?  // g/m²
   stretchFactor   Float?  // 0-1
   drapeFactor     Float?  // 0-1
-  
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -343,14 +345,14 @@ model GarmentMetadata {
 model Garment3DAsset {
   id          String   @id @default(cuid())
   garmentId   String   @unique
-  
+
   meshKey     String   // GLB object key in R2
   textureKey  String?  // Texture image object key
   thumbnailKey String? // 3D preview thumbnail object key
-  
+
   polyCount   Int?
   fileSize    Int?     // In bytes
-  
+
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -369,16 +371,16 @@ model Outfit {
   name        String?
   source      OutfitSource @default(WARDROBE)
   occasion    Occasion?
-  
+
   // AI-generated score
   matchScore  Float?       // 0-100, how well items match
-  
+
   // Preview
   previewKey  String?      // Composite preview image object key (see §3.6)
-  
+
   isGenerated Boolean      @default(false) // AI-generated vs user-created
   isSaved     Boolean      @default(false) // User saved this suggestion
-  
+
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -396,7 +398,7 @@ model Outfit {
 model OutfitItem {
   id          String   @id @default(cuid())
   outfitId    String
-  
+
   // Either from wardrobe OR vendor catalog — EXACTLY one must be set.
   // Enforced by a DB CHECK constraint added via migration SQL:
   //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
@@ -406,13 +408,13 @@ model OutfitItem {
   // (and prune empty outfits) in the same service transaction.
   garmentId      String?
   catalogItemId  String?
-  
+
   // Position in outfit
   category    GarmentCategory
-  
+
   // Size recommendation (for vendor items)
   sizeRecommendation SizeRecommendation?
-  
+
   createdAt   DateTime @default(now())
 
   outfit      Outfit       @relation(fields: [outfitId], references: [id], onDelete: Cascade)
@@ -428,12 +430,12 @@ model OutfitSchedule {
   userId    String
   outfitId  String
   date      DateTime @db.Date
-  
+
   // Optional event link
   calendarEventId String?
-  
+
   notes     String?
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -454,7 +456,7 @@ model OutfitHistory {
   userId    String
   outfitId  String
   wornAt    DateTime @default(now())
-  
+
   // Optional feedback
   rating    Int?     // 1-5
   notes     String?
@@ -473,29 +475,29 @@ model OutfitHistory {
 model CalendarEvent {
   id            String    @id @default(cuid())
   userId        String
-  
+
   title         String
   description   String?
-  
+
   // When
   startAt       DateTime
   endAt         DateTime?
   isAllDay      Boolean   @default(false)
-  
+
   // Where
   location      String?
   latitude      Float?
   longitude     Float?
   isIndoor      Boolean?
-  
+
   // Context for outfit suggestions
   occasion      Occasion?
   dressCode     String?
-  
+
   // External sync
   googleEventId String?   // Google Calendar event ID
   timezone      String?   // IANA tz of the event (e.g. "Asia/Colombo") — required for correct outfit-day mapping
-  
+
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -511,14 +513,14 @@ model CalendarConnection {
   id           String   @id @default(cuid())
   userId       String   @unique
   provider     String   @default("google")
-  
+
   // OAuth tokens — encrypted at the application layer (AES-256-GCM, SECURITY.md §4.3)
   // before storage; these grant live access to the user's calendar.
   accessTokenEnc  String
   refreshTokenEnc String
   tokenExpiresAt  DateTime
   scope           String
-  
+
   lastSyncedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -535,10 +537,10 @@ model CalendarConnection {
 model UserPreference {
   id        String   @id @default(cuid())
   userId    String
-  
+
   key       String   // "preferred_styles", "disliked_colors", "favorite_brands"
   value     Json     // Flexible JSON storage
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -558,17 +560,17 @@ model Vendor {
   slug          String   @unique
   logoUrl       String?
   websiteUrl    String?
-  
+
   // Contact
   contactEmail  String
-  
+
   // Status
   isActive      Boolean  @default(true)
   isVerified    Boolean  @default(false)
-  
+
   // API access
   apiKeyHash    String?  @unique
-  
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -585,7 +587,7 @@ model VendorMember {
   userId    String   @unique
   vendorId  String
   role      Role     @default(VENDOR_MEMBER)
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -599,37 +601,37 @@ model VendorMember {
 model CatalogItem {
   id          String          @id @default(cuid())
   vendorId    String
-  
+
   // Product info
   name        String
   description String?
   category    GarmentCategory
   style       GarmentStyle?
-  
+
   // Pricing — NEVER Float for money (binary floats can't represent 19.99; sums drift)
   price       Decimal         @db.Decimal(10, 2)
   currency    String          @default("USD") // ISO 4217
-  
+
   // URLs / keys
   productUrl  String          // Redirect URL to the vendor's own site (external, stays a URL)
   imageKey    String          // R2 object key of the processed catalog image (see §3.6)
-  
+
   // Colors
   primaryColor String?
-  
+
   // Availability
   availableSizes String[]     // ["XS", "S", "M", "L", "XL"]
   inStock     Boolean         @default(true)
-  
+
   // Delivery
   estimatedDeliveryDays Int?  // Average delivery time
-  
+
   // Tracking — denormalized convenience counter only; the analytics source of
   // truth is CatalogEvent (impressions AND clicks), aggregated nightly.
   clickCount  Int             @default(0)
-  
+
   isActive    Boolean         @default(true)
-  
+
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -637,6 +639,7 @@ model CatalogItem {
   vendor      Vendor          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   asset3D     Catalog3DAsset?
   outfitItems OutfitItem[]
+  catalogEvents CatalogEvent[]
 
   @@index([vendorId, category])
   @@index([vendorId, isActive])
@@ -646,14 +649,14 @@ model CatalogItem {
 model Catalog3DAsset {
   id            String   @id @default(cuid())
   catalogItemId String   @unique
-  
+
   meshKey       String
   textureKey    String?
   thumbnailKey  String?
-  
+
   polyCount     Int?
   fileSize      Int?
-  
+
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -691,11 +694,11 @@ model SizeChart {
   id        String   @id @default(cuid())
   vendorId  String
   category  GarmentCategory
-  
+
   // Size mappings (JSON for flexibility)
   // Example: { "S": { "chest": 88, "waist": 72 }, "M": { "chest": 96, "waist": 80 } }
   sizeMap   Json
-  
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -708,14 +711,14 @@ model SizeChart {
 model SizeRecommendation {
   id            String   @id @default(cuid())
   outfitItemId  String   @unique
-  
+
   recommendedSize String  // "M", "L", etc.
   confidence      Float   // 0-1
   fitDescription  String? // "Slightly loose", "Perfect fit", "Tight around chest"
-  
+
   // Comparison
   alternativeSize String? // Next best size
-  
+
   createdAt DateTime @default(now())
 
   outfitItem OutfitItem @relation(fields: [outfitItemId], references: [id], onDelete: Cascade)
@@ -731,27 +734,27 @@ model ProcessingJob {
   id          String    @id @default(cuid())   // == BullMQ jobId (CONTRACTS_AND_EVENTS.md §2.2)
   type        String    // canonical job type from the registry: "garment:process", "body:measure", …
   status      JobStatus @default(QUEUED)      // terminal states are IMMUTABLE — transitions guarded (CONTRACTS_AND_EVENTS.md §4.3)
-  
+
   // Contract & tracing
   contractVersion String              // contract semver the payload was written against
   traceId         String?             // requestId of the originating HTTP request
-  
+
   // Input/output — rows pruned after 30 days (DATA_LIFECYCLE.md §3); payload may
   // reference sensitive context and must never outlive its usefulness
   payload     Json      // Job input data (asset references are R2 keys, never URLs)
   result      Json?     // Job output data
-  
+
   // Error tracking
   errorCode    String?  // worker error code namespace (CONTRACTS_AND_EVENTS.md §4.2)
   errorMessage String?
   attempts     Int      @default(0)
   maxAttempts  Int      @default(3)
-  
+
   // Timing
   queuedAt    DateTime  @default(now())
   startedAt   DateTime?
   completedAt DateTime?
-  
+
   // Reference
   userId      String?
   entityId    String?   // garmentId, avatarId, etc.
@@ -782,6 +785,7 @@ Size charts vary dramatically between vendors. Some have 5 sizes (XS–XL), othe
 ### 3.3 Why Separate 3D Asset Tables?
 
 Not every garment or catalog item will have a 3D asset (especially in Stage 1). Separating them:
+
 - Avoids nullable columns on the main table
 - Allows independent processing status
 - Makes it easy to add/replace 3D assets without touching the garment record
@@ -819,28 +823,28 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 
 ## 4. Indexes Strategy
 
-| Table | Index | Purpose |
-|---|---|---|
-| `garments` | `(userId, status)` | Filter user's garments by processing status |
-| `garments` | `(userId, category)` | Filter by clothing type |
-| `garments` | `(userId, lastWornAt)` | Sort by recency for recommendation algo |
-| `outfits` | `(userId, createdAt)` | Paginated outfit history |
-| `outfits` | `(userId, occasion)` | Filter by occasion type |
-| `outfit_schedules` | `(userId, date)` | Calendar view lookup |
-| `outfit_history` | `(userId, wornAt)` | Track wearing patterns |
-| `calendar_events` | `(userId, startAt)` | Upcoming events query |
-| `catalog_items` | `(vendorId, category)` | Vendor catalog browsing |
-| `catalog_events` | `(vendorId, occurredAt)` | Nightly analytics aggregation |
-| `processing_jobs` | `(status)` | Worker queue processing |
-| `processing_jobs` | `(entityType, entityId)` | Entity → job history lookups |
+| Table              | Index                    | Purpose                                     |
+| ------------------ | ------------------------ | ------------------------------------------- |
+| `garments`         | `(userId, status)`       | Filter user's garments by processing status |
+| `garments`         | `(userId, category)`     | Filter by clothing type                     |
+| `garments`         | `(userId, lastWornAt)`   | Sort by recency for recommendation algo     |
+| `outfits`          | `(userId, createdAt)`    | Paginated outfit history                    |
+| `outfits`          | `(userId, occasion)`     | Filter by occasion type                     |
+| `outfit_schedules` | `(userId, date)`         | Calendar view lookup                        |
+| `outfit_history`   | `(userId, wornAt)`       | Track wearing patterns                      |
+| `calendar_events`  | `(userId, startAt)`      | Upcoming events query                       |
+| `catalog_items`    | `(vendorId, category)`   | Vendor catalog browsing                     |
+| `catalog_events`   | `(vendorId, occurredAt)` | Nightly analytics aggregation               |
+| `processing_jobs`  | `(status)`               | Worker queue processing                     |
+| `processing_jobs`  | `(entityType, entityId)` | Entity → job history lookups                |
 
 ---
 
 ## 5. Data Migration Strategy
 
-1. **Always use Prisma Migrate** — application code never issues raw SQL. **One carve-out:** hand-written SQL is allowed *inside generated migration files* for things Prisma's DSL can't express — the `OutfitItem` XOR CHECK constraint and the case-insensitive email index (see `DATA_LIFECYCLE.md` §7). Use `prisma migrate dev --create-only`, edit, and comment the migration with a link to that section.
+1. **Always use Prisma Migrate** — application code never issues raw SQL. **One carve-out:** hand-written SQL is allowed _inside generated migration files_ for things Prisma's DSL can't express — the `OutfitItem` XOR CHECK constraint and the case-insensitive email index (see `DATA_LIFECYCLE.md` §7). Use `prisma migrate dev --create-only`, edit, and comment the migration with a link to that section.
 2. **Name migrations descriptively** — `add-garment-3d-assets`, not `migration-001`
 3. **Test migrations against a throwaway Postgres** (a CI `services: postgres` container or staging) before applying to production
 4. **Rollback plan** — destructive changes (drop/rename) ship in two releases: additive + backfill first, removal after (`OPERATIONS_AND_RELIABILITY.md` §10). Never `migrate down` against production data.
 5. **Data backfill** — write idempotent scripts for data transformations
-6. **Connection strings** — a single `DATABASE_URL` serves both the app and migrations on self-hosted Postgres. Add a separate `DIRECT_URL` only if a PgBouncer pooler is introduced later (`OPERATIONS_AND_RELIABILITY.md` §8.1)
+6. **Connection strings (Prisma 7)** — migrations/CLI read `DATABASE_URL` from `prisma.config.ts`; the app connects through the `@prisma/adapter-pg` driver adapter built from `DATABASE_URL` (`packages/database/src/client.ts`). One `DATABASE_URL` covers both; add a pooler / separate direct URL only if PgBouncer is introduced later (`OPERATIONS_AND_RELIABILITY.md` §8.1)

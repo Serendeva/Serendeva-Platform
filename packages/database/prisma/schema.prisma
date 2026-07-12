@@ -6,7 +6,8 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
+  // Prisma 7: the connection URL lives in prisma.config.ts (migrations) and is
+  // supplied to PrismaClient via a driver adapter at runtime (see src/client.ts).
 }
 
 // ============================================
@@ -595,6 +596,7 @@ model CatalogItem {
   vendor      Vendor          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
   asset3D     Catalog3DAsset?
   outfitItems OutfitItem[]
+  catalogEvents CatalogEvent[]
 
   @@index([vendorId, category])
   @@index([vendorId, isActive])

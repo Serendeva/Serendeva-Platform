@@ -4,7 +4,9 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-07-12 · **Current phase:** Phase 0 — Monorepo scaffold · **Branch:** `develop`
+**Last updated:** 2026-07-12 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 next · **Branch:** `develop`
+
+> **Phase 0 verified:** `pnpm install && docker compose up -d && pnpm db:migrate && pnpm dev` yields a booting API (`/health` green, DB+Redis reachable), a building web portal (10 routes), and a bundling mobile app, with the full 23-table schema migrated + seeded. lint/typecheck/build/test all green.
 
 **Legend:** `[ ]` todo · `[~]` in progress · `[x]` done & verified · `[-]` deferred / out of scope for now
 
@@ -15,23 +17,27 @@
 Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 
 ### 0.1 Docs & tracking
+
 - [x] Adopt local self-hosted Postgres (dev + prod) — docs updated, merged to `main`
 - [x] Scaffold spec written + `PROGRESS.md` created + guide docs updated (CLAUDE.md, AGENT_GUIDELINES.md)
 
 ### 0.2 Foundation & tooling (root)
+
 - [x] `pnpm-workspace.yaml`, `turbo.json`, root `package.json` (scripts + `packageManager: pnpm@9`), root `tsconfig.json`
 - [x] `.nvmrc`, `.npmrc` (hoisted for RN/Expo), `.gitignore`, root `.env.example`, `.prettierignore`, `CHANGELOG.md`, `LICENSE` (placeholder — choose license)
 - [x] Husky (`pre-commit` → lint-staged) + `commit-msg` → commitlint; `commitlint.config.cjs`
 
 ### 0.3 Shared packages
+
 - [x] `@serendeva/config` — ESLint flat (base/nest/react/next), Prettier, tsconfig bases
 - [x] `@serendeva/types` — Zod schemas + `enums.ts` (const objects) + `contracts.ts` (cross-repo, `contractVersion`) + `api.ts` envelope
-- [x] `@serendeva/database` — **full Prisma schema** from `DATABASE_SCHEMA.md` (32 models/enums), client export, `seed.ts` *(migration verified in 0.8)*
+- [x] `@serendeva/database` — **full Prisma schema** from `DATABASE_SCHEMA.md` (32 models/enums), client export, `seed.ts` _(migration verified in 0.8)_
 - [x] `@serendeva/utils`
 - [x] `@serendeva/api-client` — fetch client + query key factory + hook skeleton
 - [x] `@serendeva/ui` — placeholder (Tamagui deferred)
 
-### 0.4 apps/api — NestJS (boots) *(files written; boot verified in 0.8)*
+### 0.4 apps/api — NestJS (boots) _(files written; boot verified in 0.8)_
+
 - [x] `main.ts` + `app.module.ts` + global setup (helmet, CORS, ValidationPipe, Swagger, pino, throttler)
 - [x] `common/` — transform interceptor (`{success,data,meta}`, health bypassed), all-exceptions filter, zod pipe, decorators, guards, constants
 - [x] `config/` typed config module (app/database/redis/storage/jwt)
@@ -40,30 +46,34 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Module stubs registered: auth, user, wardrobe, avatar, outfit, calendar, vendor, analytics, size, notification, admin
 - [x] Vitest configured (unit response.util spec + health e2e)
 
-### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized** *(boot verified in 0.8)*
+### 0.5 apps/web — Next.js 15 (boots) — **placeholders only, UI not finalized** _(boot verified in 0.8)_
+
 - [x] App Router folder structure: landing, `(auth)` login/register, `(dashboard)` overview/catalog/[id]/analytics/settings/api-keys — bare placeholder pages
 - [x] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client` (`lib/api.ts`); CSS Modules setup
 - [-] Actual UI/screens — **deferred until designs are finalized**
 
-### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized** *(typecheck/bundle verified in 0.8)*
+### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized** _(typecheck/bundle verified in 0.8)_
+
 - [x] Expo Router folder structure: `_layout`, `(auth)` login/register, `(tabs)` wardrobe/outfits/try-on/calendar/profile — bare placeholder screens
 - [x] Runtime plumbing only: Zustand stores (auth/ui), `services/api.ts`, Metro workspace config, babel/app.json
 - [-] Actual UI/screens — **deferred until designs are finalized**
 - [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
 
 ### 0.7 Docker / CI / hooks
+
 - [x] `docker-compose.yml` (`postgres:17` + `redis:7`, named volumes) + `docker-compose.prod.yml` (starting point)
 - [x] `docker/{api,web}.Dockerfile` + `nginx/nginx.conf` (starting points — image builds not verified this pass)
 - [x] `.github/workflows/` (ci with postgres+redis services; deploy-api/web stubs) + CODEOWNERS + PR/issue templates
 - [x] Husky hooks (done in 0.2)
 
 ### 0.8 Install & verify
-- [ ] `corepack enable` + `pnpm install` clean
-- [ ] `docker compose up -d postgres redis`; `pnpm db:generate` + `pnpm db:migrate` + `pnpm db:seed`
-- [ ] API boots; `GET /health` + `/health/ready` return ok
-- [ ] Web boots (`next dev`)
-- [ ] Mobile: typecheck + Metro bundle OK (simulator not run in this env)
-- [ ] `pnpm lint`, `pnpm build`, `pnpm test` green
+
+- [x] `pnpm install` clean (1377 pkgs; pnpm 9.12.3 via user-local install — corepack couldn't symlink to /usr/bin)
+- [x] `docker compose up -d postgres redis` (both healthy); `prisma generate` + `migrate` (init + hand-written CHECK/index) + `seed` (23 tables, XOR constraint, `lower(email)` unique index, 2 seed users)
+- [x] API boots; `GET /health` → `{status:"ok"}`, `/health/ready` → db+redis true, 404 → error envelope, `/docs` Swagger up
+- [x] Web builds (`next build`, all 10 routes prerendered)
+- [x] Mobile: typecheck ✓ + Metro bundle ✓ (985 modules → iOS Hermes bundle; simulator not run in this env)
+- [x] `pnpm lint` (12/12), `pnpm typecheck` (12/12), `pnpm build` (7/7), `pnpm test` (5/5: unit + e2e) green
 
 **Phase 0 exit criteria:** `pnpm install && docker compose up -d && pnpm db:migrate && pnpm dev` yields a booting API (+ `/health`), a booting web portal, and a bundling mobile app, with the full schema migrated.
 
@@ -95,3 +105,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 ## Changelog
 
 - **2026-07-12** — Switched dev/prod DB to self-hosted Postgres (merged to `main`). Started Phase 0 scaffold on `develop`: wrote design spec, created this tracker, updated guide docs.
+- **2026-07-12** — **Phase 0 complete & verified.** Scaffolded foundation, 6 shared packages, NestJS API (boots to `/health`), Next.js web (placeholders), Expo mobile (placeholders), Docker/CI/hooks. Installed, migrated the full schema, and verified lint/typecheck/build/test + live health checks.
+  - **Prisma 7 note:** the doc's classic `datasource { url }` is gone in Prisma 7 — connection URL now lives in `packages/database/prisma.config.ts`, and `PrismaClient` uses the **`@prisma/adapter-pg` driver adapter** (the "pure TS engine"). `DATABASE_SCHEMA.md` updated to match.
+  - **Schema fix:** added the missing `CatalogItem ↔ CatalogEvent` back-relation (the doc's schema failed Prisma validation without it).
+  - **Follow-ups (not blocking):** Dockerfile image builds not yet verified; choose a real LICENSE; enable GitHub branch protection + real CODEOWNERS; upgrade to newer framework majors (Next 16 / Expo 57) if desired.
