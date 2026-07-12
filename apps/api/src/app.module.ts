@@ -29,8 +29,7 @@ import { AdminModule } from './modules/admin/admin.module';
     ConfigModule,
     LoggerModule.forRoot({
       pinoHttp: {
-        transport:
-          process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
+        transport: process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
         // Never log secrets or consumer-private data (SECURITY.md).
         redact: [
           'req.headers.authorization',

@@ -4,10 +4,7 @@ export function success<T>(data: T, meta?: SuccessResponse<T>['meta']): SuccessR
   return meta ? { success: true, data, meta } : { success: true, data };
 }
 
-export function paginated<T>(
-  data: T,
-  pagination: PaginationMeta,
-): SuccessResponse<T> {
+export function paginated<T>(data: T, pagination: PaginationMeta): SuccessResponse<T> {
   return { success: true, data, meta: { pagination } };
 }
 

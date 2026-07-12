@@ -13,6 +13,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build & push web image
-        run: echo "TODO: docker build -f docker/web.Dockerfile . && push to registry"
+        run: |
+          echo "TODO: docker build -f docker/web.Dockerfile . && push to registry"
       - name: Deploy to Droplet A
-        run: echo "TODO: pull image + health-checked container swap behind Nginx"
+        run: |
+          echo "TODO: pull image + health-checked container swap behind Nginx"

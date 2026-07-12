@@ -9,3 +9,8 @@ pnpm-lock.yaml
 packages/database/generated
 packages/database/prisma/migrations
 CHANGELOG.md
+.claude
+next-env.d.ts
+
+# Markdown docs are hand-maintained (AGENTS specs, PROGRESS, READMEs) — not auto-formatted.
+**/*.md
