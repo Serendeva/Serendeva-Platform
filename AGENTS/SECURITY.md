@@ -168,7 +168,7 @@ export class RolesGuard implements CanActivate {
 │          Consumer Data Space            │
 │                                          │
 │  body_metrics table                      │
-│  ├── Encrypted at rest (Neon AES-256)   │
+│  ├── Encrypted at rest (disk-level)     │
 │  ├── App-layer scoping: EVERY query     │
 │  │   filters by the JWT's userId        │
 │  ├── Access: only user's own records    │
@@ -207,7 +207,7 @@ export class RolesGuard implements CanActivate {
 | Layer | Method |
 |---|---|
 | **In Transit** | TLS 1.3 (enforced via Nginx + Cloudflare) |
-| **At Rest (DB)** | Neon's built-in encryption (AES-256) |
+| **At Rest (DB)** | Full-disk / volume encryption on the Postgres host (LUKS or the DO volume's at-rest encryption) — Postgres stores plaintext on an encrypted disk. *(Was Neon's built-in AES-256; self-hosting moves this responsibility to the host.)* |
 | **At Rest (Storage)** | Cloudflare R2 built-in encryption |
 | **Sensitive Fields** | Node's built-in `crypto` (AES-256-GCM, key from env `FIELD_ENCRYPTION_KEY`, per-value random IV) — applied to **OAuth tokens** (`CalendarConnection`) at MVP. *(There is no official `@nestjs/crypto` package — earlier drafts citing it were wrong.)* |
 | **Body metrics** | **Deliberate decision:** stored as plain numeric columns, protected by disk-level encryption + strict app-layer scoping + the vendor-isolation boundary — NOT app-layer encrypted at MVP, because encrypted floats can't be range-queried (size matching is the core feature) and the key would sit in the same process anyway. Revisit if compliance demands it; the mitigation is isolation, not ciphertext. |
@@ -284,7 +284,7 @@ Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and r
 |---|---|
 | **Queue access** | Both droplets authenticate to **Upstash Redis** with its TLS endpoint + token; the token is never shipped to clients. Rotate on staff change. |
 | **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs and is IP/network-restricted where possible. |
-| **No direct DB access from worker** | The worker does **not** hold Neon credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
+| **No direct DB access from worker** | The worker does **not** hold database credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
 | **Asset access** | The worker uses **scoped R2 credentials** limited to the asset prefixes it needs (`garments/*`, `avatars/*`), not full-bucket admin keys. |
 | **Least privilege** | Worker droplet firewall: outbound to Upstash/R2/API only; inbound SSH (key-only) from admin IPs. No public inbound app port unless the signed callback model is inverted. |
 | **Secret isolation** | The two repos have **independent secret stores** (GitHub Environments / DO app-level env). A leak in one repo does not expose the other's full secret set; only the shared `INTERNAL_SERVICE_SECRET` and Upstash/R2 tokens overlap. |
@@ -296,7 +296,7 @@ Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and r
 # Use DigitalOcean environment variables for production
 # Use Doppler or similar for team secret sharing
 
-DATABASE_URL=postgresql://...     # Neon connection string
+DATABASE_URL=postgresql://...     # self-hosted Postgres connection string
 REDIS_URL=redis://...             # Upstash connection string
 JWT_SECRET=<256-bit random>       # Generated via crypto.randomBytes(32)
 JWT_REFRESH_SECRET=<256-bit>      
@@ -338,5 +338,5 @@ R2_ENDPOINT=...
 1. **Detection** — Sentry alerts on unusual error patterns, rate limit triggers
 2. **Containment** — Automated token revocation, IP blocking via Cloudflare
 3. **Investigation** — Structured logging with correlation IDs for request tracing
-4. **Recovery** — Database point-in-time recovery (Neon), R2 versioning
+4. **Recovery** — Restore from the latest Postgres backup (`pg_dump`/PITR, `OPERATIONS_AND_RELIABILITY.md` §10), R2 versioning
 5. **Post-mortem** — Document and update security measures

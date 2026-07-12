@@ -69,7 +69,7 @@ const DEFAULT_JOB_OPTIONS = {
 **Hard rules:**
 - Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
 - Payloads must stay **< 100 KB**. If the input snapshot is bigger (large wardrobes in `outfit:recommend`), the API writes it to `tmp/jobs/{jobId}/input.json` in R2 and the payload carries `{ "inputKey": "tmp/jobs/…" }` instead.
-- The worker never reads Neon. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
+- The worker never reads the database. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
 
 ### 3.2 `garment:process`
 

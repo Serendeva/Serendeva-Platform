@@ -23,7 +23,7 @@
 | **Framework** | **NestJS** (TypeScript) | Modular architecture, built-in DI, guards, interceptors, pipes. Enterprise-grade for our domain complexity. |
 | **Runtime** | **Node.js 22 LTS** | Latest LTS with native ESM, improved performance. |
 | **ORM** | **Prisma 7** | Schema-first, excellent DX, auto-generated types, Prisma Studio for debugging. Pure TS engine in v7 closes perf gap with Drizzle. |
-| **Database** | **Neon PostgreSQL** | Serverless Postgres, scales to zero, branch-per-PR, ACID-compliant, $0 free tier. |
+| **Database** | **Self-hosted PostgreSQL 17** | Runs in Docker — local Postgres for dev, a container on Droplet A for prod. ACID-compliant, full SQL, no managed-provider cold starts. **Neon is dropped for now** — its free-tier cold starts made the dev loop sluggish; revisit a managed Postgres (e.g. DO Managed DB) if the ops burden outgrows the savings. |
 | **Cache/Queue** | **Upstash Redis** | Serverless Redis, pay-per-request, BullMQ-compatible, global replication. |
 | **Job Queue** | **BullMQ** | Mature, Redis-backed, supports priority queues, retries, dead letter queues. |
 | **Validation** | **Zod** (shared) + **`nestjs-zod`** DTOs | Zod schemas in `@serendeva/types` are the single source; DTO classes are derived via `createZodDto` so validation rules are never duplicated (see `CODE_STANDARDS.md` §2.2). |
@@ -127,7 +127,7 @@ We evaluated both extensively:
 
 | Service | Provider | Cost | Purpose |
 |---|---|---|---|
-| **Database** | Neon PostgreSQL | Free → $19/mo | Primary database |
+| **Database** | Self-hosted PostgreSQL (Docker) | $0 (runs on Droplet A) | Primary database |
 | **Redis** | Upstash | Free → $10/mo | Cache + BullMQ queues |
 | **Object Storage** | Cloudflare R2 | ~$0.015/GB | 2D/3D asset storage (zero egress) |
 | **Auth (Optional)** | In-house JWT | $0 | Custom JWT auth (no external provider needed) |
@@ -181,7 +181,7 @@ We evaluated both extensively:
 |---|---|---|
 | Droplet A — App | Basic 2 vCPU / 4GB (NestJS + Next.js + Nginx) | ~$24/mo |
 | Droplet B — AI Worker | Basic 2 vCPU / 4GB, **CPU-only** | ~$24/mo |
-| Neon PostgreSQL | Free | $0 |
+| PostgreSQL (self-hosted, Docker on Droplet A) | included in droplet | $0 |
 | Upstash Redis | Free | $0 |
 | Cloudflare R2 (~10GB) | zero egress | ~$0.15 |
 | Domain + SSL (Cloudflare) | — | ~$10/yr |
@@ -195,11 +195,13 @@ We evaluated both extensively:
 |---|---|---|
 | Droplet A — App | General Purpose 2 vCPU / 8GB | ~$63/mo |
 | Droplet B — AI Worker | **CPU-Optimized 4 vCPU / 8GB** (dedicated cores for inference) | ~$84/mo |
-| Neon PostgreSQL | Pro | ~$19/mo |
+| PostgreSQL (self-hosted, Docker on Droplet A) | included in droplet | $0 |
 | Upstash Redis | Pay-as-you-go | ~$10/mo |
 | Cloudflare R2 (~100GB) | — | ~$1.50/mo |
 | Sentry | Free tier | $0 |
-| **Total** | | **~$178/mo** |
+| **Total** | | **~$159/mo** |
+
+> Co-locating Postgres on Droplet A is fine at MVP scale, but it competes with the API/Nginx for RAM and I/O. When DB load starts contending with request latency (watch p95 + disk I/O), move Postgres to its own volume/droplet or a **managed Postgres** — this is the "revisit Neon/DO Managed DB" point, budgeted at Stage 2 (§7.4).
 
 ### 7.3 Droplet Recommendation for the AI Worker (Droplet B)
 
@@ -226,8 +228,10 @@ We evaluated both extensively:
 | Droplet A — App | General Purpose 4 vCPU / 16GB | ~$126/mo |
 | Droplet B — AI Worker | CPU-Optimized 8 vCPU / 16GB | ~$168/mo |
 | GPU (on-demand burst) | ~$0.76/GPU/hr, powered down between jobs | ~$30–120/mo (usage-based) |
-| Neon PostgreSQL | Scale | ~$69/mo |
+| PostgreSQL — dedicated (DO Managed DB or DB droplet) + read replica | 2–4 vCPU / 8GB | ~$60/mo |
 | Upstash Redis | Pro | ~$30/mo |
 | Cloudflare R2 (~1TB) | — | ~$15/mo |
 | External APIs (FIM infra, size, email) | — | ~$50–200/mo |
-| **Total** | | **~$488–728/mo** (scales with usage) |
+| **Total** | | **~$479–719/mo** (scales with usage) |
+
+> At Stage 2, co-locating Postgres on the app droplet no longer holds — HA + read replicas justify moving off it. This is where a **managed Postgres** (revisiting the Neon decision, or DO Managed DB) becomes the pragmatic choice.

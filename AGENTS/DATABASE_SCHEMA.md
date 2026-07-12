@@ -840,7 +840,7 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 
 1. **Always use Prisma Migrate** — application code never issues raw SQL. **One carve-out:** hand-written SQL is allowed *inside generated migration files* for things Prisma's DSL can't express — the `OutfitItem` XOR CHECK constraint and the case-insensitive email index (see `DATA_LIFECYCLE.md` §7). Use `prisma migrate dev --create-only`, edit, and comment the migration with a link to that section.
 2. **Name migrations descriptively** — `add-garment-3d-assets`, not `migration-001`
-3. **Test migrations on Neon branch** before applying to production
+3. **Test migrations against a throwaway Postgres** (a CI `services: postgres` container or staging) before applying to production
 4. **Rollback plan** — destructive changes (drop/rename) ship in two releases: additive + backfill first, removal after (`OPERATIONS_AND_RELIABILITY.md` §10). Never `migrate down` against production data.
 5. **Data backfill** — write idempotent scripts for data transformations
-6. **Connection strings** — pooled `DATABASE_URL` for the app, `DIRECT_URL` for migrations (Neon/PgBouncer requirement, `OPERATIONS_AND_RELIABILITY.md` §8.1)
+6. **Connection strings** — a single `DATABASE_URL` serves both the app and migrations on self-hosted Postgres. Add a separate `DIRECT_URL` only if a PgBouncer pooler is introduced later (`OPERATIONS_AND_RELIABILITY.md` §8.1)
