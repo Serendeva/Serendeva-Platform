@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "Séréndeva",
+    "slug": "serendeva",
+    "scheme": "serendeva",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": { "supportsTablet": true },
+    "android": { "package": "com.serendeva.app" },
+    "web": { "bundler": "metro", "output": "static" },
+    "plugins": ["expo-router"]
+  }
+}

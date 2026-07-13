@@ -1,0 +1,202 @@
+import { z } from 'zod';
+import { GARMENT_CATEGORY, GARMENT_STYLE, OCCASION, OUTFIT_SOURCE } from './enums';
+
+/**
+ * CROSS-REPO CONTRACT — the single source of truth shared with `serendeva-ai`
+ * (compiled to JSON Schema in CI → generated into Pydantic there).
+ *
+ * Mirrors AGENTS/CONTRACTS_AND_EVENTS.md. NEVER change a payload shape without
+ * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
+ * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
+ */
+export const CONTRACT_VERSION = '1.0.0' as const;
+
+// ── Queues & job types (registry §2) ────────────────────────────────────────
+export const QUEUE_NAMES = {
+  GARMENT: 'garment',
+  BODY: 'body',
+  AVATAR: 'avatar',
+  OUTFIT: 'outfit',
+  CATALOG: 'catalog',
+  PLATFORM: 'platform',
+} as const;
+export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];
+
+export const JOB_TYPES = {
+  GARMENT_PROCESS: 'garment:process',
+  GARMENT_GENERATE_3D: 'garment:generate-3d',
+  BODY_MEASURE: 'body:measure',
+  AVATAR_GENERATE: 'avatar:generate',
+  OUTFIT_RECOMMEND: 'outfit:recommend',
+  CATALOG_PROCESS: 'catalog:process',
+  // platform queue (never leaves the API)
+  USER_PURGE: 'user:purge',
+  ASSETS_SWEEP_ORPHANS: 'assets:sweep-orphans',
+  JOBS_PRUNE: 'jobs:prune',
+  EMAIL_SEND: 'email:send',
+} as const;
+export type JobType = (typeof JOB_TYPES)[keyof typeof JOB_TYPES];
+
+/** Default BullMQ job options — set once in QueueService (registry §2.2). */
+export const DEFAULT_JOB_OPTIONS = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 5_000 },
+  removeOnComplete: { age: 3600, count: 1000 },
+  removeOnFail: { age: 7 * 24 * 3600 },
+} as const;
+
+// ── WebSocket events (registry §5) ──────────────────────────────────────────
+export const WS_EVENTS = {
+  JOB_PROGRESS: 'job:progress',
+  JOB_COMPLETED: 'job:completed',
+  JOB_FAILED: 'job:failed',
+  OUTFIT_SUGGESTED: 'outfit:suggested',
+  NOTIFICATION: 'notification',
+} as const;
+export type WsEvent = (typeof WS_EVENTS)[keyof typeof WS_EVENTS];
+
+// ── Worker error codes (registry §4.2) ──────────────────────────────────────
+export const WORKER_ERROR_CODES = [
+  'BG_REMOVAL_FAILED',
+  'CLASSIFICATION_LOW_CONFIDENCE',
+  'LANDMARKS_NOT_FOUND',
+  'REFERENCE_OBJECT_NOT_FOUND',
+  'MESH_GENERATION_FAILED',
+  'INPUT_ASSET_MISSING',
+  'CONTRACT_VERSION_MISMATCH',
+] as const;
+export type WorkerErrorCode = (typeof WORKER_ERROR_CODES)[number];
+
+// ── Job payload envelope (registry §3.1) ────────────────────────────────────
+export const jobEnvelopeSchema = z.object({
+  contractVersion: z.string(),
+  jobId: z.string(),
+  traceId: z.string(),
+  userId: z.string().nullable(),
+  enqueuedAt: z.string().datetime(),
+  data: z.unknown(),
+});
+export type JobEnvelope<TData = unknown> = Omit<z.infer<typeof jobEnvelopeSchema>, 'data'> & {
+  data: TData;
+};
+
+// ── Per-job DATA schemas (platform → worker) ────────────────────────────────
+export const garmentProcessDataSchema = z.object({
+  garmentId: z.string(),
+  originalImageKey: z.string(),
+  options: z.object({ generate3d: z.boolean().default(false) }).default({ generate3d: false }),
+});
+export type GarmentProcessData = z.infer<typeof garmentProcessDataSchema>;
+
+export const bodyMeasureDataSchema = z.object({
+  frontPhotoKey: z.string(),
+  sidePhotoKey: z.string(),
+  referenceObject: z.enum(['A4_PAPER', 'CREDIT_CARD', 'NONE']),
+  declaredHeightCm: z.number().positive().nullable(),
+});
+export type BodyMeasureData = z.infer<typeof bodyMeasureDataSchema>;
+
+export const avatarGenerateDataSchema = z.object({
+  avatarId: z.string(),
+  measurements: z.record(z.string(), z.number()),
+  skinTone: z.string().nullable(),
+  bodyPhotoKeys: z.array(z.string()).nullable(),
+});
+export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
+
+export const outfitRecommendDataSchema = z.object({
+  requestType: z.enum(['DAILY', 'EVENT']),
+  date: z.string(),
+  occasion: z.nativeEnum(OCCASION).nullable(),
+  calendarEventId: z.string().nullable(),
+  weather: z
+    .object({ tempC: z.number(), condition: z.string(), isDaytime: z.boolean() })
+    .nullable(),
+  constraints: z.object({
+    includeVendorItems: z.boolean(),
+    budget: z.number().nullable(),
+    currency: z.string(),
+    maxResults: z.number().int().positive(),
+  }),
+  // Trimmed projections — the worker never queries the DB (registry §3.6).
+  user: z.record(z.string(), z.unknown()),
+  garments: z.array(z.record(z.string(), z.unknown())),
+  recentOutfits: z.array(z.record(z.string(), z.unknown())),
+  catalogCandidates: z.array(z.record(z.string(), z.unknown())).default([]),
+});
+export type OutfitRecommendData = z.infer<typeof outfitRecommendDataSchema>;
+
+// ── Per-job RESULT schemas (worker → platform) ──────────────────────────────
+export const garmentProcessResultSchema = z.object({
+  processedImageKey: z.string(),
+  thumbnailKey: z.string(),
+  classification: z.object({
+    category: z.nativeEnum(GARMENT_CATEGORY),
+    style: z.nativeEnum(GARMENT_STYLE).nullable(),
+    primaryColor: z.string(),
+    secondaryColor: z.string().nullable(),
+    colorPalette: z.array(z.string()),
+    fabric: z.string().nullable(),
+    tags: z.array(z.string()),
+    confidence: z.number().min(0).max(1),
+  }),
+  detectedMeasurements: z
+    .object({
+      lengthCm: z.number(),
+      widthCm: z.number(),
+      sleeveLenCm: z.number().nullable(),
+      sizeLabel: z.string().nullable(),
+    })
+    .nullable(),
+});
+export type GarmentProcessResult = z.infer<typeof garmentProcessResultSchema>;
+
+export const outfitRecommendResultSchema = z.object({
+  outfits: z.array(
+    z.object({
+      matchScore: z.number(),
+      occasion: z.nativeEnum(OCCASION).nullable(),
+      source: z.nativeEnum(OUTFIT_SOURCE),
+      items: z.array(
+        z.object({
+          garmentId: z.string().nullable(),
+          catalogItemId: z.string().nullable(),
+          category: z.nativeEnum(GARMENT_CATEGORY),
+        }),
+      ),
+      reasoning: z.string(), // REQUIRED — SRS NFR-28 explainability
+    }),
+  ),
+  modelVersion: z.string(),
+});
+export type OutfitRecommendResult = z.infer<typeof outfitRecommendResultSchema>;
+
+// ── Result envelope (registry §4.2) ─────────────────────────────────────────
+export const resultEnvelopeSchema = z.object({
+  contractVersion: z.string(),
+  jobId: z.string(),
+  type: z.string(),
+  status: z.enum(['COMPLETED', 'FAILED']),
+  entityId: z.string().nullable(),
+  result: z.unknown().nullable(),
+  error: z
+    .object({
+      code: z.string(),
+      message: z.string(),
+      retryable: z.boolean(),
+    })
+    .nullable(),
+  startedAt: z.string().datetime(),
+  finishedAt: z.string().datetime(),
+  workerVersion: z.string(),
+});
+export type ResultEnvelope = z.infer<typeof resultEnvelopeSchema>;
+
+// ── WebSocket payloads (registry §5) ────────────────────────────────────────
+export const wsJobCompletedSchema = z.object({
+  jobId: z.string(),
+  type: z.string(),
+  entityId: z.string().nullable(),
+  result: z.unknown(),
+});
+export type WsJobCompleted = z.infer<typeof wsJobCompletedSchema>;

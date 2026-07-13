@@ -1,0 +1,16 @@
+node_modules
+dist
+build
+.next
+.turbo
+.expo
+coverage
+pnpm-lock.yaml
+packages/database/generated
+packages/database/prisma/migrations
+CHANGELOG.md
+.claude
+next-env.d.ts
+
+# Markdown docs are hand-maintained (AGENTS specs, PROGRESS, READMEs) — not auto-formatted.
+**/*.md

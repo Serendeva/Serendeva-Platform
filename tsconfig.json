@@ -1,0 +1,8 @@
+{
+  "//": "Root tsconfig for editors. Each workspace package/app has its own tsconfig that extends @serendeva/config.",
+  "extends": "./packages/config/typescript/base.json",
+  "compilerOptions": {
+    "noEmit": true
+  },
+  "exclude": ["node_modules", "dist", ".next", ".expo", ".turbo"]
+}

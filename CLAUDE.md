@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Current State
 
-**This repo currently contains only documentation — no application code has been scaffolded yet.** The `apps/`, `packages/`, and config files described in the docs are the *intended* structure. When asked to build features, you are bootstrapping this monorepo from the specs in `AGENTS/`, not modifying existing code. Read the relevant `AGENTS/*.md` before scaffolding anything.
+**The monorepo is being scaffolded (Phase 0).** `PROGRESS.md` at the repo root is the **source of truth for what actually exists right now** vs. what is still planned — read it first, and **keep it current** (tick boxes only when done *and* verified, add a dated Changelog line). The `AGENTS/` docs describe the *intended* end state; where reality and docs differ, `PROGRESS.md` says where we are. When building, bootstrap from the specs in `AGENTS/` and follow the layer order in `PROGRESS.md`. Read the relevant `AGENTS/*.md` before scaffolding anything.
 
 ## Authoritative Documentation
 
@@ -62,6 +62,7 @@ Adding a Prisma model: edit `packages/database/prisma/schema.prisma` → `npx pr
 
 These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINES.md` §2 and `AGENTS/CODE_STANDARDS.md`.
 
+- **Track progress:** `PROGRESS.md` is the living tracker. Before starting, find the next unchecked item there; after finishing a unit of work, tick its box (only when verified) and add a dated Changelog line. Don't let it drift from reality.
 - **Layering:** `controller → service → repository`. Controllers are **thin** (HTTP only) — no business logic, no direct Prisma calls in controllers.
 - **No cross-app imports.** `apps/*` never import from each other; share via `@serendeva/*` packages. Shared types live **only** in `@serendeva/types` — never duplicate a type.
 - **Data isolation:** body metrics / measurements / photos are consumer-private. **Never** expose them to vendor/B2B APIs, and **never** log them (or passwords/tokens).

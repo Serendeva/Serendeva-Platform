@@ -1,0 +1,18 @@
+/** TanStack Query key factory — one place so invalidation stays consistent. */
+export const queryKeys = {
+  auth: {
+    me: () => ['auth', 'me'] as const,
+  },
+  wardrobe: {
+    all: () => ['wardrobe'] as const,
+    list: (filter?: Record<string, unknown>) => ['wardrobe', 'list', filter ?? {}] as const,
+    detail: (id: string) => ['wardrobe', 'detail', id] as const,
+  },
+  outfits: {
+    all: () => ['outfits'] as const,
+    list: () => ['outfits', 'list'] as const,
+  },
+  avatar: {
+    me: () => ['avatar', 'me'] as const,
+  },
+} as const;
