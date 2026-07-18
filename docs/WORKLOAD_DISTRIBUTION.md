@@ -10,73 +10,72 @@
 
 | Person | Role | Core ownership |
 |---|---|---|
-| **You (lead)** | Repo lead, core backend, mobile, Android AR | `auth`, `storage`, `wardrobe`, `avatar` + cross-repo contract + mobile RN |
-| **Chamath** | Mobile + iOS AR (leads `serendeva-ai`, out of scope here) | Mobile RN (shared w/ You) |
-| **3rd boy** | Backend | `calendar`, `outfit`, `admin` |
-| **Girl A** | Frontend + some backend | `user`, `notification` + web auth screens |
-| **Girl B** | Frontend design lead | Web design system/dashboard + all mobile UX mockups |
+| **Dimath (lead)** | Repo lead, core backend, Android AR, `serendeva-ai` contributor | `auth`, `storage`, `wardrobe`, `avatar` + cross-repo contract + native Android/Kotlin AR |
+| **Chamath** | Leads `serendeva-ai` (separate repo) + iOS AR | `serendeva-ai` worker/FIM (out of scope here) + native iOS/Swift AR |
+| **Malan** | Backend + mobile RN | `calendar` module + all mobile RN screens |
+| **Umaya** | Backend + some design | `user`, `notification`, `outfit` + web auth screens + shared mobile mockups |
+| **Dilma** | Frontend design lead + some backend | web design system/dashboard + mobile UX mockups + `admin` module (backend) |
+
+**Splits:** RN screens → Malan. Native Kotlin/Swift AR → Dimath + Chamath (Phase 2, prototyped wk 9–12). Web → Umaya + Dilma. Mobile mockups → Dilma-led, shared w/ Umaya. Backend spread across Dimath, Malan, Umaya, Dilma (`admin`).
 
 ---
 
-## You (lead)
+## Dimath (lead)
 
-Hardest backend pieces + the two blockers (`auth`, `storage`) + cross-repo contract + mobile RN (with Chamath).
+Hardest backend pieces + the two blockers (`auth`, `storage`) + cross-repo contract + native Android AR. Also contributes to the `serendeva-ai` repo. **No RN screens.**
 
 - **wk 1–2** — `auth` module: register/login/refresh, JWT + rotating hashed refresh tokens, guards/RBAC. **Blocks everyone.**
 - **wk 3–4** — `storage` infra: magic-byte check, `sharp` re-encode, record-before-upload, signed URLs.
 - **wk 5–6** — `wardrobe`: garment CRUD + `garment:process` enqueue + idempotent callback. First cross-repo contract test w/ Chamath.
 - **wk 7–8** — `avatar`: `avatar:generate` enqueue, status, `avatar/try-on` render.
-- **wk 9–10** — Publish JSON Schema for `serendeva-ai` (CI step); harden `auth`/`storage`.
-- **wk 11–12** — Harden `wardrobe`/`avatar`; contract-version review; cross-module integration.
+- **wk 9–10** — Publish JSON Schema for `serendeva-ai` (CI); harden `auth`/`storage`; **spike Android/Kotlin AR (ARCore) bridge**; pair Dilma into `admin`.
+- **wk 11–12** — Harden `wardrobe`/`avatar`; contract-version review; AR spike cont.; cross-module integration.
 - **wk 13–16 (test)** — Own auth/storage/wardrobe/avatar tests + contract round-trip; **security-review lead** (wk 15).
 
 ## Chamath
 
-Mobile RN with You. `serendeva-ai` workload tracked in that repo, not here.
+Leads `serendeva-ai` (separate repo — its workload tracked there) + native iOS AR. **No RN screens.**
 
-- **wk 1–2** — Mobile auth screens (`(auth)/login.tsx`, `register.tsx`) w/ You, wired once `auth` live.
-- **wk 3–4** — Mobile wardrobe screens (UI only) w/ You.
-- **wk 5–6** — Mobile wardrobe wired to real API w/ You.
-- **wk 7–8** — Mobile avatar/try-on (`react-three-fiber` viewer) w/ You.
-- **wk 9–10** — Mobile notification wiring + screen polish w/ You.
-- **wk 11–12** — Mobile end-to-end integration w/ You.
-- **wk 13–16 (test)** — Drive cross-repo contract tests (worker side) + mobile flow/E2E.
+- **wk 1–8** — `serendeva-ai` worker/FIM build (separate repo). Contract-test partner for Dimath's `wardrobe`/`avatar` enqueues (wk 5–8).
+- **wk 9–10** — `serendeva-ai` lead; **spike iOS/Swift AR (ARKit) bridge**.
+- **wk 11–12** — `serendeva-ai` hardening; AR bridge spike cont.
+- **wk 13–16 (test)** — Drive cross-repo contract tests (worker side).
 
-## 3rd boy
+## Malan
 
-Backend: `calendar`, `outfit`, `admin`.
+`calendar` module + **all mobile RN screens** (`apps/mobile`). Single heaviest lane — calendar front-loaded, mobile spread across all bands.
 
-- **wk 1–2** — `calendar` scaffolding/DTOs against auth stubs.
-- **wk 3–4** — `calendar` module: events CRUD + Google Calendar OAuth.
-- **wk 5–6** — `outfit` module: recommendation strategies (daily/event/weather) + schedule.
-- **wk 7–8** — Finish `outfit`; start `admin` scaffold.
-- **wk 9–10** — `admin` module.
-- **wk 11–12** — Bugfixes; finish `admin`.
-- **wk 13–16 (test)** — calendar/outfit/admin unit + E2E; integration.
+- **wk 1–2** — `calendar` scaffolding/DTOs vs auth stubs + mobile auth screens (wired end wk 2).
+- **wk 3–4** — `calendar` module (events CRUD + Google Calendar OAuth) + mobile wardrobe screens (UI only).
+- **wk 5–6** — Finish `calendar`; mobile wardrobe wired to real API.
+- **wk 7–8** — Mobile avatar/try-on screens (`react-three-fiber` viewer).
+- **wk 9–10** — Mobile notification wiring + screen polish.
+- **wk 11–12** — Integrate all mobile screens end-to-end. **Mobile feature-freeze end of wk 12.**
+- **wk 13–16 (test)** — calendar + mobile flow/E2E tests; integration.
 
-## Girl A
+## Umaya
 
-`user` + `notification` modules + web auth screens.
+`user`, `notification`, `outfit` modules + web auth screens + **shares mobile UI mockups** with Dilma (wardrobe, notification screens).
 
 - **wk 1–2** — Web auth screens (login/register): design + dev.
-- **wk 3–4** — `user` module: profile + body-metrics CRUD. Mind `CONSENT_REQUIRED` gate + never-log-body-data rule.
+- **wk 3–4** — `user` module: profile + body-metrics CRUD (`CONSENT_REQUIRED` gate, never-log rule) + mobile wardrobe mockups (w/ Dilma).
 - **wk 5–6** — Finish `user`; start `notification` (WS gateway + push).
-- **wk 7–8** — Finish `notification` module.
-- **wk 9–10** — Finalize `notification` push; wire WS to web + mobile.
-- **wk 11–12** — End-to-end `user`/`notification` flows.
-- **wk 13–16 (test)** — user/notification tests + **data-isolation audit** (body metrics never in vendor endpoints or logs).
+- **wk 7–8** — Finish `notification` module + mobile notification mockups.
+- **wk 9–10** — `outfit` module: recommendation strategies (daily/event/weather) + schedule.
+- **wk 11–12** — Finish `outfit`; bugfixes.
+- **wk 13–16 (test)** — user/notification/outfit tests + **data-isolation audit** (body metrics never in vendor endpoints or logs).
 
-## Girl B
+## Dilma
 
-Web design system/dashboard + all mobile UX mockups (Figma only — mobile implementation stays with You/Chamath).
+Web design system/dashboard + mobile UX mockups (Figma) + **`admin` module (backend)** — her first backend, paired with Dimath.
 
 - **wk 1–2** — Web design system (`components/ui/*`, `layout/*`) + mobile auth mockups.
-- **wk 3–4** — Web dashboard shell (sidebar/header) + landing + mobile wardrobe mockups.
+- **wk 3–4** — Web dashboard shell (sidebar/header) + landing page.
 - **wk 5–6** — Web catalog screens against mock data.
 - **wk 7–8** — Web analytics/settings/api-keys placeholders + mobile avatar/try-on mockups.
-- **wk 9–10** — Web polish; connect real screens where APIs ready; design QA.
-- **wk 11–12** — Mobile UX consistency pass; web responsive + a11y.
-- **wk 13–16 (test)** — Web E2E (Playwright) + mobile UX/accessibility QA.
+- **wk 9–10** — Web polish + design QA; **start `admin` module (backend)** — pair w/ Dimath on NestJS layering (controller→service→repository), Swagger, guards.
+- **wk 11–12** — Finish `admin` module; mobile UX consistency pass; web responsive + a11y.
+- **wk 13–16 (test)** — `admin` tests + Web E2E (Playwright) + mobile UX/accessibility QA.
 
 ---
 
@@ -92,6 +91,8 @@ Web design system/dashboard + all mobile UX mockups (Figma only — mobile imple
 ## Notes
 
 - Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 400 changed lines.
-- Body metrics/photos consumer-private — never expose to vendor/B2B, never log. Applies to Girl A's `user` + your `wardrobe`/`avatar`.
-- Wardrobe/Avatar callbacks idempotent (terminal states immutable). Pair You + 3rd boy before his `outfit` job consumer.
-- Phase 2 (B2B, native AR) deferred beyond the 16-week window — see `TEAM_WORKLOAD.md` §4.
+- Body metrics/photos consumer-private — never expose to vendor/B2B, never log. Applies to Umaya's `user` + Dimath's `wardrobe`/`avatar`.
+- Wardrobe/Avatar callbacks idempotent (terminal states immutable). Pair Dimath + Umaya before her `outfit` job consumer.
+- `admin` is Dilma's first backend module — pair her with Dimath at wk 9 start so she's not blocked on NestJS patterns.
+- **Load risk:** Malan is the single heaviest lane — check capacity at each 2-week boundary; Dimath/Dilma absorb overflow.
+- Native AR full build + B2B are Phase 2, deferred beyond the 16-week window — see `TEAM_WORKLOAD.md` §4.
