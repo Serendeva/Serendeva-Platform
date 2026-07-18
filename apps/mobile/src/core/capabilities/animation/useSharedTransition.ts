@@ -1,0 +1,2 @@
+// useSharedTransition stub
+export {};

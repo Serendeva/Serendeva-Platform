@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-07-12 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 next · **Branch:** `develop`
+**Last updated:** 2026-07-18 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 next · **Branch:** `develop`
 
 > **Phase 0 verified:** `pnpm install && docker compose up -d && pnpm db:migrate && pnpm dev` yields a booting API (`/health` green, DB+Redis reachable), a building web portal (10 routes), and a bundling mobile app, with the full 23-table schema migrated + seeded. lint/typecheck/build/test all green.
 
@@ -110,3 +110,4 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
   - **Schema fix:** added the missing `CatalogItem ↔ CatalogEvent` back-relation (the doc's schema failed Prisma validation without it).
   - **Follow-ups (not blocking):** Dockerfile image builds not yet verified; choose a real LICENSE; enable GitHub branch protection + real CODEOWNERS; upgrade to newer framework majors (Next 16 / Expo 57) if desired.
 - **2026-07-13** — Phase 0 merged to `main` (PR #1). Fixed CI: `prisma.config.ts` reads `DATABASE_URL` from `process.env` (CI has no `.env`). Bumped GitHub Actions to Node-24 runtimes (`actions/checkout@v5`, `actions/setup-node@v5`, `pnpm/action-setup@v5`) to clear the Node-20 deprecation warning.
+- **2026-07-18** — **Mobile restructured** to match `AGENTS/MOBILE_ARCHITECTURE.md`: replaced Expo SDK 53 + Expo Router with React Native CLI 0.86 + React Navigation. Feature-sliced architecture with 7 features (4 Simple flat modules + 3 Complex with Clean Architecture presentation/domain/data), Design System, Core Platform (infrastructure/capabilities/navigation/API client), Native Bridges (port/adapter), and full iOS/Android native module stubs (BodyScan, Camera, Glass, Haptics, Payments). 203 files scaffolded across `src/` (TS/TSX), `ios/NativeModules/` (Swift + Obj-C), and `android/nativemodules/` (Kotlin).

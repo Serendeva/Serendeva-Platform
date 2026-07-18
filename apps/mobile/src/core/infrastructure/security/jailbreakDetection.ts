@@ -1,0 +1,2 @@
+// Jailbreak detection stub
+export {};

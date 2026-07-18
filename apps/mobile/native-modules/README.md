@@ -1,9 +1,7 @@
-# Native modules (JSI)
+# Native Modules (Kotlin / Swift)
 
-**Stage 2 — deferred.** ARCore (Android/Kotlin) + ARKit (iOS/Swift) exposed via JSI for
-60 FPS AR, bypassing the JS bridge (`TECH_STACK.md` §3.1). Not part of the MVP scaffold.
+The actual native platform code lives in:
+- `ios/SerendevaMobile/NativeModules/` — Swift implementations
+- `android/.../nativemodules/` — Kotlin implementations
 
-Planned:
-
-- `android/` — Kotlin AR module
-- `ios/` — Swift AR module
+JS-side bridge interfaces are in `src/native/`.

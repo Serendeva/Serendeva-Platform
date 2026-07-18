@@ -1,0 +1,2 @@
+// Image cache stub
+export {};

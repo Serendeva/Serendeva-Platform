@@ -1,0 +1,2 @@
+// Notifications permission stub
+export {};

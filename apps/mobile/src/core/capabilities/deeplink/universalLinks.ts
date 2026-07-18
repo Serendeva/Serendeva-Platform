@@ -1,0 +1,2 @@
+// Universal links stub
+export {};

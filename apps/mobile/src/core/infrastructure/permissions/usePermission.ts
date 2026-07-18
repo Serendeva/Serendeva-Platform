@@ -1,0 +1,2 @@
+// usePermission hook stub
+export {};
