@@ -13,11 +13,11 @@ Séréndeva follows a **Modular Monolith + one detached AI worker** topology (no
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │                        CLIENT LAYER                                  │
-│  ┌─────────────┐  ┌──────────────┐  ┌──────────────────────────┐    │
-│  │ Mobile App  │  │  B2B Portal  │  │   Native AR Module       │    │
-│  │ React Native│  │   Next.js    │  │  Kotlin (Android)        │    │
-│  │ (Expo)      │  │              │  │  Swift (iOS) via JSI     │    │
-│  └──────┬──────┘  └──────┬───────┘  └────────────┬─────────────┘    │
+│  ┌─────────────┐  ┌──────────────┐  ┌──────────────────────────┐     │
+│  │ Mobile App  │  │  B2B Portal  │  │   Native AR Module       │     │
+│  │ React Native│  │   Next.js    │  │  Kotlin (Android)        │     │
+│  │ (Expo)      │  │              │  │  Swift (iOS) via JSI     │     │
+│  └──────┬──────┘  └──────┬───────┘  └────────────┬─────────────┘     │
 │         │                │                       │                   │
 └─────────┼────────────────┼───────────────────────┼───────────────────┘
           │                │                       │
@@ -25,19 +25,19 @@ Séréndeva follows a **Modular Monolith + one detached AI worker** topology (no
 ┌──────────────────────────────────────────────────────────────────────┐
 │                       API GATEWAY (NestJS)                           │
 │                                                                      │
-│  ┌─────────────────────────────────────────────────────────────┐    │
-│  │                    Middleware Pipeline                        │    │
-│  │  Rate Limiting → Helmet → CORS → JWT Auth → RBAC Guard     │    │
-│  └─────────────────────────────────────────────────────────────┘    │
+│  ┌─────────────────────────────────────────────────────────────┐     │
+│  │                    Middleware Pipeline                      │     │
+│  │  Rate Limiting → Helmet → CORS → JWT Auth → RBAC Guard      │     │
+│  └─────────────────────────────────────────────────────────────┘     │
 │                                                                      │
-│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌────────────┐           │
-│  │  Auth    │ │ Wardrobe │ │  Outfit   │ │  Calendar  │           │
-│  │  Module  │ │  Module  │ │  Module   │ │  Module    │           │
-│  └──────────┘ └──────────┘ └───────────┘ └────────────┘           │
-│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌────────────┐           │
-│  │  Avatar  │ │  Vendor  │ │ Analytics │ │   Admin    │           │
-│  │  Module  │ │  Module  │ │  Module   │ │  Module    │           │
-│  └──────────┘ └──────────┘ └───────────┘ └────────────┘           │
+│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌────────────┐              │
+│  │  Auth    │ │ Wardrobe │ │  Outfit   │ │  Calendar  │              │
+│  │  Module  │ │  Module  │ │  Module   │ │  Module    │              │
+│  └──────────┘ └──────────┘ └───────────┘ └────────────┘              │
+│  ┌──────────┐ ┌──────────┐ ┌───────────┐ ┌────────────┐              │
+│  │  Avatar  │ │  Vendor  │ │ Analytics │ │   Admin    │              │
+│  │  Module  │ │  Module  │ │  Module   │ │  Module    │              │
+│  └──────────┘ └──────────┘ └───────────┘ └────────────┘              │
 │                                                                      │
 └───────────┬──────────────────────────────┬───────────────────────────┘
             │                              │
@@ -45,24 +45,24 @@ Séréndeva follows a **Modular Monolith + one detached AI worker** topology (no
 ┌──────────────────────┐     ┌──────────────────────────────────────┐
 │   DATA LAYER         │     │   ASYNC PROCESSING LAYER             │
 │                      │     │                                      │
-│  ┌────────────────┐  │     │  ┌────────────┐  ┌───────────────┐  │
-│  │  PostgreSQL    │  │     │  │  Redis /   │  │  BullMQ       │  │
-│  │  (self-hosted) │  │     │  │  Valkey    │  │  Job Queues   │  │
-│  │  via Prisma    │  │     │  │            │  │               │  │
-│  └────────────────┘  │     │  └────────────┘  └───────┬───────┘  │
-│  ┌────────────────┐  │     │                          │          │
-│  │  Cloudflare R2 │  │     │                          ▼          │
-│  │  (Object Store)│  │     │  ┌──────────────────────────────┐  │
-│  └────────────────┘  │     │  │   AI Worker Service          │  │
-│                      │     │  │   (Python FastAPI)            │  │
-└──────────────────────┘     │  │                              │  │
-                             │  │  • Background Removal        │  │
-                             │  │  • Garment Classification    │  │
-                             │  │  • 3D Mesh Generation        │  │
-                             │  │  • Body Landmark Detection   │  │
-                             │  │  • Size Estimation           │  │
-                             │  │  • Outfit Recommendation     │  │
-                             │  └──────────────────────────────┘  │
+│  ┌────────────────┐  │     │  ┌────────────┐  ┌───────────────┐   │
+│  │  PostgreSQL    │  │     │  │  Redis /   │  │  BullMQ       │   │
+│  │  (self-hosted) │  │     │  │  Valkey    │  │  Job Queues   │   │
+│  │  via Prisma    │  │     │  │            │  │               │   │
+│  └────────────────┘  │     │  └────────────┘  └───────┬───────┘   │
+│  ┌────────────────┐  │     │                          │           │
+│  │  Cloudflare R2 │  │     │                          ▼           │
+│  │  (Object Store)│  │     │  ┌──────────────────────────────┐    │
+│  └────────────────┘  │     │  │   AI Worker Service          │    │
+│                      │     │  │   (Python FastAPI)           │    │
+└──────────────────────┘     │  │                              │    │
+                             │  │  • Background Removal        │    │
+                             │  │  • Garment Classification    │    │
+                             │  │  • 3D Mesh Generation        │    │
+                             │  │  • Body Landmark Detection   │    │
+                             │  │  • Size Estimation           │    │
+                             │  │  • Outfit Recommendation     │    │
+                             │  └──────────────────────────────┘    │
                              └──────────────────────────────────────┘
 ```
 
@@ -285,23 +285,23 @@ src/
 Two **independent** DigitalOcean droplets, each deployed from its **own repository**, plus fully-managed external services. They share no local network — coordination is entirely through Upstash Redis + R2. This keeps the always-on footprint cheap and lets the (heavier, more volatile) AI worker scale or reboot without any API downtime.
 
 ```text
- ┌──────────────────────────────────────────────┐        ┌──────────────────────────────────────────────┐
- │   DROPLET A — App  (repo: serendeva-platform) │        │   DROPLET B — AI  (repo: serendeva-ai)         │
- │   General Purpose / Basic · always-on         │        │   CPU-Optimized · scalable                     │
- │                                                │        │                                                │
- │   ┌──────────┐  ┌──────────┐  ┌──────────┐    │        │   ┌────────────────────────────────────────┐   │
- │   │ NestJS   │  │ Next.js  │  │ Nginx    │    │        │   │  worker: FastAPI + BullMQ consumer :8000 │   │
- │   │ API :3001│  │ Web :3000│  │ :80/443  │    │        │   │  • Background removal (rembg)            │   │
- │   └──────────┘  └──────────┘  └────┬─────┘    │        │   │  • Garment classification               │   │
- │        Docker Compose (SSL, proxy) │          │        │   │  • Body landmark detection (MediaPipe)  │   │
- └────────────────┬───────────────────┼──────────┘        │   │  • 3D mesh generation · size estimation │   │
-                  │                   │                    │   └───────────────────┬────────────────────┘   │
+ ┌───────────────────────────────────────────────┐         ┌─────────────────────────────────────────────────┐
+ │   DROPLET A — App  (repo: serendeva-platform) │         │   DROPLET B — AI  (repo: serendeva-ai)          │
+ │   General Purpose / Basic · always-on         │         │   CPU-Optimized · scalable                      │
+ │                                               │         │                                                 │
+ │   ┌──────────┐  ┌──────────┐  ┌──────────┐    │         │   ┌─────────────────────────────────────────┐   │
+ │   │ NestJS   │  │ Next.js  │  │ Nginx    │    │         │   │  worker: FastAPI + BullMQ consumer :8000│   │
+ │   │ API :3001│  │ Web :3000│  │ :80/443  │    │         │   │  • Background removal (rembg)           │   │
+ │   └──────────┘  └──────────┘  └────┬─────┘    │         │   │  • Garment classification               │   │
+ │        Docker Compose (SSL, proxy) │          │         │   │  • Body landmark detection (MediaPipe)  │   │
+ └────────────────┬───────────────────┼──────────┘         │   │  • 3D mesh generation · size estimation │   │
+                  │                   │                    │   └───────────────────┬─────────────────────┘   │
                   │                   │                    │      internal call     ▼                        │
-                  │                   │                    │   ┌────────────────────────────────────────┐   │
-                  │                   │                    │   │  fim: Fashion Intelligence Model (recs)  │   │
-                  │                   │                    │   └────────────────────────────────────────┘   │
+                  │                   │                    │   ┌─────────────────────────────────────────┐    │
+                  │                   │                    │   │  fim: Fashion Intelligence Model (recs) │    │
+                  │                   │                    │   └─────────────────────────────────────────┘    │
                   │                   │                    │        Docker Compose · (GPU: Stage-2, on-demand)│
-                  │                   │                    └────────────────┬───────────────────────────────┘
+                  │                   │                    └────────────────┬─────────────────────────────────┘
                   │                   │                                     │
                   ▼                   ▼                                     ▼
         ┌──────────────┐     ┌──────────────┐  ┌──────────────┐
