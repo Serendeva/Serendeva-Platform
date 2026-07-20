@@ -293,6 +293,8 @@ public/…                                                      # marketing/stat
 | `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1) |
 | `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
 | `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
+| `auth:verify:{userId}` | `auth:verify:usr_1` | 24 h | Email verification token hash (`SECURITY.md` §2.4) |
+| `auth:pwreset:{userId}` | `auth:pwreset:usr_1` | 30 min | Password reset token hash (`SECURITY.md` §2.4) |
 
 Never store a value in Redis without a TTL. Upstash bills per command and per byte — unbounded keys are a silent cost leak.
 
