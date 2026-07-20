@@ -1,0 +1,2 @@
+// ProgressiveImage stub component
+export {};

@@ -1,0 +1,2 @@
+// PaymentRepositoryImpl stub
+export {};

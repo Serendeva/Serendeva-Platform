@@ -1,0 +1,2 @@
+// Image optimization stub
+export {};

@@ -68,9 +68,10 @@ We evaluated both extensively:
 
 | Component | Choice | Justification |
 |---|---|---|
-| **Framework** | **React Native** (TypeScript) | Cross-platform, large ecosystem, team expertise. |
-| **Dev Tooling** | **Expo SDK 53** | First-class monorepo support, OTA updates, simplified native module management. |
-| **Navigation** | **Expo Router** | File-based routing (like Next.js), built on React Navigation. |
+| **Framework** | **React Native** (TypeScript), **New Architecture** (Fabric + TurboModules/JSI) on | Cross-platform, large ecosystem, team expertise. New Arch is the actual 60 FPS lever. |
+| **Dev Tooling** | **Expo SDK 57 — prebuild workflow** (Continuous Native Generation) | Real `ios/`/`android/` generated from `app.config.ts` + config plugins, regenerable on upgrade. Keeps EAS Build, OTA (`expo-updates`), first-class pnpm-monorepo support. **Not** Expo Go — full custom native access. SDK 57 pins RN 0.86 / React 19.2. |
+| **Native Modules** | **Expo Modules API** (Swift/Kotlin, New Arch) | Idiomatic prebuild path for ARKit/ARCore/camera/haptics/payments. No legacy async bridge. |
+| **Navigation** | **React Navigation** (native-stack + bottom-tabs) | Imperative navigators (`RootNavigator`/`AuthNavigator`/`TabNavigator`), pairs with the `src/features` feature-sliced structure. |
 | **State (Server)** | **TanStack Query v5** | Declarative server state, caching, background refetch, optimistic updates. |
 | **State (Client)** | **Zustand** | Lightweight, no boilerplate, perfect for UI state (modals, toggles). |
 | **Styling** | **Tamagui** | Universal styling (works on web + native), theming, optimizing compiler. |

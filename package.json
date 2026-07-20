@@ -9,6 +9,12 @@
   "packageManager": "pnpm@9.12.3",
   "scripts": {
     "dev": "turbo run dev",
+    "dev:api": "turbo run dev --filter=@serendeva/api",
+    "dev:web": "turbo run dev --filter=@serendeva/web",
+    "dev:mobile": "turbo run dev --filter=@serendeva/mobile",
+    "dev:api-web": "turbo run dev --filter=@serendeva/api --filter=@serendeva/web",
+    "dev:api-mobile": "turbo run dev --filter=@serendeva/api --filter=@serendeva/mobile",
+    "dev:web-mobile": "turbo run dev --filter=@serendeva/web --filter=@serendeva/mobile",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

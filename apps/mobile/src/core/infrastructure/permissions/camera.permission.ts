@@ -1,0 +1,2 @@
+// Camera permission stub
+export {};

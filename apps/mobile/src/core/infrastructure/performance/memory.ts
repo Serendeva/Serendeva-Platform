@@ -1,0 +1,2 @@
+// Memory monitoring stub
+export {};

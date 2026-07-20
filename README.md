@@ -2,6 +2,98 @@
 
 AI-powered digital wardrobe & fashion intelligence platform. Digitize your closet, generate a size-accurate 3D avatar, and get context-aware outfit recommendations — with a B2B layer for fashion brands (cross-vendor size mapping, catalog-based suggestions).
 
-This repo (`serendeva-platform`) is the TypeScript monorepo: NestJS API, Next.js B2B web portal, React Native (Expo) mobile app, and shared packages. The AI/Python worker and recommendation model live in a separate `serendeva-ai` repo.
+This repo (`serendeva-platform`) is the TypeScript monorepo: NestJS API, Next.js B2B web portal, Expo (prebuild) mobile app, and shared packages. The AI/Python worker and recommendation model live in a separate `serendeva-ai` repo.
 
-See [`AGENTS/`](./AGENTS) for full project docs (architecture, tech stack, security, API design, database schema, repository management).
+See [`AGENTS/`](./AGENTS) for full project docs (architecture, tech stack, security, API design, database schema, repository management). [`PROGRESS.md`](./PROGRESS.md) tracks what's actually built vs. planned.
+
+---
+
+## Startup Guide
+
+### 0. Prerequisites (one-time)
+
+- Node `>= 22` (`.nvmrc` pins the exact version — `nvm use`), pnpm `9.12.3` (`packageManager` field)
+- Docker (for local Postgres + Redis)
+- For mobile native builds: Xcode + CocoaPods (iOS), Android Studio/SDK (Android) — not required just to run `expo start`
+
+```bash
+pnpm install
+cp .env.example .env                          # root
+cp apps/api/.env.example apps/api/.env         # then fill in real values
+cp apps/web/.env.example apps/web/.env
+# apps/mobile has no .env — its env is APP_ENV-driven via app.config.ts (dev/staging/production)
+```
+
+### 1. Start infra (Postgres + Redis)
+
+```bash
+docker compose up -d
+```
+
+Dev-only convenience — both run in one container each, on `localhost`. Production uses Upstash Redis + a Postgres container the API alone reaches (see `AGENTS/SYSTEM_ARCHITECTURE.md` §2.3).
+
+### 2. Database (first run, or after a schema change)
+
+```bash
+pnpm db:generate     # prisma generate
+pnpm db:migrate       # prisma migrate dev
+pnpm db:seed          # optional — seed data
+```
+
+### 3. Run the apps
+
+`pnpm dev` (all scripts below) uses Turbo, so only the requested app(s) start — everything else in the workspace stays idle.
+
+| Command | Starts |
+|---|---|
+| `pnpm dev` | **Everything** — API + Web + Mobile |
+| `pnpm dev:api` | API only (`nest start --watch`, `:3001`) |
+| `pnpm dev:web` | Web only (`next dev`, `:3000`) |
+| `pnpm dev:mobile` | Mobile only (`expo start` — Metro bundler + QR) |
+| `pnpm dev:api-web` | API + Web (no Mobile) |
+| `pnpm dev:api-mobile` | API + Mobile (no Web) |
+| `pnpm dev:web-mobile` | Web + Mobile (no API) |
+
+All `dev` tasks are **persistent** (they don't exit) and run in parallel in one terminal, interleaved output prefixed by package name. Ctrl+C stops all of them together.
+
+For any other combination, pass Turbo filters directly:
+```bash
+pnpm turbo run dev --filter=@serendeva/api --filter=@serendeva/web --filter=@serendeva/mobile
+```
+
+### 4. Mobile — running on a device/simulator
+
+`pnpm dev:mobile` starts Metro. From there:
+- **Expo Go / dev client on a physical device:** scan the QR code Metro prints.
+- **iOS Simulator:** press `i` in the Metro terminal, or `pnpm --filter=@serendeva/mobile ios` (needs the generated `ios/` project — see below).
+- **Android Emulator:** press `a`, or `pnpm --filter=@serendeva/mobile android`.
+
+`apps/mobile` uses the **Expo prebuild** workflow — `ios/` and `android/` are generated, gitignored build output, not hand-maintained source (`AGENTS/MOBILE_ARCHITECTURE.md` §9). Regenerate them after changing `app.config.ts`, adding a config plugin, or pulling someone else's native-affecting change:
+
+```bash
+pnpm --filter=@serendeva/mobile prebuild        # regenerate
+pnpm --filter=@serendeva/mobile exec expo prebuild --clean   # wipe + regenerate
+```
+
+### 5. Everyday commands
+
+```bash
+pnpm build          # turbo run build — all apps
+pnpm lint            # turbo run lint
+pnpm typecheck        # turbo run typecheck
+pnpm test              # turbo run test
+pnpm format             # prettier --write .
+```
+
+Scope any of these to one workspace with Turbo's filter, e.g. `pnpm test --filter=@serendeva/api`.
+
+### Ports & URLs (local dev defaults)
+
+| Service | URL |
+|---|---|
+| API | http://localhost:3001 |
+| API health check | http://localhost:3001/health |
+| Web portal | http://localhost:3000 |
+| Mobile (Metro) | http://localhost:8081 |
+| Postgres | localhost:5432 |
+| Redis | localhost:6379 |
