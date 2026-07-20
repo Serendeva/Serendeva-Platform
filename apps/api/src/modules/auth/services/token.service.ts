@@ -1,0 +1,158 @@
+import * as crypto from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { JwtService } from '@nestjs/jwt';
+import type { Role } from '@serendeva/types';
+import { PrismaService } from '../../../infrastructure/database/prisma.service';
+import { InvalidRefreshTokenException } from '../exceptions/auth.exceptions';
+
+export interface TokenPair {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+}
+
+interface AccessPayload {
+  readonly sub: string;
+  readonly role: Role;
+  readonly jti: string;
+  readonly type: 'access';
+}
+
+interface RefreshPayload {
+  readonly sub: string;
+  readonly familyId: string;
+  readonly jti: string;
+  readonly type: 'refresh';
+}
+
+/** Issues, rotates, and revokes JWT access/refresh token pairs (SECURITY.md §2.1). */
+@Injectable()
+export class TokenService {
+  private readonly accessJwt: JwtService;
+  private readonly refreshJwt: JwtService;
+  private readonly accessTtl: number;
+  private readonly refreshTtl: number;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    config: ConfigService,
+  ) {
+    const accessSecret = config.get<string>('jwt.accessSecret') ?? '';
+    const refreshSecret = config.get<string>('jwt.refreshSecret') ?? '';
+    this.accessTtl = config.get<number>('jwt.accessTtl') ?? 900;
+    this.refreshTtl = config.get<number>('jwt.refreshTtl') ?? 604800;
+    this.accessJwt = new JwtService({
+      secret: accessSecret,
+      signOptions: { expiresIn: this.accessTtl },
+    });
+    this.refreshJwt = new JwtService({
+      secret: refreshSecret,
+      signOptions: { expiresIn: this.refreshTtl },
+    });
+  }
+
+  async issueTokenPair(user: { id: string; role: Role }): Promise<TokenPair> {
+    const familyId = crypto.randomUUID();
+    return this.issueForFamily(user, familyId);
+  }
+
+  async rotateRefreshToken(rawRefreshToken: string): Promise<TokenPair> {
+    const payload = this.verifyRefreshJwt(rawRefreshToken);
+    const tokenHash = this.hash(rawRefreshToken);
+    const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+
+    if (!row) throw new InvalidRefreshTokenException();
+
+    if (row.revokedAt) {
+      // Reuse of a rotated-away token: stolen-token replay. Nuke the whole family.
+      await this.prisma.refreshToken.updateMany({
+        where: { familyId: row.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      throw new InvalidRefreshTokenException();
+    }
+
+    if (row.expiresAt < new Date()) throw new InvalidRefreshTokenException();
+
+    const user = await this.prisma.user.findUnique({ where: { id: row.userId } });
+    if (!user || !user.isActive) throw new InvalidRefreshTokenException();
+
+    await this.prisma.refreshToken.update({
+      where: { tokenHash },
+      data: { revokedAt: new Date() },
+    });
+
+    return this.issueForFamily({ id: user.id, role: user.role as Role }, payload.familyId);
+  }
+
+  async revokeRefreshToken(rawRefreshToken: string): Promise<void> {
+    const tokenHash = this.hash(rawRefreshToken);
+    const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
+    if (!row || row.revokedAt) return; // idempotent — logout of an unknown/already-dead token is a no-op
+    await this.prisma.refreshToken.update({
+      where: { tokenHash },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async revokeAllForUser(userId: string): Promise<void> {
+    await this.prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  get accessTokenTtlSeconds(): number {
+    return this.accessTtl;
+  }
+
+  get refreshTokenTtlSeconds(): number {
+    return this.refreshTtl;
+  }
+
+  private async issueForFamily(
+    user: { id: string; role: Role },
+    familyId: string,
+  ): Promise<TokenPair> {
+    const accessPayload: AccessPayload = {
+      sub: user.id,
+      role: user.role,
+      jti: crypto.randomUUID(),
+      type: 'access',
+    };
+    const refreshPayload: RefreshPayload = {
+      sub: user.id,
+      familyId,
+      jti: crypto.randomUUID(),
+      type: 'refresh',
+    };
+
+    const accessToken = await this.accessJwt.signAsync(accessPayload);
+    const refreshToken = await this.refreshJwt.signAsync(refreshPayload);
+
+    await this.prisma.refreshToken.create({
+      data: {
+        tokenHash: this.hash(refreshToken),
+        familyId,
+        userId: user.id,
+        expiresAt: new Date(Date.now() + this.refreshTtl * 1000),
+      },
+    });
+
+    return { accessToken, refreshToken };
+  }
+
+  private verifyRefreshJwt(rawRefreshToken: string): RefreshPayload {
+    try {
+      const payload = this.refreshJwt.verify<RefreshPayload>(rawRefreshToken);
+      if (payload.type !== 'refresh') throw new InvalidRefreshTokenException();
+      return payload;
+    } catch {
+      throw new InvalidRefreshTokenException();
+    }
+  }
+
+  private hash(token: string): string {
+    return crypto.createHash('sha256').update(token).digest('hex');
+  }
+}
