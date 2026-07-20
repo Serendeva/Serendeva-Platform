@@ -52,12 +52,15 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Runtime plumbing only: TanStack Query provider wired to `@serendeva/api-client` (`lib/api.ts`); CSS Modules setup
 - [-] Actual UI/screens — **deferred until designs are finalized**
 
-### 0.6 apps/mobile — Expo SDK 53 (bundles) — **placeholders only, UI not finalized** _(typecheck/bundle verified in 0.8)_
+### 0.6 apps/mobile — **Expo SDK 57 (prebuild) + React Navigation** — **placeholders only, UI not finalized**
 
-- [x] Expo Router folder structure: `_layout`, `(auth)` login/register, `(tabs)` wardrobe/outfits/try-on/calendar/profile — bare placeholder screens
-- [x] Runtime plumbing only: Zustand stores (auth/ui), `services/api.ts`, Metro workspace config, babel/app.json
+> **Foundation reversed 2026-07-19/20:** the 2026-07-18 bare-RN-CLI restructure was reversed to **Expo prebuild** (Continuous Native Generation, New Architecture, Expo Modules API). Rationale: `docs/decisions/mobile-foundation-expo-prebuild-vs-bare-rn.md`. Migration checklist/status: `docs/decisions/mobile-expo-prebuild-migration-progress.md`. Docs (MOBILE_ARCHITECTURE / TECH_STACK / FOLDER_STRUCTURE) updated; `apps/mobile` config/deps swap + `expo prebuild` **verified** (typecheck + jest green).
+
+- [x] Feature-sliced `src/features` (4 Simple + 3 Complex/Clean Arch), design-system, Core Platform, native bridges — scaffolded
+- [x] Foundation swap bare RN CLI → Expo SDK 57 prebuild (package.json/app.config.ts/metro/babel/entry/eas.json, removed react-native.config.js+Gemfile+app.json, `native-modules/`→`modules/`) _(verified in 0.8)_
+- [x] `expo prebuild` generates `ios/`+`android/` (gitignored, regenerable); `expo install --fix` version-aligned (reanimated 4.5.0, screens 4.25.2, safe-area-context 5.7.0) _(verified in 0.8)_
 - [-] Actual UI/screens — **deferred until designs are finalized**
-- [-] Native AR JSI modules (Kotlin/Swift) — Stage 2
+- [-] Native AR modules via Expo Modules API (Kotlin/Swift) — Stage 2
 
 ### 0.7 Docker / CI / hooks
 
@@ -111,3 +114,5 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
   - **Follow-ups (not blocking):** Dockerfile image builds not yet verified; choose a real LICENSE; enable GitHub branch protection + real CODEOWNERS; upgrade to newer framework majors (Next 16 / Expo 57) if desired.
 - **2026-07-13** — Phase 0 merged to `main` (PR #1). Fixed CI: `prisma.config.ts` reads `DATABASE_URL` from `process.env` (CI has no `.env`). Bumped GitHub Actions to Node-24 runtimes (`actions/checkout@v5`, `actions/setup-node@v5`, `pnpm/action-setup@v5`) to clear the Node-20 deprecation warning.
 - **2026-07-18** — **Mobile restructured** to match `AGENTS/MOBILE_ARCHITECTURE.md`: replaced Expo SDK 53 + Expo Router with React Native CLI 0.86 + React Navigation. Feature-sliced architecture with 7 features (4 Simple flat modules + 3 Complex with Clean Architecture presentation/domain/data), Design System, Core Platform (infrastructure/capabilities/navigation/API client), Native Bridges (port/adapter), and full iOS/Android native module stubs (BodyScan, Camera, Glass, Haptics, Payments). 203 files scaffolded across `src/` (TS/TSX), `ios/NativeModules/` (Swift + Obj-C), and `android/nativemodules/` (Kotlin).
+- **2026-07-19** — **Mobile foundation reversed: bare RN CLI → Expo prebuild.** Decision after comparison (`docs/decisions/mobile-foundation-expo-prebuild-vs-bare-rn.md`): Expo prebuild (Continuous Native Generation) + New Architecture + Expo Modules API keeps full native power (ARKit/ARCore) *and* EAS/OTA/config-plugins with a one-command exit to bare; bare buys zero runtime perf, costs permanent native-dir upkeep. Verified Expo SDK 57 pins RN 0.86.0 / React 19.2.3 (no downgrade). Feature-sliced `src/features` + React Navigation + `src/design-system` + jest kept. Docs updated: `MOBILE_ARCHITECTURE.md` (v2.0), `TECH_STACK.md`, `FOLDER_STRUCTURE.md`. Also fixed the legacy `NativeModules` async-bridge (the real 60 FPS bug) → Expo Modules API in §9.4/§11. `apps/mobile` config/deps swap + `expo prebuild` verification tracked in `docs/decisions/mobile-expo-prebuild-migration-progress.md`.
+- **2026-07-20** — **Expo prebuild migration verified end-to-end.** `pnpm install` → `expo install --fix` (aligned reanimated 4.5.0, screens 4.25.2, safe-area-context 5.7.0) → `expo prebuild` (generates `ios/`+`android/`, bundle ID `com.serendeva.mobile.dev` correct) → `pnpm typecheck --filter=@serendeva/mobile` (clean) → `pnpm test --filter=@serendeva/mobile` (1/1 pass). Two real fixes found and applied: (1) SDK 57 removed `newArchEnabled` from `ExpoConfig`'s type — New Architecture is default-on now, confirmed via generated `android/gradle.properties`; removed the stale field from `app.config.ts` and `MOBILE_ARCHITECTURE.md`. (2) `react-native-gesture-handler` needs its own jest setup (`setupFiles: ['react-native-gesture-handler/jestSetup']`) — standard library requirement, unrelated to Expo. Simulator run still not possible in this environment. Full checklist closed in `docs/decisions/mobile-expo-prebuild-migration-progress.md`.
