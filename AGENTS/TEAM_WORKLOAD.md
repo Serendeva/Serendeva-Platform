@@ -12,7 +12,7 @@
 
 | Person | Primary role | Owns |
 |---|---|---|
-| **Dimath (lead)** | Repo lead, core backend, cross-repo contract, Android AR, `serendeva-ai` contributor | `auth`, `storage`, `wardrobe`, `avatar` modules (hardest backend pieces) + cross-repo contract (`packages/types`) + native Android/Kotlin AR (ARCore) + contributes to `serendeva-ai` repo |
+| **Dimath** | Repo lead, core backend, cross-repo contract, Android AR, `serendeva-ai` contributor | `auth`, `storage`, `wardrobe`, `avatar` modules (hardest backend pieces) + cross-repo contract (`packages/types`) + native Android/Kotlin AR (ARCore) + contributes to `serendeva-ai` repo |
 | **Chamath** | Leads `serendeva-ai` (separate repo/team) + iOS AR | `serendeva-ai` worker + FIM (separate repo — out of scope here) + native iOS/Swift AR (ARKit) |
 | **Malan** | Backend + mobile RN | `calendar` module + **all mobile RN screens** (`apps/mobile` React Native layer) |
 | **Umaya** | Backend + some frontend/design | `user`, `notification`, `outfit` modules + web auth screens + **shares mobile UI mockups** (wardrobe, notification screens) |
@@ -36,7 +36,7 @@
 
 ### Development — weeks 1–12
 
-| Weeks | Dimath (lead) | Chamath | Malan | Umaya | Dilma |
+| Weeks | Dimath | Chamath | Malan | Umaya | Dilma |
 |---|---|---|---|---|---|
 | **1–2** · Auth | `auth` module — register/login/refresh/guards/RBAC (`API_DESIGN.md` §2, `SECURITY.md` §3). **Blocks everyone.** | `serendeva-ai` worker foundation (separate repo) | `calendar` scaffolding/DTOs vs auth stubs + mobile auth screens (`(auth)/login.tsx`, `register.tsx`), wired once `auth` live (end wk 2) | Web auth screens (login/register) — design + dev | Web design system (`components/ui/*`, `layout/*`) + mobile auth mockups |
 | **3–4** · Storage | `storage` infra — magic-byte check, `sharp` re-encode, record-before-upload, signed URLs | `serendeva-ai` worker + contract review w/ Dimath | `calendar` module — events CRUD + Google Calendar OAuth + mobile wardrobe screens (UI only) | `user` module — profile + body-metrics CRUD (`CONSENT_REQUIRED` gate, never-log rule) + mobile wardrobe mockups (w/ Dilma) | Web dashboard shell (sidebar/header) + landing page |
