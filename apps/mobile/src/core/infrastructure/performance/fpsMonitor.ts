@@ -1,0 +1,2 @@
+// FPS monitor stub
+export {};

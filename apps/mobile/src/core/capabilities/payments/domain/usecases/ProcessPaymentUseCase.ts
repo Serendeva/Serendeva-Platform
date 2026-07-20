@@ -1,0 +1,2 @@
+// ProcessPaymentUseCase stub
+export {};

@@ -1,0 +1,2 @@
+// Permissions stub
+export {};

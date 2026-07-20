@@ -1,0 +1,2 @@
+// Image pipeline stub
+export {};

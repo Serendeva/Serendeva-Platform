@@ -1,0 +1,2 @@
+// Easing stub
+export {};
