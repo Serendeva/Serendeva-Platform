@@ -95,17 +95,19 @@ Refresh cookie: `setRefreshCookie` runs identically to the password flow — no 
 
 `AuthService.login` gets one added guard: if `user.passwordHash === null`, throw `InvalidCredentialsException` before calling `PasswordService.verify` (which would otherwise be called with `null` and either throw an unhandled error or, worse, need its own silent-null-handling). Error message stays generic — doesn't reveal "this account uses Google" (same no-oracle principle as `forgot-password`).
 
-## Shared config (the Malan hand-off)
+## Config (the Malan hand-off)
+
+`AGENTS/AGENT_GUIDELINES.md` already reserves `GOOGLE_CALENDAR_CLIENT_ID`/`GOOGLE_CALENDAR_CLIENT_SECRET` for the `calendar` module's own Google OAuth client — separate names, not shared. Keeping sign-in on its own client (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`) matches that existing convention and is better security practice besides: if one credential set leaks, the other flow is unaffected. Two independent Google Cloud OAuth clients in the same project is normal and Google-supported.
 
 `apps/api/src/config/google.config.ts`:
 ```typescript
 export const googleConfig = registerAs('google', () => ({
   clientId: process.env.GOOGLE_CLIENT_ID ?? '',
-  clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? '',
 }));
 ```
+(No client secret — ID-token verification only needs the client ID as `audience`.)
 
-`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` added to `apps/api/.env.example` and `AGENTS/AGENT_GUIDELINES.md`'s env-var list, flagged as shared. One Google Cloud OAuth client serves both flows — Google supports this natively (ID-token sign-in here, authorization-code + `calendar.events` scope later in `calendar`). `GOOGLE_CLIENT_SECRET` is unused by this design (ID-token verification only needs the client ID as audience) but is provisioned now so Malan doesn't have to touch this config file or invent a second client — he only adds his own module's code against the existing two env vars.
+"Easy for Malan" now means: the same `registerAs`-per-file config pattern (`google.config.ts` next to `jwt.config.ts`, `database.config.ts`, etc., all wired in `config.module.ts`) is there for him to copy verbatim as `google-calendar.config.ts` against his already-reserved env vars — no new pattern to invent, no shared file to coordinate on, no risk of the two flows touching each other's credentials.
 
 No code in `calendar` is touched by this work.
 
@@ -124,9 +126,10 @@ New exception `InvalidGoogleTokenException extends UnauthorizedException` (code 
 1. `AGENTS/API_DESIGN.md` §2 — add `POST /auth/google`; §12 error table — add `AUTH_GOOGLE_TOKEN_INVALID`.
 2. `AGENTS/SECURITY.md` §2.3 — replace the "(Future)" stub with this design's summary (verification method, auto-link rule, isVerified behavior); explicitly note Apple Sign-In remains unbuilt and Calendar OAuth is tracked separately in §4.3.
 3. `AGENTS/DATABASE_SCHEMA.md` — document `OAuthAccount` (mirror the `AuthEvent` doc-entry style); note `passwordHash` nullability and why.
-4. `AGENTS/AGENT_GUIDELINES.md` — add `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` to the env-var list, marked shared with future `calendar` OAuth.
-5. `apps/api/.env.example` — same two vars.
+4. `AGENTS/AGENT_GUIDELINES.md` — add `GOOGLE_CLIENT_ID` to the env-var list, next to the already-present (separate, calendar-owned) `GOOGLE_CALENDAR_CLIENT_ID`/`GOOGLE_CALENDAR_CLIENT_SECRET`.
+5. `apps/api/.env.example` — same var.
 6. `PROGRESS.md` — dated Changelog line (no box tick yet — full `auth` module, incl. verification/reset, still in progress).
+7. `apps/api/src/app.module.ts` — pino `redact` list gets `req.body.idToken` added. The existing `'*.token'` wildcard matches a field literally named `token`, not `idToken` — a real gap this design would otherwise reintroduce (never-log-secrets rule, `CLAUDE.md`).
 
 ## Decision log
 
@@ -134,3 +137,4 @@ New exception `InvalidGoogleTokenException extends UnauthorizedException` (code 
 - **Account linking: auto-link on matching, Google-verified email.** Confirmed with Dimath. Google's `email_verified: true` is treated as sufficient proof of ownership — same trust boundary every "Sign in with Google" implementation uses.
 - **`passwordHash` nullable, not a sentinel/normalized-out.** Confirmed with Dimath after reviewing three options (nullable / Django-style sentinel hash / fully normalized credential table). Nullable + a single guarded call site in `AuthService.login` was chosen as the standard, lowest-churn pattern; revisit if a third auth provider makes the `User` table's shape awkward.
 - **`OAuthAccount` generic (not a `googleId` column on `User`).** Because Apple Sign-In is documented as a required (not speculative) future requirement in `SECURITY.md` §2.3, a provider-keyed table avoids a second schema migration later — this is not speculative YAGNI-violating design, it's building for a requirement that's already written down.
+- **Separate Google OAuth client from `calendar`'s, not shared.** `AGENTS/AGENT_GUIDELINES.md` already names `GOOGLE_CALENDAR_CLIENT_ID`/`GOOGLE_CALENDAR_CLIENT_SECRET` as reserved for the `calendar` module. Original design draft assumed one shared client; corrected after checking that file — two independent clients is both doc-consistent and better credential isolation. "Easy for Malan" is now: identical config-file pattern to copy, not a shared resource to coordinate on.
