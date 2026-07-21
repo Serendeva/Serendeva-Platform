@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
-import type { Role } from '@serendeva/types';
+import type { AuthResponse, PublicUser, Role } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
 import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
@@ -24,19 +24,6 @@ interface UserRow {
   readonly isVerified: boolean;
 }
 
-export interface GoogleAuthResult {
-  readonly user: {
-    readonly id: string;
-    readonly email: string;
-    readonly firstName: string;
-    readonly lastName: string;
-    readonly role: Role;
-    readonly isVerified: boolean;
-  };
-  readonly accessToken: string;
-  readonly refreshToken: string;
-}
-
 /** Verifies a Google ID token, finds-or-creates the user, issues our own token pair (SECURITY.md §2.3). */
 @Injectable()
 export class GoogleAuthService {
@@ -52,7 +39,7 @@ export class GoogleAuthService {
     this.client = new OAuth2Client(this.clientId);
   }
 
-  async signIn(idToken: string): Promise<GoogleAuthResult> {
+  async signIn(idToken: string): Promise<AuthResponse> {
     const payload = await this.verify(idToken);
 
     const existingLink = await this.prisma.oAuthAccount.findUnique({
@@ -138,7 +125,7 @@ export class GoogleAuthService {
     });
   }
 
-  private toPublicUser(user: UserRow): GoogleAuthResult['user'] {
+  private toPublicUser(user: UserRow): PublicUser {
     return {
       id: user.id,
       email: user.email,
