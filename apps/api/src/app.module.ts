@@ -37,6 +37,7 @@ import { AdminModule } from './modules/admin/admin.module';
           'req.headers.cookie',
           'req.body.password',
           'req.body.passwordHash',
+          'req.body.idToken',
           '*.password',
           '*.token',
         ],
