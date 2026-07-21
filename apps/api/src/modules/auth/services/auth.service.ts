@@ -52,6 +52,8 @@ export class AuthService {
       throw new InvalidCredentialsException();
     }
 
+    if (!user.passwordHash) throw new InvalidCredentialsException();
+
     await this.enforceBackoff(user.id);
 
     const valid = await this.passwords.verify(user.passwordHash, input.password);
