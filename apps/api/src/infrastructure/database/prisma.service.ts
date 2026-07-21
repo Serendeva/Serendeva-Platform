@@ -8,7 +8,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private readonly logger = new Logger(PrismaService.name);
 
   constructor(config: ConfigService) {
-    super({ adapter: createPrismaAdapter(config.get<string>('database.url')) });
+    super({ adapter: createPrismaAdapter(config.getOrThrow<string>('database.url')) });
   }
 
   async onModuleInit(): Promise<void> {
