@@ -12,7 +12,7 @@ function makeDeps() {
     {
       id: string;
       email: string;
-      passwordHash: string;
+      passwordHash: string | null;
       firstName: string;
       lastName: string;
       role: string;
@@ -29,7 +29,7 @@ function makeDeps() {
         async ({
           data,
         }: {
-          data: { email: string; passwordHash: string; firstName: string; lastName: string };
+          data: { email: string; passwordHash: string | null; firstName: string; lastName: string };
         }) => {
           const row = {
             id: `usr_${users.size + 1}`,
@@ -151,6 +151,19 @@ describe('AuthService', () => {
     await expect(service.login({ email: 'a@b.com', password: 'wrong' })).rejects.toThrow(
       InvalidCredentialsException,
     );
+  });
+
+  it('should reject login for a Google-only user (null passwordHash) with the same timing profile as a real wrong-password attempt', async () => {
+    await deps.prisma.user.create({
+      data: { email: 'google-only@b.com', passwordHash: null, firstName: 'G', lastName: 'U' },
+    });
+    await expect(
+      service.login({ email: 'google-only@b.com', password: 'whatever1' }),
+    ).rejects.toThrow(InvalidCredentialsException);
+    // Must still pay for a dummy verify -- rejecting immediately here would let response
+    // latency distinguish "Google-only account" from the other two rejection paths above.
+    expect(deps.password.verify).toHaveBeenCalledTimes(1);
+    expect(deps.password.verify).toHaveBeenCalledWith(expect.any(String), 'whatever1');
   });
 
   it('should reject login for an unknown email without revealing that', async () => {

@@ -60,6 +60,26 @@ Create a new consumer account. Rate-limited 5/min (`SECURITY.md` §5.2).
 ```
 Duplicate email → `409 USER_EMAIL_EXISTS` (see §12).
 
+### `POST /auth/google`
+Sign in or register via a Google ID token (obtained client-side by mobile's native Google Sign-In SDK or web's Google Identity Services — this endpoint does no redirect/callback handling itself).
+
+```json
+// Request
+{ "idToken": "eyJhbGci..." }
+
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "user": { "id": "...", "email": "...", "firstName": "...", "lastName": "...", "role": "CONSUMER", "isVerified": true },
+    "accessToken": "...",
+    "refreshToken": "..."
+  }
+}
+```
+
+If the Google account's email matches an existing password-registered account, it is auto-linked (Google's `email_verified` claim is trusted as proof of ownership) rather than rejected.
+
 ### `POST /auth/login`
 Authenticate and receive a token pair. Rate-limited 5/min, plus per-account exponential backoff after 5 consecutive failures (`SECURITY.md` §2.4).
 
@@ -645,6 +665,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AUTH_INVALID_CREDENTIALS` | 401 | Wrong email or password |
 | `AUTH_TOKEN_EXPIRED` | 401 | JWT access token expired |
 | `AUTH_REFRESH_TOKEN_INVALID` | 401 | Refresh token revoked or expired |
+| `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |

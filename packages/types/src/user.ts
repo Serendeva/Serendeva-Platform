@@ -77,3 +77,10 @@ export const authResponseSchema = z.object({
   refreshToken: z.string(),
 });
 export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+export const googleAuthSchema = z
+  .object({
+    idToken: z.string().min(20),
+  })
+  .strict();
+export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;

@@ -24,3 +24,11 @@ export class InvalidRefreshTokenException extends UnauthorizedException implemen
     super('Refresh token is invalid or expired.');
   }
 }
+
+export class InvalidGoogleTokenException extends UnauthorizedException implements HasErrorCode {
+  readonly code = 'AUTH_GOOGLE_TOKEN_INVALID';
+
+  constructor() {
+    super('Google sign-in failed: invalid or unverified token.');
+  }
+}

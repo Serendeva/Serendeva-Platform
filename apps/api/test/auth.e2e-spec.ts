@@ -130,4 +130,13 @@ describe('Auth (e2e)', () => {
       .send({ email: 'wrongpw@e2e-auth.test', password: 'nope-nope-nope' })
       .expect(401);
   });
+
+  it('rejects an invalid Google ID token', async () => {
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/google')
+      .send({ idToken: 'not-a-real-google-id-token-xxxxxxxxxxxxxxxxxxxx' })
+      .expect(401);
+
+    expect(res.body.success).toBe(false);
+  });
 });
