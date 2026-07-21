@@ -4,7 +4,7 @@ import * as argon2 from 'argon2';
 /** Argon2id password hashing at the parameters mandated by SECURITY.md §2.2. */
 @Injectable()
 export class PasswordService {
-  private readonly options: argon2.Options = {
+  private readonly options: argon2.HashOptions = {
     type: argon2.argon2id,
     memoryCost: 65536,
     timeCost: 3,
