@@ -126,7 +126,7 @@ describe('GoogleAuthService', () => {
     expect(prisma.__links.size).toBe(1);
   });
 
-  it('auto-links to an existing password user with a matching verified email', async () => {
+  it('auto-links to an existing account by email match (Google email_verified claim trusted)', async () => {
     prisma.__users.set('usr_existing', {
       id: 'usr_existing',
       email: 'existing@gmail.com',
