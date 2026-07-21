@@ -27,8 +27,10 @@
 
 ## 2. Authentication Endpoints
 
+Web clients receive the refresh token **both** in the response body and as an `HttpOnly`, `SameSite=Strict` cookie (`serendeva_rt`, path-scoped to `/api/v1/auth`) set on every one of the four endpoints below except `logout` (which clears it). Mobile clients ignore the cookie and pass the refresh token in the request body instead — `refresh`/`logout` accept whichever is present, cookie taking precedence. `refresh` and `logout` are Origin-checked (`SECURITY.md` §5.3) only when the cookie is present, so this doesn't affect mobile.
+
 ### `POST /auth/register`
-Create a new consumer account.
+Create a new consumer account. Rate-limited 5/min (`SECURITY.md` §5.2).
 
 ```json
 // Request
@@ -43,24 +45,65 @@ Create a new consumer account.
 {
   "success": true,
   "data": {
-    "id": "clxyz...",
-    "email": "user@example.com",
-    "firstName": "Dimath",
-    "role": "CONSUMER",
+    "user": {
+      "id": "clxyz...",
+      "email": "user@example.com",
+      "firstName": "Dimath",
+      "lastName": "Jayasinghe",
+      "role": "CONSUMER",
+      "isVerified": false
+    },
     "accessToken": "eyJ...",
     "refreshToken": "eyJ..."
   }
 }
 ```
+Duplicate email → `409 AUTH_EMAIL_ALREADY_REGISTERED` (see §12).
 
 ### `POST /auth/login`
-Authenticate and receive token pair.
+Authenticate and receive a token pair. Rate-limited 5/min, plus per-account exponential backoff after 5 consecutive failures (`SECURITY.md` §2.4).
+
+```json
+// Request
+{ "email": "user@example.com", "password": "SecureP@ss123" }
+
+// Response (200) — same shape as register's `data`
+{
+  "success": true,
+  "data": {
+    "user": { "id": "clxyz...", "email": "user@example.com", "firstName": "Dimath", "lastName": "Jayasinghe", "role": "CONSUMER", "isVerified": false },
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ..."
+  }
+}
+```
+Wrong password or unknown email → `401 AUTH_INVALID_CREDENTIALS` (both cases return the identical error — no account-existence oracle).
 
 ### `POST /auth/refresh`
-Exchange refresh token for new token pair.
+Exchange a refresh token for a new pair (rotation: the presented token is single-use and revoked atomically on exchange; replaying it — or any token whose family has been revoked — rejects with `401` and revokes the whole family, per `SECURITY.md` §2.1).
+
+```json
+// Request — body optional if the serendeva_rt cookie is present (web); required for mobile
+{ "refreshToken": "eyJ..." }
+
+// Response (200) — note: no `user` field here, unlike register/login
+{
+  "success": true,
+  "data": { "accessToken": "eyJ...", "refreshToken": "eyJ..." }
+}
+```
+Invalid, expired, or reused token → `401 AUTH_REFRESH_TOKEN_INVALID`.
 
 ### `POST /auth/logout`
-Revoke refresh token.
+Revoke the current refresh token (idempotent — an already-revoked or unknown token is a no-op, not an error) and clear the cookie.
+
+```json
+// Request — same body shape as /auth/refresh
+{ "refreshToken": "eyJ..." }
+
+// Response (200)
+{ "success": true, "data": { "success": true } }
+```
 
 ### `POST /auth/verify-email`
 Confirm email with the token from the verification email (sets `isVerified`). Registration succeeds and issues tokens immediately, but sensitive flows (body-photo upload, vendor features) require a verified email.
