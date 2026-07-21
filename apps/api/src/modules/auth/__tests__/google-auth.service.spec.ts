@@ -170,6 +170,40 @@ describe('GoogleAuthService', () => {
     expect(tokens.revokeAllForUser).toHaveBeenCalledWith('usr_prehijacked');
   });
 
+  it('secures a pre-hijacked account before creating the OAuthAccount link, not after (crash-safety ordering)', async () => {
+    // Pins the write order itself, not just the end state -- a future refactor that swaps
+    // the two writes back would still leave both eventually true in the happy path, but
+    // would reintroduce the crash-window bug this test is designed to catch: if the
+    // process died right after oAuthAccount.create, the account would be permanently
+    // linked but unsecured (every later signIn takes the fast OAuthAccount path and never
+    // re-enters this code to retry the security write).
+    prisma.__users.set('usr_order', {
+      id: 'usr_order',
+      email: 'order@gmail.com',
+      passwordHash: 'hashed:attacker-password',
+      firstName: 'A',
+      lastName: 'B',
+      role: 'CONSUMER',
+      isVerified: false,
+    });
+    payload({ email: 'order@gmail.com', sub: 'google-sub-order' });
+
+    prisma.oAuthAccount.create.mockImplementationOnce(() => {
+      throw new Error('simulated crash before the link is created');
+    });
+
+    await expect(service.signIn('valid.id.token')).rejects.toThrow(
+      'simulated crash before the link is created',
+    );
+
+    // Despite the thrown error, the security write must have already committed --
+    // proving it ran BEFORE the (failed) link creation, not after.
+    expect(prisma.__users.get('usr_order')?.passwordHash).toBeNull();
+    expect(prisma.__users.get('usr_order')?.isVerified).toBe(true);
+    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('usr_order');
+    expect(prisma.__links.size).toBe(0);
+  });
+
   it('does not touch passwordHash or revoke sessions when auto-linking to an already-verified account', async () => {
     prisma.__users.set('usr_verified', {
       id: 'usr_verified',
