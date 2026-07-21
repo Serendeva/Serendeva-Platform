@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { LoginInput, PublicUser, RegisterInput, Role } from '@serendeva/types';
+import { Prisma } from '@serendeva/database';
+import type { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PasswordService } from './password.service';
@@ -9,15 +10,18 @@ import {
   InvalidCredentialsException,
 } from '../exceptions/auth.exceptions';
 
-export interface AuthResult {
-  readonly user: PublicUser;
-  readonly accessToken: string;
-  readonly refreshToken: string;
-}
-
 const LOGIN_FAIL_KEY = (userId: string): string => `rl:login-fail:${userId}`;
 const LOGIN_FAIL_TTL_SECONDS = 900; // 15 min sliding window for the failure counter itself
 const BACKOFF_THRESHOLD = 5;
+
+/**
+ * Valid Argon2id hash (same cost params as PasswordService) with no corresponding real
+ * password. Used to run a dummy verify on the unknown-email login path so its latency is
+ * statistically indistinguishable from the wrong-password-on-real-account path — otherwise
+ * the fast-fail on `!user` is a timing oracle for account existence.
+ */
+const DUMMY_PASSWORD_HASH =
+  '$argon2id$v=19$m=65536,p=4,t=3$Gq0Hak76d5Nf/8bYz3F+/g$A7qDY+/h68wt/8+EW5vsx5xEyXUGAEuWSxxuchXHYZM';
 
 @Injectable()
 export class AuthService {
@@ -28,27 +32,25 @@ export class AuthService {
     private readonly cache: CacheService,
   ) {}
 
-  async register(input: RegisterInput): Promise<AuthResult> {
+  async register(input: RegisterInput): Promise<AuthResponse> {
     const existing = await this.prisma.user.findUnique({ where: { email: input.email } });
     if (existing) throw new EmailAlreadyRegisteredException();
 
     const passwordHash = await this.passwords.hash(input.password);
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash,
-        firstName: input.firstName,
-        lastName: input.lastName,
-      },
-    });
+    const user = await this.createUser(input, passwordHash);
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
     return { user: this.toPublicUser(user), ...pair };
   }
 
-  async login(input: LoginInput): Promise<AuthResult> {
+  async login(input: LoginInput): Promise<AuthResponse> {
     const user = await this.prisma.user.findUnique({ where: { email: input.email } });
-    if (!user) throw new InvalidCredentialsException();
+    if (!user) {
+      // Run a dummy verify so this path costs the same as the wrong-password path below —
+      // otherwise the fast-fail here is a timing oracle for account existence.
+      await this.passwords.verify(DUMMY_PASSWORD_HASH, input.password);
+      throw new InvalidCredentialsException();
+    }
 
     await this.enforceBackoff(user.id);
 
@@ -76,6 +78,30 @@ export class AuthService {
     const ttl = await this.cache.client.ttl(LOGIN_FAIL_KEY(userId));
     const elapsed = LOGIN_FAIL_TTL_SECONDS - Math.max(ttl, 0);
     if (elapsed < delaySeconds) throw new InvalidCredentialsException();
+  }
+
+  /**
+   * Wraps `prisma.user.create` to close the TOCTOU race in `register`: two concurrent
+   * registrations for the same email can both pass the `findUnique` pre-check and race
+   * here, with the loser hitting Prisma's unique-constraint violation (P2002) instead of
+   * the intended domain exception.
+   */
+  private async createUser(input: RegisterInput, passwordHash: string) {
+    try {
+      return await this.prisma.user.create({
+        data: {
+          email: input.email,
+          passwordHash,
+          firstName: input.firstName,
+          lastName: input.lastName,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new EmailAlreadyRegisteredException();
+      }
+      throw err;
+    }
   }
 
   private async recordLoginFailure(userId: string): Promise<void> {

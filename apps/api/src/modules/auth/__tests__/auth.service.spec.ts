@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Prisma } from '@serendeva/database';
 import { AuthService } from '../services/auth.service';
 import {
   EmailAlreadyRegisteredException,
@@ -52,6 +53,8 @@ function makeDeps() {
     issueTokenPair: vi.fn(async () => ({ accessToken: 'access.jwt', refreshToken: 'refresh.jwt' })),
   };
   const redisStore = new Map<string, string>();
+  // key -> absolute expiry timestamp (ms), set by `expire()`; used to back a realistic `ttl()`.
+  const redisExpiry = new Map<string, number>();
   const cache = {
     client: {
       get: vi.fn(async (k: string) => redisStore.get(k) ?? null),
@@ -61,6 +64,7 @@ function makeDeps() {
       }),
       del: vi.fn(async (k: string) => {
         redisStore.delete(k);
+        redisExpiry.delete(k);
         return 1;
       }),
       incr: vi.fn(async (k: string) => {
@@ -68,7 +72,16 @@ function makeDeps() {
         redisStore.set(k, String(n));
         return n;
       }),
-      expire: vi.fn(async () => 1),
+      expire: vi.fn(async (k: string, seconds: number) => {
+        redisExpiry.set(k, Date.now() + seconds * 1000);
+        return 1;
+      }),
+      ttl: vi.fn(async (k: string) => {
+        const expiresAt = redisExpiry.get(k);
+        if (expiresAt === undefined) return -2; // ioredis: key does not exist
+        const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
+        return Math.max(remaining, 0);
+      }),
     },
   };
   return { prisma, password, tokens, cache };
@@ -144,5 +157,67 @@ describe('AuthService', () => {
     await expect(service.login({ email: 'nobody@x.com', password: 'whatever1' })).rejects.toThrow(
       InvalidCredentialsException,
     );
+  });
+
+  it('should run a dummy password verify on unknown-email login so latency matches the wrong-password path', async () => {
+    await expect(service.login({ email: 'nobody@x.com', password: 'whatever1' })).rejects.toThrow(
+      InvalidCredentialsException,
+    );
+    // The `!user` fast path must still pay for a verify — otherwise its latency leaks
+    // account existence relative to the wrong-password-on-real-account path.
+    expect(deps.password.verify).toHaveBeenCalledTimes(1);
+    expect(deps.password.verify).toHaveBeenCalledWith(expect.any(String), 'whatever1');
+  });
+
+  it('maps a create-time unique violation (P2002) to EmailAlreadyRegisteredException', async () => {
+    // Simulate the TOCTOU race directly: findUnique still misses (as it would for a
+    // concurrent registration reading before the other's insert commits), but the
+    // insert itself collides. This must go through create's catch branch, not the
+    // findUnique pre-check — asserting call count below pins it to that path.
+    deps.prisma.user.create.mockImplementationOnce(async () => {
+      throw new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on the fields: (`email`)',
+        {
+          code: 'P2002',
+          clientVersion: '5.20.0',
+        },
+      );
+    });
+
+    await expect(
+      service.register({
+        email: 'racer@b.com',
+        password: 'Other@Pass1',
+        firstName: 'X',
+        lastName: 'Y',
+      }),
+    ).rejects.toThrow(EmailAlreadyRegisteredException);
+
+    // Proves the rejection came from create's catch, not the findUnique pre-check.
+    expect(deps.prisma.user.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('should enforce exponential backoff after 5 recorded failures, rejecting even a correct password', async () => {
+    await service.register({
+      email: 'backoff@b.com',
+      password: 'SecureP@ss123',
+      firstName: 'Dimath',
+      lastName: 'J',
+    });
+
+    for (let i = 0; i < 5; i += 1) {
+      await expect(service.login({ email: 'backoff@b.com', password: 'wrong' })).rejects.toThrow(
+        InvalidCredentialsException,
+      );
+    }
+
+    deps.password.verify.mockClear();
+
+    // The 6th attempt uses the CORRECT password — if it's still rejected, and verify()
+    // was never called, the rejection came from enforceBackoff, not a password mismatch.
+    await expect(
+      service.login({ email: 'backoff@b.com', password: 'SecureP@ss123' }),
+    ).rejects.toThrow(InvalidCredentialsException);
+    expect(deps.password.verify).not.toHaveBeenCalled();
   });
 });

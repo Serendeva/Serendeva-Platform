@@ -289,7 +289,7 @@ public/…                                                      # marketing/stat
 | `cache:wardrobe:{userId}:*` | `cache:wardrobe:usr_1:list:p1` | 5 min | Wardrobe module (invalidate on any garment mutation) |
 | `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
 | `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
-| `rl:{scope}:{id}` | `rl:auth:ip:1.2.3.4` | window-sized | Throttler |
+| `rl:{scope}:{id}` | `rl:auth:ip:1.2.3.4`; also `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Throttler |
 | `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1) |
 | `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
 | `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
