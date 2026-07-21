@@ -58,7 +58,7 @@ Create a new consumer account. Rate-limited 5/min (`SECURITY.md` §5.2).
   }
 }
 ```
-Duplicate email → `409 AUTH_EMAIL_ALREADY_REGISTERED` (see §12).
+Duplicate email → `409 USER_EMAIL_EXISTS` (see §12).
 
 ### `POST /auth/login`
 Authenticate and receive a token pair. Rate-limited 5/min, plus per-account exponential backoff after 5 consecutive failures (`SECURITY.md` §2.4).
