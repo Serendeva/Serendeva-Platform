@@ -98,6 +98,7 @@ describe('GoogleAuthService', () => {
         accessToken: 'access.jwt',
         refreshToken: 'refresh.jwt',
       })),
+      revokeAllForUser: vi.fn(async () => undefined),
     } as unknown as TokenService;
     service = new GoogleAuthService(prisma as unknown as PrismaService, tokens, makeConfig());
   });
@@ -142,6 +143,49 @@ describe('GoogleAuthService', () => {
     expect(result.user.id).toBe('usr_existing');
     expect(result.user.isVerified).toBe(true);
     expect(prisma.__links.size).toBe(1);
+  });
+
+  it('invalidates the stale password and revokes existing sessions when auto-linking to an unverified account (pre-hijacking mitigation)', async () => {
+    // Simulates an attacker having pre-registered the victim's email with a password of
+    // their own choosing before the victim ever signs up -- our /auth/register issues
+    // tokens immediately without requiring email verification first, so this account
+    // exists and is fully functional, just unverified.
+    prisma.__users.set('usr_prehijacked', {
+      id: 'usr_prehijacked',
+      email: 'victim@gmail.com',
+      passwordHash: 'hashed:attacker-chosen-password',
+      firstName: 'Attacker',
+      lastName: 'Set',
+      role: 'CONSUMER',
+      isVerified: false,
+    });
+    payload({ email: 'victim@gmail.com', sub: 'google-sub-victim' });
+
+    const result = await service.signIn('valid.id.token');
+
+    expect(result.user.id).toBe('usr_prehijacked');
+    // The attacker's password must no longer work -- Google is now the sole auth path.
+    expect(prisma.__users.get('usr_prehijacked')?.passwordHash).toBeNull();
+    // Any session the attacker already holds must be killed.
+    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('usr_prehijacked');
+  });
+
+  it('does not touch passwordHash or revoke sessions when auto-linking to an already-verified account', async () => {
+    prisma.__users.set('usr_verified', {
+      id: 'usr_verified',
+      email: 'verified@gmail.com',
+      passwordHash: 'hashed:real-owners-password',
+      firstName: 'Real',
+      lastName: 'Owner',
+      role: 'CONSUMER',
+      isVerified: true,
+    });
+    payload({ email: 'verified@gmail.com', sub: 'google-sub-verified' });
+
+    await service.signIn('valid.id.token');
+
+    expect(prisma.__users.get('usr_verified')?.passwordHash).toBe('hashed:real-owners-password');
+    expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
   });
 
   it('resolves via the existing OAuthAccount on repeat sign-in without duplicating rows', async () => {

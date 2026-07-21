@@ -100,10 +100,22 @@ export class GoogleAuthService {
           userId: existingUser.id,
         },
       });
+
       if (!existingUser.isVerified) {
+        // Account pre-hijacking mitigation: an unverified existing account may have been
+        // registered by an attacker using the victim's email before the victim ever signed
+        // up (our /auth/register issues tokens immediately, without requiring email
+        // verification first). Auto-linking on email match alone -- without this -- would
+        // leave the attacker's password still valid on the now-Google-verified account,
+        // giving both parties access. Null the stale password and kill any live sessions
+        // the attacker may hold; Google is now the sole authentication path for this account
+        // until/unless a real password is set through a flow that requires proving Google
+        // ownership first. A verified existing account never hits this branch -- our own
+        // verification flow already proved the real owner controls the inbox.
+        await this.tokens.revokeAllForUser(existingUser.id);
         return this.prisma.user.update({
           where: { id: existingUser.id },
-          data: { isVerified: true },
+          data: { isVerified: true, passwordHash: null },
         });
       }
       return existingUser;
