@@ -153,14 +153,17 @@ describe('AuthService', () => {
     );
   });
 
-  it('should reject login for a Google-only user (null passwordHash) without calling password.verify', async () => {
+  it('should reject login for a Google-only user (null passwordHash) with the same timing profile as a real wrong-password attempt', async () => {
     await deps.prisma.user.create({
       data: { email: 'google-only@b.com', passwordHash: null, firstName: 'G', lastName: 'U' },
     });
     await expect(
       service.login({ email: 'google-only@b.com', password: 'whatever1' }),
     ).rejects.toThrow(InvalidCredentialsException);
-    expect(deps.password.verify).not.toHaveBeenCalled();
+    // Must still pay for a dummy verify -- rejecting immediately here would let response
+    // latency distinguish "Google-only account" from the other two rejection paths above.
+    expect(deps.password.verify).toHaveBeenCalledTimes(1);
+    expect(deps.password.verify).toHaveBeenCalledWith(expect.any(String), 'whatever1');
   });
 
   it('should reject login for an unknown email without revealing that', async () => {

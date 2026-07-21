@@ -52,7 +52,13 @@ export class AuthService {
       throw new InvalidCredentialsException();
     }
 
-    if (!user.passwordHash) throw new InvalidCredentialsException();
+    if (!user.passwordHash) {
+      // Same timing-equalization concern as the unknown-user branch above: a Google-only
+      // account (no passwordHash) must not reject faster than a real wrong-password attempt,
+      // or the latency itself reveals "this account exists and has no password" to a prober.
+      await this.passwords.verify(DUMMY_PASSWORD_HASH, input.password);
+      throw new InvalidCredentialsException();
+    }
 
     await this.enforceBackoff(user.id);
 
