@@ -80,13 +80,7 @@ export class GoogleAuthService {
     const existingUser = await this.prisma.user.findUnique({ where: { email: payload.email } });
 
     if (existingUser) {
-      await this.prisma.oAuthAccount.create({
-        data: {
-          provider: GOOGLE_PROVIDER,
-          providerAccountId: payload.sub,
-          userId: existingUser.id,
-        },
-      });
+      let user = existingUser;
 
       if (!existingUser.isVerified) {
         // Account pre-hijacking mitigation: an unverified existing account may have been
@@ -99,13 +93,29 @@ export class GoogleAuthService {
         // until/unless a real password is set through a flow that requires proving Google
         // ownership first. A verified existing account never hits this branch -- our own
         // verification flow already proved the real owner controls the inbox.
+        //
+        // This runs BEFORE the OAuthAccount link is created (not after): signIn() takes the
+        // fast path via an existing OAuthAccount on every later call, so if a crash landed
+        // between creating the link and securing the account, the account would stay
+        // permanently linked-but-unsecured -- this order never re-enters this branch skipped.
+        // Worst case on a crash here is a harmless retry (isVerified/passwordHash update
+        // succeeds but the link doesn't) -- the next attempt just re-runs both steps, and by
+        // then isVerified is already true so this branch is skipped and the link gets created.
         await this.tokens.revokeAllForUser(existingUser.id);
-        return this.prisma.user.update({
+        user = await this.prisma.user.update({
           where: { id: existingUser.id },
           data: { isVerified: true, passwordHash: null },
         });
       }
-      return existingUser;
+
+      await this.prisma.oAuthAccount.create({
+        data: {
+          provider: GOOGLE_PROVIDER,
+          providerAccountId: payload.sub,
+          userId: existingUser.id,
+        },
+      });
+      return user;
     }
 
     return this.prisma.$transaction(async (tx) => {
