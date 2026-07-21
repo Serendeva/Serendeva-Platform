@@ -103,6 +103,17 @@ describe('Auth (e2e)', () => {
       .expect(401);
   });
 
+  it('rejects an invalid request body (Zod validation runs end-to-end)', async () => {
+    // Uses /auth/login (not /auth/register) so this doesn't share the register
+    // endpoint's separately-throttled 5/min bucket with the other tests in this file.
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: 'not-an-email', password: '' })
+      .expect(400);
+
+    expect(res.body.success).toBe(false);
+  });
+
   it('rejects login with wrong password', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
