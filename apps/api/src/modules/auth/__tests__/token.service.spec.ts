@@ -1,6 +1,8 @@
+import * as crypto from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TokenService } from '../services/token.service';
+import { InvalidRefreshTokenException } from '../exceptions/auth.exceptions';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 
 function makeConfig(): ConfigService {
@@ -10,7 +12,14 @@ function makeConfig(): ConfigService {
     'jwt.accessTtl': 900,
     'jwt.refreshTtl': 604800,
   };
-  return { get: (key: string) => values[key] } as unknown as ConfigService;
+  return {
+    get: (key: string) => values[key],
+    getOrThrow: (key: string) => {
+      const value = values[key];
+      if (value === undefined) throw new Error(`Missing config key: ${key}`);
+      return value;
+    },
+  } as unknown as ConfigService;
 }
 
 function makePrismaMock() {
@@ -48,16 +57,23 @@ function makePrismaMock() {
           return row;
         },
       ),
-      updateMany: vi.fn(async ({ where: { familyId } }: { where: { familyId: string } }) => {
-        let count = 0;
-        for (const row of rows.values()) {
-          if (row.familyId === familyId && !row.revokedAt) {
+      updateMany: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { familyId?: string; tokenHash?: string; revokedAt?: null };
+        }) => {
+          let count = 0;
+          for (const row of rows.values()) {
+            if (where.familyId !== undefined && row.familyId !== where.familyId) continue;
+            if (where.tokenHash !== undefined && row.tokenHash !== where.tokenHash) continue;
+            if (where.revokedAt === null && row.revokedAt) continue;
             row.revokedAt = new Date();
             count++;
           }
-        }
-        return { count };
-      }),
+          return { count };
+        },
+      ),
     },
     user: {
       findUnique: vi.fn(async () => ({ id: 'usr_1', role: 'CONSUMER', isActive: true })),
@@ -86,7 +102,12 @@ describe('TokenService', () => {
     const first = await service.issueTokenPair({ id: 'usr_1', role: 'CONSUMER' });
     const rotated = await service.rotateRefreshToken(first.refreshToken);
     expect(rotated.refreshToken).not.toEqual(first.refreshToken);
-    expect(prisma.refreshToken.update).toHaveBeenCalledOnce();
+    // Rotation now claims the old token atomically via updateMany (the
+    // TOCTOU fix), not the non-atomic single-row `update`.
+    expect(prisma.refreshToken.update).not.toHaveBeenCalled();
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledOnce();
+    const tokenHash = crypto.createHash('sha256').update(first.refreshToken).digest('hex');
+    expect(prisma.__rows.get(tokenHash)?.revokedAt).not.toBeNull();
   });
 
   it('should revoke the whole family on reuse of an already-rotated token', async () => {
@@ -101,5 +122,29 @@ describe('TokenService', () => {
 
   it('should be idempotent when revoking an unknown token', async () => {
     await expect(service.revokeRefreshToken('not-a-real-token')).resolves.toBeUndefined();
+  });
+
+  it('should reject the losing side of a concurrent rotation race without issuing a new pair', async () => {
+    const first = await service.issueTokenPair({ id: 'usr_1', role: 'CONSUMER' });
+    const tokenHash = crypto.createHash('sha256').update(first.refreshToken).digest('hex');
+    const row = prisma.__rows.get(tokenHash);
+    if (!row) throw new Error('test setup failed: row not found in mock store');
+
+    // Simulate another concurrent request having already won the atomic
+    // claim (real production concurrency is closed by Postgres row-level
+    // locking on `UPDATE ... WHERE tokenHash = ? AND revokedAt IS NULL`,
+    // which this synchronous mock can't reproduce — so we pre-seed the
+    // "already revoked by the winner" state directly).
+    row.revokedAt = new Date();
+
+    const createCallsBefore = prisma.refreshToken.create.mock.calls.length;
+
+    // This call's own updateMany claim (tokenHash, revokedAt: null) will
+    // match zero rows since revokedAt is already set -> count: 0 -> the
+    // losing-side branch must throw and must NOT issue a new pair.
+    await expect(service.rotateRefreshToken(first.refreshToken)).rejects.toThrow(
+      InvalidRefreshTokenException,
+    );
+    expect(prisma.refreshToken.create).toHaveBeenCalledTimes(createCallsBefore);
   });
 });

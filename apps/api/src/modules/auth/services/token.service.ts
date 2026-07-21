@@ -37,8 +37,8 @@ export class TokenService {
     private readonly prisma: PrismaService,
     config: ConfigService,
   ) {
-    const accessSecret = config.get<string>('jwt.accessSecret') ?? '';
-    const refreshSecret = config.get<string>('jwt.refreshSecret') ?? '';
+    const accessSecret = config.getOrThrow<string>('jwt.accessSecret');
+    const refreshSecret = config.getOrThrow<string>('jwt.refreshSecret');
     this.accessTtl = config.get<number>('jwt.accessTtl') ?? 900;
     this.refreshTtl = config.get<number>('jwt.refreshTtl') ?? 604800;
     this.accessJwt = new JwtService({
@@ -59,28 +59,37 @@ export class TokenService {
   async rotateRefreshToken(rawRefreshToken: string): Promise<TokenPair> {
     const payload = this.verifyRefreshJwt(rawRefreshToken);
     const tokenHash = this.hash(rawRefreshToken);
+
+    // Atomic conditional claim: only one concurrent caller can flip revokedAt
+    // null -> now for this tokenHash. Postgres's row-level locking on this
+    // single UPDATE is what actually closes the TOCTOU race in production.
+    const claim = await this.prisma.refreshToken.updateMany({
+      where: { tokenHash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash } });
 
-    if (!row) throw new InvalidRefreshTokenException();
-
-    if (row.revokedAt) {
-      // Reuse of a rotated-away token: stolen-token replay. Nuke the whole family.
-      await this.prisma.refreshToken.updateMany({
-        where: { familyId: row.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
+    if (claim.count === 0) {
+      // Lost the race (another request already claimed it a moment ago), or
+      // this is genuine reuse of an already-rotated/revoked token — stolen
+      // refresh token replay. Either way, nuke the whole family if it exists.
+      if (row) {
+        await this.prisma.refreshToken.updateMany({
+          where: { familyId: row.familyId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
       throw new InvalidRefreshTokenException();
     }
 
+    // claim.count === 1: this call atomically claimed (and revoked) the
+    // token — it's now the sole owner of this single-use refresh token.
+    if (!row) throw new InvalidRefreshTokenException();
     if (row.expiresAt < new Date()) throw new InvalidRefreshTokenException();
 
     const user = await this.prisma.user.findUnique({ where: { id: row.userId } });
     if (!user || !user.isActive) throw new InvalidRefreshTokenException();
-
-    await this.prisma.refreshToken.update({
-      where: { tokenHash },
-      data: { revokedAt: new Date() },
-    });
 
     return this.issueForFamily({ id: user.id, role: user.role as Role }, payload.familyId);
   }
