@@ -1,9 +1,17 @@
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoogleAuthService } from '../services/google-auth.service';
 import { TokenService } from '../services/token.service';
 import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
+
+function p2002(message: string): Prisma.PrismaClientKnownRequestError {
+  return new Prisma.PrismaClientKnownRequestError(message, {
+    code: 'P2002',
+    clientVersion: '5.20.0',
+  });
+}
 
 const verifyIdToken = vi.fn();
 
@@ -202,6 +210,92 @@ describe('GoogleAuthService', () => {
     expect(prisma.__users.get('usr_order')?.isVerified).toBe(true);
     expect(tokens.revokeAllForUser).toHaveBeenCalledWith('usr_order');
     expect(prisma.__links.size).toBe(0);
+  });
+
+  it('revokes sessions before marking the account secured, not after (mirrors the link-ordering test one step earlier)', async () => {
+    // Same crash-safety concern as the test above, one step earlier in the sequence: if
+    // revokeAllForUser ran AFTER user.update instead of before, a crash between them would
+    // leave isVerified already true (so a retry skips this branch entirely) with the
+    // attacker's sessions never revoked -- permanently, since this branch can't re-run once
+    // isVerified flips. Pin the order directly rather than only checking end state, which
+    // would pass identically regardless of which write came first.
+    prisma.__users.set('usr_order2', {
+      id: 'usr_order2',
+      email: 'order2@gmail.com',
+      passwordHash: 'hashed:attacker-password',
+      firstName: 'A',
+      lastName: 'B',
+      role: 'CONSUMER',
+      isVerified: false,
+    });
+    payload({ email: 'order2@gmail.com', sub: 'google-sub-order2' });
+
+    prisma.user.update.mockImplementationOnce(() => {
+      throw new Error('simulated crash before isVerified/passwordHash commit');
+    });
+
+    await expect(service.signIn('valid.id.token')).rejects.toThrow(
+      'simulated crash before isVerified/passwordHash commit',
+    );
+
+    // Despite the thrown error, revokeAllForUser must have already been called --
+    // proving it ran BEFORE the (failed) update, not after.
+    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('usr_order2');
+    // The password is untouched in the store since the update itself never committed --
+    // this test is about ORDER, not about the update eventually succeeding.
+    expect(prisma.__users.get('usr_order2')?.passwordHash).toBe('hashed:attacker-password');
+  });
+
+  it('resolves a concurrent new-user creation race (P2002) instead of surfacing a raw error', async () => {
+    // Simulates two concurrent Google sign-ins (or a Google sign-in racing a plain
+    // /auth/register) for the same brand-new email: both see no existing user at
+    // findUnique time, both attempt to create one, and the loser hits Prisma's unique
+    // constraint on User.email. The pre-existing row simulates the winner having already
+    // committed by the time our create races.
+    prisma.__users.set('usr_racer', {
+      id: 'usr_racer',
+      email: 'racer@gmail.com',
+      passwordHash: null,
+      firstName: 'Racer',
+      lastName: 'Winner',
+      role: 'CONSUMER',
+      isVerified: true,
+    });
+    // Force the FIRST findUnique (before we'd know about the race) to miss, exactly as it
+    // would have at the real moment this request read the table.
+    prisma.user.findUnique.mockImplementationOnce(async () => null);
+    prisma.user.create.mockImplementationOnce(() => {
+      throw p2002('Unique constraint failed on the fields: (`email`)');
+    });
+    payload({ email: 'racer@gmail.com', sub: 'google-sub-racer' });
+
+    const result = await service.signIn('valid.id.token');
+
+    expect(result.user.id).toBe('usr_racer');
+    expect(prisma.__links.size).toBe(1);
+  });
+
+  it('resolves a concurrent identical-link race (P2002) instead of surfacing a raw error', async () => {
+    // Two concurrent sign-ins for the same Google account both resolve the same existing
+    // user and both attempt to create the identical OAuthAccount row; the loser hits
+    // Prisma's unique constraint on (provider, providerAccountId).
+    prisma.__users.set('usr_link_race', {
+      id: 'usr_link_race',
+      email: 'linkrace@gmail.com',
+      passwordHash: null,
+      firstName: 'Link',
+      lastName: 'Race',
+      role: 'CONSUMER',
+      isVerified: true,
+    });
+    prisma.oAuthAccount.create.mockImplementationOnce(() => {
+      throw p2002('Unique constraint failed on the fields: (`provider`,`providerAccountId`)');
+    });
+    payload({ email: 'linkrace@gmail.com', sub: 'google-sub-linkrace' });
+
+    const result = await service.signIn('valid.id.token');
+
+    expect(result.user.id).toBe('usr_link_race');
   });
 
   it('does not touch passwordHash or revoke sessions when auto-linking to an already-verified account', async () => {

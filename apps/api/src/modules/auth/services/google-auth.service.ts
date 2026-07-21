@@ -1,10 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
+import { Prisma } from '@serendeva/database';
 import type { AuthResponse, PublicUser, Role } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
 import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
+
+function isUniqueConstraintViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
 
 const GOOGLE_PROVIDER = 'google';
 
@@ -78,36 +83,71 @@ export class GoogleAuthService {
 
   private async linkOrCreateUser(payload: GooglePayload): Promise<UserRow> {
     const existingUser = await this.prisma.user.findUnique({ where: { email: payload.email } });
+    if (existingUser) return this.linkExistingUser(existingUser, payload);
 
-    if (existingUser) {
-      let user = existingUser;
-
-      if (!existingUser.isVerified) {
-        // Account pre-hijacking mitigation: an unverified existing account may have been
-        // registered by an attacker using the victim's email before the victim ever signed
-        // up (our /auth/register issues tokens immediately, without requiring email
-        // verification first). Auto-linking on email match alone -- without this -- would
-        // leave the attacker's password still valid on the now-Google-verified account,
-        // giving both parties access. Null the stale password and kill any live sessions
-        // the attacker may hold; Google is now the sole authentication path for this account
-        // until/unless a real password is set through a flow that requires proving Google
-        // ownership first. A verified existing account never hits this branch -- our own
-        // verification flow already proved the real owner controls the inbox.
-        //
-        // This runs BEFORE the OAuthAccount link is created (not after): signIn() takes the
-        // fast path via an existing OAuthAccount on every later call, so if a crash landed
-        // between creating the link and securing the account, the account would stay
-        // permanently linked-but-unsecured -- this order never re-enters this branch skipped.
-        // Worst case on a crash here is a harmless retry (isVerified/passwordHash update
-        // succeeds but the link doesn't) -- the next attempt just re-runs both steps, and by
-        // then isVerified is already true so this branch is skipped and the link gets created.
-        await this.tokens.revokeAllForUser(existingUser.id);
-        user = await this.prisma.user.update({
-          where: { id: existingUser.id },
-          data: { isVerified: true, passwordHash: null },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email: payload.email,
+            passwordHash: null,
+            firstName: payload.givenName || 'Google',
+            lastName: payload.familyName || 'User',
+            isVerified: true,
+          },
         });
-      }
+        await tx.oAuthAccount.create({
+          data: { provider: GOOGLE_PROVIDER, providerAccountId: payload.sub, userId: user.id },
+        });
+        return user;
+      });
+    } catch (err) {
+      if (!isUniqueConstraintViolation(err)) throw err;
+      // TOCTOU: a concurrent request (another Google sign-in, or a plain /auth/register)
+      // created a User row for this email between our findUnique above and this create.
+      // Re-resolve through the same existing-user path rather than surfacing a raw 500 --
+      // this is idempotent success for the caller, not an error, since the outcome (this
+      // email now has a User row, and this Google identity should end up linked to it) is
+      // exactly what would have happened without the race.
+      const racedUser = await this.prisma.user.findUnique({ where: { email: payload.email } });
+      if (!racedUser) throw err;
+      return this.linkExistingUser(racedUser, payload);
+    }
+  }
 
+  private async linkExistingUser(existingUser: UserRow, payload: GooglePayload): Promise<UserRow> {
+    let user = existingUser;
+
+    if (!existingUser.isVerified) {
+      // Account pre-hijacking mitigation: an unverified existing account may have been
+      // registered by an attacker using the victim's email before the victim ever signed
+      // up (our /auth/register issues tokens immediately, without requiring email
+      // verification first). Auto-linking on email match alone -- without this -- would
+      // leave the attacker's password still valid on the now-Google-verified account,
+      // giving both parties access. Null the stale password and kill any live sessions
+      // the attacker may hold; Google is now the sole authentication path for this account
+      // until/unless a real password is set through a flow that requires proving Google
+      // ownership first. A verified existing account never hits this branch -- our own
+      // verification flow already proved the real owner controls the inbox.
+      //
+      // This runs BEFORE the OAuthAccount link is created (not after): signIn() takes the
+      // fast path via an existing OAuthAccount on every later call, so if a crash landed
+      // between creating the link and securing the account, the account would stay
+      // permanently linked-but-unsecured -- this order never re-enters this branch skipped.
+      // Worst case on a crash here is a harmless retry (isVerified/passwordHash update
+      // succeeds but the link doesn't) -- the next attempt just re-runs both steps, and by
+      // then isVerified is already true so this branch is skipped and the link gets created.
+      // (revokeAllForUser must run before the user.update: if a crash landed between THESE
+      // two, isVerified would still be false, so a retry would re-enter this branch and
+      // re-revoke -- a harmless no-op re-run rather than a silent gap.)
+      await this.tokens.revokeAllForUser(existingUser.id);
+      user = await this.prisma.user.update({
+        where: { id: existingUser.id },
+        data: { isVerified: true, passwordHash: null },
+      });
+    }
+
+    try {
       await this.prisma.oAuthAccount.create({
         data: {
           provider: GOOGLE_PROVIDER,
@@ -115,24 +155,14 @@ export class GoogleAuthService {
           userId: existingUser.id,
         },
       });
-      return user;
+    } catch (err) {
+      // TOCTOU: a concurrent sign-in for the same Google account (or, less likely, the same
+      // user linking twice) already created this exact link. The security work above (if
+      // any) already ran and is idempotent regardless of which concurrent caller's write
+      // "won" -- the link existing is success, not an error.
+      if (!isUniqueConstraintViolation(err)) throw err;
     }
-
-    return this.prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({
-        data: {
-          email: payload.email,
-          passwordHash: null,
-          firstName: payload.givenName || 'Google',
-          lastName: payload.familyName || 'User',
-          isVerified: true,
-        },
-      });
-      await tx.oAuthAccount.create({
-        data: { provider: GOOGLE_PROVIDER, providerAccountId: payload.sub, userId: user.id },
-      });
-      return user;
-    });
+    return user;
   }
 
   private toPublicUser(user: UserRow): PublicUser {
