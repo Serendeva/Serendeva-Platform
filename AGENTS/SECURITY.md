@@ -84,11 +84,13 @@ const hash = await argon2.hash(password, {
 | **Email verification** | Same construction, 24-h expiry; resend rate-limited 3/hour |
 | **Login throttling** | Per-IP rate limit (§5.2) **plus** per-account exponential backoff (2^n s delay after 5 consecutive failures, reset on success) — IP limits alone don't stop distributed credential-stuffing against one account |
 
-### 2.3 OAuth 2.0 Social Login (Future)
+### 2.3 OAuth 2.0 Social Login
 
-- Google Sign-In (priority — for Google Calendar integration)
-- Apple Sign-In (required for iOS App Store)
-- Implement via Passport.js strategies in NestJS
+**Google Sign-In (implemented).** Client-side (mobile native SDK / web Google Identity Services) obtains a Google ID token; `POST /auth/google` verifies it server-side via `google-auth-library`'s `OAuth2Client.verifyIdToken` (checks signature, issuer, audience, expiry) — no authorization-code redirect flow, no callback URI. Rejects if `email_verified !== true`. On success: finds-or-creates the `User` via the `OAuthAccount` identity-link table (keyed by `provider` + Google's `sub` claim), auto-links to an existing password account on matching verified email (setting `isVerified: true`), and issues the normal JWT pair via the same `TokenService` password login uses. Auto-linking to an *unverified* existing account also invalidates its passwordHash and revokes all existing sessions (TokenService.revokeAllForUser), closing an account pre-hijacking gap where an attacker could have pre-registered the victim's email with their own password before the victim's first Google sign-in. An already-verified existing account is unaffected by this (unrelated to the auto-link case). Uses its own Google OAuth client (`GOOGLE_CLIENT_ID`) — separate from the `calendar` module's `GOOGLE_CALENDAR_CLIENT_ID`/`SECRET`, for credential blast-radius isolation.
+
+**Mobile integration note:** `verifyIdToken` checks the token's `aud` claim against a single `GOOGLE_CLIENT_ID` (this backend's web/server client). Native Google Sign-In on Android/iOS must be configured with that same ID as their `serverClientId` (Android) / server client ID (iOS) so the ID token they hand to the app carries this backend's client ID as its audience, not a separate mobile-specific client ID — otherwise every mobile sign-in is rejected. This is a client-side (`apps/mobile`) configuration requirement, not a backend code change, but it's easy to get wrong and nothing server-side will catch a mismatch until a real device tests it.
+
+**Apple Sign-In (still Future)** — required for iOS App Store distribution, not yet implemented. Same `OAuthAccount` table (provider: `"apple"`) is expected to extend to it without a further schema migration.
 
 ---
 

@@ -147,7 +147,7 @@ enum CatalogEventType {
 model User {
   id            String    @id @default(cuid())
   email         String    @unique   // ALWAYS stored lowercased; case-insensitive unique index added via migration SQL (see DATA_LIFECYCLE.md §7)
-  passwordHash  String
+  passwordHash  String?   // null for Google-only accounts — AuthService.login must guard this before PasswordService.verify
   firstName     String
   lastName      String
   role          Role      @default(CONSUMER)
@@ -170,6 +170,8 @@ model User {
   calendarEvents   CalendarEvent[]
   calendarConnection CalendarConnection?
   refreshTokens    RefreshToken[]
+  authEvents       AuthEvent[]
+  oauthAccounts    OAuthAccount[]
 
   // B2B (if vendor member)
   vendorMembership VendorMember?
@@ -191,6 +193,53 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+enum AuthEventType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+/// Append-only audit trail for verify-email / password-reset requests.
+/// One row per REQUEST (not per token) — consumedAt is set when that
+/// request's token is successfully used. The live, single-use token
+/// itself lives in Redis (auth:verify:{userId} / auth:pwreset:{userId}),
+/// never here (SECURITY.md — never store the raw/hashed secret alongside
+/// the audit trail; this table is metadata only). AuthEvent rows
+/// cascade-delete with the user. See CONTRACTS_AND_EVENTS.md §7 for the
+/// Redis key TTLs.
+model AuthEvent {
+  id          String        @id @default(cuid())
+  userId      String
+  type        AuthEventType
+  requestedAt DateTime      @default(now())
+  consumedAt  DateTime?
+  ip          String?
+  userAgent   String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("auth_events")
+}
+
+/// Identity link for OAuth sign-in (Google now, Apple later per SECURITY.md §2.3).
+/// Stores no tokens — the ID token is verified once and discarded. NOT the
+/// same thing as CalendarConnection (calendar module), which stores
+/// long-lived encrypted calendar-access tokens for a completely separate
+/// OAuth client and purpose.
+model OAuthAccount {
+  id                String   @id @default(cuid())
+  provider          String   // "google" (future: "apple")
+  providerAccountId String   // Google's `sub` claim
+  userId            String
+  createdAt         DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
 }
 
 // ============================================

@@ -9,6 +9,7 @@ import {
 import type { Request, Response } from 'express';
 import type { ErrorResponse } from '@serendeva/types';
 import { ERROR_CODES } from '../constants/error-codes.constant';
+import { hasErrorCode } from '../exceptions/has-error-code.interface';
 
 /** Global filter — shapes every error into the standard { success: false, error } envelope. */
 @Catch()
@@ -46,7 +47,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? resp
           : ((resp as { message?: string | string[] }).message ?? exception.message);
       return {
-        code: this.codeForStatus(status),
+        code: hasErrorCode(exception) ? exception.code : this.codeForStatus(status),
         message: Array.isArray(raw) ? raw.join(', ') : raw,
       };
     }

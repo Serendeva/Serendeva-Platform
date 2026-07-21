@@ -1,9 +1,10 @@
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
+import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
@@ -22,9 +23,7 @@ async function bootstrap(): Promise<void> {
 
   // Versioned API under /api/v1; /health stays at the root for probes.
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready'] });
-  app.useGlobalPipes(
-    new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
-  );
+  app.use(cookieParser());
   app.enableShutdownHooks();
 
   const swaggerConfig = new DocumentBuilder()
@@ -33,7 +32,8 @@ async function bootstrap(): Promise<void> {
     .setVersion('0.1.0')
     .addBearerAuth()
     .build();
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig));
+  const swaggerDoc = SwaggerModule.createDocument(app, swaggerConfig);
+  SwaggerModule.setup('docs', app, cleanupOpenApiDoc(swaggerDoc));
 
   const port = parseInt(process.env.PORT ?? '3001', 10);
   await app.listen(port);
