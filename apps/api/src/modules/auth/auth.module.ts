@@ -1,13 +1,16 @@
 import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
+import { AuthController } from './auth.controller';
+import { AuthService } from './services/auth.service';
 import { PasswordService } from './services/password.service';
 import { TokenService } from './services/token.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
 
-/** Auth module — JWT (access + rotating hashed refresh), guards, strategies. */
+/** Auth module — register/login/refresh/logout, JWT (access + rotating hashed refresh), guards. */
 @Module({
   imports: [PassportModule],
-  providers: [PasswordService, TokenService, JwtStrategy],
-  exports: [PasswordService, TokenService],
+  controllers: [AuthController],
+  providers: [AuthService, PasswordService, TokenService, JwtStrategy],
+  exports: [TokenService],
 })
 export class AuthModule {}
