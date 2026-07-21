@@ -61,7 +61,7 @@ This is **not** `CalendarConnection` — that model stores long-lived, encrypted
 // Request
 { "idToken": "eyJhbGci..." }
 
-// Response 200 (existing user, incl. auto-linked) / 201 (new user)
+// Response 200 (both new-account and existing-account cases — see decision log)
 {
   "success": true,
   "data": {
@@ -137,4 +137,6 @@ New exception `InvalidGoogleTokenException extends UnauthorizedException` (code 
 - **Account linking: auto-link on matching, Google-verified email.** Confirmed with Dimath. Google's `email_verified: true` is treated as sufficient proof of ownership — same trust boundary every "Sign in with Google" implementation uses.
 - **`passwordHash` nullable, not a sentinel/normalized-out.** Confirmed with Dimath after reviewing three options (nullable / Django-style sentinel hash / fully normalized credential table). Nullable + a single guarded call site in `AuthService.login` was chosen as the standard, lowest-churn pattern; revisit if a third auth provider makes the `User` table's shape awkward.
 - **`OAuthAccount` generic (not a `googleId` column on `User`).** Because Apple Sign-In is documented as a required (not speculative) future requirement in `SECURITY.md` §2.3, a provider-keyed table avoids a second schema migration later — this is not speculative YAGNI-violating design, it's building for a requirement that's already written down.
+- **Single `GOOGLE_CLIENT_ID` as the verification audience — mobile must use it as `serverClientId`.** `verifyIdToken` only accepts tokens whose `aud` claim matches this one client ID. If Android/iOS native Google Sign-In were configured with their own separate client IDs (a common default), every mobile-issued token would be rejected — nothing in this backend design or its mocked tests can catch that, since it's a client-side configuration fact, not a server bug. Flagged explicitly for whoever wires the mobile SDK.
+- **Always HTTP 200, no 200/201 split.** Unlike `/auth/register` (always-new, 201) and `/auth/login` (always-existing, 200), `/auth/google` covers both cases in one call. Distinguishing them would mean threading an `isNewUser` flag through `GoogleAuthService` for no client-observable benefit (the response body is identical either way) — dropped for YAGNI. Always 200.
 - **Separate Google OAuth client from `calendar`'s, not shared.** `AGENTS/AGENT_GUIDELINES.md` already names `GOOGLE_CALENDAR_CLIENT_ID`/`GOOGLE_CALENDAR_CLIENT_SECRET` as reserved for the `calendar` module. Original design draft assumed one shared client; corrected after checking that file — two independent clients is both doc-consistent and better credential isolation. "Easy for Malan" is now: identical config-file pattern to copy, not a shared resource to coordinate on.

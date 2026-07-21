@@ -17,7 +17,7 @@
 - **Standard response envelope:** success `{ success: true, data, meta? }` — already applied by `TransformInterceptor`; services return plain data.
 - **Never log secrets** — this plan explicitly closes a gap: `req.body.idToken` isn't covered by the existing pino `redact` list's `'*.token'` wildcard (exact-key match, not substring).
 - **Rate limiting:** auth endpoints 5 req/min (`SECURITY.md` §5.2).
-- **Commits:** Conventional Commits (commitlint-enforced). **Branch:** `feature/SEV-3-auth-module` (current). PRs ≤ 400 changed lines — this plan is one PR (PR4 relative to the original auth-module plan's PR1-3), ~250 lines excluding the generated migration.
+- **Commits:** Conventional Commits (commitlint-enforced). PRs ≤ 400 changed lines. Task 1 finishes and merges the original plan's PR1 tail + PR2 as their own PR(s) to `develop` first; Tasks 2-10 (Google Sign-In itself) then happen on a **fresh branch** re-cut from `develop`, as their own PR (~250 lines excluding the generated migration) — see Task 1 Step 3.
 - **`OAuthAccount` is not `CalendarConnection`** — the latter (calendar-module, Malan's) stores encrypted calendar-access tokens; this plan's table stores only an identity link, never a token.
 - **Separate Google OAuth client from `calendar`'s** — `GOOGLE_CLIENT_ID` here, `GOOGLE_CALENDAR_CLIENT_ID`/`SECRET` (already reserved in `AGENT_GUIDELINES.md`) stays Malan's.
 
@@ -49,7 +49,28 @@ test -f apps/api/src/modules/auth/strategies/jwt.strategy.ts && \
 echo "prerequisite satisfied"
 ```
 
-Do not proceed to Task 2 until this passes.
+Do not proceed to Step 3 until this passes.
+
+- [ ] **Step 3: Merge PR1-tail + PR2 to `develop`, then re-cut a branch for Google Sign-In**
+
+Per the 400-line PR cap (confirmed with Dimath — see Global Constraints), the work from Step 1 lands on `develop` as its own PR before Google Sign-In starts, exactly as the original plan's "End of PR1"/"End of PR2" markers describe:
+
+```bash
+git push origin feature/SEV-3-auth-module
+gh pr create --base develop --head feature/SEV-3-auth-module \
+  --title "feat(auth): password hashing + token rotation + JWT strategy + register/login/refresh/logout (PR1+PR2/3)" \
+  --body "Completes PR1 tail (JwtStrategy) and PR2 (AuthController) of docs/superpowers/plans/2026-07-20-auth-module.md. PR3 (email verify/reset) and Google Sign-In are separate follow-ups."
+```
+
+After that PR is reviewed and merged:
+
+```bash
+git checkout develop
+git pull origin develop
+git checkout -b feature/SEV-3-google-sign-in
+```
+
+All remaining tasks in this plan (2-10) happen on `feature/SEV-3-google-sign-in`, not on `feature/SEV-3-auth-module`.
 
 ---
 
@@ -151,7 +172,75 @@ git commit -m "chore(auth): add google-auth-library dep + google.config.ts"
 
 ---
 
-## Task 3: Prisma `OAuthAccount` model + nullable `User.passwordHash`
+## Task 3: `AuthService.login` — guard against a null `passwordHash` (lands *before* the schema migration)
+
+This must land before Task 4 makes `passwordHash` nullable in Postgres, not after — `AuthService.login` (built in Task 1's prerequisite) already calls `this.passwords.verify(user.passwordHash, …)`, which takes `hash: string`. If the column goes nullable first, `verify` receives `string | null` and Task 4's typecheck step fails (TS2345) with no guard yet in place to narrow it. Landing the guard first, while the column is still `string`, means Task 4's later typecheck sees the guard already narrowing `user.passwordHash` to `string` by the time `verify` is called — no broken intermediate state.
+
+**Files:**
+- Modify: `apps/api/src/modules/auth/services/auth.service.ts`
+- Modify: `apps/api/src/modules/auth/__tests__/auth.service.spec.ts`
+
+**Interfaces:**
+- Consumes: existing `AuthService` from Task 1's prerequisite (original plan's Task 7).
+
+- [ ] **Step 1: Widen the mock's type and write a failing, discriminating test**
+
+In `apps/api/src/modules/auth/__tests__/auth.service.spec.ts`, find the `makeDeps` function's `users` map declaration:
+```typescript
+  const users = new Map<string, { id: string; email: string; passwordHash: string; firstName: string; lastName: string; role: string; isVerified: boolean; isActive: boolean }>();
+```
+Change `passwordHash: string` to `passwordHash: string | null` (this is a hand-rolled mock type, independent of the real Prisma column — safe to widen now, ahead of Task 4's real migration):
+```typescript
+  const users = new Map<string, { id: string; email: string; passwordHash: string | null; firstName: string; lastName: string; role: string; isVerified: boolean; isActive: boolean }>();
+```
+
+Also widen the `prisma.user.create` mock's inline parameter type right below it, from `passwordHash: string` to `passwordHash: string | null`:
+```typescript
+      create: vi.fn(async ({ data }: { data: { email: string; passwordHash: string | null; firstName: string; lastName: string } }) => {
+```
+
+Then add a new case to the existing `describe('AuthService', ...)` block (after the "reject login with wrong password" test). Assert on `deps.password.verify` directly, not just the thrown exception — the mock's `verify(hash, p)` implementation (`hash === \`hashed:${p}\``) returns `false` for a `null` hash anyway, so an exception-only assertion would pass even with no guard at all. Asserting `verify` was never called is what actually fails without the guard and passes with it:
+
+```typescript
+  it('should reject login for a Google-only user (null passwordHash) without calling password.verify', async () => {
+    await deps.prisma.user.create({
+      data: { email: 'google-only@b.com', passwordHash: null, firstName: 'G', lastName: 'U' },
+    });
+    await expect(service.login({ email: 'google-only@b.com', password: 'whatever1' })).rejects.toThrow(
+      InvalidCredentialsException,
+    );
+    expect(deps.password.verify).not.toHaveBeenCalled();
+  });
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `pnpm --filter @serendeva/api test -- auth.service.spec.ts`
+Expected: FAIL — `deps.password.verify` **was** called (with `hash: null`), so `expect(...).not.toHaveBeenCalled()` fails. This is the real risk: the production `PasswordService.verify` calls `argon2.verify(null, …)`, which throws — an unhandled 500, not a clean 401.
+
+- [ ] **Step 3: Add the guard**
+
+In `apps/api/src/modules/auth/services/auth.service.ts`, in the `login` method, add the null-check immediately after the existing `if (!user) throw new InvalidCredentialsException();` line and before `await this.enforceBackoff(user.id);`:
+
+```typescript
+    if (!user.passwordHash) throw new InvalidCredentialsException();
+```
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `pnpm --filter @serendeva/api test -- auth.service.spec.ts`
+Expected: PASS (all cases, including the new one)
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/api/src/modules/auth/services/auth.service.ts apps/api/src/modules/auth/__tests__/auth.service.spec.ts
+git commit -m "fix(auth): reject password login for Google-only (null passwordHash) users"
+```
+
+---
+
+## Task 4: Prisma `OAuthAccount` model + nullable `User.passwordHash`
 
 **Files:**
 - Modify: `packages/database/prisma/schema.prisma`
@@ -221,7 +310,7 @@ In `AGENTS/DATABASE_SCHEMA.md`, find the `model AuthEvent { ... }` block and ins
 pnpm db:generate
 pnpm --filter @serendeva/api typecheck
 ```
-Expected: no errors. (Any code still assuming `passwordHash: string` will now fail to compile — none exists yet at this point in the plan, since Task 1's `AuthService.login` hasn't been touched for the null case; that's Task 6 below.)
+Expected: no errors. `AuthService.login`'s guard (Task 3, already landed at this point) narrows `user.passwordHash` to `string` before it reaches `PasswordService.verify`, so the widened `string | null` column doesn't break that call site.
 
 - [ ] **Step 7: Commit**
 
@@ -232,7 +321,7 @@ git commit -m "feat(db): add OAuthAccount model, make User.passwordHash nullable
 
 ---
 
-## Task 4: Shared type — `googleAuthSchema`
+## Task 5: Shared type — `googleAuthSchema`
 
 **Files:**
 - Modify: `packages/types/src/user.ts`
@@ -267,7 +356,7 @@ git commit -m "feat(types): add googleAuthSchema for POST /auth/google"
 
 ---
 
-## Task 5: `InvalidGoogleTokenException`
+## Task 6: `InvalidGoogleTokenException`
 
 **Files:**
 - Modify: `apps/api/src/modules/auth/exceptions/auth.exceptions.ts`
@@ -301,14 +390,14 @@ git commit -m "feat(auth): add InvalidGoogleTokenException"
 
 ---
 
-## Task 6: `GoogleAuthService` — verify, find-or-create, issue tokens
+## Task 7: `GoogleAuthService` — verify, find-or-create, issue tokens
 
 **Files:**
 - Create: `apps/api/src/modules/auth/services/google-auth.service.ts`
 - Test: `apps/api/src/modules/auth/__tests__/google-auth.service.spec.ts`
 
 **Interfaces:**
-- Consumes: `PrismaService` (`prisma.oAuthAccount.findUnique/create`, `prisma.user.findUnique/update`, `prisma.$transaction`), `TokenService.issueTokenPair` (Task 4 of the original plan, already exists), `ConfigService` (`google.clientId`), `InvalidGoogleTokenException` (Task 5).
+- Consumes: `PrismaService` (`prisma.oAuthAccount.findUnique/create`, `prisma.user.findUnique/update`, `prisma.$transaction`), `TokenService.issueTokenPair` (Task 4 of the original plan, already exists), `ConfigService` (`google.clientId`), `InvalidGoogleTokenException` (Task 6).
 - Produces:
   ```typescript
   interface GoogleAuthResult {
@@ -488,7 +577,7 @@ Expected: FAIL — `Cannot find module '../services/google-auth.service'`
 // apps/api/src/modules/auth/services/google-auth.service.ts
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OAuth2Client } from 'google-auth-library';
+import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import type { Role } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
@@ -557,7 +646,7 @@ export class GoogleAuthService {
   }
 
   private async verify(idToken: string): Promise<GooglePayload> {
-    let payload;
+    let payload: TokenPayload | undefined;
     try {
       const ticket = await this.client.verifyIdToken({ idToken, audience: this.clientId });
       payload = ticket.getPayload();
@@ -634,71 +723,6 @@ git commit -m "feat(auth): add GoogleAuthService (verify, find-or-create, issue 
 
 ---
 
-## Task 7: `AuthService.login` — guard the null `passwordHash` case
-
-**Files:**
-- Modify: `apps/api/src/modules/auth/services/auth.service.ts`
-- Modify: `apps/api/src/modules/auth/__tests__/auth.service.spec.ts`
-
-**Interfaces:**
-- Consumes: existing `AuthService` from Task 1's prerequisite (original plan's Task 7).
-
-- [ ] **Step 1: Widen the mock's type and write the failing test**
-
-In `apps/api/src/modules/auth/__tests__/auth.service.spec.ts`, find the `makeDeps` function's `users` map declaration:
-```typescript
-  const users = new Map<string, { id: string; email: string; passwordHash: string; firstName: string; lastName: string; role: string; isVerified: boolean; isActive: boolean }>();
-```
-Change `passwordHash: string` to `passwordHash: string | null` (matches the now-nullable Prisma column from Task 3):
-```typescript
-  const users = new Map<string, { id: string; email: string; passwordHash: string | null; firstName: string; lastName: string; role: string; isVerified: boolean; isActive: boolean }>();
-```
-
-Also widen the `prisma.user.create` mock's inline parameter type right below it, from `passwordHash: string` to `passwordHash: string | null`:
-```typescript
-      create: vi.fn(async ({ data }: { data: { email: string; passwordHash: string | null; firstName: string; lastName: string } }) => {
-```
-
-Then add a new case to the existing `describe('AuthService', ...)` block (after the "reject login with wrong password" test):
-
-```typescript
-  it('should reject login for a Google-only user (null passwordHash) without crashing', async () => {
-    await deps.prisma.user.create({
-      data: { email: 'google-only@b.com', passwordHash: null, firstName: 'G', lastName: 'U' },
-    });
-    await expect(service.login({ email: 'google-only@b.com', password: 'whatever1' })).rejects.toThrow(
-      InvalidCredentialsException,
-    );
-  });
-```
-
-- [ ] **Step 2: Run test to verify it fails**
-
-Run: `pnpm --filter @serendeva/api test -- auth.service.spec.ts`
-Expected: FAIL — the mock's `password.verify(hash === \`hashed:${p}\`)` runs against `null`, producing a wrong-path result (test fails, not a crash, because the test mock is permissive — the real `PasswordService.verify` calling `argon2.verify(null, ...)` would reject/throw at runtime, which is exactly the bug this guard prevents).
-
-- [ ] **Step 3: Add the guard**
-
-In `apps/api/src/modules/auth/services/auth.service.ts`, in the `login` method, add the null-check immediately after the existing `if (!user) throw new InvalidCredentialsException();` line and before `await this.enforceBackoff(user.id);`:
-
-```typescript
-    if (!user.passwordHash) throw new InvalidCredentialsException();
-```
-
-- [ ] **Step 4: Run test to verify it passes**
-
-Run: `pnpm --filter @serendeva/api test -- auth.service.spec.ts`
-Expected: PASS (all cases, including the new one)
-
-- [ ] **Step 5: Commit**
-
-```bash
-git add apps/api/src/modules/auth/services/auth.service.ts apps/api/src/modules/auth/__tests__/auth.service.spec.ts
-git commit -m "fix(auth): reject password login for Google-only (null passwordHash) users"
-```
-
----
-
 ## Task 8: Wire `POST /auth/google` into `AuthController` + redact `idToken`
 
 **Files:**
@@ -709,7 +733,7 @@ git commit -m "fix(auth): reject password login for Google-only (null passwordHa
 - Modify: `apps/api/test/auth.e2e-spec.ts`
 
 **Interfaces:**
-- Consumes: `GoogleAuthService.signIn` (Task 6), `googleAuthSchema` (Task 4).
+- Consumes: `GoogleAuthService.signIn` (Task 7), `googleAuthSchema` (Task 5).
 
 - [ ] **Step 1: DTO**
 
@@ -793,7 +817,7 @@ Append to `apps/api/test/auth.e2e-spec.ts`, inside the existing `describe('Auth 
   });
 ```
 
-(A happy-path e2e against a real Google-signed token isn't feasible in CI without live Google credentials — the unit-level coverage in `google-auth.service.spec.ts` (Task 6) already covers the find-or-create/auto-link logic with a mocked verifier. This e2e case only proves the route is wired and a bad token is correctly rejected end-to-end.)
+(A happy-path e2e against a real Google-signed token isn't feasible in CI without live Google credentials — the unit-level coverage in `google-auth.service.spec.ts` (Task 7) already covers the find-or-create/auto-link logic with a mocked verifier. This e2e case only proves the route is wired and a bad token is correctly rejected end-to-end.)
 
 - [ ] **Step 6: Run the full test + typecheck + lint suite**
 
@@ -862,6 +886,8 @@ In `AGENTS/SECURITY.md`, replace the entire `### 2.3 OAuth 2.0 Social Login (Fut
 
 **Google Sign-In (implemented).** Client-side (mobile native SDK / web Google Identity Services) obtains a Google ID token; `POST /auth/google` verifies it server-side via `google-auth-library`'s `OAuth2Client.verifyIdToken` (checks signature, issuer, audience, expiry) — no authorization-code redirect flow, no callback URI. Rejects if `email_verified !== true`. On success: finds-or-creates the `User` via the `OAuthAccount` identity-link table (keyed by `provider` + Google's `sub` claim), auto-links to an existing password account on matching verified email (setting `isVerified: true`), and issues the normal JWT pair via the same `TokenService` password login uses. Uses its own Google OAuth client (`GOOGLE_CLIENT_ID`) — separate from the `calendar` module's `GOOGLE_CALENDAR_CLIENT_ID`/`SECRET`, for credential blast-radius isolation.
 
+**Mobile integration note:** `verifyIdToken` checks the token's `aud` claim against a single `GOOGLE_CLIENT_ID` (this backend's web/server client). Native Google Sign-In on Android/iOS must be configured with that same ID as their `serverClientId` (Android) / server client ID (iOS) so the ID token they hand to the app carries this backend's client ID as its audience, not a separate mobile-specific client ID — otherwise every mobile sign-in is rejected. This is a client-side (`apps/mobile`) configuration requirement, not a backend code change, but it's easy to get wrong and nothing server-side will catch a mismatch until a real device tests it.
+
 **Apple Sign-In (still Future)** — required for iOS App Store distribution, not yet implemented. Same `OAuthAccount` table (provider: `"apple"`) is expected to extend to it without a further schema migration.
 ```
 
@@ -907,7 +933,7 @@ Expected: one match, inside the `redact` array (Task 8 Step 4).
 - [ ] **Step 3: Push**
 
 ```bash
-git push origin feature/SEV-3-auth-module
+git push -u origin feature/SEV-3-google-sign-in
 ```
 
-(Confirm with Dimath before pushing, per standing repo convention — same as every prior push on this branch.)
+(Confirm with Dimath before pushing, per standing repo convention. Open the PR to `develop` separately once confirmed — same pattern as Task 1 Step 3.)
