@@ -86,7 +86,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 
 > Not started. Ordered by dependency. Each becomes its own spec → plan → PR.
 
-- [ ] **Auth** — register/login, JWT access + rotating hashed refresh tokens (familyId reuse detection), guards (`SECURITY.md`, `API_DESIGN.md`)
+- [ ] **Auth** — register/login, JWT access + rotating hashed refresh tokens (familyId reuse detection), guards (`SECURITY.md`, `API_DESIGN.md`) — **core done** (register/login/refresh/logout live, e2e-verified on PR2 `feature/SEV-3-auth-module`); email verify + password reset pending PR3
 - [ ] **User & body metrics** — profile CRUD, consumer-private body metrics (isolation enforced)
 - [ ] **Storage** — R2 upload pipeline (record-before-object, magic-byte + `sharp` re-encode, key-not-URL, signed URLs)
 - [ ] **Wardrobe** — garment CRUD + `garment:process` enqueue + idempotent result handling
@@ -107,6 +107,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 
 ## Changelog
 
+- **2026-07-21** — **PR2/3 of Auth done:** `AuthController` (register/login/refresh/logout) wired into `AuthModule` with all Task 1-8 pieces (Argon2id `PasswordService`, rotating hashed-refresh `TokenService` with family reuse detection, HttpOnly refresh cookie + Origin-based CSRF guard for web, body-token fallback for mobile). 4 new e2e tests (`apps/api/test/auth.e2e-spec.ts`) pass against real Postgres+Redis; full suite 25/25, typecheck clean, lint 0 errors. Email verification + password reset still pending (PR3).
 - **2026-07-12** — Switched dev/prod DB to self-hosted Postgres (merged to `main`). Started Phase 0 scaffold on `develop`: wrote design spec, created this tracker, updated guide docs.
 - **2026-07-12** — **Phase 0 complete & verified.** Scaffolded foundation, 6 shared packages, NestJS API (boots to `/health`), Next.js web (placeholders), Expo mobile (placeholders), Docker/CI/hooks. Installed, migrated the full schema, and verified lint/typecheck/build/test + live health checks.
   - **Prisma 7 note:** the doc's classic `datasource { url }` is gone in Prisma 7 — connection URL now lives in `packages/database/prisma.config.ts`, and `PrismaClient` uses the **`@prisma/adapter-pg` driver adapter** (the "pure TS engine"). `DATABASE_SCHEMA.md` updated to match.
