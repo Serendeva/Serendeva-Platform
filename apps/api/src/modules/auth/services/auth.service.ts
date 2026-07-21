@@ -4,7 +4,7 @@ import type { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PasswordService } from './password.service';
-import { TokenService, type TokenPair } from './token.service';
+import { TokenService } from './token.service';
 import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
