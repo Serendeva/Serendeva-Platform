@@ -18,6 +18,7 @@ function makeDeps() {
       role: string;
       isVerified: boolean;
       isActive: boolean;
+      deletionRequestedAt: Date | null;
     }
   >();
   const prisma = {
@@ -36,14 +37,29 @@ function makeDeps() {
             role: 'CONSUMER',
             isVerified: false,
             isActive: true,
+            deletionRequestedAt: null,
             ...data,
           };
           users.set(data.email, row);
           return row;
         },
       ),
-      update: vi.fn(async () => undefined),
+      update: vi.fn(
+        async ({
+          where: { id },
+          data,
+        }: {
+          where: { id: string };
+          data: Record<string, unknown>;
+        }) => {
+          const row = [...users.values()].find((u) => u.id === id);
+          if (!row) throw new Error('not found');
+          Object.assign(row, data);
+          return row;
+        },
+      ),
     },
+    __users: users,
   };
   const password = {
     hash: vi.fn(async (p: string) => `hashed:${p}`),
@@ -232,5 +248,30 @@ describe('AuthService', () => {
       service.login({ email: 'backoff@b.com', password: 'SecureP@ss123' }),
     ).rejects.toThrow(InvalidCredentialsException);
     expect(deps.password.verify).not.toHaveBeenCalled();
+  });
+
+  it('should reactivate a deletion-pending account and clear deletionRequestedAt on successful login', async () => {
+    await deps.prisma.user.create({
+      data: {
+        email: 'pending-deletion@b.com',
+        passwordHash: 'hashed:SecureP@ss123',
+        firstName: 'A',
+        lastName: 'B',
+      },
+    });
+    const row = [...deps.prisma.__users.values()].find(
+      (u: { email: string }) => u.email === 'pending-deletion@b.com',
+    );
+    if (!row) throw new Error('fixture row not found');
+    Object.assign(row, { isActive: false, deletionRequestedAt: new Date() });
+
+    const result = await service.login({
+      email: 'pending-deletion@b.com',
+      password: 'SecureP@ss123',
+    });
+
+    expect(result.accessToken).toBe('access.jwt');
+    expect(row.isActive).toBe(true);
+    expect(row.deletionRequestedAt).toBeNull();
   });
 });

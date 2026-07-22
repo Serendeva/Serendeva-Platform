@@ -70,10 +70,18 @@ export class AuthService {
     }
 
     await this.cache.client.del(LOGIN_FAIL_KEY(user.id));
-    await this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        lastLoginAt: new Date(),
+        // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace
+        // period cancels the pending deletion and reactivates the account.
+        ...(user.isActive ? {} : { isActive: true, deletionRequestedAt: null }),
+      },
+    });
 
-    const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
-    return { user: this.toPublicUser(user), ...pair };
+    const pair = await this.tokens.issueTokenPair({ id: updated.id, role: updated.role as Role });
+    return { user: this.toPublicUser(updated), ...pair };
   }
 
   private async enforceBackoff(userId: string): Promise<void> {
