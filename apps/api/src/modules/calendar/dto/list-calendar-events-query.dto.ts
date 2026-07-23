@@ -1,4 +1,4 @@
 import { createZodDto } from 'nestjs-zod';
-import { calendarEventFilterSchema } from '@serendeva/types';
+import { listCalendarEventsQuerySchema } from '@serendeva/types';
 
-export class ListCalendarEventsQueryDto extends createZodDto(calendarEventFilterSchema) {}
+export class ListCalendarEventsQueryDto extends createZodDto(listCalendarEventsQuerySchema) {}
