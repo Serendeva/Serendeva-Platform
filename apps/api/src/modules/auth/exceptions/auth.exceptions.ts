@@ -32,3 +32,25 @@ export class InvalidGoogleTokenException extends UnauthorizedException implement
     super('Google sign-in failed: invalid or unverified token.');
   }
 }
+
+export class InvalidVerificationTokenException
+  extends UnauthorizedException
+  implements HasErrorCode
+{
+  readonly code = 'AUTH_VERIFICATION_TOKEN_INVALID';
+
+  constructor() {
+    super('Verification token is invalid or expired.');
+  }
+}
+
+export class InvalidPasswordResetTokenException
+  extends UnauthorizedException
+  implements HasErrorCode
+{
+  readonly code = 'AUTH_RESET_TOKEN_INVALID';
+
+  constructor() {
+    super('Password reset token is invalid or expired.');
+  }
+}
