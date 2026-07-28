@@ -53,8 +53,8 @@ function makeDeps() {
   const passwords = { hash: vi.fn(async (p: string) => `hashed:${p}`) };
   const tokens = { revokeAllForUser: vi.fn(async () => undefined) };
   const email = {
-    sendVerificationEmail: vi.fn(async () => undefined),
-    sendPasswordResetEmail: vi.fn(async () => undefined),
+    sendVerificationEmail: vi.fn(async (_to: string, _link: string): Promise<void> => undefined),
+    sendPasswordResetEmail: vi.fn(async (_to: string, _link: string): Promise<void> => undefined),
   };
   const config = { get: vi.fn(() => 'http://localhost:3000') };
   return { cache, prisma, users, passwords, tokens, email, config };
@@ -86,7 +86,7 @@ describe('VerificationService', () => {
     await service.requestEmailVerification('usr_1', 'a@b.com');
 
     expect(deps.email.sendVerificationEmail).toHaveBeenCalledTimes(1);
-    const [to, link] = deps.email.sendVerificationEmail.mock.calls[0] as [string, string];
+    const [to, link] = deps.email.sendVerificationEmail.mock.calls[0];
     expect(to).toBe('a@b.com');
 
     await service.consumeEmailVerification('a@b.com', extractToken(link));
@@ -112,7 +112,7 @@ describe('VerificationService', () => {
 
   it('should reset the password and revoke all refresh-token families on success', async () => {
     await service.requestPasswordReset('a@b.com');
-    const [to, link] = deps.email.sendPasswordResetEmail.mock.calls[0] as [string, string];
+    const [to, link] = deps.email.sendPasswordResetEmail.mock.calls[0];
     expect(to).toBe('a@b.com');
 
     await service.consumePasswordReset('a@b.com', extractToken(link), 'NewSecureP@ss1');
