@@ -5,6 +5,7 @@ import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
+import { VerificationService } from './verification.service';
 import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
@@ -31,6 +32,7 @@ export class AuthService {
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
     private readonly cache: CacheService,
+    private readonly verification: VerificationService,
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResponse> {
@@ -41,6 +43,7 @@ export class AuthService {
     const user = await this.createUser(input, passwordHash);
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
+    await this.verification.requestEmailVerification(user.id, user.email);
     return { user: this.toPublicUser(user), ...pair };
   }
 

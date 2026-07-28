@@ -100,7 +100,8 @@ function makeDeps() {
       }),
     },
   };
-  return { prisma, password, tokens, cache };
+  const verification = { requestEmailVerification: vi.fn(async () => undefined) };
+  return { prisma, password, tokens, cache, verification };
 }
 
 describe('AuthService', () => {
@@ -114,6 +115,7 @@ describe('AuthService', () => {
       deps.password as never,
       deps.tokens as never,
       deps.cache as never,
+      deps.verification as never,
     );
   });
 
@@ -273,5 +275,18 @@ describe('AuthService', () => {
     expect(result.accessToken).toBe('access.jwt');
     expect(row.isActive).toBe(true);
     expect(row.deletionRequestedAt).toBeNull();
+  });
+
+  it('should trigger the initial verification email on register', async () => {
+    await service.register({
+      email: 'verify-me@b.com',
+      password: 'SecureP@ss123',
+      firstName: 'A',
+      lastName: 'B',
+    });
+    expect(deps.verification.requestEmailVerification).toHaveBeenCalledWith(
+      'usr_1',
+      'verify-me@b.com',
+    );
   });
 });
