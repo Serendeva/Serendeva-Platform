@@ -810,14 +810,14 @@ describe('Auth verification + password reset (e2e)', () => {
 });
 ```
 
-- [ ] **Step 2: Run it against real Postgres + Redis**
+- [x] **Step 2: Run it against real Postgres + Redis**
 
 ```bash
 docker compose up -d postgres redis
 pnpm --filter @serendeva/api test -- auth-verification.e2e-spec.ts
 ```
 
-Expected: PASS (5/5) — **blocked in this session:** no Docker daemon available, spec typechecks/lints clean but hasn't been run against real Postgres+Redis.
+Expected: PASS (5/5) — **Actual (2026-07-29):** Docker Desktop started, `docker compose up -d postgres redis` healthy, PASS 5/5.
 
 - [x] **Step 3: Commit**
 
@@ -833,7 +833,7 @@ git commit -m "test(auth): e2e coverage for verify-email/resend/forgot-password/
 **Files:**
 - Modify: `PROGRESS.md`
 
-- [ ] **Step 1: Run the full suite**
+- [x] **Step 1: Run the full suite**
 
 ```bash
 docker compose up -d postgres redis
@@ -843,9 +843,9 @@ pnpm --filter @serendeva/api lint
 pnpm --filter @serendeva/api build
 ```
 
-Expected: all green. **Actual (2026-07-29):** unit test suite (41/41), typecheck, lint, build all green; `pnpm --filter @serendeva/api test` (full, including e2e) not run — no Docker daemon available in this session, so `docker compose up -d postgres redis` could not be executed. Re-run the full command once Docker is available before ticking `PROGRESS.md` line 89.
+Expected: all green. **Actual (2026-07-29):** all green — 10 test files/54 tests pass (including both e2e specs), typecheck clean, lint 0 errors, build clean.
 
-- [x] **Step 2: Update `PROGRESS.md`** (done with amended wording — Auth box left unticked pending the e2e run above; see actual diff, not the illustrative one below)
+- [x] **Step 2: Update `PROGRESS.md`** (done with amended wording — see actual diff, not the illustrative one below)
 
 Change line 89 from:
 
@@ -865,7 +865,7 @@ Add a new Changelog entry at the end (today is 2026-07-28):
 - **2026-07-28:** Auth — PR3 closed: email verification (`POST /auth/verify-email`, `POST /auth/resend-verification`) and password reset (`POST /auth/forgot-password`, `POST /auth/reset-password`) are now live. `VerificationService` issues Redis-backed, sha256-hashed, single-use tokens (24h verify / 30min reset, `SECURITY.md` §2.4) and sends them via the `EMAIL_SERVICE` DI port (`LoggerEmailService` in dev) rather than returning the raw link over HTTP. `AuthService.register` now triggers the first verification email; `forgot-password` always answers 200 (no account-existence oracle); `reset-password` revokes all refresh-token families on success. 5 new e2e tests (`apps/api/test/auth-verification.e2e-spec.ts`) pass against real Postgres+Redis.
 ```
 
-- [ ] **Step 3: Commit**
+- [x] **Step 3: Commit**
 
 ```bash
 git add PROGRESS.md
