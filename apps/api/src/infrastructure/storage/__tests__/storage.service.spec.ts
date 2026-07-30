@@ -40,7 +40,7 @@ async function makeValidJpegFile(): Promise<Express.Multer.File> {
 }
 
 function makeConfig(bucket = 'test-bucket'): ConfigService {
-  return { getOrThrow: () => bucket } as unknown as ConfigService;
+  return { get: () => bucket } as unknown as ConfigService;
 }
 
 describe('StorageService', () => {
@@ -48,6 +48,7 @@ describe('StorageService', () => {
   let service: StorageService;
 
   beforeEach(() => {
+    vi.clearAllMocks();
     s3 = { send: vi.fn(async () => ({})) };
     service = new StorageService(s3 as never, makeConfig());
   });
@@ -112,6 +113,16 @@ describe('StorageService', () => {
   });
 
   describe('deletePrefix', () => {
+    it('should reject an empty prefix before touching S3', async () => {
+      await expect(service.deletePrefix('')).rejects.toThrow();
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
+    it('should reject a whitespace-only prefix before touching S3', async () => {
+      await expect(service.deletePrefix('   ')).rejects.toThrow();
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
     it('should no-op on a prefix matching zero objects', async () => {
       s3.send.mockResolvedValueOnce({ Contents: [], IsTruncated: false });
 

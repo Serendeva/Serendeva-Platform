@@ -19,6 +19,19 @@ const LIST_PAGE_SIZE = 1000;
 const DELETE_BATCH_SIZE = 1000;
 
 /**
+ * `ConfigService.getOrThrow` only throws on `undefined` -- a blank/whitespace-only
+ * string (e.g. `R2_ENDPOINT=` in a checked-in `.env`) sails through and only fails
+ * later with a confusing SDK error on first use. This fails loud at boot instead.
+ */
+export function requireConfig(config: ConfigService, key: string): string {
+  const value = config.get<string>(key);
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new Error(`Missing required configuration: ${key}`);
+  }
+  return value;
+}
+
+/**
  * Cloudflare R2 (S3-compatible) upload pipeline: validates + sanitizes images
  * (magic-byte check, sharp re-encode/EXIF-strip), streams to R2, mints signed
  * GET URLs, and deletes objects/prefixes. Never touches Prisma -- callers create
@@ -32,7 +45,7 @@ export class StorageService {
     @Inject(S3_CLIENT) private readonly s3: S3Client,
     config: ConfigService,
   ) {
-    this.bucket = config.getOrThrow<string>('storage.bucket');
+    this.bucket = requireConfig(config, 'storage.bucket');
   }
 
   async uploadSanitized(file: Express.Multer.File, keyPrefix: string): Promise<string> {
@@ -72,6 +85,12 @@ export class StorageService {
   }
 
   async deletePrefix(prefix: string): Promise<void> {
+    if (prefix.trim() === '') {
+      // S3/R2 treats Prefix: '' as "match everything" -- an empty/blank prefix here
+      // would silently enumerate and hard-delete the entire bucket.
+      throw new Error('Invalid prefix: prefix must not be empty or whitespace-only');
+    }
+
     let continuationToken: string | undefined;
 
     do {

@@ -20,6 +20,10 @@ export async function validateUpload(file: Express.Multer.File): Promise<Sanitiz
   }
 
   const detected = await fileTypeFromBuffer(file.buffer);
+  // Derive the format from the MIME type, not `detected.ext`: `file-type` reports
+  // `ext: 'jpg'` but `mime: 'image/jpeg'` for JPEGs, while ALLOWED_FORMATS/sharp's
+  // encoder methods both use 'jpeg' -- using `.ext` directly would silently reject
+  // every real JPEG upload.
   const format = detected?.mime.split('/')[1];
   if (!format || !isAllowedFormat(format)) {
     throw new InvalidFileTypeException('unrecognized or unsupported image format');

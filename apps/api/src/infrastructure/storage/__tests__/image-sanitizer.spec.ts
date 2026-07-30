@@ -79,12 +79,12 @@ describe('sanitizeImage', () => {
   });
 
   it('should reject a decompression-bomb-shaped image (huge declared pixel area)', async () => {
-    // Both sides (8000, 8500) stay under the 8192px per-side cap, so only the pixel-area
-    // guard (limitInputPixels = 8192*8192 = 67,108,864 px) can reject this — 8000*8500 =
-    // 68,000,000 px crosses it. This is what proves limitInputPixels is doing the work,
+    // Both sides (8100, 8300) stay under the 8192px per-side cap, so only the pixel-area
+    // guard (limitInputPixels = 8192*8192 = 67,108,864 px) can reject this — 8100*8300 =
+    // 67,230,000 px crosses it. This is what proves limitInputPixels is doing the work,
     // as opposed to a fixture that also independently trips the per-side dimension check.
     const bomb = await sharp({
-      create: { width: 8000, height: 8500, channels: 3, background: { r: 0, g: 0, b: 0 } },
+      create: { width: 8100, height: 8300, channels: 3, background: { r: 0, g: 0, b: 0 } },
     })
       .png()
       .toBuffer();
@@ -94,13 +94,16 @@ describe('sanitizeImage', () => {
   it('should reject an animated WebP', async () => {
     // Frames must differ: sharp/libwebp dedupes identical adjacent frames, which would
     // silently collapse the output back down to a single-frame (non-animated) WebP.
+    // Dimensions (400x400) are kept above MIN_DIMENSION_PX so this test independently
+    // proves the animated-frame rejection, rather than incidentally passing because the
+    // dimension check happens to run first.
     const frame1 = await sharp({
-      create: { width: 100, height: 100, channels: 3, background: { r: 50, g: 50, b: 200 } },
+      create: { width: 400, height: 400, channels: 3, background: { r: 50, g: 50, b: 200 } },
     })
       .png()
       .toBuffer();
     const frame2 = await sharp({
-      create: { width: 100, height: 100, channels: 3, background: { r: 200, g: 50, b: 50 } },
+      create: { width: 400, height: 400, channels: 3, background: { r: 200, g: 50, b: 50 } },
     })
       .png()
       .toBuffer();
