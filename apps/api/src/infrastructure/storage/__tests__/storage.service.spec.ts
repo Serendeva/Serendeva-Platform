@@ -56,6 +56,8 @@ describe('StorageService', () => {
     it('should sanitize the image, upload it, and return the object key', async () => {
       const file = await makeValidJpegFile();
 
+      const originalBuffer = file.buffer;
+
       const key = await service.uploadSanitized(file, 'users/usr_1/garments/gar_1/original');
 
       expect(key).toBe('users/usr_1/garments/gar_1/original.jpg');
@@ -65,6 +67,13 @@ describe('StorageService', () => {
       expect(command.input.Bucket).toBe('test-bucket');
       expect(command.input.Key).toBe('users/usr_1/garments/gar_1/original.jpg');
       expect(command.input.CacheControl).toBe('private, max-age=0');
+
+      // The uploaded Body must be the sanitized/re-encoded buffer, never the raw
+      // upload -- otherwise sharp's EXIF/GPS strip is silently bypassed.
+      expect(command.input.Body).not.toBe(originalBuffer);
+      const uploadedMeta = await sharp(command.input.Body as Buffer).metadata();
+      expect(uploadedMeta.format).toBe('jpeg');
+      expect(uploadedMeta.exif).toBeUndefined();
     });
 
     it('should reject a keyPrefix with disallowed characters before touching S3', async () => {
@@ -143,6 +152,39 @@ describe('StorageService', () => {
       expect(deleteCalls).toHaveLength(2); // 1500 keys -> batches of 1000 + 500
       expect((deleteCalls[0][0] as DeleteObjectsCommand).input.Delete?.Objects).toHaveLength(1000);
       expect((deleteCalls[1][0] as DeleteObjectsCommand).input.Delete?.Objects).toHaveLength(500);
+    });
+
+    it('should throw when DeleteObjectsCommand reports per-key failures in its Errors array', async () => {
+      s3.send.mockImplementation(async (command: unknown) => {
+        if (command instanceof ListObjectsV2Command) {
+          return {
+            Contents: [
+              { Key: 'users/usr_1/garments/gar_1/original.jpg' },
+              { Key: 'users/usr_1/garments/gar_2/original.jpg' },
+            ],
+            IsTruncated: false,
+          };
+        }
+        if (command instanceof DeleteObjectsCommand) {
+          // S3/R2 returns HTTP 200 even when individual keys fail; failures land
+          // in the response's Errors array rather than a thrown exception.
+          return {
+            Deleted: [{ Key: 'users/usr_1/garments/gar_1/original.jpg' }],
+            Errors: [
+              {
+                Key: 'users/usr_1/garments/gar_2/original.jpg',
+                Code: 'AccessDenied',
+                Message: 'Access Denied',
+              },
+            ],
+          };
+        }
+        throw new Error(`unexpected command: ${command?.constructor?.name}`);
+      });
+
+      await expect(service.deletePrefix('users/usr_1/')).rejects.toThrow(
+        /users\/usr_1\/garments\/gar_2\/original\.jpg.*AccessDenied/,
+      );
     });
   });
 });

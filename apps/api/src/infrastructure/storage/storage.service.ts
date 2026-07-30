@@ -87,12 +87,21 @@ export class StorageService {
       const keys = (listed.Contents ?? []).flatMap((obj) => (obj.Key ? [obj.Key] : []));
       for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
         const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
-        await this.s3.send(
+        const result = await this.s3.send(
           new DeleteObjectsCommand({
             Bucket: this.bucket,
             Delete: { Objects: batch.map((Key) => ({ Key })) },
           }),
         );
+
+        if (result.Errors && result.Errors.length > 0) {
+          const details = result.Errors.map((err) =>
+            `${err.Key ?? '<unknown key>'}: ${err.Code ?? 'UnknownError'} ${err.Message ?? ''}`.trim(),
+          ).join('; ');
+          throw new Error(
+            `Failed to delete ${result.Errors.length} object(s) under prefix "${prefix}": ${details}`,
+          );
+        }
       }
 
       continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
