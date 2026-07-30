@@ -34,6 +34,10 @@ jobs:
     env:
       DATABASE_URL: postgresql://serendeva:serendeva@localhost:5432/serendeva_test?schema=public
       REDIS_URL: redis://localhost:6379
+      R2_ENDPOINT: http://localhost:9000
+      R2_ACCESS_KEY_ID: test
+      R2_SECRET_ACCESS_KEY: test
+      R2_BUCKET_NAME: test-bucket
 
     steps:
       - uses: actions/checkout@v5
