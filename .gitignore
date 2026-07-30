@@ -40,3 +40,6 @@ pnpm-debug.log*
 Thumbs.db
 .idea/
 *.swp
+
+# Superpowers subagent-driven-development scratch workspaces
+.superpowers/
