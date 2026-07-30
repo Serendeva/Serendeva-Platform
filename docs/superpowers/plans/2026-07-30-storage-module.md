@@ -236,7 +236,7 @@ export class InvalidFileTypeException extends BadRequestException implements Has
 - [ ] **Step 4: Write `image-sanitizer.ts`**
 
 ```typescript
-import { fileTypeFromBuffer } from 'file-type';
+import { fromBuffer as fileTypeFromBuffer } from 'file-type';
 import sharp from 'sharp';
 import { FileTooLargeException, InvalidFileTypeException } from './storage.exceptions';
 
