@@ -108,6 +108,20 @@ describe('WardrobeService', () => {
       await expect(service.createGarment('usr_1', {}, makeFile(), 'trace_1')).rejects.toThrow();
       expect(deps.storage.uploadSanitized).not.toHaveBeenCalled();
     });
+
+    it('should mark the garment FAILED (not left at UPLOADING) if the upload step throws', async () => {
+      const uploadError = new Error('R2 bucket unreachable');
+      deps.storage.uploadSanitized.mockRejectedValueOnce(uploadError);
+
+      await expect(service.createGarment('usr_1', {}, makeFile(), 'trace_1')).rejects.toThrow(
+        uploadError,
+      );
+
+      const [garment] = [...deps.garments.values()];
+      expect(garment.status).toBe('FAILED');
+      expect(garment.errorMessage).toEqual(expect.any(String));
+      expect(garment.errorMessage).not.toHaveLength(0);
+    });
   });
 
   describe('getGarment', () => {

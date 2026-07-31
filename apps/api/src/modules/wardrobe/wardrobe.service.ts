@@ -58,36 +58,50 @@ export class WardrobeService {
       data: { userId, status: 'UPLOADING', originalImageKey: '', ...dto },
     });
 
-    const originalImageKey = await this.storage.uploadSanitized(
-      file,
-      `users/${userId}/garments/${garment.id}/original`,
-    );
+    try {
+      const originalImageKey = await this.storage.uploadSanitized(
+        file,
+        `users/${userId}/garments/${garment.id}/original`,
+      );
 
-    const job = await this.prisma.processingJob.create({
-      data: {
-        type: JOB_TYPES.GARMENT_PROCESS,
-        status: 'QUEUED',
-        contractVersion: CONTRACT_VERSION,
-        traceId,
-        payload: { garmentId: garment.id, originalImageKey, options: { generate3d: false } },
-        userId,
-        entityId: garment.id,
-        entityType: 'garment',
-      },
-    });
+      const job = await this.prisma.processingJob.create({
+        data: {
+          type: JOB_TYPES.GARMENT_PROCESS,
+          status: 'QUEUED',
+          contractVersion: CONTRACT_VERSION,
+          traceId,
+          payload: { garmentId: garment.id, originalImageKey, options: { generate3d: false } },
+          userId,
+          entityId: garment.id,
+          entityType: 'garment',
+        },
+      });
 
-    const updated = await this.prisma.garment.update({
-      where: { id: garment.id },
-      data: { originalImageKey, status: 'PROCESSING', jobId: job.id },
-    });
+      const updated = await this.prisma.garment.update({
+        where: { id: garment.id },
+        data: { originalImageKey, status: 'PROCESSING', jobId: job.id },
+      });
 
-    await this.queue.enqueue(QUEUE_NAMES.GARMENT, JOB_TYPES.GARMENT_PROCESS, job.id, {
-      garmentId: garment.id,
-      originalImageKey,
-      options: { generate3d: false },
-    });
+      await this.queue.enqueue(QUEUE_NAMES.GARMENT, JOB_TYPES.GARMENT_PROCESS, job.id, {
+        garmentId: garment.id,
+        originalImageKey,
+        options: { generate3d: false },
+      });
 
-    return updated;
+      return updated;
+    } catch (err) {
+      // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, mark FAILED so the row is
+      // visible/retryable rather than stuck at UPLOADING/PROCESSING forever. The nightly sweeper
+      // is a backstop for crashes this catch can't see, not a substitute for it.
+      await this.prisma.garment.update({
+        where: { id: garment.id },
+        data: {
+          status: 'FAILED',
+          errorMessage: 'Garment upload/processing failed. Please try again.',
+        },
+      });
+      throw err;
+    }
   }
 
   async listGarments(
