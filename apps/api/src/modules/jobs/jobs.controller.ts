@@ -12,7 +12,7 @@ import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { resultEnvelopeSchema } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
-import { InternalCallbackGuard } from './internal-callback.guard';
+import { InternalCallbackGuard } from './guards/internal-callback.guard';
 
 export class ResultEnvelopeDto extends createZodDto(resultEnvelopeSchema) {}
 

@@ -2,7 +2,7 @@ import * as crypto from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
-import { InternalCallbackGuard } from '../internal-callback.guard';
+import { InternalCallbackGuard } from '../guards/internal-callback.guard';
 
 const SECRET = 'test-internal-secret';
 
