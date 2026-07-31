@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { Garment } from '@serendeva/database';
 import type { SuccessResponse } from '@serendeva/types';
@@ -59,6 +60,7 @@ export class WardrobeController {
 
   @Post('garments')
   @HttpCode(HttpStatus.ACCEPTED)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_UPLOAD_BYTES } }))
   @ApiOperation({ summary: 'Upload a new garment photo for processing' })
   async create(
