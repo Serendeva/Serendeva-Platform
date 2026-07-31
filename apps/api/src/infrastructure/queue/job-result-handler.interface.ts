@@ -12,13 +12,13 @@ export interface JobResultHandler {
 
   onCompleted(
     tx: Prisma.TransactionClient,
-    job: { id: string; userId: string | null },
+    job: { id: string; userId: string | null; entityId: string | null },
     result: unknown,
   ): Promise<{ entityId: string }>;
 
   onFailed(
     tx: Prisma.TransactionClient,
-    job: { id: string; userId: string | null },
+    job: { id: string; userId: string | null; entityId: string | null },
     error: { code: string; message: string; retryable: boolean },
   ): Promise<{ entityId: string }>;
 }
