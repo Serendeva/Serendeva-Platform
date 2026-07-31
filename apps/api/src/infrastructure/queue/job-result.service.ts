@@ -70,8 +70,14 @@ export class JobResultService {
     };
 
     const entityId = await this.prisma.$transaction(async (tx) => {
-      await tx.processingJob.update({
-        where: { id: envelope.jobId },
+      // Atomic conditional transition: only one of two truly-concurrent
+      // deliveries (QueueEvents listener + HTTP callback firing at the same
+      // instant) can match a still-non-terminal row and "win" the update.
+      // The earlier findUnique/terminal check above handles the common,
+      // non-racing case cheaply; this guard closes the narrow TOCTOU window
+      // between that check and this transaction opening.
+      const { count } = await tx.processingJob.updateMany({
+        where: { id: envelope.jobId, status: { notIn: ['COMPLETED', 'FAILED'] } },
         data:
           envelope.status === 'COMPLETED'
             ? { status: 'COMPLETED', result: envelope.result as object, completedAt: new Date() }
@@ -82,6 +88,12 @@ export class JobResultService {
                 completedAt: new Date(),
               },
       });
+      if (count === 0) {
+        // Lost the race: another concurrent delivery already transitioned
+        // this job to terminal between our findUnique and this transaction.
+        // Do not call the handler and do not emit -- it already happened.
+        return null;
+      }
 
       const outcome =
         envelope.status === 'COMPLETED'
@@ -89,6 +101,11 @@ export class JobResultService {
           : await handler.onFailed(tx, job, failureError);
       return outcome.entityId;
     });
+
+    if (entityId === null) {
+      this.logger.debug(`Lost transition race for job ${envelope.jobId}; skipping handler`);
+      return;
+    }
 
     const domainEvent = DOMAIN_EVENT_BY_JOB_TYPE[envelope.type as JobType];
     if (domainEvent && envelope.status === 'COMPLETED') {

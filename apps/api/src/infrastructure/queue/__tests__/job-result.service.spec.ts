@@ -27,18 +27,18 @@ function makePrisma() {
   ]);
   const tx = {
     processingJob: {
-      update: vi.fn(
+      updateMany: vi.fn(
         async ({
           where: { id },
           data,
         }: {
-          where: { id: string };
+          where: { id: string; status: { notIn: string[] } };
           data: Record<string, unknown>;
         }) => {
           const job = jobs.get(id);
           if (!job) throw new Error(`test setup failed: unknown job ${id}`);
           Object.assign(job, data);
-          return job;
+          return { count: 1 };
         },
       ),
     },
@@ -99,9 +99,9 @@ describe('JobResultService', () => {
     await service.handle(makeEnvelope());
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.tx.processingJob.update).toHaveBeenCalledWith(
+    expect(prisma.tx.processingJob.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'job_1' },
+        where: { id: 'job_1', status: { notIn: ['COMPLETED', 'FAILED'] } },
         data: expect.objectContaining({ status: 'COMPLETED' }),
       }),
     );
@@ -134,5 +134,35 @@ describe('JobResultService', () => {
   it('should throw when registering two handlers for the same job type', () => {
     service.register(makeHandler());
     expect(() => service.register(makeHandler())).toThrow();
+  });
+
+  it('should only apply the handler and emit once when two concurrent deliveries race for the same job', async () => {
+    // Simulate the TOCTOU race: both "deliveries" pass the pre-transaction
+    // findUnique/terminal check (job is still PROCESSING), then race for the
+    // atomic updateMany inside the transaction. In production, the second
+    // delivery's updateMany matches zero rows because the first delivery's
+    // transaction already flipped the row to terminal. Here we force
+    // count: 0 directly on the second call rather than mutating the shared
+    // `jobs` map to simulate that -- mutating it would make the *earlier*
+    // terminal-job check short-circuit the second call before it ever
+    // reaches updateMany, which would test the wrong branch.
+    const racyPrisma = makePrisma();
+    let call = 0;
+    racyPrisma.tx.processingJob.updateMany.mockImplementation(async () => {
+      call += 1;
+      return call === 1 ? { count: 1 } : { count: 0 };
+    });
+    const racyEvents = { emit: vi.fn() } as unknown as EventEmitter2;
+    const racyService = new JobResultService(racyPrisma as never, racyEvents);
+    const handler = makeHandler();
+    racyService.register(handler);
+
+    await Promise.all([racyService.handle(makeEnvelope()), racyService.handle(makeEnvelope())]);
+
+    expect(racyPrisma.tx.processingJob.updateMany).toHaveBeenCalledTimes(2);
+    expect(handler.onCompleted).toHaveBeenCalledTimes(1);
+    expect(handler.onFailed).not.toHaveBeenCalled();
+    expect(racyEvents.emit).toHaveBeenCalledTimes(1);
+    expect(racyEvents.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
   });
 });
