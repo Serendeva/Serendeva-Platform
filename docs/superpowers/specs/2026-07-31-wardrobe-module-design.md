@@ -98,9 +98,9 @@ Route lives outside `/api/v1` (matches `API_DESIGN.md`'s `POST /internal/jobs/:j
 
 ## `GarmentResultHandler` (`garment:process`)
 
-- **`onCompleted(tx, job, result)`**: validates `result` against `garmentProcessResultSchema`, updates the `Garment` row (`processedImageKey`, `thumbnailKey`, `primaryColor`/`secondaryColor`/`colorPalette`/`fabric`/`tags`/`category`/`style` from `classification` — **except** when `classification.confidence` is below a threshold, in which case `category`/`style` are left `null` for the user to set manually via `PATCH`), `status: READY`, `processedAt: now()`. If `result.detectedMeasurements` is present, upserts `GarmentMetadata`. Returns `{ entityId: garmentId }`.
+- **`onCompleted(tx, job, result)`**: validates `result` against `garmentProcessResultSchema`, updates the `Garment` row (`processedImageKey`, `thumbnailKey`, `primaryColor`/`secondaryColor`/`colorPalette`/`fabric`/`tags`/`category`/`style` from `classification` — **except** when `classification.confidence < 0.6`, in which case `category`/`style` are left `null` for the user to set manually via `PATCH`), `status: READY`, `processedAt: now()`. If `result.detectedMeasurements` is present, upserts `GarmentMetadata`. Returns `{ entityId: garmentId }`.
 
-  **Open question, not derivable from the docs:** `API_DESIGN.md`'s narrative says "confidence below threshold → API leaves category null for user confirmation" but never states the number. `0.6` is my proposed default (invented, not documented) — flagging this explicitly rather than silently baking in a number that reads as authoritative. Confirm or adjust before the implementation plan locks it in as a named constant.
+  `0.6` (`CLASSIFICATION_CONFIDENCE_THRESHOLD`, named constant) is a chosen default, confirmed with the human — `API_DESIGN.md`'s narrative states the *behavior* ("confidence below threshold → API leaves category null for user confirmation") but never a number.
 - **`onFailed(tx, job, error)`**: updates `Garment` (`status: FAILED`, `errorMessage: error.message`). Returns `{ entityId: garmentId }`. `retryable` is informational only in this pass — BullMQ's own `attempts: 3` config already governs actual retries; the platform doesn't re-enqueue on top of that.
 
 ## Error handling
