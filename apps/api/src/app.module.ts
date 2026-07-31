@@ -17,6 +17,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserModule } from './modules/user/user.module';
 import { WardrobeModule } from './modules/wardrobe/wardrobe.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { AvatarModule } from './modules/avatar/avatar.module';
 import { OutfitModule } from './modules/outfit/outfit.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
@@ -59,6 +60,7 @@ import { AdminModule } from './modules/admin/admin.module';
     AuthModule,
     UserModule,
     WardrobeModule,
+    JobsModule,
     AvatarModule,
     OutfitModule,
     CalendarModule,
