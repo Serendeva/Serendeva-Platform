@@ -41,11 +41,36 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
       const queue = new Queue(queueName, { connection });
       const queueEvents = new QueueEvents(queueName, { connection });
 
+      // `Queue`/`QueueEvents` are EventEmitters; ioredis connection errors emit 'error' on
+      // them. By Node's EventEmitter contract, an 'error' event with zero listeners throws
+      // synchronously and crashes the process -- a Redis blip must not take down the API.
+      queue.on('error', (err: Error) => {
+        this.logger.error(`Queue "${queueName}" connection error: ${err.message}`, err.stack);
+      });
+      queueEvents.on('error', (err: Error) => {
+        this.logger.error(`QueueEvents "${queueName}" connection error: ${err.message}`, err.stack);
+      });
+
+      // These handlers are async but the 'on' callback itself can't be -- `.catch()` is
+      // required so a rejection (e.g. a malformed worker result failing schema parsing
+      // inside JobResultService's $transaction) is logged instead of becoming an unhandled
+      // promise rejection, which crashes the process under Node's default
+      // --unhandled-rejections=throw.
       queueEvents.on('completed', ({ jobId }) => {
-        void this.handleCompleted(queue, jobId);
+        this.handleCompleted(queue, jobId).catch((err: unknown) => {
+          this.logger.error(
+            `Unhandled error handling 'completed' event for job ${jobId}: ${String(err)}`,
+            err instanceof Error ? err.stack : undefined,
+          );
+        });
       });
       queueEvents.on('failed', ({ jobId, failedReason }) => {
-        void this.handleFailed(queue, jobId, failedReason);
+        this.handleFailed(queue, jobId, failedReason).catch((err: unknown) => {
+          this.logger.error(
+            `Unhandled error handling 'failed' event for job ${jobId}: ${String(err)}`,
+            err instanceof Error ? err.stack : undefined,
+          );
+        });
       });
 
       this.queues.push(queue);
@@ -60,6 +85,15 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
     if (!parsed.success) {
       this.logger.error(
         `Job ${jobId} completed with a payload that fails resultEnvelopeSchema: ${parsed.error.message}`,
+      );
+      return;
+    }
+    // The BullMQ event's own jobId is authoritative; the envelope's self-reported jobId must
+    // agree with it before we apply the result -- mirrors the same cross-check the signed HTTP
+    // callback path already does in jobs.controller.ts.
+    if (parsed.data.jobId !== jobId) {
+      this.logger.error(
+        `Job ${jobId} completed but envelope jobId (${parsed.data.jobId}) does not match; refusing to apply the result.`,
       );
       return;
     }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -18,7 +19,6 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import type { Garment } from '@serendeva/database';
 import type { SuccessResponse } from '@serendeva/types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -66,9 +66,17 @@ export class WardrobeController {
   async create(
     @CurrentUser() user: AuthUser,
     @Body() dto: CreateGarmentDto,
-    @UploadedFile() image: Express.Multer.File,
+    @UploadedFile() image: Express.Multer.File | undefined,
     @Req() req: Request,
   ): Promise<Record<string, unknown>> {
+    // Multer does NOT throw on an absent form field (only on limit violations like
+    // fileSize) -- without this check `image` would be `undefined` here and
+    // `validateUpload` would dereference `file.buffer.length` and throw a raw
+    // TypeError (an uncaught 500), AFTER createGarment already created a Garment row
+    // and burned a quota slot. Fail fast with a clean 400 before any DB row exists.
+    if (!image) {
+      throw new BadRequestException('image file is required');
+    }
     const traceId = (req as Request & { id?: string | number }).id?.toString() ?? 'unknown';
     const garment = await this.wardrobe.createGarment(user.id, dto, image, traceId);
     return GarmentResponseDto.from(garment, (k) => this.storage.getSignedUrl(k));
@@ -116,9 +124,18 @@ export class WardrobeController {
 
   @Get('stats')
   @ApiOperation({ summary: 'Wardrobe statistics (counts by category, most worn)' })
-  async stats(
-    @CurrentUser() user: AuthUser,
-  ): Promise<{ totalCount: number; byCategory: Record<string, number>; mostWorn: Garment[] }> {
-    return this.wardrobe.getStats(user.id);
+  async stats(@CurrentUser() user: AuthUser): Promise<{
+    totalCount: number;
+    byCategory: Record<string, number>;
+    mostWorn: Record<string, unknown>[];
+  }> {
+    const { totalCount, byCategory, mostWorn } = await this.wardrobe.getStats(user.id);
+    // Unlike every other endpoint here, `mostWorn` must also go through
+    // GarmentResponseDto.from -- otherwise raw R2 object keys (originalImageKey/
+    // processedImageKey/thumbnailKey), jobId, and errorMessage leak straight to the client.
+    const mostWornDto = await Promise.all(
+      mostWorn.map((g) => GarmentResponseDto.from(g, (k) => this.storage.getSignedUrl(k))),
+    );
+    return { totalCount, byCategory, mostWorn: mostWornDto };
   }
 }

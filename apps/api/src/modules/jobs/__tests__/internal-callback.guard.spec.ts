@@ -14,6 +14,10 @@ function makeConfig(): ConfigService {
   return { get: () => SECRET } as unknown as ConfigService;
 }
 
+function makeConfigWithSecret(value: string | undefined): ConfigService {
+  return { get: () => value } as unknown as ConfigService;
+}
+
 function makeContext(headers: Record<string, string>, rawBody: Buffer) {
   const req = { headers, rawBody };
   return {
@@ -83,5 +87,29 @@ describe('InternalCallbackGuard', () => {
     const body = Buffer.from(JSON.stringify({ jobId: 'job_1' }));
     const ctx = makeContext({}, body);
     expect(() => guard.canActivate(ctx)).toThrow();
+  });
+
+  it('should throw at construction (fail loud) when INTERNAL_SERVICE_SECRET is unset, rather than silently accepting an empty-string HMAC key', () => {
+    expect(() => new InternalCallbackGuard(makeConfigWithSecret(undefined))).toThrow();
+  });
+
+  it('should throw at construction when INTERNAL_SERVICE_SECRET is blank/whitespace-only', () => {
+    expect(() => new InternalCallbackGuard(makeConfigWithSecret('   '))).toThrow();
+  });
+
+  it('should NOT accept a signature computed with an empty-string key once construction succeeds with a real secret', () => {
+    const guardWithRealSecret = new InternalCallbackGuard(makeConfig());
+    const body = Buffer.from(JSON.stringify({ jobId: 'job_1' }));
+    const timestamp = String(nowSeconds);
+    // Signature forged as if the secret were '' (the pre-fix failure mode).
+    const forgedSignature = crypto
+      .createHmac('sha256', '')
+      .update(`${timestamp}.${body.toString()}`)
+      .digest('hex');
+    const ctx = makeContext(
+      { 'x-serendeva-signature': forgedSignature, 'x-serendeva-timestamp': timestamp },
+      body,
+    );
+    expect(() => guardWithRealSecret.canActivate(ctx)).toThrow();
   });
 });

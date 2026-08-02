@@ -5,5 +5,5 @@ export const appConfig = registerAs('app', () => ({
   port: parseInt(process.env.PORT ?? '3001', 10),
   webOrigin: process.env.WEB_ORIGIN ?? 'http://localhost:3000',
   mobileOrigin: process.env.MOBILE_ORIGIN ?? 'http://localhost:8081',
-  internalServiceSecret: process.env.INTERNAL_SERVICE_SECRET ?? '',
+  internalServiceSecret: process.env.INTERNAL_SERVICE_SECRET,
 }));

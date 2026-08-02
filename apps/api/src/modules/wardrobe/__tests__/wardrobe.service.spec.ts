@@ -133,6 +133,56 @@ describe('WardrobeService', () => {
     });
   });
 
+  describe('listGarments', () => {
+    // Regression test for the isFavorite boolean-coercion bug: garmentFilterSchema used to
+    // use z.coerce.boolean(), under which `Boolean("false") === true` in JS -- so a filter of
+    // isFavorite=false was silently passed through as `true`, returning favorites-ONLY (the
+    // opposite of what was asked). This asserts the service passes `false` straight through
+    // to Prisma's `where` clause, not coerced to `true`.
+    it('should filter to isFavorite: false in the Prisma where clause when the query says isFavorite=false', async () => {
+      await service.listGarments('usr_1', {
+        isFavorite: false,
+        page: 1,
+        pageSize: 20,
+        sort: 'createdAt',
+        order: 'desc',
+      });
+
+      expect(deps.prisma.garment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ isFavorite: false }) }),
+      );
+    });
+
+    it('should filter to isFavorite: true in the Prisma where clause when the query says isFavorite=true', async () => {
+      await service.listGarments('usr_1', {
+        isFavorite: true,
+        page: 1,
+        pageSize: 20,
+        sort: 'createdAt',
+        order: 'desc',
+      });
+
+      expect(deps.prisma.garment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ isFavorite: true }) }),
+      );
+    });
+
+    it('should omit isFavorite from the where clause entirely when not provided', async () => {
+      await service.listGarments('usr_1', {
+        page: 1,
+        pageSize: 20,
+        sort: 'createdAt',
+        order: 'desc',
+      });
+
+      const calls = deps.prisma.garment.findMany.mock.calls as unknown as [
+        { where: Record<string, unknown> },
+      ][];
+      const [[call]] = calls;
+      expect(call.where).not.toHaveProperty('isFavorite');
+    });
+  });
+
   describe('deleteGarment', () => {
     it('should delete the R2 prefix before deleting the row', async () => {
       const garment = await service.createGarment('usr_1', {}, makeFile(), 'trace_1');
