@@ -5,8 +5,8 @@ import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import sharp from 'sharp';
 import { Worker } from 'bullmq';
-import { S3Client } from '@aws-sdk/client-s3';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
@@ -40,6 +40,11 @@ async function registerAndLogin(app: INestApplication, email: string): Promise<s
 describe('Wardrobe (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
+  // Instrumented so tests can inspect which S3 commands (and in what order/with what
+  // arguments) StorageService issued during a given request -- e.g. proving deletePrefix's
+  // ListObjectsV2Command actually fired as part of a DELETE /garments/:id call, not just that
+  // the garment row ended up gone. Still fully stubbed: real network I/O is never attempted.
+  let s3SendMock: ReturnType<typeof vi.fn>;
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
 
   beforeAll(async () => {
@@ -65,10 +70,11 @@ describe('Wardrobe (e2e)', () => {
             },
             forcePathStyle: true,
           });
-          client.send = (async () => ({
+          s3SendMock = vi.fn(async () => ({
             Contents: [],
             IsTruncated: false,
-          })) as unknown as typeof client.send;
+          }));
+          client.send = s3SendMock as unknown as typeof client.send;
           return client;
         },
       })
@@ -292,10 +298,19 @@ describe('Wardrobe (e2e)', () => {
     };
 
     await send();
+    const afterFirst = await prisma.garment.findUniqueOrThrow({ where: { id: garmentId } });
+
     await send(); // duplicate -- must not throw, must not double-apply
+    const afterSecond = await prisma.garment.findUniqueOrThrow({ where: { id: garmentId } });
 
     const jobRow = await prisma.processingJob.findUniqueOrThrow({ where: { id: job.id } });
     expect(jobRow.status).toBe('COMPLETED');
+    // The second delivery must be a true no-op at the DB level: JobResultService's
+    // already-terminal guard should skip GarmentResultHandler.onCompleted entirely on
+    // redelivery, so every field on the row -- including processedAt, which onCompleted
+    // stamps with `new Date()` on each call it actually runs -- must be byte-identical
+    // between the two snapshots, not merely "still READY".
+    expect(afterSecond).toEqual(afterFirst);
   });
 
   it('deletes the R2 prefix before deleting the garment row', async () => {
@@ -307,11 +322,30 @@ describe('Wardrobe (e2e)', () => {
       .attach('image', image, 'shirt.jpg')
       .expect(202);
     const garmentId = uploadRes.body.data.id as string;
+    const { userId } = await prisma.garment.findUniqueOrThrow({
+      where: { id: garmentId },
+      select: { userId: true },
+    });
+
+    // Isolate the S3 calls this DELETE request itself makes -- the upload above already
+    // triggered a PutObjectCommand, and mockClear() drops that unrelated history.
+    s3SendMock.mockClear();
 
     await request(app.getHttpServer())
       .delete(`/api/v1/wardrobe/garments/${garmentId}`)
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(204);
+
+    // Proves deletePrefix's ListObjectsV2Command (the first S3 call StorageService.deletePrefix
+    // makes) genuinely fired as part of this delete request, scoped to this garment's own R2
+    // prefix -- not just that the garment row is gone afterward.
+    const listCalls = s3SendMock.mock.calls.filter(
+      ([command]) => command instanceof ListObjectsV2Command,
+    );
+    expect(listCalls.length).toBeGreaterThan(0);
+    expect(listCalls[0][0].input).toMatchObject({
+      Prefix: `users/${userId}/garments/${garmentId}/`,
+    });
 
     const gone = await prisma.garment.findUnique({ where: { id: garmentId } });
     expect(gone).toBeNull();
