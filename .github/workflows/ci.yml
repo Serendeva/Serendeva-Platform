@@ -38,6 +38,7 @@ jobs:
       R2_ACCESS_KEY_ID: test
       R2_SECRET_ACCESS_KEY: test
       R2_BUCKET_NAME: test-bucket
+      INTERNAL_SERVICE_SECRET: ci-test-internal-secret
 
     steps:
       - uses: actions/checkout@v5
