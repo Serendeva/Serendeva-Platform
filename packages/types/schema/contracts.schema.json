@@ -14,7 +14,10 @@
           "type": "string"
         },
         "userId": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "enqueuedAt": {
           "type": "string",
@@ -22,7 +25,13 @@
         },
         "data": {}
       },
-      "required": ["contractVersion", "jobId", "traceId", "userId", "enqueuedAt"],
+      "required": [
+        "contractVersion",
+        "jobId",
+        "traceId",
+        "userId",
+        "enqueuedAt"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -40,10 +49,16 @@
         },
         "status": {
           "type": "string",
-          "enum": ["COMPLETED", "FAILED"]
+          "enum": [
+            "COMPLETED",
+            "FAILED"
+          ]
         },
         "entityId": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "result": {
           "anyOf": [
@@ -68,7 +83,11 @@
                   "type": "boolean"
                 }
               },
-              "required": ["code", "message", "retryable"],
+              "required": [
+                "code",
+                "message",
+                "retryable"
+              ],
               "additionalProperties": false
             },
             {
@@ -112,11 +131,18 @@
           "type": "string"
         },
         "entityId": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "result": {}
       },
-      "required": ["jobId", "type", "entityId"],
+      "required": [
+        "jobId",
+        "type",
+        "entityId"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -143,7 +169,10 @@
           }
         }
       },
-      "required": ["garmentId", "originalImageKey"],
+      "required": [
+        "garmentId",
+        "originalImageKey"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -196,7 +225,10 @@
               "type": "string"
             },
             "secondaryColor": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "colorPalette": {
               "type": "array",
@@ -205,7 +237,10 @@
               }
             },
             "fabric": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "tags": {
               "type": "array",
@@ -243,13 +278,24 @@
                   "type": "number"
                 },
                 "sleeveLenCm": {
-                  "type": ["number", "null"]
+                  "type": [
+                    "number",
+                    "null"
+                  ]
                 },
                 "sizeLabel": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["lengthCm", "widthCm", "sleeveLenCm", "sizeLabel"],
+              "required": [
+                "lengthCm",
+                "widthCm",
+                "sleeveLenCm",
+                "sizeLabel"
+              ],
               "additionalProperties": false
             },
             {
@@ -258,7 +304,12 @@
           ]
         }
       },
-      "required": ["processedImageKey", "thumbnailKey", "classification", "detectedMeasurements"],
+      "required": [
+        "processedImageKey",
+        "thumbnailKey",
+        "classification",
+        "detectedMeasurements"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -281,11 +332,18 @@
               "type": "number"
             }
           },
-          "required": ["lengthCm", "widthCm"],
+          "required": [
+            "lengthCm",
+            "widthCm"
+          ],
           "additionalProperties": false
         }
       },
-      "required": ["garmentId", "processedImageKey", "measurements"],
+      "required": [
+        "garmentId",
+        "processedImageKey",
+        "measurements"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -310,7 +368,13 @@
           "exclusiveMinimum": 0
         }
       },
-      "required": ["meshKey", "textureKey", "thumbnailKey", "polyCount", "fileSizeBytes"],
+      "required": [
+        "meshKey",
+        "textureKey",
+        "thumbnailKey",
+        "polyCount",
+        "fileSizeBytes"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -325,7 +389,11 @@
         },
         "referenceObject": {
           "type": "string",
-          "enum": ["A4_PAPER", "CREDIT_CARD", "NONE"]
+          "enum": [
+            "A4_PAPER",
+            "CREDIT_CARD",
+            "NONE"
+          ]
         },
         "declaredHeightCm": {
           "anyOf": [
@@ -339,7 +407,12 @@
           ]
         }
       },
-      "required": ["frontPhotoKey", "sidePhotoKey", "referenceObject", "declaredHeightCm"],
+      "required": [
+        "frontPhotoKey",
+        "sidePhotoKey",
+        "referenceObject",
+        "declaredHeightCm"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -392,13 +465,21 @@
           "maximum": 1
         },
         "bodyType": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "photosDeleted": {
           "type": "boolean"
         }
       },
-      "required": ["measurements", "confidence", "bodyType", "photosDeleted"],
+      "required": [
+        "measurements",
+        "confidence",
+        "bodyType",
+        "photosDeleted"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -415,7 +496,10 @@
           }
         },
         "skinTone": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "bodyPhotoKeys": {
           "anyOf": [
@@ -431,7 +515,12 @@
           ]
         }
       },
-      "required": ["avatarId", "measurements", "skinTone", "bodyPhotoKeys"],
+      "required": [
+        "avatarId",
+        "measurements",
+        "skinTone",
+        "bodyPhotoKeys"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -456,7 +545,13 @@
           "type": "boolean"
         }
       },
-      "required": ["meshKey", "thumbnailKey", "polyCount", "fileSizeBytes", "photosDeleted"],
+      "required": [
+        "meshKey",
+        "thumbnailKey",
+        "polyCount",
+        "fileSizeBytes",
+        "photosDeleted"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -465,7 +560,10 @@
       "properties": {
         "requestType": {
           "type": "string",
-          "enum": ["DAILY", "EVENT"]
+          "enum": [
+            "DAILY",
+            "EVENT"
+          ]
         },
         "date": {
           "type": "string"
@@ -493,7 +591,10 @@
           ]
         },
         "calendarEventId": {
-          "type": ["string", "null"]
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "weather": {
           "anyOf": [
@@ -510,7 +611,11 @@
                   "type": "boolean"
                 }
               },
-              "required": ["tempC", "condition", "isDaytime"],
+              "required": [
+                "tempC",
+                "condition",
+                "isDaytime"
+              ],
               "additionalProperties": false
             },
             {
@@ -525,7 +630,10 @@
               "type": "boolean"
             },
             "budget": {
-              "type": ["number", "null"]
+              "type": [
+                "number",
+                "null"
+              ]
             },
             "currency": {
               "type": "string"
@@ -535,7 +643,12 @@
               "exclusiveMinimum": 0
             }
           },
-          "required": ["includeVendorItems", "budget", "currency", "maxResults"],
+          "required": [
+            "includeVendorItems",
+            "budget",
+            "currency",
+            "maxResults"
+          ],
           "additionalProperties": false
         },
         "user": {
@@ -614,7 +727,11 @@
               },
               "source": {
                 "type": "string",
-                "enum": ["WARDROBE", "VENDOR", "MIXED"]
+                "enum": [
+                  "WARDROBE",
+                  "VENDOR",
+                  "MIXED"
+                ]
               },
               "items": {
                 "type": "array",
@@ -622,10 +739,16 @@
                   "type": "object",
                   "properties": {
                     "garmentId": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "catalogItemId": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "category": {
                       "type": "string",
@@ -641,7 +764,11 @@
                       ]
                     }
                   },
-                  "required": ["garmentId", "catalogItemId", "category"],
+                  "required": [
+                    "garmentId",
+                    "catalogItemId",
+                    "category"
+                  ],
                   "additionalProperties": false
                 }
               },
@@ -649,7 +776,13 @@
                 "type": "string"
               }
             },
-            "required": ["matchScore", "occasion", "source", "items", "reasoning"],
+            "required": [
+              "matchScore",
+              "occasion",
+              "source",
+              "items",
+              "reasoning"
+            ],
             "additionalProperties": false
           }
         },
@@ -657,7 +790,10 @@
           "type": "string"
         }
       },
-      "required": ["outfits", "modelVersion"],
+      "required": [
+        "outfits",
+        "modelVersion"
+      ],
       "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
@@ -678,11 +814,24 @@
     },
     "queueNames": {
       "type": "string",
-      "enum": ["garment", "body", "avatar", "outfit", "catalog", "platform"]
+      "enum": [
+        "garment",
+        "body",
+        "avatar",
+        "outfit",
+        "catalog",
+        "platform"
+      ]
     },
     "wsEvents": {
       "type": "string",
-      "enum": ["job:progress", "job:completed", "job:failed", "outfit:suggested", "notification"]
+      "enum": [
+        "job:progress",
+        "job:completed",
+        "job:failed",
+        "outfit:suggested",
+        "notification"
+      ]
     },
     "workerErrorCodes": {
       "type": "string",
