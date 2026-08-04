@@ -24,6 +24,7 @@
     "db:generate": "turbo run db:generate --filter=@serendeva/database",
     "db:migrate": "turbo run db:migrate --filter=@serendeva/database",
     "db:seed": "turbo run db:seed --filter=@serendeva/database",
+    "generate:contract-schema": "turbo run generate:contract-schema --filter=@serendeva/types",
     "prepare": "husky"
   },
   "devDependencies": {

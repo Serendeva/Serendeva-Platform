@@ -36,6 +36,9 @@
     },
     "db:seed": {
       "cache": false
+    },
+    "generate:contract-schema": {
+      "cache": false
     }
   }
 }
