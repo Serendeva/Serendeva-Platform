@@ -53,4 +53,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
+      - name: contract-check
+        run: |
+          pnpm --filter @serendeva/types generate:contract-schema
+          git diff --exit-code packages/types/schema/contracts.schema.json
       - run: pnpm test
