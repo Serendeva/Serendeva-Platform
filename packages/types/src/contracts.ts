@@ -111,15 +111,6 @@ export const avatarGenerateDataSchema = z.object({
 });
 export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
 
-export const avatarGenerateResultSchema = z.object({
-  meshKey: z.string(),
-  thumbnailKey: z.string(),
-  polyCount: z.number().int().positive(),
-  fileSizeBytes: z.number().int().positive(),
-  photosDeleted: z.boolean(),
-});
-export type AvatarGenerateResult = z.infer<typeof avatarGenerateResultSchema>;
-
 export const outfitRecommendDataSchema = z.object({
   requestType: z.enum(['DAILY', 'EVENT']),
   date: z.string(),
@@ -192,6 +183,15 @@ export const bodyMeasureResultSchema = z.object({
   photosDeleted: z.boolean(),
 });
 export type BodyMeasureResult = z.infer<typeof bodyMeasureResultSchema>;
+
+export const avatarGenerateResultSchema = z.object({
+  meshKey: z.string(),
+  thumbnailKey: z.string(),
+  polyCount: z.number().int().positive(),
+  fileSizeBytes: z.number().int().positive(),
+  photosDeleted: z.boolean(),
+});
+export type AvatarGenerateResult = z.infer<typeof avatarGenerateResultSchema>;
 
 export const outfitRecommendResultSchema = z.object({
   outfits: z.array(
