@@ -14,3 +14,8 @@ next-env.d.ts
 
 # Markdown docs are hand-maintained (AGENTS specs, PROGRESS, READMEs) — not auto-formatted.
 **/*.md
+
+# Generator-owned artifact: must stay byte-identical to `generate-contract-schema.ts`'s
+# JSON.stringify output, or CI's contract-check drift diff (generate + git diff --exit-code,
+# no prettier involved) fails on formatting alone, not real contract drift.
+packages/types/schema/contracts.schema.json
