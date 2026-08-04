@@ -96,6 +96,13 @@ export const bodyMeasureDataSchema = z.object({
 });
 export type BodyMeasureData = z.infer<typeof bodyMeasureDataSchema>;
 
+export const garmentGenerate3dDataSchema = z.object({
+  garmentId: z.string(),
+  processedImageKey: z.string(),
+  measurements: z.object({ lengthCm: z.number(), widthCm: z.number() }),
+});
+export type GarmentGenerate3dData = z.infer<typeof garmentGenerate3dDataSchema>;
+
 export const avatarGenerateDataSchema = z.object({
   avatarId: z.string(),
   measurements: z.record(z.string(), z.number()),
@@ -103,6 +110,15 @@ export const avatarGenerateDataSchema = z.object({
   bodyPhotoKeys: z.array(z.string()).nullable(),
 });
 export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
+
+export const avatarGenerateResultSchema = z.object({
+  meshKey: z.string(),
+  thumbnailKey: z.string(),
+  polyCount: z.number().int().positive(),
+  fileSizeBytes: z.number().int().positive(),
+  photosDeleted: z.boolean(),
+});
+export type AvatarGenerateResult = z.infer<typeof avatarGenerateResultSchema>;
 
 export const outfitRecommendDataSchema = z.object({
   requestType: z.enum(['DAILY', 'EVENT']),
@@ -150,6 +166,32 @@ export const garmentProcessResultSchema = z.object({
     .nullable(),
 });
 export type GarmentProcessResult = z.infer<typeof garmentProcessResultSchema>;
+
+export const garmentGenerate3dResultSchema = z.object({
+  meshKey: z.string(),
+  textureKey: z.string(),
+  thumbnailKey: z.string(),
+  polyCount: z.number().int().positive(),
+  fileSizeBytes: z.number().int().positive(),
+});
+export type GarmentGenerate3dResult = z.infer<typeof garmentGenerate3dResultSchema>;
+
+export const bodyMeasureResultSchema = z.object({
+  measurements: z.object({
+    heightCm: z.number(),
+    chestCm: z.number(),
+    waistCm: z.number(),
+    hipsCm: z.number(),
+    shoulderWidthCm: z.number(),
+    armLengthCm: z.number(),
+    inseamCm: z.number(),
+    neckCircCm: z.number(),
+  }),
+  confidence: z.number().min(0).max(1),
+  bodyType: z.string().nullable(),
+  photosDeleted: z.boolean(),
+});
+export type BodyMeasureResult = z.infer<typeof bodyMeasureResultSchema>;
 
 export const outfitRecommendResultSchema = z.object({
   outfits: z.array(
