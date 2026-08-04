@@ -32,7 +32,6 @@
         "userId",
         "enqueuedAt"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "resultEnvelope": {
@@ -87,8 +86,7 @@
                 "code",
                 "message",
                 "retryable"
-              ],
-              "additionalProperties": false
+              ]
             },
             {
               "type": "null"
@@ -118,7 +116,6 @@
         "finishedAt",
         "workerVersion"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "wsJobCompleted": {
@@ -143,7 +140,6 @@
         "type",
         "entityId"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "garmentProcessData": {
@@ -163,7 +159,6 @@
               "default": false
             }
           },
-          "additionalProperties": false,
           "default": {
             "generate3d": false
           }
@@ -173,7 +168,6 @@
         "garmentId",
         "originalImageKey"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "garmentProcessResult": {
@@ -263,8 +257,7 @@
             "fabric",
             "tags",
             "confidence"
-          ],
-          "additionalProperties": false
+          ]
         },
         "detectedMeasurements": {
           "anyOf": [
@@ -295,8 +288,7 @@
                 "widthCm",
                 "sleeveLenCm",
                 "sizeLabel"
-              ],
-              "additionalProperties": false
+              ]
             },
             {
               "type": "null"
@@ -310,7 +302,6 @@
         "classification",
         "detectedMeasurements"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "garmentGenerate3dData": {
@@ -335,8 +326,7 @@
           "required": [
             "lengthCm",
             "widthCm"
-          ],
-          "additionalProperties": false
+          ]
         }
       },
       "required": [
@@ -344,7 +334,6 @@
         "processedImageKey",
         "measurements"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "garmentGenerate3dResult": {
@@ -375,7 +364,6 @@
         "polyCount",
         "fileSizeBytes"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "bodyMeasureData": {
@@ -413,7 +401,6 @@
         "referenceObject",
         "declaredHeightCm"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "bodyMeasureResult": {
@@ -456,8 +443,7 @@
             "armLengthCm",
             "inseamCm",
             "neckCircCm"
-          ],
-          "additionalProperties": false
+          ]
         },
         "confidence": {
           "type": "number",
@@ -480,7 +466,6 @@
         "bodyType",
         "photosDeleted"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "avatarGenerateData": {
@@ -521,7 +506,6 @@
         "skinTone",
         "bodyPhotoKeys"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "avatarGenerateResult": {
@@ -552,7 +536,6 @@
         "fileSizeBytes",
         "photosDeleted"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "outfitRecommendData": {
@@ -615,8 +598,7 @@
                 "tempC",
                 "condition",
                 "isDaytime"
-              ],
-              "additionalProperties": false
+              ]
             },
             {
               "type": "null"
@@ -648,8 +630,7 @@
             "budget",
             "currency",
             "maxResults"
-          ],
-          "additionalProperties": false
+          ]
         },
         "user": {
           "type": "object",
@@ -689,7 +670,6 @@
         "garments",
         "recentOutfits"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "outfitRecommendResult": {
@@ -768,8 +748,7 @@
                     "garmentId",
                     "catalogItemId",
                     "category"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               },
               "reasoning": {
@@ -782,8 +761,7 @@
               "source",
               "items",
               "reasoning"
-            ],
-            "additionalProperties": false
+            ]
           }
         },
         "modelVersion": {
@@ -794,7 +772,6 @@
         "outfits",
         "modelVersion"
       ],
-      "additionalProperties": false,
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
     "jobTypes": {

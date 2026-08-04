@@ -31,23 +31,33 @@ function stringEnumSchema(values: readonly string[]): object {
   return { type: 'string', enum: [...values] };
 }
 
+/**
+ * `z.object()` defaults to Zod's "strip" mode, which silently discards unknown
+ * keys rather than rejecting them. zod-to-json-schema's default output sets
+ * `additionalProperties: false`, which is stricter than that — a schema-
+ * validating consumer would reject additive fields Zod itself allows through.
+ * Setting `rejectedAdditionalProperties: undefined` omits the keyword
+ * entirely so the generated schema stays faithful to the Zod source.
+ */
+const JSON_SCHEMA_OPTIONS = { rejectedAdditionalProperties: undefined } as const;
+
 export function buildContractSchemaDocument(): ContractSchemaDocument {
   return {
     contractVersion: CONTRACT_VERSION,
     schemas: {
-      jobEnvelope: zodToJsonSchema(jobEnvelopeSchema),
-      resultEnvelope: zodToJsonSchema(resultEnvelopeSchema),
-      wsJobCompleted: zodToJsonSchema(wsJobCompletedSchema),
-      garmentProcessData: zodToJsonSchema(garmentProcessDataSchema),
-      garmentProcessResult: zodToJsonSchema(garmentProcessResultSchema),
-      garmentGenerate3dData: zodToJsonSchema(garmentGenerate3dDataSchema),
-      garmentGenerate3dResult: zodToJsonSchema(garmentGenerate3dResultSchema),
-      bodyMeasureData: zodToJsonSchema(bodyMeasureDataSchema),
-      bodyMeasureResult: zodToJsonSchema(bodyMeasureResultSchema),
-      avatarGenerateData: zodToJsonSchema(avatarGenerateDataSchema),
-      avatarGenerateResult: zodToJsonSchema(avatarGenerateResultSchema),
-      outfitRecommendData: zodToJsonSchema(outfitRecommendDataSchema),
-      outfitRecommendResult: zodToJsonSchema(outfitRecommendResultSchema),
+      jobEnvelope: zodToJsonSchema(jobEnvelopeSchema, JSON_SCHEMA_OPTIONS),
+      resultEnvelope: zodToJsonSchema(resultEnvelopeSchema, JSON_SCHEMA_OPTIONS),
+      wsJobCompleted: zodToJsonSchema(wsJobCompletedSchema, JSON_SCHEMA_OPTIONS),
+      garmentProcessData: zodToJsonSchema(garmentProcessDataSchema, JSON_SCHEMA_OPTIONS),
+      garmentProcessResult: zodToJsonSchema(garmentProcessResultSchema, JSON_SCHEMA_OPTIONS),
+      garmentGenerate3dData: zodToJsonSchema(garmentGenerate3dDataSchema, JSON_SCHEMA_OPTIONS),
+      garmentGenerate3dResult: zodToJsonSchema(garmentGenerate3dResultSchema, JSON_SCHEMA_OPTIONS),
+      bodyMeasureData: zodToJsonSchema(bodyMeasureDataSchema, JSON_SCHEMA_OPTIONS),
+      bodyMeasureResult: zodToJsonSchema(bodyMeasureResultSchema, JSON_SCHEMA_OPTIONS),
+      avatarGenerateData: zodToJsonSchema(avatarGenerateDataSchema, JSON_SCHEMA_OPTIONS),
+      avatarGenerateResult: zodToJsonSchema(avatarGenerateResultSchema, JSON_SCHEMA_OPTIONS),
+      outfitRecommendData: zodToJsonSchema(outfitRecommendDataSchema, JSON_SCHEMA_OPTIONS),
+      outfitRecommendResult: zodToJsonSchema(outfitRecommendResultSchema, JSON_SCHEMA_OPTIONS),
       jobTypes: stringEnumSchema(Object.values(JOB_TYPES)),
       queueNames: stringEnumSchema(Object.values(QUEUE_NAMES)),
       wsEvents: stringEnumSchema(Object.values(WS_EVENTS)),

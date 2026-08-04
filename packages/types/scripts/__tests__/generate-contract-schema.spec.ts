@@ -1,5 +1,7 @@
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import * as contracts from '../../src/contracts';
 import { buildContractSchemaDocument } from '../generate-contract-schema';
 
 const HAND_BUILT_ENUM_KEYS = ['jobTypes', 'queueNames', 'wsEvents', 'workerErrorCodes'];
@@ -34,5 +36,31 @@ describe('buildContractSchemaDocument', () => {
     const first = JSON.stringify(buildContractSchemaDocument());
     const second = JSON.stringify(buildContractSchemaDocument());
     expect(first).toBe(second);
+  });
+
+  it('registers every *Schema export from contracts.ts in the generated document', () => {
+    // Guards against the exact failure class Task 1 found retroactively: a new
+    // `*Schema` export added to contracts.ts that never gets wired into the
+    // hand-maintained `schemas` map in buildContractSchemaDocument(). This is
+    // one-directional (contracts.ts -> generated doc) — the 4 hand-built enum
+    // keys have no `*Schema` export to match against and are naturally exempt.
+    const zodSchemaExportNames = Object.entries(contracts)
+      .filter(([name, value]) => name.endsWith('Schema') && value instanceof z.ZodType)
+      .map(([name]) => name);
+
+    // Sanity check: pin the exact count so the filter under-matching (e.g. a
+    // zod version/import-path mismatch making `instanceof z.ZodType` silently
+    // miss exports) fails loudly instead of degrading to a smaller, still-
+    // "passing" set. Bump this alongside adding a new `*Schema` export.
+    expect(zodSchemaExportNames).toHaveLength(13);
+
+    const expectedKeys = zodSchemaExportNames.map((name) => name.replace(/Schema$/, ''));
+    const registeredKeys = Object.keys(doc.schemas);
+
+    const missing = expectedKeys.filter((key) => !registeredKeys.includes(key));
+    expect(
+      missing,
+      `contracts.ts exports *Schema for these keys, missing from doc.schemas`,
+    ).toEqual([]);
   });
 });
