@@ -48,24 +48,27 @@ export class AvatarService {
       update: { status: 'GENERATING', errorMessage: null },
     });
 
-    // Created before any upload -- the transient body-photo R2 key scheme is keyed by jobId,
-    // not avatarId (CONTRACTS_AND_EVENTS.md §6), so the job must exist first. payload starts
-    // empty and is overwritten below in the same request, mirroring wardrobe's
-    // originalImageKey placeholder pattern.
-    const job = await this.prisma.processingJob.create({
-      data: {
-        type: JOB_TYPES.AVATAR_GENERATE,
-        status: 'QUEUED',
-        contractVersion: CONTRACT_VERSION,
-        traceId,
-        payload: {},
-        userId,
-        entityId: avatar.id,
-        entityType: 'avatar',
-      },
-    });
-
     try {
+      // Created before any upload -- the transient body-photo R2 key scheme is keyed by
+      // jobId, not avatarId (CONTRACTS_AND_EVENTS.md §6), so the job must exist first.
+      // payload starts empty and is overwritten below in the same request, mirroring
+      // wardrobe's originalImageKey placeholder pattern. Inside the try so a failure here
+      // (e.g. a DB constraint violation) is caught below and marks Avatar FAILED instead
+      // of leaving it stuck GENERATING -- GENERATING is the sole concurrency guard, so an
+      // uncaught failure here would permanently lock the user out of regeneration.
+      const job = await this.prisma.processingJob.create({
+        data: {
+          type: JOB_TYPES.AVATAR_GENERATE,
+          status: 'QUEUED',
+          contractVersion: CONTRACT_VERSION,
+          traceId,
+          payload: {},
+          userId,
+          entityId: avatar.id,
+          entityType: 'avatar',
+        },
+      });
+
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: { skinTone: true },

@@ -207,6 +207,24 @@ describe('AvatarService', () => {
     );
   });
 
+  it('marks the avatar FAILED and rethrows if the ProcessingJob insert itself fails', async () => {
+    prisma.avatar.findUnique.mockResolvedValue(null);
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    prisma.processingJob.create.mockRejectedValue(new Error('DB constraint violation'));
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow('DB constraint violation');
+
+    expect(prisma.avatar.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) }),
+    );
+  });
+
   it('returns the avatar row on getAvatar', async () => {
     prisma.avatar.findUnique.mockResolvedValue({ id: 'avt_1', userId: 'usr_1', status: 'READY' });
     const avatar = await service.getAvatar('usr_1');
