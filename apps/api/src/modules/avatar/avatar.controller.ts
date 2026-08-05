@@ -47,13 +47,13 @@ export class AvatarController {
   async create(
     @CurrentUser() user: AuthUser,
     @UploadedFiles()
-    files: { frontPhoto?: Express.Multer.File[]; sidePhoto?: Express.Multer.File[] },
+    files: { frontPhoto?: Express.Multer.File[]; sidePhoto?: Express.Multer.File[] } | undefined,
     @Req() req: Request,
   ): Promise<Record<string, unknown>> {
     const traceId = (req as Request & { id?: string | number }).id?.toString() ?? 'unknown';
     const avatar = await this.avatar.createOrRegenerate(
       user.id,
-      { frontPhoto: files.frontPhoto?.[0], sidePhoto: files.sidePhoto?.[0] },
+      { frontPhoto: files?.frontPhoto?.[0], sidePhoto: files?.sidePhoto?.[0] },
       traceId,
     );
     return AvatarResponseDto.from(avatar, (k) => this.storage.getSignedUrl(k));
