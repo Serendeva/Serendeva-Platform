@@ -1,0 +1,315 @@
+import * as crypto from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
+import request from 'supertest';
+import sharp from 'sharp';
+import { Worker } from 'bullmq';
+import { S3Client } from '@aws-sdk/client-s3';
+import { ThrottlerStorage } from '@nestjs/throttler';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/infrastructure/database/prisma.service';
+import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
+
+const INTERNAL_SECRET = process.env.INTERNAL_SERVICE_SECRET ?? 'change-me-dev-internal-secret';
+
+function signCallback(timestamp: string, rawBody: string): string {
+  return crypto
+    .createHmac('sha256', INTERNAL_SECRET)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+}
+
+async function makeValidJpegBuffer(): Promise<Buffer> {
+  return sharp({
+    create: { width: 400, height: 400, channels: 3, background: { r: 120, g: 60, b: 200 } },
+  })
+    .jpeg()
+    .toBuffer();
+}
+
+async function registerAndLogin(app: INestApplication, email: string): Promise<string> {
+  const res = await request(app.getHttpServer())
+    .post('/api/v1/auth/register')
+    .send({ email, password: 'SecureP@ss123', firstName: 'A', lastName: 'B' })
+    .expect(201);
+  return res.body.data.accessToken as string;
+}
+
+function makeAvatarResult(overrides: Partial<Record<string, unknown>> = {}) {
+  return {
+    meshKey: 'users/x/avatar/x/model.glb',
+    thumbnailKey: 'users/x/avatar/x/thumb.webp',
+    polyCount: 15000,
+    fileSizeBytes: 2400000,
+    photosDeleted: true,
+    ...overrides,
+  };
+}
+
+// Requires local Postgres + Redis (docker compose up -d postgres redis).
+describe('Avatar (e2e)', () => {
+  let app: INestApplication;
+  let prisma: PrismaService;
+  const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(S3_CLIENT)
+      .useFactory({
+        inject: [ConfigService],
+        factory: (config: ConfigService): S3Client => {
+          const client = new S3Client({
+            region: 'auto',
+            endpoint: config.get<string>('storage.endpoint'),
+            credentials: {
+              accessKeyId: config.get<string>('storage.accessKeyId') ?? '',
+              secretAccessKey: config.get<string>('storage.secretAccessKey') ?? '',
+            },
+            forcePathStyle: true,
+          });
+          client.send = vi.fn(async () => ({
+            Contents: [],
+            IsTruncated: false,
+          })) as unknown as typeof client.send;
+          return client;
+        },
+      })
+      // AuthController#register and AvatarController#create are both @Throttle'd at
+      // 5/60s, and this suite makes 7 register calls + up to 6 avatar-create calls from
+      // the same loopback client within a single `describe`'s app instance -- well past
+      // real production limits meant for abuse protection, not for this file's own test
+      // count. No test here asserts on 429, so the real fix is to stub the storage (the
+      // guard's canActivate still runs -- only the backing store is swapped) rather than
+      // bypass the guard outright.
+      .overrideProvider(ThrottlerStorage)
+      .useValue({
+        increment: async () => ({
+          totalHits: 1,
+          timeToExpire: 60,
+          isBlocked: false,
+          timeToBlockExpire: 0,
+        }),
+      })
+      .compile();
+    app = moduleRef.createNestApplication({ rawBody: true });
+    app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready', 'internal/jobs/(.*)'] });
+    await app.init();
+    prisma = moduleRef.get(PrismaService);
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  afterEach(async () => {
+    const e2eUsers = await prisma.user.findMany({
+      where: { email: { contains: '@e2e-avatar.test' } },
+      select: { id: true },
+    });
+    const e2eUserIds = e2eUsers.map((u) => u.id);
+
+    await prisma.avatar.deleteMany({
+      where: { user: { email: { contains: '@e2e-avatar.test' } } },
+    });
+    await prisma.bodyMetrics.deleteMany({
+      where: { user: { email: { contains: '@e2e-avatar.test' } } },
+    });
+    if (e2eUserIds.length > 0) {
+      await prisma.processingJob.deleteMany({ where: { userId: { in: e2eUserIds } } });
+    }
+    await prisma.refreshToken.deleteMany({
+      where: { user: { email: { contains: '@e2e-avatar.test' } } },
+    });
+    await prisma.user.deleteMany({ where: { email: { contains: '@e2e-avatar.test' } } });
+  });
+
+  it('creates an avatar from an uploaded photo and processes it via a real BullMQ round trip', async () => {
+    const accessToken = await registerAndLogin(app, 'photo-roundtrip@e2e-avatar.test');
+    const image = await makeValidJpegBuffer();
+
+    const createRes = await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('frontPhoto', image, 'front.jpg')
+      .expect(202);
+    expect(createRes.body.data.status).toBe('GENERATING');
+
+    // Query by entityId (the avatarId just returned), mirroring wardrobe.e2e-spec.ts's
+    // established `findFirst({ where: { entityId } })` idiom -- the brief's original
+    // `userId: expect.any(String)` is a Vitest asymmetric matcher, not a valid Prisma
+    // query value, and `orderBy: { createdAt: ... }` doesn't exist on ProcessingJob
+    // (the schema field is `queuedAt`).
+    const avatarId = createRes.body.data.id as string;
+    const job = await prisma.processingJob.findFirstOrThrow({
+      where: { entityId: avatarId, type: 'avatar:generate' },
+    });
+
+    const url = new URL(redisUrl);
+    const worker = new Worker(
+      'avatar',
+      async (bullJob) => ({
+        contractVersion: '1.0.0',
+        jobId: bullJob.id,
+        type: 'avatar:generate',
+        status: 'COMPLETED',
+        entityId: job.entityId,
+        result: makeAvatarResult(),
+        error: null,
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        workerVersion: 'e2e-stub@1.0.0',
+      }),
+      {
+        connection: {
+          host: url.hostname,
+          port: Number(url.port) || 6379,
+          username: url.username || undefined,
+          password: url.password || undefined,
+          maxRetriesPerRequest: null,
+        },
+      },
+    );
+    try {
+      await new Promise<void>((resolve, reject) => {
+        // Scoped to this test's own job.id (ProcessingJob.id == BullMQ jobId, per
+        // schema.prisma) -- the shared dev `avatar` queue can carry stale unconsumed
+        // jobs from a prior interrupted run (only this test spins up a worker; others
+        // enqueue and never drain), and an unscoped 'completed' listener would resolve
+        // on any of those instead of the job this test actually cares about.
+        worker.on('completed', (bullJob) => {
+          if (bullJob.id === job.id) resolve();
+        });
+        worker.on('error', reject);
+        setTimeout(() => reject(new Error('worker did not complete within 10s')), 10_000);
+      });
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    } finally {
+      await worker.close();
+    }
+
+    const updated = await prisma.avatar.findUniqueOrThrow({
+      where: { id: job.entityId as string },
+    });
+    expect(updated.status).toBe('READY');
+    expect(updated.polyCount).toBe(15000);
+  }, 20000);
+
+  it('creates an avatar from existing BodyMetrics with no uploaded photos', async () => {
+    const accessToken = await registerAndLogin(app, 'metrics-based@e2e-avatar.test');
+    const { id: userId } = await prisma.user.findUniqueOrThrow({
+      where: { email: 'metrics-based@e2e-avatar.test' },
+      select: { id: true },
+    });
+    // Stands in for Umaya's not-yet-built BodyMetrics endpoint -- inserted directly.
+    await prisma.bodyMetrics.create({
+      data: { userId, height: 175.5, chest: 96.2, waist: 82.1, hips: 98, source: 'manual' },
+    });
+
+    const res = await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(202);
+    expect(res.body.data.status).toBe('GENERATING');
+  });
+
+  it('rejects avatar creation with neither a photo nor existing BodyMetrics', async () => {
+    const accessToken = await registerAndLogin(app, 'no-input@e2e-avatar.test');
+    await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(400);
+  });
+
+  it('applies a result via the signed HTTP callback', async () => {
+    const accessToken = await registerAndLogin(app, 'callback@e2e-avatar.test');
+    const image = await makeValidJpegBuffer();
+    await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('frontPhoto', image, 'front.jpg')
+      .expect(202);
+
+    const { id: userId } = await prisma.user.findUniqueOrThrow({
+      where: { email: 'callback@e2e-avatar.test' },
+      select: { id: true },
+    });
+    const job = await prisma.processingJob.findFirstOrThrow({
+      where: { userId, type: 'avatar:generate' },
+    });
+
+    const envelope = {
+      contractVersion: '1.0.0',
+      jobId: job.id,
+      type: 'avatar:generate',
+      status: 'COMPLETED',
+      entityId: job.entityId,
+      result: makeAvatarResult(),
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      workerVersion: 'e2e-callback@1.0.0',
+    };
+    const rawBody = JSON.stringify(envelope);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+
+    await request(app.getHttpServer())
+      .post(`/internal/jobs/${job.id}/callback`)
+      .set('Content-Type', 'application/json')
+      .set('X-Serendeva-Timestamp', timestamp)
+      .set('X-Serendeva-Signature', signCallback(timestamp, rawBody))
+      .send(rawBody)
+      .expect(200);
+
+    const updated = await prisma.avatar.findUniqueOrThrow({
+      where: { id: job.entityId as string },
+    });
+    expect(updated.status).toBe('READY');
+  });
+
+  it('rejects a second create while the first is still GENERATING', async () => {
+    const accessToken = await registerAndLogin(app, 'conflict@e2e-avatar.test');
+    const image = await makeValidJpegBuffer();
+
+    await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('frontPhoto', image, 'front.jpg')
+      .expect(202);
+
+    await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('frontPhoto', image, 'front2.jpg')
+      .expect(409);
+  });
+
+  it('returns 404 when no avatar exists yet', async () => {
+    const accessToken = await registerAndLogin(app, 'not-found@e2e-avatar.test');
+    await request(app.getHttpServer())
+      .get('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(404);
+  });
+
+  it('deletes the avatar', async () => {
+    const accessToken = await registerAndLogin(app, 'delete@e2e-avatar.test');
+    const image = await makeValidJpegBuffer();
+    await request(app.getHttpServer())
+      .post('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('frontPhoto', image, 'front.jpg')
+      .expect(202);
+
+    await request(app.getHttpServer())
+      .delete('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(204);
+
+    await request(app.getHttpServer())
+      .get('/api/v1/avatar')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(404);
+  });
+});
