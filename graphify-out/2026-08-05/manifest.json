@@ -175,9 +175,9 @@
     "semantic_hash": "1a8530db4cc77c9882fd163d8adc4576"
   },
   "apps/api/src/infrastructure/queue/job-result.service.ts": {
-    "mtime": 1785773233.7420654,
-    "ast_hash": "58547a49070817a1f879bf0afb4fc8fe",
-    "semantic_hash": "58547a49070817a1f879bf0afb4fc8fe"
+    "mtime": 1785935222.1588597,
+    "ast_hash": "73d183e4e9c74f39fe0ecdbf16debb86",
+    "semantic_hash": ""
   },
   "apps/api/src/infrastructure/queue/queue.module.ts": {
     "mtime": 1785773233.7420654,
@@ -365,9 +365,9 @@
     "semantic_hash": "84a47d8844aa734336b574be1dbdc6c1"
   },
   "apps/api/src/modules/avatar/avatar.module.ts": {
-    "mtime": 1783907811.4574466,
-    "ast_hash": "620c9880d493234bb76f6906356391dd",
-    "semantic_hash": "620c9880d493234bb76f6906356391dd"
+    "mtime": 1785906276.8893502,
+    "ast_hash": "b1a9b7685309617edf2be9740f0d17ce",
+    "semantic_hash": ""
   },
   "apps/api/src/modules/calendar/calendar.module.ts": {
     "mtime": 1783907811.4574466,
@@ -415,9 +415,9 @@
     "semantic_hash": "d5b11038cc4ea47cfe2113871a2bd470"
   },
   "apps/api/src/modules/jobs/queue-events.listener.ts": {
-    "mtime": 1785773233.7460654,
-    "ast_hash": "2465695bce1cab9f16aa7a09c46bd7f2",
-    "semantic_hash": "2465695bce1cab9f16aa7a09c46bd7f2"
+    "mtime": 1785935217.8728747,
+    "ast_hash": "866e73762e6d771c8595c7073a303015",
+    "semantic_hash": ""
   },
   "apps/api/src/modules/notification/notification.module.ts": {
     "mtime": 1783907811.4604466,
@@ -1725,8 +1725,8 @@
     "semantic_hash": "379fddd316a952ad11385847fb186e3a"
   },
   "PROGRESS.md": {
-    "mtime": 1785842303.130826,
-    "ast_hash": "6fb07fb32dd7a697a649bec8a11714a8",
+    "mtime": 1785936729.0308046,
+    "ast_hash": "e415ab2f077c56eddc24f6ee6141f1f3",
     "semantic_hash": ""
   },
   "README.md": {
@@ -1850,8 +1850,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar.service.spec.ts": {
-    "mtime": 1785905138.9716792,
-    "ast_hash": "d4ccae4fbeb9d7bb708441f7cbde0105",
+    "mtime": 1785905901.7092648,
+    "ast_hash": "1b9d348ef1b756d058c68233c739bfb3",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar-result.handler.ts": {
@@ -1860,8 +1860,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.service.ts": {
-    "mtime": 1785905168.5966616,
-    "ast_hash": "8ea8dbafdf4772d6fc6a4e73202ee248",
+    "mtime": 1785905885.7553463,
+    "ast_hash": "57f810941b0c8bf8d3515be8e4bf1874",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/dto/avatar-response.dto.ts": {
@@ -1927,6 +1927,16 @@
   "docs/superpowers/specs/2026-08-04-contract-json-schema-design.md": {
     "mtime": 1785842303.131826,
     "ast_hash": "a279145c96cf430e7992e07ec901fb38",
+    "semantic_hash": ""
+  },
+  "apps/api/src/modules/avatar/avatar.controller.ts": {
+    "mtime": 1785935025.9265344,
+    "ast_hash": "2c13c6e0d47ec2b61ebda20768be2a69",
+    "semantic_hash": ""
+  },
+  "apps/api/test/avatar.e2e-spec.ts": {
+    "mtime": 1785936091.1319494,
+    "ast_hash": "4bfd3327f9c04d131ce9837661ca438f",
     "semantic_hash": ""
   }
 }

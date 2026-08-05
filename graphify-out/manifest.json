@@ -1725,8 +1725,8 @@
     "semantic_hash": "379fddd316a952ad11385847fb186e3a"
   },
   "PROGRESS.md": {
-    "mtime": 1785936729.0308046,
-    "ast_hash": "e415ab2f077c56eddc24f6ee6141f1f3",
+    "mtime": 1785954447.1961327,
+    "ast_hash": "d3afed1da0c208d60d156e9392942d42",
     "semantic_hash": ""
   },
   "README.md": {
@@ -1845,23 +1845,23 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar-result.handler.spec.ts": {
-    "mtime": 1785904756.9158537,
-    "ast_hash": "f914df218bf1701c21482fa15e08dac8",
+    "mtime": 1785954144.7997622,
+    "ast_hash": "45e633048342b97bd394bdca05bc0aac",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar.service.spec.ts": {
-    "mtime": 1785905901.7092648,
-    "ast_hash": "1b9d348ef1b756d058c68233c739bfb3",
+    "mtime": 1785954330.9403749,
+    "ast_hash": "dff3e502516f4c2722b55866d88067c8",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar-result.handler.ts": {
-    "mtime": 1785904737.2008545,
-    "ast_hash": "f5c47672ab44ba1f4b2d1df253da00fd",
+    "mtime": 1785954132.8441186,
+    "ast_hash": "fe055b5df351e52e7309258a9825aef8",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.service.ts": {
-    "mtime": 1785905885.7553463,
-    "ast_hash": "57f810941b0c8bf8d3515be8e4bf1874",
+    "mtime": 1785954112.9807107,
+    "ast_hash": "e70848f8ae7d298d631c890960d06aba",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/dto/avatar-response.dto.ts": {
@@ -1935,8 +1935,8 @@
     "semantic_hash": ""
   },
   "apps/api/test/avatar.e2e-spec.ts": {
-    "mtime": 1785936091.1319494,
-    "ast_hash": "4bfd3327f9c04d131ce9837661ca438f",
+    "mtime": 1785954352.9851642,
+    "ast_hash": "08f0b92eca156219abeceb20dbcca2aa",
     "semantic_hash": ""
   }
 }
