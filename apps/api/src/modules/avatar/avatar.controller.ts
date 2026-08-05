@@ -11,7 +11,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileFieldsInterceptor } from '@nestjs/platform-express';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -43,6 +43,7 @@ export class AvatarController {
       { limits: { fileSize: MAX_UPLOAD_BYTES } },
     ),
   )
+  @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Create or regenerate the current avatar' })
   async create(
     @CurrentUser() user: AuthUser,

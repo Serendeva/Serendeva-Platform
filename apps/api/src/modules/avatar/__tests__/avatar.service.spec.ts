@@ -36,12 +36,18 @@ function makePrisma() {
         if (!row) throw new Error('Row not found');
         return row;
       }),
+      // where: { id } (Fix 1's mark-FAILED call, Fix-safe by construction: updateMany
+      // matching zero rows -- e.g. a deleted row -- is a no-op, not a throw) and
+      // where: { userId, status } (the atomic-claim guard) are both real call shapes this
+      // service uses against avatar.updateMany.
       updateMany: vi.fn(
         async (args: {
-          where: { userId: string; status?: { not?: string } };
+          where: { userId?: string; id?: string; status?: { not?: string } };
           data: Record<string, unknown>;
         }) => {
-          const row = findByUserId(args.where.userId);
+          const row = args.where.id
+            ? store.get(args.where.id)
+            : findByUserId(args.where.userId as string);
           if (!row) return { count: 0 };
           if (args.where.status?.not && row.status === args.where.status.not) {
             return { count: 0 };
@@ -55,7 +61,7 @@ function makePrisma() {
         if (findByUserId(userId)) {
           throw new Prisma.PrismaClientKnownRequestError(
             'Unique constraint failed on the fields: (`userId`)',
-            { code: 'P2002', clientVersion: '5.20.0' },
+            { code: 'P2002', clientVersion: '5.20.0', meta: { target: ['userId'] } },
           );
         }
         const id = `avt_${nextId++}`;
@@ -276,12 +282,17 @@ describe('AvatarService', () => {
   // Important finding #3: a concurrent create() for the same userId (both requests
   // observed "no row exists yet") must lose to Prisma's unique-constraint violation and
   // surface as the same 409, not an unhandled 500.
-  it('rejects with 409 when a concurrent create() loses the unique-constraint race', async () => {
+  //
+  // meta.target is included explicitly (not just code: 'P2002') to exercise the narrowed
+  // check from the P2002-broadness fix: the check now confirms the violated constraint is
+  // specifically `userId`, not just any P2002 -- this test asserts the still-legitimate
+  // case (userId is in fact the violated constraint) still throws the 409.
+  it('rejects with 409 when a concurrent create() loses the unique-constraint race on userId', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
     prisma.avatar.create.mockImplementationOnce(async () => {
       throw new Prisma.PrismaClientKnownRequestError(
         'Unique constraint failed on the fields: (`userId`)',
-        { code: 'P2002', clientVersion: '5.20.0' },
+        { code: 'P2002', clientVersion: '5.20.0', meta: { target: ['userId'] } },
       );
     });
 
@@ -292,6 +303,27 @@ describe('AvatarService', () => {
         'trace_1',
       ),
     ).rejects.toThrow(AvatarGenerationInProgressException);
+  });
+
+  // P2002-broadness fix: a P2002 whose violated constraint is NOT userId (e.g. a
+  // hypothetical future second unique column) must not be misclassified as "someone else
+  // is generating" -- it should propagate as the original, unrelated error.
+  it('rethrows a P2002 whose violated constraint is not userId, rather than misclassifying it as a generation race', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    prisma.avatar.create.mockImplementationOnce(async () => {
+      throw new Prisma.PrismaClientKnownRequestError(
+        'Unique constraint failed on the fields: (`someOtherColumn`)',
+        { code: 'P2002', clientVersion: '5.20.0', meta: { target: ['someOtherColumn'] } },
+      );
+    });
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow(Prisma.PrismaClientKnownRequestError);
   });
 
   it('marks the avatar FAILED and rethrows if upload fails mid-sequence', async () => {
@@ -306,9 +338,60 @@ describe('AvatarService', () => {
       ),
     ).rejects.toThrow('R2 unreachable');
 
-    expect(prisma.avatar.update).toHaveBeenCalledWith(
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) }),
     );
+  });
+
+  // P2025-on-deleted-row fix (mirrors AvatarResultHandler's earlier Critical fix): if the
+  // Avatar row is deleted (e.g. a concurrent DELETE /avatar) between the claim and the
+  // catch block's mark-FAILED attempt, that mark-FAILED must be a safe no-op (updateMany
+  // matching zero rows), not a Prisma P2025 that masks the original error.
+  it('rethrows the original error, not a Prisma not-found, when the Avatar row is deleted before the catch block runs', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    storage.uploadSanitized.mockImplementationOnce(async () => {
+      // Simulate the row vanishing mid-flight, right before the catch block's mark-FAILED
+      // update runs.
+      await prisma.avatar.delete({ where: { id: 'avt_1' } });
+      throw new Error('R2 unreachable');
+    });
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow('R2 unreachable');
+
+    // The mark-FAILED attempt used updateMany (a safe no-op on the now-deleted row) and did
+    // not itself throw an unhandled error.
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'avt_1' },
+        data: expect.objectContaining({ status: 'FAILED' }),
+      }),
+    );
+  });
+
+  // claimGenerating's winning-claim re-fetch fix: if the row vanishes in the window
+  // between the winning atomic claim (updateMany count 1) and the read-back, that read-back
+  // must surface as a clean, handled AvatarNotFoundException, not an uncaught Prisma
+  // not-found error / raw 500.
+  it('throws AvatarNotFoundException if the Avatar row vanishes between the winning claim and the read-back', async () => {
+    await prisma.avatar.create({ data: { userId: 'usr_1', status: 'READY' } });
+    prisma.avatar.create.mockClear(); // seeding call, not part of the assertion under test
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    // Simulate the row having vanished by the time claimGenerating's read-back runs.
+    prisma.avatar.findUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow(AvatarNotFoundException);
   });
 
   it('marks the avatar FAILED and rethrows if the ProcessingJob insert itself fails', async () => {
@@ -323,7 +406,7 @@ describe('AvatarService', () => {
       ),
     ).rejects.toThrow('DB constraint violation');
 
-    expect(prisma.avatar.update).toHaveBeenCalledWith(
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ status: 'FAILED' }) }),
     );
   });

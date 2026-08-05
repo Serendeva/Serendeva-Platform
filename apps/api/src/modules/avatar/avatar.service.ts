@@ -113,7 +113,12 @@ export class AvatarService {
     } catch (err) {
       // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, mark FAILED so the row is
       // visible/retryable rather than stuck at GENERATING forever.
-      await this.prisma.avatar.update({
+      // updateMany, not update: the Avatar row may have been deleted mid-flight (e.g. a
+      // concurrent DELETE /avatar racing this request) -- same updateMany-not-update
+      // reasoning as AvatarResultHandler's P2025 fix. update() on a nonexistent row throws
+      // Prisma's P2025, which would mask the original `err` below. updateMany matching zero
+      // rows is a harmless no-op.
+      await this.prisma.avatar.updateMany({
         where: { id: avatar.id },
         data: {
           status: 'FAILED',
@@ -162,7 +167,16 @@ export class AvatarService {
       data: { status: 'GENERATING', errorMessage: null },
     });
     if (count === 1) {
-      return this.prisma.avatar.findUniqueOrThrow({ where: { userId } });
+      // findUnique, not findUniqueOrThrow: the row can vanish in the sub-millisecond window
+      // between this claim succeeding and the read-back (e.g. a concurrent DELETE /avatar
+      // racing the exact moment this request just claimed GENERATING). findUniqueOrThrow
+      // would surface Prisma's uncaught not-found error as a raw 500; a null here is a
+      // genuine "your avatar vanished out from under this request" case, handled cleanly.
+      const claimed = await this.prisma.avatar.findUnique({ where: { userId } });
+      if (!claimed) {
+        throw new AvatarNotFoundException();
+      }
+      return claimed;
     }
 
     const existing = await this.prisma.avatar.findUnique({ where: { userId } });
@@ -173,7 +187,15 @@ export class AvatarService {
     try {
       return await this.prisma.avatar.create({ data: { userId, status: 'GENERATING' } });
     } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+      // Narrowed to the userId constraint specifically (not just any P2002): Avatar
+      // currently has exactly one unique constraint, but this guards against silently
+      // misclassifying an unrelated future unique-constraint violation as "someone else is
+      // generating" if a second unique column is ever added.
+      if (
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002' &&
+        (err.meta?.target as string[] | undefined)?.includes('userId')
+      ) {
         throw new AvatarGenerationInProgressException();
       }
       throw err;
