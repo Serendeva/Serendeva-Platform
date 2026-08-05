@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Avatar, BodyMetrics } from '@serendeva/database';
+import { Prisma, type Avatar, type BodyMetrics } from '@serendeva/database';
 import {
   CONTRACT_VERSION,
   JOB_TYPES,
@@ -28,9 +28,12 @@ export class AvatarService {
   ) {}
 
   async createOrRegenerate(userId: string, photos: AvatarPhotos, traceId: string): Promise<Avatar> {
-    const existing = await this.prisma.avatar.findUnique({ where: { userId } });
-    if (existing?.status === 'GENERATING') {
-      throw new AvatarGenerationInProgressException();
+    // sidePhoto is purely positional in the bodyPhotoKeys array the worker consumes
+    // (CONTRACTS_AND_EVENTS.md §3.5) -- a side-only request would build a bare,
+    // unlabelled ['side.jpg'] array that a worker reading element 0 as "front" would
+    // silently mis-generate from. sidePhoto is only ever valid alongside frontPhoto.
+    if (photos.sidePhoto && !photos.frontPhoto) {
+      throw new BadRequestException('sidePhoto requires frontPhoto to also be provided');
     }
 
     const bodyMetrics = await this.prisma.bodyMetrics.findUnique({ where: { userId } });
@@ -40,13 +43,12 @@ export class AvatarService {
       );
     }
 
-    // Record-before-upload (DATA_LIFECYCLE.md §2) -- upsert so first-generation (create) and
-    // regenerate (update the unique-per-user row) share one code path.
-    const avatar = await this.prisma.avatar.upsert({
-      where: { userId },
-      create: { userId, status: 'GENERATING' },
-      update: { status: 'GENERATING', errorMessage: null },
-    });
+    // Record-before-upload (DATA_LIFECYCLE.md §2). This is also the sole concurrency
+    // guard: the previous read-then-upsert (findUnique check, then a separate upsert)
+    // left a TOCTOU window where two concurrent requests could both observe a
+    // non-GENERATING status and both proceed to enqueue. claimGenerating replaces that
+    // with a single atomic conditional write, closing the race.
+    const avatar = await this.claimGenerating(userId);
 
     try {
       // Created before any upload -- the transient body-photo R2 key scheme is keyed by
@@ -133,6 +135,49 @@ export class AvatarService {
     // R2 objects first, row second (DATA_LIFECYCLE.md §5).
     await this.storage.deletePrefix(`users/${userId}/avatar/${avatar.id}/`);
     await this.prisma.avatar.delete({ where: { id: avatar.id } });
+  }
+
+  // Atomic conditional claim of the GENERATING state -- the sole concurrency guard for
+  // this module (design spec §"Avatar create/read/delete" step 1). Mirrors the
+  // updateMany race-guard idiom in job-result.service.ts: a plain findUnique-then-write
+  // leaves a TOCTOU window between the read and the write where two concurrent requests
+  // for the same user can both observe a claimable status and both proceed to enqueue.
+  //
+  // 1. Try to atomically flip an existing non-GENERATING row to GENERATING. If exactly
+  //    one row is affected, this request won the claim (covers regenerate-after-
+  //    READY/FAILED).
+  // 2. If zero rows were affected, either no Avatar row exists yet for this user, or one
+  //    exists and is already GENERATING. Re-fetch to distinguish the two: existing row
+  //    present -> another request already holds GENERATING, 409. No row -> fall through
+  //    to first-ever creation.
+  // 3. `create` can itself race with another `create` for the same userId (Avatar.userId
+  //    is @unique) -- both requests can observe "no row" and both attempt to create. The
+  //    loser hits Prisma's unique-constraint violation (P2002); by the time that happens
+  //    the winner has already set the row to GENERATING, so "still processing" (409) is
+  //    the correct answer for the loser too, same as the auth module's createUser/
+  //    google-auth create-race precedent.
+  private async claimGenerating(userId: string): Promise<Avatar> {
+    const { count } = await this.prisma.avatar.updateMany({
+      where: { userId, status: { not: 'GENERATING' } },
+      data: { status: 'GENERATING', errorMessage: null },
+    });
+    if (count === 1) {
+      return this.prisma.avatar.findUniqueOrThrow({ where: { userId } });
+    }
+
+    const existing = await this.prisma.avatar.findUnique({ where: { userId } });
+    if (existing) {
+      throw new AvatarGenerationInProgressException();
+    }
+
+    try {
+      return await this.prisma.avatar.create({ data: { userId, status: 'GENERATING' } });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new AvatarGenerationInProgressException();
+      }
+      throw err;
+    }
   }
 
   // Maps BodyMetrics' cm-valued columns to the flat key convention body:measure's result

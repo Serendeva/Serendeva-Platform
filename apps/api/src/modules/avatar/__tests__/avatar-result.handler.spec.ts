@@ -15,8 +15,10 @@ function makeResult(overrides: Partial<Record<string, unknown>> = {}) {
 function makeTx() {
   return {
     avatar: {
-      update: vi.fn(
-        async (_args: { where: { id: string }; data: Record<string, unknown> }) => ({}),
+      updateMany: vi.fn(
+        async (_args: { where: { id: string }; data: Record<string, unknown> }) => ({
+          count: 1,
+        }),
       ),
     },
   };
@@ -45,7 +47,7 @@ describe('AvatarResultHandler', () => {
     );
 
     expect(entityId).toBe('avt_1');
-    expect(tx.avatar.update).toHaveBeenCalledWith(
+    expect(tx.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'avt_1' },
         data: expect.objectContaining({
@@ -68,8 +70,24 @@ describe('AvatarResultHandler', () => {
     );
 
     expect(entityId).toBe('avt_1');
-    expect(tx.avatar.update).toHaveBeenCalledWith(
+    expect(tx.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'FAILED', errorMessage: 'no person detected' } }),
+    );
+  });
+
+  it('does not throw when the underlying avatar row no longer exists (deleted mid-flight)', async () => {
+    const tx = makeTx();
+    tx.avatar.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const { entityId } = await handler.onCompleted(
+      tx as never,
+      { id: 'job_1', userId: 'usr_1', entityId: 'avt_1' },
+      makeResult(),
+    );
+
+    expect(entityId).toBe('avt_1');
+    expect(tx.avatar.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'avt_1' } }),
     );
   });
 

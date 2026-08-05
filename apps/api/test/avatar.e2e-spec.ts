@@ -212,6 +212,22 @@ describe('Avatar (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(202);
     expect(res.body.data.status).toBe('GENERATING');
+
+    // Important finding #6: a 202 + GENERATING only proves the request was accepted, not
+    // that mapMeasurements' key-rename (height -> heightCm etc.) actually ran correctly
+    // against a real BodyMetrics row. Assert the enqueued ProcessingJob's payload carries
+    // the mapped measurements, not the raw BodyMetrics column names.
+    const avatarId = res.body.data.id as string;
+    const job = await prisma.processingJob.findFirstOrThrow({
+      where: { entityId: avatarId, type: 'avatar:generate' },
+    });
+    const payload = job.payload as { measurements?: Record<string, number> };
+    expect(payload.measurements).toEqual({
+      heightCm: 175.5,
+      chestCm: 96.2,
+      waistCm: 82.1,
+      hipsCm: 98,
+    });
   });
 
   it('rejects avatar creation with neither a photo nor existing BodyMetrics', async () => {
@@ -278,19 +294,23 @@ describe('Avatar (e2e)', () => {
       .attach('frontPhoto', image, 'front.jpg')
       .expect(202);
 
-    await request(app.getHttpServer())
+    const conflictRes = await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
       .attach('frontPhoto', image, 'front2.jpg')
       .expect(409);
+    // Important finding #4: assert the documented error code, not just the bare status --
+    // a regression in the HasErrorCode wiring would otherwise pass this suite silently.
+    expect(conflictRes.body.error.code).toBe('AVATAR_NOT_READY');
   });
 
   it('returns 404 when no avatar exists yet', async () => {
     const accessToken = await registerAndLogin(app, 'not-found@e2e-avatar.test');
-    await request(app.getHttpServer())
+    const res = await request(app.getHttpServer())
       .get('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
+    expect(res.body.error.code).toBe('AVATAR_NOT_FOUND');
   });
 
   it('deletes the avatar', async () => {

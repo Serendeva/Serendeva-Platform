@@ -30,7 +30,13 @@ export class AvatarResultHandler implements JobResultHandler, OnModuleInit {
       this.logger.warn(`avatar:generate job ${job.id} did not attest photosDeleted`);
     }
 
-    await tx.avatar.update({
+    // updateMany, not update: the Avatar row may have been deleted mid-flight
+    // (DELETE /avatar doesn't cancel an in-flight job -- Critical finding #2 in the
+    // final review). update() on a nonexistent row throws Prisma's P2025, which would
+    // roll back this whole $transaction -- including the ProcessingJob's terminal-state
+    // transition -- causing every future delivery of the same result to hit the same
+    // P2025 forever. updateMany matching zero rows is a harmless no-op.
+    await tx.avatar.updateMany({
       where: { id: avatarId },
       data: {
         status: 'READY',
@@ -51,7 +57,8 @@ export class AvatarResultHandler implements JobResultHandler, OnModuleInit {
     error: { code: string; message: string; retryable: boolean },
   ): Promise<{ entityId: string }> {
     const avatarId = this.requireEntityId(job);
-    await tx.avatar.update({
+    // See onCompleted -- same updateMany-not-update reasoning (deleted-avatar P2025).
+    await tx.avatar.updateMany({
       where: { id: avatarId },
       data: { status: 'FAILED', errorMessage: error.message },
     });
