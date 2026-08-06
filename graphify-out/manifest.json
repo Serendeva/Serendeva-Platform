@@ -175,7 +175,7 @@
     "semantic_hash": "1a8530db4cc77c9882fd163d8adc4576"
   },
   "apps/api/src/infrastructure/queue/job-result.service.ts": {
-    "mtime": 1785935222.1588597,
+    "mtime": 1785990048.3364856,
     "ast_hash": "73d183e4e9c74f39fe0ecdbf16debb86",
     "semantic_hash": ""
   },
@@ -185,9 +185,9 @@
     "semantic_hash": "5b10b622de84e5c119e14c4347cecd79"
   },
   "apps/api/src/infrastructure/queue/queue.service.ts": {
-    "mtime": 1783907811.453335,
-    "ast_hash": "7c3e9bdb124ef926fb03acd36f394158",
-    "semantic_hash": "7c3e9bdb124ef926fb03acd36f394158"
+    "mtime": 1786011261.6015596,
+    "ast_hash": "e207e7b9e9f692481b4cb51d479f10c1",
+    "semantic_hash": ""
   },
   "apps/api/src/infrastructure/storage/__tests__/image-sanitizer.spec.ts": {
     "mtime": 1785474317.1237152,
@@ -365,7 +365,7 @@
     "semantic_hash": "84a47d8844aa734336b574be1dbdc6c1"
   },
   "apps/api/src/modules/avatar/avatar.module.ts": {
-    "mtime": 1785906276.8893502,
+    "mtime": 1785990048.3374858,
     "ast_hash": "b1a9b7685309617edf2be9740f0d17ce",
     "semantic_hash": ""
   },
@@ -415,7 +415,7 @@
     "semantic_hash": "d5b11038cc4ea47cfe2113871a2bd470"
   },
   "apps/api/src/modules/jobs/queue-events.listener.ts": {
-    "mtime": 1785935217.8728747,
+    "mtime": 1785990048.3384857,
     "ast_hash": "866e73762e6d771c8595c7073a303015",
     "semantic_hash": ""
   },
@@ -445,9 +445,9 @@
     "semantic_hash": "f4f344433fca5e1b72d095f9ae9e1431"
   },
   "apps/api/src/modules/wardrobe/__tests__/garment-result.handler.spec.ts": {
-    "mtime": 1785773233.7460654,
-    "ast_hash": "d5f82f0ac1bb8430eb66a593f13d918e",
-    "semantic_hash": "d5f82f0ac1bb8430eb66a593f13d918e"
+    "mtime": 1785996790.7465768,
+    "ast_hash": "bf092780b65edb35c2905084d04b18ce",
+    "semantic_hash": ""
   },
   "apps/api/src/modules/wardrobe/__tests__/garment-schema.spec.ts": {
     "mtime": 1785773233.7480655,
@@ -455,9 +455,9 @@
     "semantic_hash": "51333bdc8878ec8a7f7f818ccf6458cc"
   },
   "apps/api/src/modules/wardrobe/__tests__/wardrobe.service.spec.ts": {
-    "mtime": 1785773233.7480655,
-    "ast_hash": "1265c2f7ed4260c013c8f0e18dc3552b",
-    "semantic_hash": "1265c2f7ed4260c013c8f0e18dc3552b"
+    "mtime": 1786011113.2268498,
+    "ast_hash": "3cc97e703a5e9155841abad9ebec8cf1",
+    "semantic_hash": ""
   },
   "apps/api/src/modules/wardrobe/dto/create-garment.dto.ts": {
     "mtime": 1785773233.7480655,
@@ -485,9 +485,9 @@
     "semantic_hash": "b538ad14547413d3cf48898d6bc3833c"
   },
   "apps/api/src/modules/wardrobe/garment-result.handler.ts": {
-    "mtime": 1785773233.7520654,
-    "ast_hash": "3ba306456faf8d57b2e490d619cac424",
-    "semantic_hash": "3ba306456faf8d57b2e490d619cac424"
+    "mtime": 1786011252.181736,
+    "ast_hash": "8b60413b43158a77302a7fa85ac6b122",
+    "semantic_hash": ""
   },
   "apps/api/src/modules/wardrobe/wardrobe.controller.ts": {
     "mtime": 1785773233.7530653,
@@ -500,9 +500,9 @@
     "semantic_hash": "802eb58771def55ef2279898724d87ef"
   },
   "apps/api/src/modules/wardrobe/wardrobe.service.ts": {
-    "mtime": 1785773233.7540653,
-    "ast_hash": "c886836de599cde2a69d8607b73c92a8",
-    "semantic_hash": "c886836de599cde2a69d8607b73c92a8"
+    "mtime": 1785996810.8685577,
+    "ast_hash": "da96d985e2e93b7104c805b1ce59367a",
+    "semantic_hash": ""
   },
   "apps/api/test/auth-verification.e2e-spec.ts": {
     "mtime": 1785378406.607012,
@@ -1635,7 +1635,7 @@
     "semantic_hash": "fb609042e39f12340a0da5ee68c13e4d"
   },
   "AGENTS/API_DESIGN.md": {
-    "mtime": 1785904170.6396673,
+    "mtime": 1785990048.3364856,
     "ast_hash": "dfa1e00efef8a34b75d9b77d371367fd",
     "semantic_hash": ""
   },
@@ -1725,8 +1725,8 @@
     "semantic_hash": "379fddd316a952ad11385847fb186e3a"
   },
   "PROGRESS.md": {
-    "mtime": 1785954447.1961327,
-    "ast_hash": "d3afed1da0c208d60d156e9392942d42",
+    "mtime": 1786011297.7541804,
+    "ast_hash": "d972c84b2a453fba19b9347ba2ebea84",
     "semantic_hash": ""
   },
   "README.md": {
@@ -1840,37 +1840,37 @@
     "semantic_hash": "e06b370e752a65d31c178aa30723c254"
   },
   "apps/api/src/modules/avatar/__tests__/avatar-response.dto.spec.ts": {
-    "mtime": 1785904538.5689642,
+    "mtime": 1785990048.3374858,
     "ast_hash": "47c2d8bf948fe46a0050ed8954bf6ddf",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar-result.handler.spec.ts": {
-    "mtime": 1785954144.7997622,
+    "mtime": 1785990048.3374858,
     "ast_hash": "45e633048342b97bd394bdca05bc0aac",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar.service.spec.ts": {
-    "mtime": 1785955761.5517943,
-    "ast_hash": "094928fbc7be39bc7219b186923b25ef",
+    "mtime": 1786011128.389324,
+    "ast_hash": "8917655d4e7e1091e44356db8d8cbee3",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar-result.handler.ts": {
-    "mtime": 1785954132.8441186,
+    "mtime": 1785990048.3374858,
     "ast_hash": "fe055b5df351e52e7309258a9825aef8",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.service.ts": {
-    "mtime": 1785955546.9906747,
-    "ast_hash": "23e88acffa301bc95a06f68409135460",
+    "mtime": 1785996806.0435622,
+    "ast_hash": "998af074f2399072c05400af39f24ff0",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/dto/avatar-response.dto.ts": {
-    "mtime": 1785904520.9040003,
+    "mtime": 1785990048.3384857,
     "ast_hash": "eb8c45853d8f0d199c6defeb17f43564",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/exceptions/avatar.exceptions.ts": {
-    "mtime": 1785904323.1664007,
+    "mtime": 1785990048.3384857,
     "ast_hash": "17a5b9775308784451806bc1b3ebd30c",
     "semantic_hash": ""
   },
@@ -1930,12 +1930,12 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.controller.ts": {
-    "mtime": 1785955553.8976486,
+    "mtime": 1785990048.3374858,
     "ast_hash": "9ff82bc49655fe8f9c35353030cf07ea",
     "semantic_hash": ""
   },
   "apps/api/test/avatar.e2e-spec.ts": {
-    "mtime": 1785954352.9851642,
+    "mtime": 1785990048.3394856,
     "ast_hash": "08f0b92eca156219abeceb20dbcca2aa",
     "semantic_hash": ""
   }

@@ -25,7 +25,8 @@ export class GarmentResultHandler implements JobResultHandler, OnModuleInit {
     const result = garmentProcessResultSchema.parse(rawResult);
     const trusted = result.classification.confidence >= CLASSIFICATION_CONFIDENCE_THRESHOLD;
 
-    await tx.garment.update({
+    // updateMany: row may be deleted mid-flight; update() throws P2025 and rolls back the job's terminal transition.
+    const { count } = await tx.garment.updateMany({
       where: { id: garmentId },
       data: {
         status: 'READY',
@@ -42,7 +43,8 @@ export class GarmentResultHandler implements JobResultHandler, OnModuleInit {
       },
     });
 
-    if (result.detectedMeasurements) {
+    // count === 0: garment gone, skip too -- GarmentMetadata.garmentId FK would throw P2003.
+    if (count > 0 && result.detectedMeasurements) {
       await tx.garmentMetadata.upsert({
         where: { garmentId },
         create: {
@@ -70,16 +72,15 @@ export class GarmentResultHandler implements JobResultHandler, OnModuleInit {
     error: { code: string; message: string; retryable: boolean },
   ): Promise<{ entityId: string }> {
     const garmentId = this.requireEntityId(job);
-    await tx.garment.update({
+    // See onCompleted -- same updateMany-not-update reasoning (deleted-garment P2025).
+    await tx.garment.updateMany({
       where: { id: garmentId },
       data: { status: 'FAILED', errorMessage: error.message },
     });
     return { entityId: garmentId };
   }
 
-  // A garment:process ProcessingJob row always carries entityId (WardrobeService.createGarment
-  // sets it at enqueue time) -- a null here means a data-integrity bug upstream, not a case to
-  // silently tolerate. Explicit check + throw rather than a `!` non-null assertion (CODE_STANDARDS: no `!`).
+  // Null entityId means a data-integrity bug upstream (createGarment always sets it).
   private requireEntityId(job: { id: string; entityId: string | null }): string {
     if (!job.entityId) {
       throw new Error(`ProcessingJob ${job.id} (garment:process) is missing entityId`);

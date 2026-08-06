@@ -90,6 +90,8 @@ describe('WardrobeService', () => {
         'garment',
         'garment:process',
         expect.any(String),
+        'trace_1',
+        'usr_1',
         expect.objectContaining({ garmentId: garment.id, options: { generate3d: false } }),
       );
       expect(garment.status).toBe('PROCESSING');

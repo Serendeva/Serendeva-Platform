@@ -1,21 +1,21 @@
-# Graph Report - Serendeva-Platform  (2026-08-05)
+# Graph Report - Serendeva-Platform  (2026-08-06)
 
 ## Corpus Check
-- 380 files · ~133,271 words
+- 380 files · ~133,952 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2017 nodes · 2636 edges · 299 communities (192 shown, 107 thin omitted)
+- 2018 nodes · 2637 edges · 291 communities (186 shown, 105 thin omitted)
 - Extraction: 97% EXTRACTED · 3% INFERRED · 0% AMBIGUOUS · INFERRED: 76 edges (avg confidence: 0.9)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3f6a74cd`
+- Built from commit: `ddbe385f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- AuthUser
+- CurrentUser
 - JobResultService
 - devDependencies
 - scripts
@@ -36,10 +36,10 @@
 - user.ts
 - ui/package.json
 - utils/package.json
-- avatar.service.ts
+- hasErrorCode
 - dependencies
 - Dimath (Repo Lead)
-- HealthService
+- CacheService
 - VerificationService
 - enums.ts
 - compilerOptions
@@ -53,7 +53,7 @@
 - mobile/tsconfig.json
 - StorageService (R2 upload pipeline)
 - compilerOptions
-- storage.service.ts
+- StorageService
 - BodyMeasurements
 - TryOnResult
 - web/tsconfig.json
@@ -75,8 +75,8 @@
 - TabNavigator.tsx
 - compilerOptions
 - exclude
-- Stage 1 — Personal Closet Digitization (MVP)
-- Registered User (The Consumer) — primary user class
+- AvatarService
+- .create
 - AI Worker Service — Python FastAPI (serendeva-ai, separate droplet)
 - Phase 1 — Core consumer backend (in progress)
 - AuthService
@@ -85,7 +85,6 @@
 - compilerOptions
 - compilerOptions
 - Séréndeva Monorepo Folder Structure
-- Epic 1: User Profile & Body Analysis (Stories 1.1-1.4)
 - dependencies
 - Cross-Repo Contract JSON Schema Pipeline — Design
 - Avatar Module — Design
@@ -110,27 +109,27 @@
 - try-on/index.ts
 - app/layout.tsx
 - exclude
-- System Admin role (Web Portal)
-- hasErrorCode
+- avatar.module.ts
+- auth.exceptions.ts
 - avatar.controller.ts
 - Dilma — per-person workload (design system + admin module)
 - LoggingInterceptor
 - TransformInterceptor
-- cache.module.ts
+- CacheModule
 - buildContractSchemaDocument
 - .create
 - mobile/app.config.ts
 - Malan (Backend + Mobile RN)
 - Standardized Response Format (§6)
 - Why TanStack Query/Table (server-state standard, headless tables)
-- PrismaModule
+- NotificationModule
 - QueueModule
-- CalendarModule
-- current-user.decorator.ts
-- StorageService
+- SizeModule
+- AuthUser
+- WardrobeService
 - wardrobe.controller.ts
-- CacheService
-- AI Microservice Layer (Python FastAPI, Trimesh/SMPL, Photoroom BG-removal, OpenAI metadata)
+- UserModule
+- expo-status-bar
 - mobile/eslint.config.js
 - AuthForm.tsx
 - BodyScanBridge.ts
@@ -148,7 +147,6 @@
 - Communication Patterns (REST, Job Queue, WebSocket, External APIs)
 - Redis / Valkey (Cache + BullMQ Queue, Upstash)
 - Prisma 7 ORM
-- AdminModule
 - GoogleAuthService
 - InternalCallbackGuard
 - bullmq
@@ -177,8 +175,6 @@
 - @serendeva/utils
 - sharp
 - zod
-- wardrobe.service.ts
-- WardrobeModule
 - expo-dev-client
 - @aws-sdk/s3-request-presigner
 - react
@@ -224,15 +220,10 @@
 - NFR 7.2: Scalability Requirements (NFR-05, NFR-06)
 - NFR 7.5: Usability Requirements (NFR-15..NFR-17, mobile-first)
 - class-transformer
-- EmailAlreadyRegisteredException
 - AuthModule
-- expo-constants
-- 16-Week Schedule (Phase 1: 12 dev + 4 test weeks)
-- storage.service.spec.ts
 - StorageModule
 - VendorModule
 - @aws-sdk/client-s3
-- JobsModule
 
 ## God Nodes (most connected - your core abstractions)
 1. `PrismaService` - 31 edges
@@ -272,11 +263,11 @@
 - **Idempotent Job-Result Delivery Pipeline (QueueEvents + Signed HTTP Callback)** — docs_superpowers_plans_2026_07_31_wardrobe_module_jobresultservice, docs_superpowers_plans_2026_07_31_wardrobe_module_jobscontroller, docs_superpowers_plans_2026_07_31_wardrobe_module_queueeventslistener, docs_superpowers_plans_2026_07_31_wardrobe_module_garmentresulthandler, docs_superpowers_plans_2026_07_31_wardrobe_module_internalcallbackguard [EXTRACTED 1.00]
 - **Email Verification + Password Reset Flow (Auth PR3)** — docs_superpowers_plans_2026_07_28_auth_verification_reset_verification_service_rewrite, docs_superpowers_plans_2026_07_28_auth_verification_reset_verify_email_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_resend_verification_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_forgot_password_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_reset_password_endpoint [EXTRACTED 1.00]
 
-## Communities (299 total, 107 thin omitted)
+## Communities (291 total, 105 thin omitted)
 
-### Community 0 - "AuthUser"
-Cohesion: 0.15
-Nodes (19): AuthUser, CurrentUser, ApiOperation, ApiTags, Body, Controller, Delete, Get (+11 more)
+### Community 0 - "CurrentUser"
+Cohesion: 0.20
+Nodes (12): CurrentUser, ApiOperation, ApiTags, Controller, Delete, Get, HttpCode, Param (+4 more)
 
 ### Community 1 - "JobResultService"
 Cohesion: 0.05
@@ -299,8 +290,8 @@ Cohesion: 0.05
 Nodes (41): dotenv, dependencies, pg, @prisma/adapter-pg, @prisma/client, description, devDependencies, dotenv (+33 more)
 
 ### Community 6 - "PrismaService"
-Cohesion: 0.12
-Nodes (9): PrismaService, Injectable, GooglePayload, UserRow, AccessPayload, RefreshPayload, TokenPair, UserRow (+1 more)
+Cohesion: 0.10
+Nodes (10): PrismaModule, Global, Module, PrismaService, Injectable, InvalidGoogleTokenException, GooglePayload, UserRow (+2 more)
 
 ### Community 7 - "tasks"
 Cohesion: 0.06
@@ -315,8 +306,8 @@ Cohesion: 0.07
 Nodes (28): eslint-config-prettier, @eslint/js, eslint-plugin-react-hooks, globals, @next/eslint-plugin-next, dependencies, eslint-config-prettier, @eslint/js (+20 more)
 
 ### Community 10 - "verification.service.ts"
-Cohesion: 0.18
-Nodes (6): EMAIL_SERVICE, EmailService, LoggerEmailService, Injectable, PasswordService, Injectable
+Cohesion: 0.17
+Nodes (7): EMAIL_SERVICE, EmailService, LoggerEmailService, Injectable, PasswordService, Injectable, Inject
 
 ### Community 11 - "contracts.ts"
 Cohesion: 0.07
@@ -358,24 +349,24 @@ Nodes (21): description, devDependencies, eslint, prettier, @serendeva/config, t
 Cohesion: 0.09
 Nodes (21): description, devDependencies, eslint, prettier, @serendeva/config, typescript, eslint, prettier (+13 more)
 
-### Community 21 - "avatar.service.ts"
-Cohesion: 0.24
-Nodes (3): AvatarPhotos, AvatarGenerationInProgressException, AvatarNotFoundException
+### Community 21 - "hasErrorCode"
+Cohesion: 0.14
+Nodes (7): hasErrorCode, JobQueueLimitException, AvatarPhotos, AvatarGenerationInProgressException, AvatarNotFoundException, GarmentLimitExceededException, GarmentNotFoundException
 
 ### Community 22 - "dependencies"
 Cohesion: 0.11
-Nodes (19): dependencies, expo, expo-status-bar, react-native, react-native-gesture-handler, react-native-safe-area-context, @react-navigation/native, @serendeva/api-client (+11 more)
+Nodes (19): dependencies, expo, expo-constants, react-native, react-native-gesture-handler, react-native-safe-area-context, @react-navigation/native, @serendeva/api-client (+11 more)
 
 ### Community 23 - "Dimath (Repo Lead)"
 Cohesion: 0.12
 Nodes (19): admin module (ownership), auth module (ownership), auth + storage block almost everything else (dependency order), avatar module (ownership), Chamath (serendeva-ai Lead + iOS AR), Dilma (Frontend Design Lead + Some Backend), Dimath (Repo Lead), Native Android/iOS AR (ARCore/ARKit) (+11 more)
 
-### Community 24 - "HealthService"
-Cohesion: 0.17
-Nodes (9): ApiExcludeController, HealthController, Controller, Get, HealthModule, Module, HealthService, ReadinessReport (+1 more)
+### Community 24 - "CacheService"
+Cohesion: 0.12
+Nodes (11): ApiExcludeController, CacheService, Injectable, HealthController, Controller, Get, HealthModule, Module (+3 more)
 
 ### Community 25 - "VerificationService"
-Cohesion: 0.20
+Cohesion: 0.17
 Nodes (6): generateToken(), hashToken(), resetKey(), Injectable, VerificationService, verifyKey()
 
 ### Community 26 - "enums.ts"
@@ -396,7 +387,7 @@ Nodes (16): Shared Packages (@serendeva/types, utils, config, database, api-clie
 
 ### Community 30 - "app.module.ts"
 Cohesion: 0.13
-Nodes (12): AppModule, Module, AnalyticsModule, Module, NotificationModule, Module, OutfitModule, Module (+4 more)
+Nodes (12): AppModule, Module, AdminModule, Module, AnalyticsModule, Module, CalendarModule, Module (+4 more)
 
 ### Community 31 - "config.module.ts"
 Cohesion: 0.19
@@ -426,9 +417,9 @@ Nodes (15): Fail loud on missing R2 config at boot, image-sanitizer.ts (validate
 Cohesion: 0.13
 Nodes (14): compilerOptions, declaration, jsx, lib, module, moduleResolution, noEmit, display (+6 more)
 
-### Community 38 - "storage.service.ts"
-Cohesion: 0.22
-Nodes (3): requireConfig(), S3_CLIENT, Inject
+### Community 38 - "StorageService"
+Cohesion: 0.19
+Nodes (7): requireConfig(), S3_CLIENT, StorageService, Inject, Injectable, makeMulterFile(), makeValidJpegFile()
 
 ### Community 39 - "BodyMeasurements"
 Cohesion: 0.31
@@ -471,8 +462,8 @@ Cohesion: 0.15
 Nodes (12): GARMENT_CATEGORY, GARMENT_STYLE, Season, booleanish, CreateGarmentInput, createGarmentSchema, GarmentFilter, garmentFilterSchema (+4 more)
 
 ### Community 50 - "Séréndeva — AI-Powered Digital Wardrobe & Fashion Intelligence Platform"
-Cohesion: 0.18
-Nodes (12): Brand Partner role (Web Portal), Fashion AI Model (hybrid CF + content-based + context-aware), Occasion Paralysis problem, Revenue Model (commissions, FIM API licensing, subscriptions), Séréndeva — AI-Powered Digital Wardrobe & Fashion Intelligence Platform, Size Uncertainty problem (30-40% return rate), Stage 2 — B2B Fashion Intelligence Platform, Vendor Disconnect problem (+4 more)
+Cohesion: 0.04
+Nodes (48): 3D Generation from 2D Photos challenge, Real-Time AR Performance challenge (60 FPS, JSI native modules), Brand Partner role (Web Portal), Consumer role (Mobile App), Fashion AI Model (hybrid CF + content-based + context-aware), Occasion Paralysis problem, Revenue Model (commissions, FIM API licensing, subscriptions), Séréndeva — AI-Powered Digital Wardrobe & Fashion Intelligence Platform (+40 more)
 
 ### Community 51 - "RootNavigator.tsx"
 Cohesion: 0.24
@@ -491,8 +482,8 @@ Cohesion: 0.25
 Nodes (4): ERROR_CODES, ErrorCode, AllExceptionsFilter, Catch
 
 ### Community 55 - "image-sanitizer.ts"
-Cohesion: 0.29
-Nodes (5): ALLOWED_FORMATS, isAllowedFormat(), SanitizedFormat, sanitizeImage(), validateUpload()
+Cohesion: 0.22
+Nodes (7): ALLOWED_FORMATS, isAllowedFormat(), SanitizedFormat, sanitizeImage(), validateUpload(), FileTooLargeException, InvalidFileTypeException
 
 ### Community 57 - "TabNavigator.tsx"
 Cohesion: 0.25
@@ -506,21 +497,17 @@ Nodes (10): compilerOptions, allowJs, jsx, module, moduleResolution, plugins, di
 Cohesion: 0.18
 Nodes (10): ./packages/config/typescript/base.json, .turbo, compilerOptions, noEmit, exclude, extends, dist, .expo (+2 more)
 
-### Community 60 - "Stage 1 — Personal Closet Digitization (MVP)"
+### Community 61 - ".create"
 Cohesion: 0.25
-Nodes (9): 3D Generation from 2D Photos challenge, Real-Time AR Performance challenge (60 FPS, JSI native modules), Size Accuracy Problem (measurement + garment-fit simulation), Stage 1 — Personal Closet Digitization (MVP), Chamath — Leads serendeva-ai + iOS AR, Dimath — Repo lead, core backend, cross-repo contract, Android AR, Chamath — per-person workload (serendeva-ai + iOS AR), Dimath — per-person workload (auth/storage/wardrobe/avatar + contract + Android AR) (+1 more)
-
-### Community 61 - "Registered User (The Consumer) — primary user class"
-Cohesion: 0.25
-Nodes (8): Consumer role (Mobile App), Epic 2: Digital Wardrobe Management (Stories 2.1-2.4), Epic 4: Outfit Recommendation & Planning (Stories 4.1-4.3), FR Module 6.4: Digital Wardrobe Management (FR-15..FR-22), FR Module 6.6: Outfit Recommendation & Planning (FR-28..FR-34), Guest User (Unauthenticated) — secondary user class, Registered User (The Consumer) — primary user class, Use Case Catalog (UC-01 to UC-14)
+Nodes (6): Body, Post, Req, Throttle, UseInterceptors, UploadedFile
 
 ### Community 62 - "AI Worker Service — Python FastAPI (serendeva-ai, separate droplet)"
-Cohesion: 0.15
-Nodes (13): Fashion Intelligence Model (FIM), Cross-Host Worker Communication (two droplets, HMAC callback signature), Infrastructure Security (network, firewall, SSH), AI Worker Service — Python FastAPI (serendeva-ai, separate droplet), API Gateway — NestJS (TypeScript), How the worker reports back (QueueEvents primary, signed webhook fallback), Garment Upload Flow (data flow diagram), Modular Monolith + one detached AI worker topology (+5 more)
+Cohesion: 0.22
+Nodes (10): Fashion Intelligence Model (FIM), Cross-Host Worker Communication (two droplets, HMAC callback signature), Infrastructure Security (network, firewall, SSH), AI Worker Service — Python FastAPI (serendeva-ai, separate droplet), How the worker reports back (QueueEvents primary, signed webhook fallback), Modular Monolith + one detached AI worker topology, AI Worker Stack (Python FastAPI, PyTorch/ONNX, MediaPipe, rembg, FashionCLIP/ResNet-50), AI Microservice Layer (Python FastAPI, Trimesh/SMPL, Photoroom BG-removal, OpenAI metadata) (+2 more)
 
 ### Community 63 - "Phase 1 — Core consumer backend (in progress)"
-Cohesion: 0.20
-Nodes (10): Account-Flow Tokens & Brute-Force Defense (reset/verify tokens, throttling), API Security Middleware Pipeline (helmet, CORS, ValidationPipe), Input Validation (Zod + class-validator, magic-byte sniffing, sharp re-encode), JWT Token Strategy (access 15m / refresh 7d, rotation + family reuse detection), OAuth 2.0 Google Sign-In (server-side verifyIdToken, OAuthAccount link), Rate Limiting (auth 5/min, upload 10/min, read 100/min, AI 20/min, B2B 1000/min), Auth module status (register/login/refresh/verify/reset — done, e2e-verified), Phase 1 — Core consumer backend (in progress) (+2 more)
+Cohesion: 0.13
+Nodes (15): Account-Flow Tokens & Brute-Force Defense (reset/verify tokens, throttling), API Security Middleware Pipeline (helmet, CORS, ValidationPipe), Input Validation (Zod + class-validator, magic-byte sniffing, sharp re-encode), JWT Token Strategy (access 15m / refresh 7d, rotation + family reuse detection), OAuth 2.0 Google Sign-In (server-side verifyIdToken, OAuthAccount link), Rate Limiting (auth 5/min, upload 10/min, read 100/min, AI 20/min, B2B 1000/min), API Gateway — NestJS (TypeScript), Garment Upload Flow (data flow diagram) (+7 more)
 
 ### Community 64 - "AuthService"
 Cohesion: 0.36
@@ -545,10 +532,6 @@ Nodes (9): compilerOptions, module, moduleResolution, outDir, rootDir, extends, 
 ### Community 69 - "Séréndeva Monorepo Folder Structure"
 Cohesion: 0.25
 Nodes (9): Séréndeva Monorepo Folder Structure, packages/types Shared Package Layout, Séréndeva Mobile Architecture Document, Contract Change Issue Template, Pull Request Template, CI Workflow, Deploy API Workflow, Deploy Web Workflow (+1 more)
-
-### Community 70 - "Epic 1: User Profile & Body Analysis (Stories 1.1-1.4)"
-Cohesion: 0.22
-Nodes (9): Permission Matrix (body metrics never readable by any role), RBAC Role Hierarchy (SUPER_ADMIN > ADMIN > VENDOR_ADMIN/VENDOR_MEMBER, CONSUMER), Epic 1: User Profile & Body Analysis (Stories 1.1-1.4), Epic 5: AR/VR Visualization (Stories 5.1-5.3), FR Module 6.7: AR/VR Visualization (FR-35..FR-38), FR Module 6.2: Body Profile & Analysis (FR-06..FR-10), FR Module 6.3: Digital Avatar (FR-11..FR-14), FR Module 6.1: User Management & Security (FR-01..FR-05) (+1 more)
 
 ### Community 71 - "dependencies"
 Cohesion: 0.22
@@ -630,13 +613,9 @@ Nodes (4): config, { getDefaultConfig }, path, workspaceRoot
 Cohesion: 0.25
 Nodes (7): exclude, extends, dist, node_modules, **/*.spec.ts, ./tsconfig.json, vitest.config.ts
 
-### Community 96 - "System Admin role (Web Portal)"
-Cohesion: 0.50
-Nodes (4): System Admin role (Web Portal), Epic 7: System Administration (Stories 7.1-7.3), FR Module 6.9: System Administration (FR-46..FR-49), System Administrator — user class
-
-### Community 97 - "hasErrorCode"
-Cohesion: 0.16
-Nodes (8): hasErrorCode, JobQueueLimitException, FileTooLargeException, InvalidFileTypeException, InvalidGoogleTokenException, InvalidPasswordResetTokenException, InvalidRefreshTokenException, InvalidVerificationTokenException
+### Community 97 - "auth.exceptions.ts"
+Cohesion: 0.13
+Nodes (8): EmailAlreadyRegisteredException, InvalidCredentialsException, InvalidPasswordResetTokenException, InvalidRefreshTokenException, InvalidVerificationTokenException, AccessPayload, RefreshPayload, TokenPair
 
 ### Community 98 - "avatar.controller.ts"
 Cohesion: 0.36
@@ -646,8 +625,8 @@ Nodes (3): JwtAuthGuard, Injectable, AvatarResponseDto
 Cohesion: 0.50
 Nodes (4): Dilma — Frontend design lead + admin module (backend), Umaya — Backend (user/notification/outfit) + web auth + mockups, Dilma — per-person workload (design system + admin module), Umaya — per-person workload (user/notification/outfit)
 
-### Community 102 - "cache.module.ts"
-Cohesion: 0.50
+### Community 102 - "CacheModule"
+Cohesion: 0.67
 Nodes (3): CacheModule, Global, Module
 
 ### Community 103 - "buildContractSchemaDocument"
@@ -655,8 +634,8 @@ Cohesion: 0.40
 Nodes (4): buildContractSchemaDocument(), main(), stringEnumSchema(), HAND_BUILT_ENUM_KEYS
 
 ### Community 104 - ".create"
-Cohesion: 0.10
-Nodes (17): AvatarController, ApiOperation, ApiTags, Controller, Delete, Get, HttpCode, Post (+9 more)
+Cohesion: 0.13
+Nodes (14): ApiConsumes, AvatarController, ApiOperation, ApiTags, Controller, Delete, Get, HttpCode (+6 more)
 
 ### Community 105 - "mobile/app.config.ts"
 Cohesion: 0.50
@@ -674,33 +653,21 @@ Nodes (3): Standardized Response Format (§6), Standard Response Envelope (§12a
 Cohesion: 0.67
 Nodes (3): Mobile Stack (React Native New Arch, Expo SDK 57 prebuild, Tamagui, Zustand, TanStack Query), B2B Web Stack (Next.js 15 App Router, CSS Modules, TanStack Query/Table), Why TanStack Query/Table (server-state standard, headless tables)
 
-### Community 109 - "PrismaModule"
-Cohesion: 0.67
-Nodes (3): PrismaModule, Global, Module
-
 ### Community 110 - "QueueModule"
 Cohesion: 0.67
 Nodes (3): QueueModule, Global, Module
 
-### Community 112 - "current-user.decorator.ts"
-Cohesion: 0.14
-Nodes (6): ROLES_KEY, RolesGuard, Injectable, AccessPayload, JwtStrategy, Injectable
+### Community 112 - "AuthUser"
+Cohesion: 0.16
+Nodes (7): AuthUser, ROLES_KEY, RolesGuard, Injectable, AccessPayload, JwtStrategy, Injectable
 
-### Community 113 - "StorageService"
-Cohesion: 0.19
-Nodes (4): StorageService, Injectable, Injectable, WardrobeService
+### Community 113 - "WardrobeService"
+Cohesion: 0.24
+Nodes (4): Module, WardrobeModule, Injectable, WardrobeService
 
 ### Community 114 - "wardrobe.controller.ts"
 Cohesion: 0.23
 Nodes (7): failure(), paginated(), success(), CreateGarmentDto, GarmentResponseDto, ListGarmentsQueryDto, UpdateGarmentDto
-
-### Community 115 - "CacheService"
-Cohesion: 0.25
-Nodes (3): CacheService, Injectable, Inject
-
-### Community 116 - "AI Microservice Layer (Python FastAPI, Trimesh/SMPL, Photoroom BG-removal, OpenAI metadata)"
-Cohesion: 0.50
-Nodes (4): AI Worker Stack (Python FastAPI, PyTorch/ONNX, MediaPipe, rembg, FashionCLIP/ResNet-50), AI Microservice Layer (Python FastAPI, Trimesh/SMPL, Photoroom BG-removal, OpenAI metadata), Epic 3: Style Intelligence (Stories 3.1-3.4), FR Module 6.5: Wardrobe Analysis & Style Intelligence (FR-23..FR-27)
 
 ### Community 123 - "Dev-only local stack vs production Upstash Redis + Droplet A Postgres"
 Cohesion: 0.67
@@ -709,10 +676,6 @@ Nodes (3): Dev-only local stack vs production Upstash Redis + Droplet A Postgres
 ### Community 135 - "GoogleAuthService"
 Cohesion: 0.36
 Nodes (3): GoogleAuthService, isUniqueConstraintViolation(), Injectable
-
-### Community 293 - "16-Week Schedule (Phase 1: 12 dev + 4 test weeks)"
-Cohesion: 0.50
-Nodes (4): Dependency order rationale (auth + storage block everything else), Malan — Backend (calendar) + all mobile RN screens, 16-Week Schedule (Phase 1: 12 dev + 4 test weeks), Malan — per-person workload (calendar + mobile RN)
 
 ### Community 295 - "StorageModule"
 Cohesion: 0.67
@@ -731,7 +694,7 @@ Nodes (3): StorageModule, Global, Module
 ## Knowledge Gaps
 - **723 isolated node(s):** `$schema`, `collection`, `sourceRoot`, `deleteOutDir`, `name` (+718 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **107 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **105 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -744,9 +707,9 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `Expo SDK 57 / RN 0.86.0 (verified ground-truth versions)` and `Version targets: Node22/pnpm9/Turborepo2/NestJS11/Prisma7/Next15/Expo SDK53`?**
   _Edge tagged AMBIGUOUS (relation: references) - confidence is low._
-- **Why does `QueueService` connect `QueueService` to `StorageService`, `contracts.ts`, `wardrobe.service.ts`, `avatar.service.ts`?**
+- **Why does `QueueService` connect `QueueService` to `contracts.ts`, `hasErrorCode`, `StorageService`?**
   _High betweenness centrality (0.026) - this node is a cross-community bridge._
-- **Why does `PrismaService` connect `PrismaService` to `JobResultService`, `avatar.e2e-spec.ts`, `wardrobe.service.ts`, `storage.service.ts`, `GoogleAuthService`, `verification.service.ts`, `StorageService`, `CacheService`, `avatar.service.ts`, `TokenService`, `HealthService`, `app.module.ts`?**
-  _High betweenness centrality (0.015) - this node is a cross-community bridge._
+- **Why does `ApiResponse` connect `auth.controller.ts` to `src/api.ts`?**
+  _High betweenness centrality (0.016) - this node is a cross-community bridge._
 - **What connects `$schema`, `collection`, `sourceRoot` to the rest of the system?**
   _723 weakly-connected nodes found - possible documentation gaps or missing edges._
