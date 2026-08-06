@@ -33,6 +33,8 @@ interface UserRow {
   lastName: string;
   role: string;
   isVerified: boolean;
+  isActive: boolean;
+  deletionRequestedAt: Date | null;
 }
 
 function makePrismaMock() {
@@ -47,8 +49,20 @@ function makePrismaMock() {
           [...users.values()].find((u) => u.email === email) ?? null,
       ),
       create: vi.fn(
-        async ({ data }: { data: Omit<UserRow, 'id' | 'role'> & { role?: string } }) => {
-          const row: UserRow = { id: `usr_${++seq}`, role: 'CONSUMER', ...data };
+        async ({
+          data,
+        }: {
+          data: Partial<Omit<UserRow, 'id'>> & Pick<UserRow, 'email' | 'firstName' | 'lastName'>;
+        }) => {
+          const row: UserRow = {
+            id: `usr_${++seq}`,
+            role: 'CONSUMER',
+            passwordHash: null,
+            isVerified: false,
+            isActive: true,
+            deletionRequestedAt: null,
+            ...data,
+          };
           users.set(row.id, row);
           return row;
         },
@@ -143,6 +157,8 @@ describe('GoogleAuthService', () => {
       lastName: 'Name',
       role: 'CONSUMER',
       isVerified: false,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     payload({ email: 'existing@gmail.com', sub: 'google-sub-2' });
 
@@ -166,6 +182,8 @@ describe('GoogleAuthService', () => {
       lastName: 'Set',
       role: 'CONSUMER',
       isVerified: false,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     payload({ email: 'victim@gmail.com', sub: 'google-sub-victim' });
 
@@ -193,6 +211,8 @@ describe('GoogleAuthService', () => {
       lastName: 'B',
       role: 'CONSUMER',
       isVerified: false,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     payload({ email: 'order@gmail.com', sub: 'google-sub-order' });
 
@@ -227,6 +247,8 @@ describe('GoogleAuthService', () => {
       lastName: 'B',
       role: 'CONSUMER',
       isVerified: false,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     payload({ email: 'order2@gmail.com', sub: 'google-sub-order2' });
 
@@ -260,6 +282,8 @@ describe('GoogleAuthService', () => {
       lastName: 'Winner',
       role: 'CONSUMER',
       isVerified: true,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     // Force the FIRST findUnique (before we'd know about the race) to miss, exactly as it
     // would have at the real moment this request read the table.
@@ -287,6 +311,8 @@ describe('GoogleAuthService', () => {
       lastName: 'Race',
       role: 'CONSUMER',
       isVerified: true,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     prisma.oAuthAccount.create.mockImplementationOnce(() => {
       throw p2002('Unique constraint failed on the fields: (`provider`,`providerAccountId`)');
@@ -307,6 +333,8 @@ describe('GoogleAuthService', () => {
       lastName: 'Owner',
       role: 'CONSUMER',
       isVerified: true,
+      isActive: true,
+      deletionRequestedAt: null,
     });
     payload({ email: 'verified@gmail.com', sub: 'google-sub-verified' });
 
@@ -314,6 +342,28 @@ describe('GoogleAuthService', () => {
 
     expect(prisma.__users.get('usr_verified')?.passwordHash).toBe('hashed:real-owners-password');
     expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('reactivates a deletion-pending account on Google sign-in (cancels the pending deletion)', async () => {
+    prisma.__users.set('usr_deletion_pending', {
+      id: 'usr_deletion_pending',
+      email: 'pending@gmail.com',
+      passwordHash: null,
+      firstName: 'Pending',
+      lastName: 'Deletion',
+      role: 'CONSUMER',
+      isVerified: true,
+      isActive: false,
+      deletionRequestedAt: new Date(),
+    });
+    payload({ email: 'pending@gmail.com', sub: 'google-sub-pending' });
+
+    const result = await service.signIn('valid.id.token');
+
+    expect(result.user.id).toBe('usr_deletion_pending');
+    const row = prisma.__users.get('usr_deletion_pending');
+    expect(row?.isActive).toBe(true);
+    expect(row?.deletionRequestedAt).toBeNull();
   });
 
   it('resolves via the existing OAuthAccount on repeat sign-in without duplicating rows', async () => {

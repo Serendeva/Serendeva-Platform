@@ -18,7 +18,15 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["DATABASE_URL", "REDIS_URL"]
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "REDIS_URL",
+        "R2_ENDPOINT",
+        "R2_ACCESS_KEY_ID",
+        "R2_SECRET_ACCESS_KEY",
+        "R2_BUCKET_NAME",
+        "INTERNAL_SERVICE_SECRET"
+      ]
     },
     "db:generate": {
       "cache": false
@@ -27,6 +35,9 @@
       "cache": false
     },
     "db:seed": {
+      "cache": false
+    },
+    "generate:contract-schema": {
       "cache": false
     }
   }

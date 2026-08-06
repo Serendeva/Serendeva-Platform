@@ -666,12 +666,15 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AUTH_TOKEN_EXPIRED` | 401 | JWT access token expired |
 | `AUTH_REFRESH_TOKEN_INVALID` | 401 | Refresh token revoked or expired |
 | `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
+| `AUTH_VERIFICATION_TOKEN_INVALID` | 401 | Email verification token invalid or expired |
+| `AUTH_RESET_TOKEN_INVALID` | 401 | Password reset token invalid or expired |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |
 | `GARMENT_NOT_FOUND` | 404 | Garment doesn't exist or not owned |
 | `GARMENT_LIMIT_EXCEEDED` | 400 | Max garment count reached |
 | `GARMENT_PROCESSING_FAILED` | 500 | AI processing error |
+| `AVATAR_NOT_FOUND` | 404 | Avatar doesn't exist |
 | `AVATAR_NOT_READY` | 409 | Avatar still processing |
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |

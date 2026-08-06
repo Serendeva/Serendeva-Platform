@@ -27,6 +27,8 @@ interface UserRow {
   readonly lastName: string;
   readonly role: string;
   readonly isVerified: boolean;
+  readonly isActive: boolean;
+  readonly deletionRequestedAt: Date | null;
 }
 
 /** Verifies a Google ID token, finds-or-creates the user, issues our own token pair (SECURITY.md §2.3). */
@@ -144,6 +146,20 @@ export class GoogleAuthService {
       user = await this.prisma.user.update({
         where: { id: existingUser.id },
         data: { isVerified: true, passwordHash: null },
+      });
+    }
+
+    if (!user.isActive) {
+      // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace period
+      // cancels the pending deletion and reactivates the account. Uses `user.id` (not
+      // `existingUser.id`) since `user` may already be the post-mitigation-update row from
+      // the block above -- reactivating based on the freshest known state, not the original
+      // pre-mitigation snapshot. Independent of the verification-mitigation branch above: a
+      // deletion-pending-and-unverified account (unusual but possible) gets both fixes
+      // applied, each correct regardless of the other's outcome.
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { isActive: true, deletionRequestedAt: null },
       });
     }
 

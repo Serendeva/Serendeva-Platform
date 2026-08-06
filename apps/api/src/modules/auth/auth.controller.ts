@@ -5,12 +5,18 @@ import type { Request, Response } from 'express';
 import { AuthService } from './services/auth.service';
 import { TokenService } from './services/token.service';
 import { GoogleAuthService } from './services/google-auth.service';
+import { VerificationService } from './services/verification.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
 import { AuthResponseDto } from './dto/auth-response.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
+import { ResetPasswordRequestDto } from './dto/reset-password-request.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
 import { RefreshCsrfGuard } from './guards/refresh-csrf.guard';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import {
   REFRESH_COOKIE_NAME,
   setRefreshCookie,
@@ -27,6 +33,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly tokens: TokenService,
     private readonly googleAuth: GoogleAuthService,
+    private readonly verification: VerificationService,
   ) {}
 
   @Post('register')
@@ -99,6 +106,54 @@ export class AuthController {
     const raw = req.cookies?.[REFRESH_COOKIE_NAME] ?? dto.refreshToken;
     if (raw) await this.tokens.revokeRefreshToken(raw);
     clearRefreshCookie(res);
+    return { success: true };
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Confirm an email address with the token from the verification email' })
+  async verifyEmail(@Body() dto: VerifyEmailDto): Promise<{ success: true }> {
+    await this.verification.consumeEmailVerification(dto.email, dto.token);
+    return { success: true };
+  }
+
+  @Post('resend-verification')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 3, ttl: 3_600_000 } }) // SECURITY.md §2.4: 3/hour
+  @ApiOperation({ summary: 'Re-send the verification email for the current account' })
+  async resendVerification(
+    @CurrentUser() user: AuthUser,
+    @Req() req: RequestWithCookies,
+  ): Promise<{ success: true }> {
+    await this.verification.resendEmailVerification(
+      user.id,
+      req.ip,
+      req.get('user-agent') ?? undefined,
+    );
+    return { success: true };
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
+  @ApiOperation({
+    summary: 'Send a password reset email (always 200 -- never reveals account existence)',
+  })
+  async forgotPassword(@Body() dto: ResetPasswordRequestDto): Promise<{ success: true }> {
+    await this.verification.requestPasswordReset(dto.email);
+    return { success: true };
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
+  @ApiOperation({
+    summary: 'Reset a password with the token from the reset email; revokes all sessions',
+  })
+  async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ success: true }> {
+    await this.verification.consumePasswordReset(dto.email, dto.token, dto.newPassword);
     return { success: true };
   }
 }

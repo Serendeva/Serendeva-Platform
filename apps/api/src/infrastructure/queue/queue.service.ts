@@ -1,7 +1,13 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type JobsOptions, Queue } from 'bullmq';
-import { DEFAULT_JOB_OPTIONS, type JobType, type QueueName } from '@serendeva/types';
+import {
+  CONTRACT_VERSION,
+  DEFAULT_JOB_OPTIONS,
+  type JobEnvelope,
+  type JobType,
+  type QueueName,
+} from '@serendeva/types';
 
 /**
  * Thin BullMQ producer. Queues are created lazily (no Redis connection at boot).
@@ -37,9 +43,24 @@ export class QueueService implements OnModuleDestroy {
     return queue;
   }
 
-  /** Enqueue a job. `jobId` MUST equal the ProcessingJob.id (registry §2.2) for idempotency. */
-  async enqueue<T>(queue: QueueName, jobType: JobType, jobId: string, data: T): Promise<void> {
-    await this.getQueue(queue).add(jobType, data, { jobId });
+  /** Enqueue a job. `jobId` MUST equal the ProcessingJob.id (registry §2.2) for idempotency. `data` is wrapped in the job envelope (CONTRACTS_AND_EVENTS.md §3.1). */
+  async enqueue<T>(
+    queue: QueueName,
+    jobType: JobType,
+    jobId: string,
+    traceId: string,
+    userId: string | null,
+    data: T,
+  ): Promise<void> {
+    const envelope: JobEnvelope<T> = {
+      contractVersion: CONTRACT_VERSION,
+      jobId,
+      traceId,
+      userId,
+      enqueuedAt: new Date().toISOString(),
+      data,
+    };
+    await this.getQueue(queue).add(jobType, envelope, { jobId });
     this.logger.debug(`Enqueued ${jobType} (${jobId}) on ${queue}`);
   }
 
