@@ -674,6 +674,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `GARMENT_NOT_FOUND` | 404 | Garment doesn't exist or not owned |
 | `GARMENT_LIMIT_EXCEEDED` | 400 | Max garment count reached |
 | `GARMENT_PROCESSING_FAILED` | 500 | AI processing error |
+| `AVATAR_NOT_FOUND` | 404 | Avatar doesn't exist |
 | `AVATAR_NOT_READY` | 409 | Avatar still processing |
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |

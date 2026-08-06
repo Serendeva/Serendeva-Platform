@@ -4,8 +4,8 @@ import { Queue, QueueEvents } from 'bullmq';
 import { resultEnvelopeSchema, type QueueName } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
-/** Every queue that currently has a registered JobResultHandler (Task 6 adds 'garment'). */
-const LISTENED_QUEUES: readonly QueueName[] = ['garment'];
+/** Every queue that currently has a registered JobResultHandler. */
+const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
