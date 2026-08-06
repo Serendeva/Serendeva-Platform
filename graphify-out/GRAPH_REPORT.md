@@ -1,7 +1,7 @@
 # Graph Report - Serendeva-Platform  (2026-08-06)
 
 ## Corpus Check
-- 380 files · ~133,952 words
+- 380 files · ~134,355 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
@@ -10,7 +10,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `ddbe385f`
+- Built from commit: `f7efce0e`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -95,10 +95,10 @@
 - api-client/src/client.ts
 - database/src/client.ts
 - core/index.ts
-- profile/index.ts
+- api/client.ts
 - src/api.ts
 - mobile/package.json
-- api/client.ts
+- calendar/index.ts
 - Authentication Endpoints (§2)
 - Biometric Data Isolation (SRS NFR-14, k-anonymity floor k=20)
 - nest-cli.json
@@ -487,7 +487,7 @@ Nodes (7): ALLOWED_FORMATS, isAllowedFormat(), SanitizedFormat, sanitizeImage(),
 
 ### Community 57 - "TabNavigator.tsx"
 Cohesion: 0.25
-Nodes (6): Tab, TabNavigator(), TabParamList, CalendarScreen(), useOutfitSuggestions(), OutfitsScreen()
+Nodes (6): Tab, TabNavigator(), TabParamList, useOutfitSuggestions(), OutfitsScreen(), ProfileScreen()
 
 ### Community 58 - "compilerOptions"
 Cohesion: 0.18
@@ -569,9 +569,9 @@ Nodes (4): ApiClient, ApiClientError, ApiClientOptions, queryKeys
 Cohesion: 0.33
 Nodes (5): prisma, createPrismaAdapter(), getPrismaSingleton(), globalForPrisma, prisma
 
-### Community 81 - "profile/index.ts"
-Cohesion: 0.43
-Nodes (3): profileApi, useProfile(), ProfileScreen()
+### Community 81 - "api/client.ts"
+Cohesion: 0.39
+Nodes (3): api, profileApi, useProfile()
 
 ### Community 82 - "src/api.ts"
 Cohesion: 0.14
@@ -581,9 +581,9 @@ Nodes (6): ApiError, ErrorResponse, PaginationMeta, PaginationQuery, paginationQ
 Cohesion: 0.29
 Nodes (6): engines, node, main, name, private, version
 
-### Community 84 - "api/client.ts"
-Cohesion: 0.39
-Nodes (3): api, eventsApi, useEvents()
+### Community 84 - "calendar/index.ts"
+Cohesion: 0.43
+Nodes (3): eventsApi, useEvents(), CalendarScreen()
 
 ### Community 85 - "Authentication Endpoints (§2)"
 Cohesion: 0.33

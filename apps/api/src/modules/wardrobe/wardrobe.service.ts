@@ -82,11 +82,14 @@ export class WardrobeService {
         data: { originalImageKey, status: 'PROCESSING', jobId: job.id },
       });
 
-      await this.queue.enqueue(QUEUE_NAMES.GARMENT, JOB_TYPES.GARMENT_PROCESS, job.id, {
-        garmentId: garment.id,
-        originalImageKey,
-        options: { generate3d: false },
-      });
+      await this.queue.enqueue(
+        QUEUE_NAMES.GARMENT,
+        JOB_TYPES.GARMENT_PROCESS,
+        job.id,
+        traceId,
+        userId,
+        { garmentId: garment.id, originalImageKey, options: { generate3d: false } },
+      );
 
       return updated;
     } catch (err) {

@@ -23,8 +23,10 @@ function makeResult(overrides: Partial<Record<string, unknown>> = {}) {
 function makeTx() {
   return {
     garment: {
-      update: vi.fn(
-        async (_args: { where: { id: string }; data: Record<string, unknown> }) => ({}),
+      updateMany: vi.fn(
+        async (_args: { where: { id: string }; data: Record<string, unknown> }) => ({
+          count: 1,
+        }),
       ),
     },
     garmentMetadata: {
@@ -56,7 +58,7 @@ describe('GarmentResultHandler', () => {
     );
 
     expect(entityId).toBe('gar_1');
-    expect(tx.garment.update).toHaveBeenCalledWith(
+    expect(tx.garment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'gar_1' },
         data: expect.objectContaining({ status: 'READY', category: 'TOP', style: 'SMART_CASUAL' }),
@@ -72,7 +74,7 @@ describe('GarmentResultHandler', () => {
       makeResult({ classification: { ...makeResult().classification, confidence: 0.4 } }),
     );
 
-    const call = tx.garment.update.mock.calls[0][0] as { data: Record<string, unknown> };
+    const call = tx.garment.updateMany.mock.calls[0][0] as { data: Record<string, unknown> };
     expect(call.data.category).toBeNull();
     expect(call.data.style).toBeNull();
     expect(call.data.status).toBe('READY');
@@ -93,6 +95,22 @@ describe('GarmentResultHandler', () => {
     );
   });
 
+  it('does not throw and skips the metadata upsert when the garment row no longer exists (deleted mid-flight)', async () => {
+    const tx = makeTx();
+    tx.garment.updateMany.mockResolvedValueOnce({ count: 0 });
+
+    const { entityId } = await handler.onCompleted(
+      tx as never,
+      { id: 'job_1', userId: 'usr_1', entityId: 'gar_1' },
+      makeResult({
+        detectedMeasurements: { lengthCm: 74, widthCm: 54.5, sleeveLenCm: 63, sizeLabel: 'M' },
+      }),
+    );
+
+    expect(entityId).toBe('gar_1');
+    expect(tx.garmentMetadata.upsert).not.toHaveBeenCalled();
+  });
+
   it('should mark the garment FAILED with the error message on onFailed', async () => {
     const tx = makeTx();
     const { entityId } = await handler.onFailed(
@@ -106,7 +124,7 @@ describe('GarmentResultHandler', () => {
     );
 
     expect(entityId).toBe('gar_1');
-    expect(tx.garment.update).toHaveBeenCalledWith(
+    expect(tx.garment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: 'FAILED', errorMessage: 'no garment detected' } }),
     );
   });

@@ -107,7 +107,14 @@ export class AvatarService {
         data: { jobId: job.id },
       });
 
-      await this.queue.enqueue(QUEUE_NAMES.AVATAR, JOB_TYPES.AVATAR_GENERATE, job.id, payload);
+      await this.queue.enqueue(
+        QUEUE_NAMES.AVATAR,
+        JOB_TYPES.AVATAR_GENERATE,
+        job.id,
+        traceId,
+        userId,
+        payload,
+      );
 
       return updated;
     } catch (err) {

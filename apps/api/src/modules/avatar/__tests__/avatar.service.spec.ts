@@ -154,6 +154,8 @@ describe('AvatarService', () => {
       'avatar',
       'avatar:generate',
       'job_1',
+      'trace_1',
+      'usr_1',
       expect.objectContaining({
         avatarId: 'avt_1',
         measurements: {},
@@ -189,6 +191,8 @@ describe('AvatarService', () => {
       'avatar',
       'avatar:generate',
       'job_1',
+      'trace_1',
+      'usr_1',
       expect.objectContaining({
         measurements: {
           heightCm: 175.5,
