@@ -1850,8 +1850,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/__tests__/avatar.service.spec.ts": {
-    "mtime": 1785954330.9403749,
-    "ast_hash": "dff3e502516f4c2722b55866d88067c8",
+    "mtime": 1785955761.5517943,
+    "ast_hash": "094928fbc7be39bc7219b186923b25ef",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar-result.handler.ts": {
@@ -1860,8 +1860,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.service.ts": {
-    "mtime": 1785954112.9807107,
-    "ast_hash": "e70848f8ae7d298d631c890960d06aba",
+    "mtime": 1785955546.9906747,
+    "ast_hash": "23e88acffa301bc95a06f68409135460",
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/dto/avatar-response.dto.ts": {
@@ -1930,8 +1930,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/avatar/avatar.controller.ts": {
-    "mtime": 1785935025.9265344,
-    "ast_hash": "2c13c6e0d47ec2b61ebda20768be2a69",
+    "mtime": 1785955553.8976486,
+    "ast_hash": "9ff82bc49655fe8f9c35353030cf07ea",
     "semantic_hash": ""
   },
   "apps/api/test/avatar.e2e-spec.ts": {
