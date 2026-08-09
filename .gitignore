@@ -40,3 +40,15 @@ pnpm-debug.log*
 Thumbs.db
 .idea/
 *.swp
+
+# Superpowers subagent-driven-development scratch workspaces
+.superpowers/
+
+# graphify local extraction cache (regenerable, machine-local)
+graphify-out/cache/
+graphify-out/.graphify_python
+graphify-out/.graphify_root
+
+# Claude Code — machine-local settings/state (project hook config IS committed)
+.claude/settings.local.json
+.claude/scheduled_tasks.lock

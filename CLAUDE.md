@@ -80,3 +80,13 @@ These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINE
 Files `kebab-case.type.ts` · Classes/Interfaces `PascalCase` (no `I` prefix) · functions `camelCase` · constants/env `SCREAMING_SNAKE_CASE` · DTOs `PascalCase` + `Dto` · Zod schemas `camelCase` + `Schema` · API routes `kebab-case` under `/api/v1/`.
 
 Conventional Commits enforced (commitlint via Husky). Branch names `<type>/SEV-<n>-<kebab-summary>` off `develop` (hotfixes off `main`); PRs ≤ 400 changed lines. Each app has its **own** `.env` — never share one across apps; never commit `.env` (keep `.env.example` current).
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

@@ -1,0 +1,124 @@
+import * as crypto from 'node:crypto';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AUTH_EVENT_TYPE } from '@serendeva/types';
+import { PrismaService } from '../../../infrastructure/database/prisma.service';
+import { CacheService } from '../../../infrastructure/cache/cache.service';
+import { PasswordService } from './password.service';
+import { TokenService } from './token.service';
+import { EMAIL_SERVICE, type EmailService } from './email.service';
+import {
+  InvalidVerificationTokenException,
+  InvalidPasswordResetTokenException,
+} from '../exceptions/auth.exceptions';
+
+const VERIFY_TTL_SECONDS = 24 * 60 * 60;
+const RESET_TTL_SECONDS = 30 * 60;
+
+function verifyKey(userId: string): string {
+  return `auth:verify:${userId}`;
+}
+function resetKey(userId: string): string {
+  return `auth:pwreset:${userId}`;
+}
+function hashToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+function generateToken(): string {
+  return crypto.randomBytes(32).toString('base64url');
+}
+
+/**
+ * Issues and consumes Redis-backed, single-use email-verification and password-reset
+ * tokens (SECURITY.md §2.4), and sends the resulting link via the injected `EmailService`
+ * port -- the raw token never leaves this service or reaches an HTTP response body.
+ */
+@Injectable()
+export class VerificationService {
+  private readonly webOrigin: string;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly cache: CacheService,
+    private readonly passwords: PasswordService,
+    private readonly tokens: TokenService,
+    @Inject(EMAIL_SERVICE) private readonly email: EmailService,
+    config: ConfigService,
+  ) {
+    this.webOrigin = config.get<string>('app.webOrigin') ?? 'http://localhost:3000';
+  }
+
+  async requestEmailVerification(
+    userId: string,
+    email: string,
+    ip?: string,
+    userAgent?: string,
+  ): Promise<void> {
+    const token = generateToken();
+    await this.cache.client.set(verifyKey(userId), hashToken(token), 'EX', VERIFY_TTL_SECONDS);
+    await this.prisma.authEvent.create({
+      data: { userId, type: AUTH_EVENT_TYPE.EMAIL_VERIFICATION, ip, userAgent },
+    });
+
+    const link = new URL('/verify-email', this.webOrigin);
+    link.searchParams.set('email', email);
+    link.searchParams.set('token', token);
+    await this.email.sendVerificationEmail(email, link.toString());
+  }
+
+  /** Idempotent: a no-op (still returns normally) if the caller's account is already verified. */
+  async resendEmailVerification(userId: string, ip?: string, userAgent?: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.isVerified) return;
+    await this.requestEmailVerification(user.id, user.email, ip, userAgent);
+  }
+
+  async consumeEmailVerification(email: string, token: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw new InvalidVerificationTokenException();
+
+    const stored = await this.cache.client.get(verifyKey(user.id));
+    if (!stored || stored !== hashToken(token)) throw new InvalidVerificationTokenException();
+
+    await this.cache.client.del(verifyKey(user.id));
+    await this.prisma.user.update({ where: { id: user.id }, data: { isVerified: true } });
+    await this.prisma.authEvent.updateMany({
+      where: { userId: user.id, type: AUTH_EVENT_TYPE.EMAIL_VERIFICATION, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+  }
+
+  /** Always resolves without throwing -- SECURITY.md §2.4: never reveal account existence. */
+  async requestPasswordReset(email: string, ip?: string, userAgent?: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) return;
+
+    const token = generateToken();
+    await this.cache.client.set(resetKey(user.id), hashToken(token), 'EX', RESET_TTL_SECONDS);
+    await this.prisma.authEvent.create({
+      data: { userId: user.id, type: AUTH_EVENT_TYPE.PASSWORD_RESET, ip, userAgent },
+    });
+
+    const link = new URL('/reset-password', this.webOrigin);
+    link.searchParams.set('email', email);
+    link.searchParams.set('token', token);
+    await this.email.sendPasswordResetEmail(email, link.toString());
+  }
+
+  async consumePasswordReset(email: string, token: string, newPassword: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { email } });
+    if (!user) throw new InvalidPasswordResetTokenException();
+
+    const stored = await this.cache.client.get(resetKey(user.id));
+    if (!stored || stored !== hashToken(token)) throw new InvalidPasswordResetTokenException();
+
+    await this.cache.client.del(resetKey(user.id));
+    const passwordHash = await this.passwords.hash(newPassword);
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await this.prisma.authEvent.updateMany({
+      where: { userId: user.id, type: AUTH_EVENT_TYPE.PASSWORD_RESET, consumedAt: null },
+      data: { consumedAt: new Date() },
+    });
+    await this.tokens.revokeAllForUser(user.id); // SECURITY.md §2.4 -- revoke all refresh-token families
+  }
+}

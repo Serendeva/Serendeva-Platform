@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LoggerModule } from 'nestjs-pino';
+import { ZodValidationPipe } from 'nestjs-zod';
 
 import { ConfigModule } from './config/config.module';
 import { PrismaModule } from './infrastructure/database/prisma.module';
@@ -15,6 +17,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { UserModule } from './modules/user/user.module';
 import { WardrobeModule } from './modules/wardrobe/wardrobe.module';
+import { JobsModule } from './modules/jobs/jobs.module';
 import { AvatarModule } from './modules/avatar/avatar.module';
 import { OutfitModule } from './modules/outfit/outfit.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
@@ -27,6 +30,7 @@ import { AdminModule } from './modules/admin/admin.module';
 @Module({
   imports: [
     ConfigModule,
+    EventEmitterModule.forRoot(),
     LoggerModule.forRoot({
       pinoHttp: {
         transport: process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
@@ -36,6 +40,7 @@ import { AdminModule } from './modules/admin/admin.module';
           'req.headers.cookie',
           'req.body.password',
           'req.body.passwordHash',
+          'req.body.idToken',
           '*.password',
           '*.token',
         ],
@@ -55,6 +60,7 @@ import { AdminModule } from './modules/admin/admin.module';
     AuthModule,
     UserModule,
     WardrobeModule,
+    JobsModule,
     AvatarModule,
     OutfitModule,
     CalendarModule,
@@ -68,6 +74,9 @@ import { AdminModule } from './modules/admin/admin.module';
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Registered in the module graph (not just main.ts) so it also applies to
+    // Test.createTestingModule()-built apps in e2e tests, not only the real bootstrap.
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
   ],
 })
 export class AppModule {}
