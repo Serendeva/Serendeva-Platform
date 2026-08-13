@@ -1,8 +1,8 @@
+import { Calendar, ChartColumn, Sparkles } from 'lucide-react';
 import Image from 'next/image';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
-import { CalendarIcon, ChartIcon, SparklesIcon } from '@/components/ui/icons';
 import styles from '@/app/landing.module.css';
 
 export function AiStylingSection(): React.ReactNode {
@@ -24,7 +24,7 @@ export function AiStylingSection(): React.ReactNode {
           />
           <div className={styles.glass}>
             <div className={styles.glassTop}>
-              <SparklesIcon size={22} />
+              <Sparkles size={22} strokeWidth={1.5} aria-hidden />
               <p className={styles.glassTitle}>Outfit Suggested</p>
               <Badge>Mobile exclusive</Badge>
             </div>
@@ -44,7 +44,7 @@ export function AiStylingSection(): React.ReactNode {
         <div className={styles.bentoSide}>
           <Card className={styles.bentoCard}>
             <div className={styles.bentoCardTop}>
-              <ChartIcon />
+              <ChartColumn size={24} strokeWidth={1.5} aria-hidden />
             </div>
             <h3>Style Score</h3>
             <p>
@@ -54,13 +54,13 @@ export function AiStylingSection(): React.ReactNode {
           </Card>
           <Card className={styles.bentoCard}>
             <div className={styles.bentoCardTop}>
-              <CalendarIcon />
+              <Calendar size={24} strokeWidth={1.5} aria-hidden />
               <Badge>App feature</Badge>
             </div>
             <h3>Style Calendar</h3>
             <p>
-              Plan your looks ahead of time and sync your wardrobe with your schedule, in the
-              mobile app.
+              Plan your looks ahead of time and sync your wardrobe with your schedule, in the mobile
+              app.
             </p>
           </Card>
         </div>

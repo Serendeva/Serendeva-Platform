@@ -165,7 +165,7 @@ Cards that sit on a white section carry a 1 px `border` hairline in addition to 
 
 **z-index** — `base 0 · sticky 10 · dropdown 20 · overlay 30 · modal 40 · toast 50`.
 
-**Iconography** — Lucide (`lucide-react`, `lucide-react-native`): 24 px grid, **1.5 px stroke**, `currentColor`, rounded caps; 22–24 px inside feature cards, 20 px in rows. No filled icons except the selected tab state. No emoji. Icon-only buttons need an accessible label (+ tooltip on web). Until Lucide is installed, `apps/web/src/components/ui/icons.tsx` holds the few glyphs used (sparkles, chart, calendar, camera, shield, trash).
+**Iconography** — Lucide (`lucide-react`, `lucide-react-native`): 24 px grid, **1.5 px stroke**, `currentColor`, rounded caps; 22–24 px inside feature cards, 20 px in rows. No filled icons except the selected tab state. No emoji. Icon-only buttons need an accessible label (+ tooltip on web). Web imports icons straight from `lucide-react` (`strokeWidth={1.5}`, `aria-hidden` when decorative); there is no local icon file.
 
 **Imagery** — Editorial photography, warm neutral palette (creams, beiges, charcoals) — see the prompts in the Figma frame's image layer names. Landing images are 20 px-radius frames with level 1 shadow, `object-fit: cover`, always with intrinsic size + `surfaceMuted` placeholder. Garment cards 4:5, avatar stage 3:4, catalogue thumbnails 1:1. Alt text from content (never "image").
 

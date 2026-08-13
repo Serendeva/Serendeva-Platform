@@ -18,6 +18,7 @@
     "@serendeva/types": "workspace:*",
     "@serendeva/utils": "workspace:*",
     "@tanstack/react-query": "^5.59.0",
+    "lucide-react": "^1.61.0",
     "next": "^15.0.0",
     "react": "19.2.3",
     "react-dom": "19.2.3"
