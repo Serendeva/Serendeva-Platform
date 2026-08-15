@@ -1,4 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { queryKeys } from '@serendeva/api-client';
+import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
 import { renderSignedInApp } from '../../helpers/app';
 
 const EVENTS = 'GET /calendar/events';
@@ -34,6 +36,59 @@ describe('calendar', () => {
       expect(screen.getByText('Planned')).toBeOnTheScreen();
     });
 
+    it('explains a planned-outfit failure and recovers without losing the event', async () => {
+      const path = '/calendar/events/evt_offsite/outfits';
+      const backend = await renderSignedInApp({
+        prepare: b => b.fail(`GET ${path}`, 'network'),
+      });
+      await openCalendar();
+
+      expect(
+        await screen.findByText('Couldn’t load planned outfits'),
+      ).toBeOnTheScreen();
+      expect(screen.getByText('Team offsite')).toBeOnTheScreen();
+      expect(screen.queryByText('No outfit planned yet')).toBeNull();
+      await fireEvent.press(
+        screen.getByRole('button', {
+          name: 'Retry planned outfits for Team offsite',
+        }),
+      );
+
+      expect(
+        await screen.findByLabelText('Planned outfit: Smart casual'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Couldn’t load planned outfits')).toBeNull();
+      expect(backend.requests('GET', path)).toHaveLength(2);
+    });
+
+    it('keeps the cached outfit visible when a refresh fails', async () => {
+      const backend = await renderSignedInApp();
+      await openCalendar();
+      await screen.findByLabelText('Planned outfit: Smart casual');
+      backend.fail('GET /calendar/events/evt_offsite/outfits', 'network');
+
+      await act(async () => {
+        await queryClient.invalidateQueries({
+          queryKey: queryKeys.calendar.plannedOutfits('evt_offsite'),
+        });
+      });
+
+      expect(
+        await screen.findByText(
+          'Couldn’t refresh planned outfits. Showing the last update.',
+        ),
+      ).toBeOnTheScreen();
+      expect(
+        screen.getByLabelText('Planned outfit: Smart casual'),
+      ).toBeOnTheScreen();
+      await fireEvent.press(
+        screen.getByRole('button', {
+          name: 'Retry planned outfits for Team offsite',
+        }),
+      );
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    });
+
     it('moves to another day from the strip, where an unplanned event says so', async () => {
       await renderSignedInApp();
       await openCalendar();
@@ -48,7 +103,9 @@ describe('calendar', () => {
       expect(screen.getByText('Dinner with Maya')).toBeOnTheScreen();
       expect(screen.getByText('19:30')).toBeOnTheScreen();
       expect(screen.getByText('Casual outing')).toBeOnTheScreen();
-      expect(screen.getByText('No outfit planned yet')).toBeOnTheScreen();
+      expect(
+        await screen.findByText('No outfit planned yet'),
+      ).toBeOnTheScreen();
       expect(screen.queryByText('Team offsite')).toBeNull();
     });
 
