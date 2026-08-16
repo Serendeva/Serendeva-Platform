@@ -17,6 +17,7 @@ const PIECE_HEIGHT = 80;
 
 interface TodaysOutfitCardProps {
   readonly today: TodaysOutfit;
+  readonly avatarRevision?: string;
   readonly onRetry: () => void;
   readonly onOpenWardrobe: () => void;
 }
@@ -51,6 +52,7 @@ function Notice({
 /** Today's best outfit (DESIGN_SYSTEM.md §7.2), or why there is none to show yet. */
 export function TodaysOutfitCard({
   today,
+  avatarRevision = '',
   onRetry,
   onOpenWardrobe,
 }: TodaysOutfitCardProps): ReactElement {
@@ -105,7 +107,12 @@ export function TodaysOutfitCard({
         </Card>
       );
     case 'ready':
-      return <OutfitTryOn key={today.outfit.id} outfit={today.outfit} />;
+      return (
+        <OutfitTryOn
+          key={`${avatarRevision}:${today.outfit.id}`}
+          outfit={today.outfit}
+        />
+      );
   }
 }
 

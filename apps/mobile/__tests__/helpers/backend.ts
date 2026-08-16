@@ -803,6 +803,10 @@ export function fakeBackend(
       state.suggestions.outfits = state.suggestions.outfits.filter(
         o => o.id !== id,
       );
+      // The real database cascades Outfit -> OutfitSchedule on deletion.
+      for (const [eventId, plans] of Object.entries(state.plans)) {
+        state.plans[eventId] = plans.filter(plan => plan.outfit.id !== id);
+      }
       return respond(204);
     }
     const wearMatch = /^\/outfits\/([^/]+)\/wear$/.exec(path);
