@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { GarmentCategory, GarmentStatus, GarmentStyle } from './enums';
 import { GARMENT_CATEGORY, GARMENT_STYLE, SEASON } from './enums';
 import { paginationQuerySchema } from './api';
 
@@ -39,3 +40,23 @@ export const listGarmentsQuerySchema = garmentFilterSchema.merge(paginationQuery
   order: z.enum(['asc', 'desc']).default('desc'),
 });
 export type ListGarmentsQuery = z.infer<typeof listGarmentsQuerySchema>;
+
+export interface GarmentResponse {
+  readonly id: string;
+  readonly name: string | null;
+  readonly category: GarmentCategory | null;
+  readonly style: GarmentStyle | null;
+  readonly primaryColor: string | null;
+  readonly processedImageUrl: string | null;
+  readonly thumbnailUrl: string | null;
+  readonly wearCount: number;
+  readonly lastWornAt: string | Date | null;
+  readonly isFavorite: boolean;
+  readonly status: GarmentStatus;
+}
+
+export interface WardrobeStatsResponse {
+  readonly totalCount: number;
+  readonly byCategory: Readonly<Record<string, number>>;
+  readonly mostWorn: readonly GarmentResponse[];
+}
