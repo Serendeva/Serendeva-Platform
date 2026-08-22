@@ -1,8 +1,8 @@
 {
   "extends": "@serendeva/config/typescript/base.json",
   "compilerOptions": {
-    "module": "CommonJS",
-    "moduleResolution": "Node",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "lib": ["ES2023", "DOM"],
     "outDir": "dist",
     "rootDir": "src"

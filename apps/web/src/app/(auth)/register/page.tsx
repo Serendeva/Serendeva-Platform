@@ -1,10 +1,21 @@
-export default function RegisterPage() {
+import { AuthForm } from '@/components/auth/auth-form';
+import styles from '../auth.module.css';
+
+export const dynamic = 'force-dynamic';
+
+export default function RegisterPage(): React.ReactNode {
   return (
-    <main className="placeholder">
-      <h1>Register</h1>
-      <p>
-        <small>Placeholder — auth UI pending design.</small>
-      </p>
+    <main className={styles.shell}>
+      <section className={styles.panel}>
+        <div className={styles.brand}>SÉRÉNDEVA</div>
+        <div className={styles.panelText}>
+          <h1>Start the collection.</h1>
+          <p>Create an account, receive a token pair, and open the live dashboard.</p>
+        </div>
+      </section>
+      <section className={styles.formSide}>
+        <AuthForm mode="register" />
+      </section>
     </main>
   );
 }

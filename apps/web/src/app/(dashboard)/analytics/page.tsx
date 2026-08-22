@@ -1,9 +1,12 @@
+import styles from '@/styles/dashboard.module.css';
+
 export default function AnalyticsPage() {
   return (
-    <main className="placeholder">
+    <main className={styles.card}>
       <h1>Analytics</h1>
-      <p>
-        <small>Placeholder — analytics UI pending design.</small>
+      <p className={styles.muted}>
+        B2B analytics endpoints are still Phase 2. This route stays disabled until the backend
+        module exists.
       </p>
     </main>
   );

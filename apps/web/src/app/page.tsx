@@ -1,11 +1,18 @@
-export default function LandingPage() {
+import { AiStylingSection } from '@/components/landing/ai-styling-section';
+import { AvatarFeatureSection } from '@/components/landing/avatar-feature-section';
+import { CtaFooterSection } from '@/components/landing/cta-footer-section';
+import { HeroSection } from '@/components/landing/hero-section';
+import { LandingNav } from '@/components/landing/landing-nav';
+import styles from './landing.module.css';
+
+export default function LandingPage(): React.ReactNode {
   return (
-    <main className="placeholder">
-      <h1>Séréndeva</h1>
-      <p>B2B vendor portal — scaffold is running.</p>
-      <p>
-        <small>Placeholder page. UI is pending design.</small>
-      </p>
+    <main className={styles.page}>
+      <LandingNav />
+      <HeroSection />
+      <AvatarFeatureSection />
+      <AiStylingSection />
+      <CtaFooterSection />
     </main>
   );
 }

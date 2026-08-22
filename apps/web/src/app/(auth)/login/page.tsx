@@ -1,10 +1,21 @@
-export default function LoginPage() {
+import { AuthForm } from '@/components/auth/auth-form';
+import styles from '../auth.module.css';
+
+export const dynamic = 'force-dynamic';
+
+export default function LoginPage(): React.ReactNode {
   return (
-    <main className="placeholder">
-      <h1>Login</h1>
-      <p>
-        <small>Placeholder — auth UI pending design.</small>
-      </p>
+    <main className={styles.shell}>
+      <section className={styles.panel}>
+        <div className={styles.brand}>SÉRÉNDEVA</div>
+        <div className={styles.panelText}>
+          <h1>Welcome back.</h1>
+          <p>Continue into the portal with the same token flow used by the API.</p>
+        </div>
+      </section>
+      <section className={styles.formSide}>
+        <AuthForm mode="login" />
+      </section>
     </main>
   );
 }
