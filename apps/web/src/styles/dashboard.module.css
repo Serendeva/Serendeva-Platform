@@ -1,4 +1,171 @@
-/* Dashboard CSS module — styles added with the finalized UI. */
-.placeholder {
-  display: block;
+.shell {
+  min-height: 100vh;
+  background: #f5f2ec;
+}
+
+.topbar {
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+.topbarInner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  padding: 1rem 2rem;
+}
+
+.brand {
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.nav a:hover {
+  color: var(--color-ink);
+}
+
+.content {
+  width: min(100%, 76rem);
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.header h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 5vw, 4.8rem);
+  line-height: 1;
+}
+
+.header p,
+.muted {
+  color: var(--color-muted);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.wideGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(20rem, 0.8fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.card,
+.tableCard {
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  padding: 1.25rem;
+}
+
+.cardLabel {
+  margin: 0 0 0.5rem;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.metric {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 800;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.75rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.status {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  background: #eee8df;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.empty,
+.error {
+  border-radius: 0.5rem;
+  padding: 1rem;
+}
+
+.empty {
+  background: #f8f6f2;
+  color: var(--color-muted);
+}
+
+.error {
+  background: #fff0ed;
+  color: #7a281f;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-ink);
+  border-radius: 999px;
+  padding: 0.7rem 1rem;
+  background: var(--color-ink);
+  color: var(--color-surface);
+  font-weight: 800;
+}
+
+@media (max-width: 860px) {
+  .topbarInner,
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .grid,
+  .wideGrid {
+    grid-template-columns: 1fr;
+  }
 }

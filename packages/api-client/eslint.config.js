@@ -1,1 +1,3 @@
-module.exports = require('@serendeva/config/eslint/react.js');
+import config from '@serendeva/config/eslint/react.js';
+
+export default config;

@@ -2,6 +2,7 @@
   "name": "@serendeva/api-client",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "API client + TanStack Query hooks/keys shared by web and mobile.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +11,7 @@
     "dev": "tsc --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
+    "test": "vitest run",
     "clean": "rm -rf dist"
   },
   "dependencies": {
@@ -25,6 +27,7 @@
     "eslint": "^9.12.0",
     "prettier": "^3.3.3",
     "react": "^18.3.1",
-    "typescript": "^5.6.3"
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.2"
   }
 }

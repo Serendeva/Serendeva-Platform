@@ -7,6 +7,7 @@ export const queryKeys = {
     all: () => ['wardrobe'] as const,
     list: (filter?: Record<string, unknown>) => ['wardrobe', 'list', filter ?? {}] as const,
     detail: (id: string) => ['wardrobe', 'detail', id] as const,
+    stats: () => ['wardrobe', 'stats'] as const,
   },
   outfits: {
     all: () => ['outfits'] as const,
