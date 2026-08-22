@@ -4,8 +4,8 @@ import { Providers } from './providers';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Séréndeva — Vendor Portal',
-  description: 'B2B portal for the Séréndeva platform.',
+  title: 'Séréndeva — Your Wardrobe, Refined',
+  description: 'Digital wardrobe, avatar, and styling tools for the Séréndeva platform.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }): ReactNode {

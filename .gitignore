@@ -44,10 +44,14 @@ Thumbs.db
 # Superpowers subagent-driven-development scratch workspaces
 .superpowers/
 
+# Misplaced standalone UI project. Its source is migrated into apps/web.
+serendeva-ui/
+
 # graphify local extraction cache (regenerable, machine-local)
 graphify-out/cache/
 graphify-out/.graphify_python
 graphify-out/.graphify_root
+graphify-out/20*/
 
 # Claude Code — machine-local settings/state (project hook config IS committed)
 .claude/settings.local.json
