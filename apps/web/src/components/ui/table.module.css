@@ -1,0 +1,59 @@
+/* Table — AGENTS/DESIGN_SYSTEM.md §5.1 and §5.3. The wrapper scrolls, not the page. */
+
+.region {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-1);
+}
+
+.table {
+  inline-size: 100%;
+  min-inline-size: 28rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.caption {
+  padding: var(--space-4) var(--space-6);
+  color: var(--color-text-secondary);
+  text-align: start;
+}
+
+.headCell {
+  padding: var(--space-3) var(--space-6);
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  letter-spacing: 0.1em;
+  text-align: start;
+}
+
+.cell {
+  block-size: 3.25rem;
+  padding: 0 var(--space-6);
+  border-block-end: 1px solid var(--color-border);
+  font-weight: 400;
+  text-align: start;
+}
+
+.rowHeader {
+  font-weight: 500;
+}
+
+.alignEnd {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.row:last-child .cell {
+  border-block-end: 0;
+}
+
+.row:hover .cell {
+  background: var(--color-surface-muted);
+}
