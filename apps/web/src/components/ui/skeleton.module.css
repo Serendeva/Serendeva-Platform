@@ -1,0 +1,44 @@
+/* Skeleton — AGENTS/DESIGN_SYSTEM.md §5.1. Opacity pulse only: no gradients, no motion for reduced-motion users. */
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.line {
+  block-size: 1.25rem;
+}
+
+.title {
+  block-size: 2rem;
+}
+
+.metric {
+  block-size: 3rem;
+}
+
+.block {
+  block-size: 100%;
+  min-block-size: 8rem;
+}
+
+.full {
+  inline-size: 100%;
+}
+
+.short {
+  inline-size: min(100%, 6rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: pulse var(--duration-shimmer) var(--ease-standard) infinite;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.5;
+  }
+}

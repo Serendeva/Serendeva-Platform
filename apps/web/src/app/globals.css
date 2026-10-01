@@ -70,6 +70,7 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --duration-quick: 150ms;
   --duration-normal: 250ms;
+  --duration-shimmer: 1200ms;
 }
 
 @media (max-width: 820px) {

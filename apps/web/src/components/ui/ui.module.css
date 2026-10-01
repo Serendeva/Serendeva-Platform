@@ -1,6 +1,7 @@
 /* Atelier kit — AGENTS/DESIGN_SYSTEM.md §5. Tokens only. */
 
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -71,6 +72,41 @@
   width: 100%;
 }
 
+/* Touch screens: the compact size still meets the 44 px target (AGENTS/DESIGN_SYSTEM.md §9). */
+@media (pointer: coarse) {
+  .sm {
+    min-height: 2.75rem;
+  }
+}
+
+/* The label stays in the layout (and the accessibility tree) so the button keeps its width. */
+.loading {
+  cursor: progress;
+}
+
+.loading .buttonLabel {
+  opacity: 0;
+}
+
+.spinner {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  margin: calc(var(--space-2) * -1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .wordmark {
   font-family: var(--font-display);
   font-weight: 600;
@@ -102,6 +138,7 @@
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
   border-radius: var(--radius-md);
   padding: 0.125rem var(--space-2);
   background: var(--color-chip-fill);
