@@ -9,10 +9,15 @@ import {
   bootstrapSession,
   useAuthStore,
 } from '../../features/auth/store/auth.store';
+import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
+import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
 export type RootStackParamList = {
   Auth: undefined;
   Main: undefined;
+  // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
+  GarmentDetail: { garmentId: string };
+  AddClothing: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -32,7 +37,27 @@ export function RootNavigator() {
     <NavigationContainer theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {status === 'authenticated' ? (
-          <Stack.Screen name="Main" component={TabNavigator} />
+          <>
+            <Stack.Screen name="Main" component={TabNavigator} />
+            <Stack.Screen
+              name="GarmentDetail"
+              component={GarmentDetailScreen}
+              options={{
+                headerShown: true,
+                title: 'Item',
+                headerBackTitle: 'Wardrobe',
+              }}
+            />
+            <Stack.Screen
+              name="AddClothing"
+              component={AddClothingScreen}
+              options={{
+                headerShown: true,
+                title: 'Add clothing',
+                presentation: 'modal',
+              }}
+            />
+          </>
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />
         )}
