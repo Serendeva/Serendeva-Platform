@@ -1,5 +1,6 @@
 import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
 import { queryClient } from './src/core/infrastructure/cache/queryClient';
+import { mockWardrobeControls } from './src/features/wardrobe/api/wardrobe.mock';
 
 // The real SafeAreaProvider renders nothing until native code reports the insets, which
 // never happens under Jest — every screen would silently be missing from the tree.
@@ -35,6 +36,11 @@ queryClient.setDefaultOptions({
   mutations: { gcTime: Infinity },
 });
 
+// The wardrobe's mock data source imitates network latency for the benefit of people
+// looking at the app; tests want its answers immediately.
+mockWardrobeControls.setLatency(0);
+
 beforeEach(() => {
   mockSecureItems.clear();
+  mockWardrobeControls.reset();
 });

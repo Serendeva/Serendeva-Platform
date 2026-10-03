@@ -49,6 +49,11 @@ function requestsTo(fetchMock: FetchMock, path: string): unknown[] {
     .map(([, init]) => (init.body ? bodyOf(init) : undefined));
 }
 
+/** The first screen of the signed-in app. */
+function wardrobeScreen() {
+  return screen.findByRole('header', { name: 'Wardrobe' });
+}
+
 async function type(label: string, text: string): Promise<void> {
   await fireEvent.changeText(screen.getByLabelText(label), text);
 }
@@ -77,7 +82,7 @@ describe('auth flow', () => {
       await render(<App />);
 
       expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
-      expect(screen.queryByText('Wardrobe')).toBeNull();
+      expect(screen.queryByRole('header', { name: 'Wardrobe' })).toBeNull();
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -90,9 +95,7 @@ describe('auth flow', () => {
       await type('Password', 'SecureP@ss123');
       await press('Sign in');
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
       expect(requestsTo(fetchMock, '/auth/login')).toEqual([
         { email: 'ada@example.com', password: 'SecureP@ss123' },
@@ -202,9 +205,7 @@ describe('auth flow', () => {
       await fillRegister();
       await press('Create account');
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(requestsTo(fetchMock, '/auth/register')).toEqual([
         {
           firstName: 'Ada',
@@ -269,9 +270,7 @@ describe('auth flow', () => {
         ),
       );
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
     });
 
@@ -296,7 +295,7 @@ describe('auth flow', () => {
         .mockImplementation(() => undefined);
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
 
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
@@ -329,7 +328,7 @@ describe('auth flow', () => {
       });
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
       await screen.findByText('Confirm your email');
 
@@ -353,7 +352,7 @@ describe('auth flow', () => {
       });
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
       await screen.findByText('Ada Lovelace');
 
