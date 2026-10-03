@@ -1,54 +1,90 @@
-import { Text, TextInput, View, Button } from 'react-native';
+import { useRef, useState } from 'react';
+import type { TextInput } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { AuthStackParamList } from '../../../core/navigation/AuthNavigator';
+import { Button, Input } from '../../../design-system';
 import { AuthForm } from '../components/AuthForm';
+import { AuthLink } from '../components/AuthLink';
+import { describeAuthError, useLogin } from '../hooks/useAuth';
+import {
+  validateLogin,
+  type FieldErrors,
+  type LoginValues,
+} from '../utils/validation';
 
-export function LoginScreen() {
-  const handleLogin = () => {
-    console.log('Login pressed');
+type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
+
+export function LoginScreen({ navigation }: Props) {
+  const [values, setValues] = useState<LoginValues>({
+    email: '',
+    password: '',
+  });
+  const [errors, setErrors] = useState<FieldErrors<LoginValues>>({});
+  const passwordRef = useRef<TextInput>(null);
+  const login = useLogin();
+
+  const setField = (field: keyof LoginValues) => (text: string) => {
+    setValues(current => ({ ...current, [field]: text }));
+    // Editing a field withdraws the complaint about it, and about the last attempt.
+    if (errors[field])
+      setErrors(current => ({ ...current, [field]: undefined }));
+    if (login.isError) login.reset();
+  };
+
+  const submit = () => {
+    if (login.isPending) return;
+    const result = validateLogin(values);
+    if (!result.ok) {
+      setErrors(result.errors);
+      return;
+    }
+    setErrors({});
+    login.mutate(result.input);
   };
 
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'center',
-        padding: 20,
-      }}
+    <AuthForm
+      title="Welcome back"
+      subtitle="Sign in to your wardrobe."
+      error={login.isError ? describeAuthError(login.error) : null}
+      footer={
+        <AuthLink
+          prompt="New here?"
+          label="Create an account"
+          onPress={() => navigation.navigate('Register')}
+        />
+      }
     >
-      <AuthForm>
-        <Text
-          style={{
-            fontSize: 28,
-            fontWeight: 'bold',
-            marginBottom: 20,
-          }}
-        >
-          Login
-        </Text>
-
-        <TextInput
-          placeholder="Email"
-          keyboardType="email-address"
-          style={{
-            borderWidth: 1,
-            padding: 12,
-            marginBottom: 12,
-            borderRadius: 8,
-          }}
-        />
-
-        <TextInput
-          placeholder="Password"
-          secureTextEntry
-          style={{
-            borderWidth: 1,
-            padding: 12,
-            marginBottom: 20,
-            borderRadius: 8,
-          }}
-        />
-
-        <Button title="Login" onPress={handleLogin} />
-      </AuthForm>
-    </View>
+      <Input
+        label="Email"
+        value={values.email}
+        onChangeText={setField('email')}
+        error={errors.email}
+        placeholder="you@example.com"
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+        returnKeyType="next"
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        submitBehavior="submit"
+      />
+      <Input
+        ref={passwordRef}
+        label="Password"
+        value={values.password}
+        onChangeText={setField('password')}
+        error={errors.password}
+        secureTextEntry
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="current-password"
+        textContentType="password"
+        returnKeyType="go"
+        onSubmitEditing={submit}
+      />
+      <Button title="Sign in" onPress={submit} loading={login.isPending} />
+    </AuthForm>
   );
 }

@@ -1,13 +1,171 @@
+import { ApiClientError } from '@serendeva/api-client';
+import {
+  publicUserSchema,
+  type AuthResponse,
+  type PublicUser,
+} from '@serendeva/types';
 import { create } from 'zustand';
+import { setApiAuthHandlers } from '../../../core/api/client';
+import { queryClient } from '../../../core/infrastructure/cache/queryClient';
+import { secureStorage } from '../../../core/infrastructure/storage/secureStorage';
+import { authApi } from '../api/auth.api';
+
+const REFRESH_TOKEN_KEY = 'serendeva.auth.refreshToken';
+const USER_KEY = 'serendeva.auth.user';
+
+export type AuthStatus = 'bootstrapping' | 'authenticated' | 'unauthenticated';
 
 interface AuthState {
+  /** `bootstrapping` until the stored session has been checked at launch. */
+  readonly status: AuthStatus;
+  readonly user: PublicUser | null;
+  /**
+   * Kept in memory only. It can be null while `authenticated`: after an offline launch the
+   * stored session is trusted but not yet renewed, and the API client renews it on first use.
+   */
   readonly accessToken: string | null;
-  setAccessToken: (token: string | null) => void;
-  clear: () => void;
 }
 
-export const useAuthStore = create<AuthState>(set => ({
+const SIGNED_OUT: AuthState = {
+  status: 'unauthenticated',
+  user: null,
   accessToken: null,
-  setAccessToken: accessToken => set({ accessToken }),
-  clear: () => set({ accessToken: null }),
+};
+
+export const useAuthStore = create<AuthState>(() => ({
+  status: 'bootstrapping',
+  user: null,
+  accessToken: null,
 }));
+
+async function readStoredUser(): Promise<PublicUser | null> {
+  const raw = await secureStorage.get(USER_KEY);
+  if (!raw) return null;
+  try {
+    const parsed = publicUserSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+async function clearSession(): Promise<void> {
+  await Promise.all([
+    secureStorage.remove(REFRESH_TOKEN_KEY),
+    secureStorage.remove(USER_KEY),
+  ]);
+  useAuthStore.setState(SIGNED_OUT);
+  // Cached queries belong to the account that just ended; the next one must never see them.
+  queryClient.clear();
+}
+
+/** Stores a fresh login/registration and switches the app to its signed-in state. */
+export async function establishSession(auth: AuthResponse): Promise<void> {
+  await Promise.all([
+    secureStorage.set(REFRESH_TOKEN_KEY, auth.refreshToken),
+    secureStorage.set(USER_KEY, JSON.stringify(auth.user)),
+  ]);
+  useAuthStore.setState({
+    status: 'authenticated',
+    user: auth.user,
+    accessToken: auth.accessToken,
+  });
+}
+
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function renewAccessToken(): Promise<string | null> {
+  const refreshToken = await secureStorage.get(REFRESH_TOKEN_KEY);
+  if (!refreshToken) {
+    await clearSession();
+    return null;
+  }
+
+  try {
+    const pair = await authApi.refresh(refreshToken);
+    // Refresh tokens rotate: the old one is dead the moment the server answers, so the new
+    // one is persisted before anything else can use the session.
+    await secureStorage.set(REFRESH_TOKEN_KEY, pair.refreshToken);
+    useAuthStore.setState({ accessToken: pair.accessToken });
+    return pair.accessToken;
+  } catch (err) {
+    // The server rejected the token (expired, revoked, reuse detected): the session is over.
+    // Anything else -- offline, timeout, a 5xx -- says nothing about the session, so it is
+    // kept and the caller simply fails for now.
+    if (
+      err instanceof ApiClientError &&
+      (err.status === 401 || err.status === 403)
+    ) {
+      await clearSession();
+    }
+    return null;
+  }
+}
+
+/**
+ * Renews the access token using the stored refresh token. Concurrent callers share one
+ * request: the API detects a refresh token presented twice as theft and revokes the whole
+ * session, so two parallel refreshes would log the user out.
+ */
+export function refreshSession(): Promise<string | null> {
+  refreshInFlight ??= renewAccessToken().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+let bootstrapInFlight: Promise<void> | null = null;
+
+async function restoreSession(): Promise<void> {
+  const [refreshToken, user] = await Promise.all([
+    secureStorage.get(REFRESH_TOKEN_KEY),
+    readStoredUser(),
+  ]);
+  if (!refreshToken || !user) {
+    await clearSession();
+    return;
+  }
+
+  useAuthStore.setState({ user });
+  await refreshSession();
+  // refreshSession signs out on a rejected token. If it merely could not reach the server,
+  // the stored session stands and the user goes straight into the app.
+  if (useAuthStore.getState().status === 'bootstrapping') {
+    useAuthStore.setState({ status: 'authenticated' });
+  }
+}
+
+/** Restores the stored session at launch. Safe to call more than once. */
+export function bootstrapSession(): Promise<void> {
+  bootstrapInFlight ??= restoreSession();
+  return bootstrapInFlight;
+}
+
+/** Signs out: revokes the refresh token server-side (best effort), then clears local state. */
+export async function endSession(): Promise<void> {
+  const refreshToken = await secureStorage.get(REFRESH_TOKEN_KEY);
+  if (refreshToken) {
+    try {
+      await authApi.logout(refreshToken);
+    } catch {
+      // Signing out must work offline too. The token simply expires server-side on its own.
+    }
+  }
+  await clearSession();
+}
+
+/** Test seam: forget the in-flight/launch state so each test starts from a cold app. */
+export function resetAuthForTests(): void {
+  refreshInFlight = null;
+  bootstrapInFlight = null;
+  useAuthStore.setState({
+    status: 'bootstrapping',
+    user: null,
+    accessToken: null,
+  });
+}
+
+setApiAuthHandlers({
+  getAccessToken: () => useAuthStore.getState().accessToken,
+  refreshAccessToken: refreshSession,
+});
