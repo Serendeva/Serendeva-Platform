@@ -1,0 +1,106 @@
+import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
+import { colours, radii, typography } from '../../../design-system';
+import type { Garment } from '../types';
+import { garmentName, readableTextOn } from '../utils/labels';
+
+interface GarmentImageProps {
+  readonly garment: Garment;
+  /** `thumbnail` for cards and rows; `full` for the detail screen (uses the larger image). */
+  readonly size?: 'thumbnail' | 'full';
+}
+
+/**
+ * The picture of a garment: its photo when there is one, otherwise a swatch of its colour
+ * with its initial. A garment still being processed, or one that failed, says so in place
+ * of a picture.
+ */
+export function GarmentImage({
+  garment,
+  size = 'thumbnail',
+}: GarmentImageProps) {
+  const imageUrl =
+    size === 'full'
+      ? (garment.processedImageUrl ?? garment.thumbnailUrl)
+      : (garment.thumbnailUrl ?? garment.processedImageUrl);
+
+  if (garment.status === 'UPLOADING' || garment.status === 'PROCESSING') {
+    return (
+      <View style={[styles.frame, styles.neutral]}>
+        <ActivityIndicator color={colours.primary} />
+        <Text style={styles.caption}>Analysing photo…</Text>
+      </View>
+    );
+  }
+
+  if (garment.status === 'FAILED') {
+    return (
+      <View style={[styles.frame, styles.neutral]}>
+        <Text style={styles.failed}>!</Text>
+        <Text style={styles.caption}>Couldn’t process</Text>
+      </View>
+    );
+  }
+
+  if (imageUrl) {
+    return (
+      <Image
+        source={{ uri: imageUrl }}
+        style={styles.frame}
+        resizeMode="cover"
+        accessibilityIgnoresInvertColors
+      />
+    );
+  }
+
+  const background = garment.primaryColor ?? colours.surface;
+  return (
+    <View style={[styles.frame, { backgroundColor: background }]}>
+      <Text
+        style={[
+          styles.initial,
+          size === 'full' && styles.initialLarge,
+          {
+            color: garment.primaryColor
+              ? readableTextOn(garment.primaryColor)
+              : colours.textSecondary,
+          },
+        ]}
+      >
+        {garmentName(garment).charAt(0).toUpperCase()}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  frame: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  neutral: {
+    backgroundColor: colours.surface,
+    borderWidth: 1,
+    borderColor: colours.border,
+    gap: 6,
+  },
+  caption: {
+    ...typography.caption,
+    color: colours.textSecondary,
+    textAlign: 'center',
+  },
+  failed: {
+    ...typography.h2,
+    color: colours.error,
+  },
+  initial: {
+    ...typography.h1,
+    opacity: 0.85,
+  },
+  initialLarge: {
+    fontSize: 96,
+  },
+});
