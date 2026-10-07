@@ -35,6 +35,10 @@
   line-height: 1.5;
 }
 
+.panel :focus-visible {
+  outline-color: var(--color-on-inverse);
+}
+
 .formSide {
   display: grid;
   place-items: center;
@@ -89,6 +93,13 @@
   color: var(--color-text);
 }
 
+.hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
 .actions {
   margin-top: var(--space-6);
 }
@@ -131,7 +142,7 @@
   }
 
   .panel {
-    min-height: 16rem;
+    min-height: 12rem;
     padding: var(--space-8) var(--space-6);
   }
 }

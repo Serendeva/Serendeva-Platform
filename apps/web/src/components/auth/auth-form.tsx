@@ -1,22 +1,17 @@
 'use client';
 
-import { ApiClientError, useLogin, useRegister } from '@serendeva/api-client';
+import { useLogin, useRegister } from '@serendeva/api-client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { persistSession } from '@/lib/auth';
+import { getErrorMessage } from '@/lib/error-messages';
 import { Button } from '@/components/ui/button';
 import styles from '@/app/(auth)/auth.module.css';
 
 interface AuthFormProps {
   readonly mode: 'login' | 'register';
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiClientError) return error.message;
-  if (error instanceof Error) return error.message;
-  return 'The request could not be completed.';
 }
 
 export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
@@ -58,8 +53,8 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
       <h2>{isRegister ? 'Create account' : 'Sign in'}</h2>
       <p className={styles.muted}>
         {isRegister
-          ? 'Create a consumer account for wardrobe and avatar workflows.'
-          : 'Use your Séréndeva account to inspect live wardrobe and avatar data.'}
+          ? 'Create an account to start your digital wardrobe.'
+          : 'Sign in to your wardrobe, avatar and outfit suggestions.'}
       </p>
 
       {isRegister ? (
@@ -91,9 +86,11 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         />
       </div>
 
+      <p className={styles.hint}>All fields are required.</p>
+
       <div className={styles.actions}>
-        <Button type="submit" size="lg" fullWidth disabled={isPending}>
-          {isPending ? 'Working…' : isRegister ? 'Create account' : 'Sign in'}
+        <Button type="submit" size="lg" fullWidth loading={isPending}>
+          {isRegister ? 'Create account' : 'Sign in'}
         </Button>
       </div>
 

@@ -11,7 +11,7 @@ export default function RegisterPage(): React.ReactNode {
         <Wordmark />
         <div className={styles.panelText}>
           <h1>Start the collection.</h1>
-          <p>Create an account, receive a token pair, and open the live dashboard.</p>
+          <p>Create an account and begin your digital wardrobe.</p>
         </div>
       </section>
       <section className={styles.formSide}>

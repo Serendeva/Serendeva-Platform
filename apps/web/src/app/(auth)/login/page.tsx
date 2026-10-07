@@ -11,7 +11,7 @@ export default function LoginPage(): React.ReactNode {
         <Wordmark />
         <div className={styles.panelText}>
           <h1>Welcome back.</h1>
-          <p>Continue into the portal with the same token flow used by the API.</p>
+          <p>Your wardrobe, avatar and outfit suggestions are waiting.</p>
         </div>
       </section>
       <section className={styles.formSide}>
