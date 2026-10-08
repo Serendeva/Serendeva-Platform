@@ -5,7 +5,10 @@ import styles from '@/styles/dashboard.module.css';
 
 export default function DashboardLayout({ children }: { children: ReactNode }): ReactNode {
   return (
-    <section className={styles.shell}>
+    <div className={styles.shell}>
+      <a className={styles.skipLink} href="#main">
+        Skip to content
+      </a>
       <header className={styles.topbar}>
         <div className={styles.topbarInner}>
           <Wordmark />
@@ -17,7 +20,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }): 
           </nav>
         </div>
       </header>
-      <div className={styles.content}>{children}</div>
-    </section>
+      <main id="main" tabIndex={-1} className={styles.content}>
+        {children}
+      </main>
+    </div>
   );
 }
