@@ -1,13 +1,14 @@
-import styles from '@/styles/dashboard.module.css';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 
-export default function ApiKeysPage() {
+export default function ApiKeysPage(): React.ReactNode {
   return (
-    <main className={styles.card}>
-      <h1>API keys</h1>
-      <p className={styles.muted}>
-        API key management belongs to the future B2B surface and is not wired to a placeholder
-        backend.
-      </p>
-    </main>
+    <Card>
+      <EmptyState
+        headingLevel="h1"
+        title="API keys arrive with the brand tools"
+        description="Keys for connecting your own systems will be managed here."
+      />
+    </Card>
   );
 }

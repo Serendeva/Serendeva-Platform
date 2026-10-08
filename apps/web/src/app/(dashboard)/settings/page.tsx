@@ -1,13 +1,14 @@
-import styles from '@/styles/dashboard.module.css';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 
-export default function SettingsPage() {
+export default function SettingsPage(): React.ReactNode {
   return (
-    <main className={styles.card}>
-      <h1>Settings</h1>
-      <p className={styles.muted}>
-        Vendor settings are intentionally unavailable until the vendor module leaves its placeholder
-        state.
-      </p>
-    </main>
+    <Card>
+      <EmptyState
+        headingLevel="h1"
+        title="Settings arrive with the brand tools"
+        description="Account and brand preferences will be managed here."
+      />
+    </Card>
   );
 }

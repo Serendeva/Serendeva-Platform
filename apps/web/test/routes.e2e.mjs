@@ -54,6 +54,7 @@ const routes = [
   ['/login', 'Welcome back.'],
   ['/dashboard', 'Dashboard'],
   ['/catalog', 'Catalog'],
+  ['/catalog/example-id', 'Back to catalog'],
   ['/analytics', 'Analytics'],
   ['/settings', 'Settings'],
   ['/api-keys', 'API keys'],

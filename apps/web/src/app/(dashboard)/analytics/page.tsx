@@ -1,13 +1,14 @@
-import styles from '@/styles/dashboard.module.css';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 
-export default function AnalyticsPage() {
+export default function AnalyticsPage(): React.ReactNode {
   return (
-    <main className={styles.card}>
-      <h1>Analytics</h1>
-      <p className={styles.muted}>
-        B2B analytics endpoints are still Phase 2. This route stays disabled until the backend
-        module exists.
-      </p>
-    </main>
+    <Card>
+      <EmptyState
+        headingLevel="h1"
+        title="Analytics arrive with the brand tools"
+        description="Insights into how your catalog is discovered will appear here."
+      />
+    </Card>
   );
 }

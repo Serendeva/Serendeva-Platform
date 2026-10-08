@@ -5,6 +5,12 @@ export interface ViewStateQuery<TData> {
   readonly data: TData | undefined;
 }
 
+/** A query result as the portal views consume it, so tests can pass plain objects. */
+export interface QueryResultLike<TData> extends ViewStateQuery<TData> {
+  readonly error: unknown;
+  readonly refetch: () => unknown;
+}
+
 export type ViewStateName = 'loading' | 'offline' | 'error' | 'empty' | 'ready';
 
 export interface ViewState {
