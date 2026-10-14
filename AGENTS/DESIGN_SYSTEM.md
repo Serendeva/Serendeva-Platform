@@ -161,7 +161,7 @@ Rules:
 
 Cards that sit on a white section carry a 1 px `border` hairline in addition to level 1 (the bento cards). In dark theme use a lighter `surface` plus the hairline instead of a shadow. **Blur:** nav `backdrop-filter: blur(6px)` over `bg` at 80 %; `glass` cards `blur(8px)`. Provide a solid fallback where `backdrop-filter` is unsupported (and in React Native use a solid `surface` at 92 % — no real blur on Android).
 
-**Motion** — purposeful, fast, subtle. Durations `instant 100 · quick 150 · normal 250 · slow 400 ms`. Easing: `standard cubic-bezier(.2,0,0,1)`, `decelerate (0,0,0,1)` (enter), `accelerate (.3,0,1,1)` (exit). Animate opacity/transform only. Landing sections may rise 20 px + fade once on entry (≤ 600 ms). **`prefers-reduced-motion` / `AccessibilityInfo.isReduceMotionEnabled`** → fade ≤ 100 ms only. No looping decorative animation; shimmer for skeletons only.
+**Motion** — purposeful, fast, subtle. Durations `instant 100 · quick 150 · normal 250 · slow 400 ms`, plus `shimmer 1200 ms` (`--duration-shimmer`, skeleton loops only). Easing: `standard cubic-bezier(.2,0,0,1)`, `decelerate (0,0,0,1)` (enter), `accelerate (.3,0,1,1)` (exit). Animate opacity/transform only. Landing sections may rise 20 px + fade once on entry (≤ 600 ms). **`prefers-reduced-motion` / `AccessibilityInfo.isReduceMotionEnabled`** → fade ≤ 100 ms only. No looping decorative animation; shimmer for skeletons only.
 
 **z-index** — `base 0 · sticky 10 · dropdown 20 · overlay 30 · modal 40 · toast 50`.
 

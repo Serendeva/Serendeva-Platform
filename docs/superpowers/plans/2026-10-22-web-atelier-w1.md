@@ -80,3 +80,20 @@ Budget ≈ 1810 changed lines excluding lockfile. Re-measure with `git diff --st
 ## Owner decision (affects W2, not W1)
 
 `jsdom`, `@testing-library/react@^16` and `@testing-library/user-event` (devDependencies only) are not on the pre-approved list. W2's React Hook Form auth needs them to test validate-on-blur, focus-first-invalid and preserved input. Zod's default messages from `@serendeva/types` ("String must contain at least 8 character(s)") must also be mapped to §8 copy via a `zodResolver` `errorMap`, with a test that raw Zod text never renders. If declined, W2 keeps markup-only tests and the form behaviour rests on review.
+
+## Deferred from W1 to W2
+
+Cut to keep the PR under the 2000-line cap (Task 6 shrank to the `<main id="main">` + skip link that Task 7 depends on; it shipped as `fix(web): main landmark and skip link in the portal shell`).
+
+- `portal-nav.tsx` with `aria-current="page"` (client component using `usePathname`): nav semantics, not needed by any W1 state.
+- "API keys" nav item: depends on the nav rewrite above.
+- Topbar sticky only at >= 768 px: fixes the 200 % zoom viewport loss; CSS-only, no W1 dependency.
+- Nav links 44 px targets: same nav rewrite.
+- Landing nav/footer link targets >= 44 px: landing CSS, untested here.
+- Focus ring colour on the black CTA band (`outline-color` on `.cta`): landing CSS.
+- `@supports not (backdrop-filter)` solid fallback for glass card and nav: landing CSS.
+- Bento grid `min-height` instead of fixed height (clips at 200 % text): landing CSS.
+- Wordmark `lg` 1.5rem below 400 px (320 px nav fit): landing CSS, inferred not measured.
+- Landing copy: bento "Style Score" -> "Wardrobe at a Glance"; "Example suggestion:" visually-hidden prefix on the glass card: copy change that needs a visual check.
+- Skip link on the landing page and a shared inverse-focus helper in `globals.css`: only useful with the landing items above.
+
