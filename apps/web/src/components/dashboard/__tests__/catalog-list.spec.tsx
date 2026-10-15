@@ -4,71 +4,40 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CatalogListView } from '../catalog-list';
 import { fakeGarment, fakeQuery } from './fixtures';
+import type { QueryResultLike } from '@/lib/view-state';
 
-function render(
-  query: ReturnType<typeof fakeQuery<readonly GarmentResponse[]>>,
-  online = true,
-): string {
-  return renderToStaticMarkup(<CatalogListView query={query} online={online} />);
-}
+type Row = [string, QueryResultLike<readonly GarmentResponse[]>, string[], string[]];
+
+const loaded = { status: 'success', fetchStatus: 'idle' } as const;
+const failed = { status: 'error', fetchStatus: 'idle' } as const;
 
 describe('CatalogListView', () => {
-  it('shows a busy skeleton table while loading', () => {
-    const html = render(fakeQuery({}));
+  it.each<Row>([
+    ['loading', fakeQuery({}), ['aria-busy="true"', 'Your 20 most recent pieces'], []],
+    ['offline', fakeQuery({ fetchStatus: 'paused' }), ['You&#x27;re offline.', 'Try again'], []],
+    [
+      'error (mapped, no code or raw message)',
+      fakeQuery({ ...failed, error: new ApiClientError('INTERNAL_ERROR', 'Prisma P2002', 500) }),
+      ['role="alert"', 'Something went wrong on our side.'],
+      ['INTERNAL_ERROR', 'Prisma'],
+    ],
+    ['empty', fakeQuery({ ...loaded, data: [] }), ['Your catalog is empty'], ['<table']],
+    [
+      'ready (links, readable labels)',
+      fakeQuery({ ...loaded, data: [fakeGarment()] }),
+      ['href="/catalog/g1"', 'Linen shirt', 'Casual', 'Ready'],
+      ['READY', 'role="status"'],
+    ],
+    [
+      'stale (data kept, refresh paused)',
+      fakeQuery({ ...loaded, fetchStatus: 'paused', data: [fakeGarment()] }),
+      ['Linen shirt', 'Updating when you&#x27;re back online.'],
+      ['role="alert"'],
+    ],
+  ])('%s', (_state, query, present, absent) => {
+    const html = renderToStaticMarkup(<CatalogListView query={query} online />);
 
-    expect(html).toContain('aria-busy="true"');
-    expect(html).toContain('Your 20 most recent pieces');
-  });
-
-  it('shows the offline message with a retry when paused and nothing is cached', () => {
-    const html = render(fakeQuery({ fetchStatus: 'paused' }));
-
-    expect(html).toContain('You&#x27;re offline.');
-    expect(html).toContain('Try again');
-  });
-
-  it('shows a mapped error, never the code or the raw message', () => {
-    const html = render(
-      fakeQuery({
-        status: 'error',
-        fetchStatus: 'idle',
-        error: new ApiClientError('INTERNAL_ERROR', 'Prisma P2002', 500),
-      }),
-    );
-
-    expect(html).toContain('role="alert"');
-    expect(html).toContain('Something went wrong on our side.');
-    expect(html).not.toContain('INTERNAL_ERROR');
-    expect(html).not.toContain('Prisma');
-  });
-
-  it('invites the user when the catalog is empty', () => {
-    const html = render(fakeQuery({ status: 'success', fetchStatus: 'idle', data: [] }));
-
-    expect(html).toContain('Your catalog is empty');
-    expect(html).not.toContain('<table');
-  });
-
-  it('lists garments as links with readable labels', () => {
-    const html = render(
-      fakeQuery({ status: 'success', fetchStatus: 'idle', data: [fakeGarment()] }),
-    );
-
-    expect(html).toContain('href="/catalog/g1"');
-    expect(html).toContain('Linen shirt');
-    expect(html).toContain('Casual');
-    expect(html).toContain('Ready');
-    expect(html).not.toContain('READY');
-    expect(html).not.toContain('role="status"');
-  });
-
-  it('keeps the data and says it is updating when a refresh is paused', () => {
-    const html = render(
-      fakeQuery({ status: 'success', fetchStatus: 'paused', data: [fakeGarment()] }),
-    );
-
-    expect(html).toContain('Linen shirt');
-    expect(html).toContain('Updating when you&#x27;re back online.');
-    expect(html).not.toContain('role="alert"');
+    for (const text of present) expect(html).toContain(text);
+    for (const text of absent) expect(html).not.toContain(text);
   });
 });

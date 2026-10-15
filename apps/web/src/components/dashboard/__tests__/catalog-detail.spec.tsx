@@ -4,65 +4,54 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { CatalogDetailView } from '../catalog-detail';
 import { fakeGarment, fakeQuery } from './fixtures';
+import type { QueryResultLike } from '@/lib/view-state';
 
-function render(query: ReturnType<typeof fakeQuery<GarmentResponse>>): string {
-  return renderToStaticMarkup(<CatalogDetailView query={query} online />);
-}
+type Row = [string, QueryResultLike<GarmentResponse>, string[], string[]];
 
 const loaded = { status: 'success', fetchStatus: 'idle' } as const;
+const failed = { status: 'error', fetchStatus: 'idle' } as const;
 
 describe('CatalogDetailView', () => {
-  it('shows a busy skeleton while loading', () => {
-    expect(render(fakeQuery({}))).toContain('aria-busy="true"');
-  });
-
-  it('says so when the garment does not exist', () => {
-    const html = render(
-      fakeQuery({
-        status: 'error',
-        fetchStatus: 'idle',
-        error: new ApiClientError('GARMENT_NOT_FOUND', 'x', 404),
-      }),
-    );
-
-    expect(html).toContain('We can&#x27;t find this piece');
-    expect(html).toContain('<h1');
-    expect(html).not.toContain('GARMENT_NOT_FOUND');
-  });
-
-  it('shows the offline message when paused with nothing cached', () => {
-    const html = render(fakeQuery({ fetchStatus: 'paused' }));
-
-    expect(html).toContain('You&#x27;re offline.');
-    expect(html).toContain('Try again');
-  });
-
-  it('shows a generic error for other failures', () => {
-    const html = render(
-      fakeQuery({ status: 'error', fetchStatus: 'idle', error: new TypeError('Failed to fetch') }),
-    );
-
-    expect(html).toContain('We can&#x27;t reach Séréndeva right now.');
-  });
-
-  it('shows the name, status, readable details and the photo with alt text', () => {
-    const html = render(
+  it.each<Row>([
+    ['loading', fakeQuery({}), ['aria-busy="true"'], []],
+    [
+      'not found',
+      fakeQuery({ ...failed, error: new ApiClientError('GARMENT_NOT_FOUND', 'x', 404) }),
+      ['We can&#x27;t find this piece', '<h1'],
+      ['GARMENT_NOT_FOUND'],
+    ],
+    ['offline', fakeQuery({ fetchStatus: 'paused' }), ['You&#x27;re offline.', 'Try again'], []],
+    [
+      'unreachable',
+      fakeQuery({ ...failed, error: new TypeError('Failed to fetch') }),
+      ['We can&#x27;t reach Séréndeva right now.'],
+      [],
+    ],
+    [
+      'ready with photo',
       fakeQuery({
         ...loaded,
-        data: fakeGarment({ processedImageUrl: 'https://cdn.example/signed.png' }),
+        data: fakeGarment({ processedImageUrl: 'https://cdn.example/a.png' }),
       }),
-    );
+      ['>Linen shirt</h1>', 'Ready', 'Casual', 'alt="Linen shirt"'],
+      ['READY'],
+    ],
+    [
+      'ready without name or photo',
+      fakeQuery({ ...loaded, data: fakeGarment({ name: null }) }),
+      ['Untitled garment'],
+      ['<img'],
+    ],
+    [
+      'stale',
+      fakeQuery({ ...loaded, fetchStatus: 'paused', data: fakeGarment() }),
+      ['Linen shirt', 'Updating when you&#x27;re back online.'],
+      ['role="alert"'],
+    ],
+  ])('%s', (_state, query, present, absent) => {
+    const html = renderToStaticMarkup(<CatalogDetailView query={query} online />);
 
-    expect(html).toMatch(/<h1[^>]*>Linen shirt<\/h1>/);
-    expect(html).toContain('Ready');
-    expect(html).toContain('Casual');
-    expect(html).toContain('alt="Linen shirt"');
-  });
-
-  it('falls back to a placeholder when there is no photo, and to a plain name when unnamed', () => {
-    const html = render(fakeQuery({ ...loaded, data: fakeGarment({ name: null }) }));
-
-    expect(html).toContain('Untitled garment');
-    expect(html).not.toContain('<img');
+    for (const text of present) expect(html).toContain(text);
+    for (const text of absent) expect(html).not.toContain(text);
   });
 });

@@ -96,4 +96,4 @@ Cut to keep the PR under the 2000-line cap (Task 6 shrank to the `<main id="main
 - Wordmark `lg` 1.5rem below 400 px (320 px nav fit): landing CSS, inferred not measured.
 - Landing copy: bento "Style Score" -> "Wardrobe at a Glance"; "Example suggestion:" visually-hidden prefix on the glass card: copy change that needs a visual check.
 - Skip link on the landing page and a shared inverse-focus helper in `globals.css`: only useful with the landing items above.
-
+- Removal of the now-dead portal CSS (`.card`, `.tableCard`, `.metric*`, `.table*`, `.status`, `.empty`, `.error` in `dashboard.module.css`): the views use the kit, but deleting the rules was Task 6 scope; kept in W1 to limit churn.
