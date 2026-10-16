@@ -55,9 +55,9 @@ export function wearSummary(wearCount: number): string {
   return wearCount === 1 ? 'Worn once' : `Worn ${wearCount} times`;
 }
 
-export function formatDate(iso: string | null): string {
-  if (!iso) return 'Never';
-  return new Date(iso).toLocaleDateString(undefined, {
+export function formatDate(value: string | Date | null): string {
+  if (!value) return 'Never';
+  return new Date(value).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
