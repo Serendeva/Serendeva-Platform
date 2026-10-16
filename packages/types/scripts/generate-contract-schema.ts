@@ -18,6 +18,8 @@ import {
   bodyMeasureResultSchema,
   avatarGenerateDataSchema,
   avatarGenerateResultSchema,
+  avatarRenderTryOnDataSchema,
+  avatarRenderTryOnResultSchema,
   outfitRecommendDataSchema,
   outfitRecommendResultSchema,
 } from '../src/contracts';
@@ -56,6 +58,8 @@ export function buildContractSchemaDocument(): ContractSchemaDocument {
       bodyMeasureResult: zodToJsonSchema(bodyMeasureResultSchema, JSON_SCHEMA_OPTIONS),
       avatarGenerateData: zodToJsonSchema(avatarGenerateDataSchema, JSON_SCHEMA_OPTIONS),
       avatarGenerateResult: zodToJsonSchema(avatarGenerateResultSchema, JSON_SCHEMA_OPTIONS),
+      avatarRenderTryOnData: zodToJsonSchema(avatarRenderTryOnDataSchema, JSON_SCHEMA_OPTIONS),
+      avatarRenderTryOnResult: zodToJsonSchema(avatarRenderTryOnResultSchema, JSON_SCHEMA_OPTIONS),
       outfitRecommendData: zodToJsonSchema(outfitRecommendDataSchema, JSON_SCHEMA_OPTIONS),
       outfitRecommendResult: zodToJsonSchema(outfitRecommendResultSchema, JSON_SCHEMA_OPTIONS),
       jobTypes: stringEnumSchema(Object.values(JOB_TYPES)),

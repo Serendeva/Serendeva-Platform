@@ -9,7 +9,7 @@ import { GARMENT_CATEGORY, GARMENT_STYLE, OCCASION, OUTFIT_SOURCE } from './enum
  * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
  * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
  */
-export const CONTRACT_VERSION = '1.0.0' as const;
+export const CONTRACT_VERSION = '1.1.0' as const;
 
 // ── Queues & job types (registry §2) ────────────────────────────────────────
 export const QUEUE_NAMES = {
@@ -27,6 +27,7 @@ export const JOB_TYPES = {
   GARMENT_GENERATE_3D: 'garment:generate-3d',
   BODY_MEASURE: 'body:measure',
   AVATAR_GENERATE: 'avatar:generate',
+  AVATAR_RENDER_TRY_ON: 'avatar:render-try-on',
   OUTFIT_RECOMMEND: 'outfit:recommend',
   CATALOG_PROCESS: 'catalog:process',
   // platform queue (never leaves the API)
@@ -111,6 +112,32 @@ export const avatarGenerateDataSchema = z.object({
 });
 export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
 
+export const avatarRenderTryOnDataSchema = z.object({
+  avatarId: z.string(),
+  avatarMeshKey: z.string(),
+  outfitId: z.string(),
+  items: z
+    .array(
+      z.object({
+        outfitItemId: z.string(),
+        garmentId: z.string().nullable(),
+        catalogItemId: z.string().nullable(),
+        category: z.nativeEnum(GARMENT_CATEGORY),
+        processedImageKey: z.string().nullable(),
+        meshKey: z.string().nullable(),
+        textureKey: z.string().nullable(),
+      }),
+    )
+    .min(1),
+  options: z
+    .object({
+      output: z.enum(['PREVIEW', 'SCENE', 'BOTH']).default('BOTH'),
+      pose: z.enum(['FRONT_STANDING', 'THREE_QUARTER_STANDING']).default('FRONT_STANDING'),
+    })
+    .default({ output: 'BOTH', pose: 'FRONT_STANDING' }),
+});
+export type AvatarRenderTryOnData = z.infer<typeof avatarRenderTryOnDataSchema>;
+
 export const outfitRecommendDataSchema = z.object({
   requestType: z.enum(['DAILY', 'EVENT']),
   date: z.string(),
@@ -192,6 +219,18 @@ export const avatarGenerateResultSchema = z.object({
   photosDeleted: z.boolean(),
 });
 export type AvatarGenerateResult = z.infer<typeof avatarGenerateResultSchema>;
+
+export const avatarRenderTryOnResultSchema = z.object({
+  avatarId: z.string(),
+  outfitId: z.string(),
+  previewKey: z.string(),
+  sceneKey: z.string().nullable(),
+  thumbnailKey: z.string().nullable(),
+  modelVersion: z.string(),
+  fileSizeBytes: z.number().int().positive(),
+  durationMs: z.number().int().nonnegative(),
+});
+export type AvatarRenderTryOnResult = z.infer<typeof avatarRenderTryOnResultSchema>;
 
 export const outfitRecommendResultSchema = z.object({
   outfits: z.array(

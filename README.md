@@ -4,7 +4,7 @@ AI-powered digital wardrobe & fashion intelligence platform. Digitize your close
 
 This repo (`serendeva-platform`) is the TypeScript monorepo: NestJS API, Next.js B2B web portal, Expo (prebuild) mobile app, and shared packages. The AI/Python worker and recommendation model live in a separate `serendeva-ai` repo.
 
-See [`AGENTS/`](./AGENTS) for full project docs (architecture, tech stack, security, API design, database schema, repository management). [`PROGRESS.md`](./PROGRESS.md) tracks what's actually built vs. planned.
+See [`AGENTS/`](./AGENTS) for full project docs (architecture, tech stack, security, API design, database schema, repository management). [`PROGRESS.md`](./PROGRESS.md) tracks what's actually built vs. planned, and [`docs/PULL_REQUEST_TRACKER.md`](./docs/PULL_REQUEST_TRACKER.md) records PR dates and ownership.
 
 ---
 

@@ -343,13 +343,32 @@ Render the avatar dressed in a specific outfit. This is heavy 3D work → **asyn
 
 ```json
 // Request
-{ "outfitId": "outfit_123" }
+{ "outfitId": "outfit_123", "output": "BOTH", "pose": "FRONT_STANDING" }
 
 // Response (202)
 { "success": true, "data": { "jobId": "job_abc123", "status": "QUEUED", "estimatedSeconds": 30 } }
 ```
 
-Result arrives via `job:completed` (or `GET /jobs/:jobId`) with a signed preview/scene URL. Previously rendered try-ons are returned from cache immediately with **200**.
+The API enqueues `avatar:render-try-on` on the `avatar` queue using the payload/result contract in `CONTRACTS_AND_EVENTS.md` §3.6. It must snapshot the current READY avatar mesh key and outfit items into the job payload; the worker never reads the database.
+
+Result arrives via `job:completed` (or `GET /jobs/:jobId`) with signed preview/scene URLs minted from the stored R2 keys. Previously rendered try-ons for the same user/avatar/outfit/content version are returned from cache immediately with **200**:
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "avatarId": "avt_123",
+    "outfitId": "outfit_123",
+    "previewUrl": "https://r2.serendeva.com/...",
+    "sceneUrl": "https://r2.serendeva.com/...",
+    "thumbnailUrl": "https://r2.serendeva.com/...",
+    "cached": true
+  }
+}
+```
+
+Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same avatar/outfit → `JOB_ALREADY_ACTIVE`.
 
 ### `DELETE /avatar`
 Delete current avatar.
@@ -583,13 +602,13 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
   "status": "COMPLETED",          // or "FAILED"
   "entityId": "gar_123",
   "result": {
-    "processedImageUrl": "garments/u_1/gar_123/processed.png",
+    "processedImageKey": "users/u_1/garments/gar_123/processed.png",
     "category": "TOP",
     "primaryColor": "#4A90D9",
-    "asset3DUrl": "garments/u_1/gar_123/model.glb"
+    "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.0.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.1.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)
@@ -678,6 +697,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AVATAR_NOT_READY` | 409 | Avatar still processing |
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
+| `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
 | `FILE_TOO_LARGE` | 400 | Upload exceeds max size |

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, QueueEvents } from 'bullmq';
-import { resultEnvelopeSchema, type QueueName } from '@serendeva/types';
+import { CONTRACT_VERSION, resultEnvelopeSchema, type QueueName } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
@@ -104,7 +104,7 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
     const job = await queue.getJob(jobId);
     if (!job) return;
     await this.jobResults.handle({
-      contractVersion: '1.0.0',
+      contractVersion: CONTRACT_VERSION,
       jobId,
       type: job.name,
       status: 'FAILED',
