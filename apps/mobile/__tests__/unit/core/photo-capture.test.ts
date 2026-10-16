@@ -161,3 +161,38 @@ describe('pickPhoto', () => {
     });
   });
 });
+
+describe('discardLocalFile', () => {
+  // Imported here so the module under test uses the jest.setup file-system mock.
+  const { discardLocalFile } = jest.requireActual<
+    typeof import('../../../src/core/capabilities/images/photoCapture')
+  >('../../../src/core/capabilities/images/photoCapture');
+  const { localFiles } = jest.requireActual<
+    typeof import('../../helpers/files')
+  >('../../helpers/files');
+
+  it('deletes a file the app made in its cache', () => {
+    localFiles().add('file:///cache/ImagePicker/abc.jpg');
+    discardLocalFile('file:///cache/ImagePicker/abc.jpg');
+    expect(localFiles().has('file:///cache/ImagePicker/abc.jpg')).toBe(false);
+  });
+
+  it('never touches a file outside the app cache, such as a photo in the library', () => {
+    localFiles().add('file:///DCIM/Camera/IMG_0001.jpg');
+    discardLocalFile('file:///DCIM/Camera/IMG_0001.jpg');
+    expect(localFiles().has('file:///DCIM/Camera/IMG_0001.jpg')).toBe(true);
+  });
+
+  it('removes the picker’s own copy once the upload-ready JPEG is made', async () => {
+    localFiles().add('file:///cache/ImagePicker/original.heic');
+    pickerReturns(1200, 900, 'file:///cache/ImagePicker/original.heic');
+    fakeManipulator(1200, 900);
+
+    await pickPhoto('library');
+
+    expect(localFiles().has('file:///cache/ImagePicker/original.heic')).toBe(
+      false,
+    );
+    expect(localFiles().has(PREPARED_URI)).toBe(true);
+  });
+});

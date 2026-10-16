@@ -1,5 +1,6 @@
 import { ImageManipulator } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
+import { localFiles } from './files';
 
 export const PREPARED_URI = 'file:///cache/prepared.jpg';
 
@@ -52,7 +53,16 @@ export function fakeManipulator(
   originalHeight: number,
 ): FakeManipulator {
   let size = { width: originalWidth, height: originalHeight };
-  const saveAsync = jest.fn(async () => ({ uri: PREPARED_URI, ...size }));
+  // Each save writes a real (fake) file, so tests can check it is deleted afterwards.
+  let saves = 0;
+  const saveAsync = jest.fn(async () => {
+    const uri =
+      saves++ === 0
+        ? PREPARED_URI
+        : PREPARED_URI.replace('.jpg', `-${saves}.jpg`);
+    localFiles().add(uri);
+    return { uri, ...size };
+  });
   const context: { resize: jest.Mock; renderAsync: jest.Mock } = {
     resize: jest.fn((next: { width: number; height: number }) => {
       size = next;

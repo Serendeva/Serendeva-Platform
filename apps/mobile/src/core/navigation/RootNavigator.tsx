@@ -9,6 +9,9 @@ import {
   bootstrapSession,
   useAuthStore,
 } from '../../features/auth/store/auth.store';
+import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
+import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
+import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
@@ -18,6 +21,10 @@ export type RootStackParamList = {
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
   AddClothing: undefined;
+  BodyScanIntro: undefined;
+  BodyScanCamera: undefined;
+  /** "Your avatar": status while being made, then the 3D view. */
+  BodyScanResult: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -47,6 +54,21 @@ export function RootNavigator() {
                 title: 'Item',
                 headerBackTitle: 'Wardrobe',
               }}
+            />
+            <Stack.Screen
+              name="BodyScanIntro"
+              component={BodyScanIntroScreen}
+              options={{ headerShown: true, title: 'Avatar' }}
+            />
+            <Stack.Screen
+              name="BodyScanCamera"
+              component={BodyScanCameraScreen}
+              options={{ headerShown: true, title: 'Body photos' }}
+            />
+            <Stack.Screen
+              name="BodyScanResult"
+              component={BodyScanResultScreen}
+              options={{ headerShown: true, title: 'Your avatar' }}
             />
             <Stack.Screen
               name="AddClothing"
