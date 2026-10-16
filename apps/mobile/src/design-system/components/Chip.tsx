@@ -27,7 +27,11 @@ export function Chip({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected }}
-      style={[styles.chip, selected && styles.selected]}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.selected,
+        pressed && styles.pressed,
+      ]}
     >
       <Text style={[styles.label, selected && styles.selectedLabel]}>
         {label}
@@ -56,6 +60,9 @@ const styles = StyleSheet.create({
   selected: {
     backgroundColor: colours.primary,
     borderColor: colours.primary,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   label: {
     color: colours.text,
