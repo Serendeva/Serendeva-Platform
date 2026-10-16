@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,10 +9,11 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { describeApiError, isApiError } from '../../../core/api/errors';
+import { isApiError } from '../../../core/api/errors';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Badge,
+  Button,
   EmptyState,
   Screen,
   colours,
@@ -20,8 +22,13 @@ import {
   typography,
 } from '../../../design-system';
 import { GarmentImage } from '../components/GarmentImage';
-import { useGarment, useToggleFavorite } from '../hooks/useWardrobe';
+import {
+  useDeleteGarment,
+  useGarment,
+  useToggleFavorite,
+} from '../hooks/useWardrobe';
 import type { Garment } from '../types';
+import { describeWardrobeError } from '../utils/errors';
 import {
   categoryLabel,
   formatDate,
@@ -64,6 +71,7 @@ function Fact({
 export function GarmentDetailScreen({ route, navigation }: Props) {
   const garment = useGarment(route.params.garmentId);
   const toggleFavorite = useToggleFavorite();
+  const deleteGarment = useDeleteGarment();
 
   if (garment.isPending) {
     return (
@@ -78,7 +86,9 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
     );
   }
 
-  if (garment.isError) {
+  // A failed background refresh (the item is polled while processing) keeps the last data;
+  // the error page is only for when there is nothing to show.
+  if (!garment.data) {
     const gone = isApiError(garment.error, 'GARMENT_NOT_FOUND');
     return (
       <Screen edges={['bottom']}>
@@ -87,7 +97,7 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
           message={
             gone
               ? 'It is no longer in your wardrobe.'
-              : describeApiError(garment.error)
+              : describeWardrobeError(garment.error)
           }
           actionLabel={gone ? 'Back to wardrobe' : 'Try again'}
           onAction={gone ? navigation.goBack : () => void garment.refetch()}
@@ -98,6 +108,24 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
 
   const item = garment.data;
   const notice = statusNotice(item);
+
+  const confirmRemove = () => {
+    Alert.alert(
+      `Remove ${garmentName(item)}?`,
+      'It will be deleted from your wardrobe, together with its photo.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () =>
+            deleteGarment.mutate(item.id, {
+              onSuccess: () => navigation.goBack(),
+            }),
+        },
+      ],
+    );
+  };
   const statusLabel = STATUS_LABELS[item.status];
 
   return (
@@ -142,9 +170,9 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
         </View>
 
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-        {toggleFavorite.isError ? (
+        {toggleFavorite.isError || deleteGarment.isError ? (
           <Text style={styles.error} accessibilityRole="alert">
-            {describeApiError(toggleFavorite.error)}
+            {describeWardrobeError(toggleFavorite.error ?? deleteGarment.error)}
           </Text>
         ) : null}
 
@@ -173,6 +201,13 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
             <Text style={styles.factText}>{formatDate(item.lastWornAt)}</Text>
           </Fact>
         </View>
+
+        <Button
+          title="Remove from wardrobe"
+          variant="secondary"
+          onPress={confirmRemove}
+          loading={deleteGarment.isPending}
+        />
       </ScrollView>
     </Screen>
   );

@@ -3,6 +3,7 @@ export { AddClothingScreen } from './screens/AddClothingScreen';
 export { GarmentDetailScreen } from './screens/GarmentDetailScreen';
 export {
   useAddGarment,
+  useDeleteGarment,
   useGarment,
   useGarments,
   useToggleFavorite,

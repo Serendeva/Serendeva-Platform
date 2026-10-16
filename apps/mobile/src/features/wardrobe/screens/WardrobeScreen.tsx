@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -10,7 +11,6 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { GarmentCategory } from '@serendeva/types';
-import { describeApiError } from '../../../core/api/errors';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
@@ -23,11 +23,11 @@ import {
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingCard } from '../components/ClothingCard';
-import { MockStateSwitcher } from '../components/MockStateSwitcher';
 import { ViewToggle } from '../components/ViewToggle';
 import { WardrobeSkeleton } from '../components/WardrobeSkeleton';
 import { useGarments, useWardrobeStats } from '../hooks/useWardrobe';
 import type { Garment, WardrobeLayout } from '../types';
+import { describeWardrobeError } from '../utils/errors';
 import { CATEGORY_LABELS } from '../utils/labels';
 
 const GRID_COLUMNS = 2;
@@ -71,18 +71,22 @@ export function WardrobeScreen() {
   const renderContent = () => {
     if (garments.isPending) return <WardrobeSkeleton layout={layout} />;
 
-    if (garments.isError) {
+    // Only when there is nothing to show: a failed next page or background refresh keeps
+    // `isError` set alongside the items already loaded, and those must stay on screen.
+    if (!garments.data) {
       return (
         <EmptyState
           title="Couldn’t load your wardrobe"
-          message={describeApiError(garments.error)}
+          message={describeWardrobeError(garments.error)}
           actionLabel="Try again"
           onAction={() => void refresh()}
         />
       );
     }
 
-    if (garments.data.length === 0) {
+    const items = garments.data.pages.flatMap(page => page.items);
+
+    if (items.length === 0) {
       if (favoritesOnly) {
         return (
           <EmptyState
@@ -116,7 +120,8 @@ export function WardrobeScreen() {
       <FlatList
         // FlatList cannot change its column count in place; a new key remounts it.
         key={layout}
-        data={garments.data}
+        testID="wardrobe-list"
+        data={items}
         keyExtractor={garment => garment.id}
         numColumns={isGrid ? GRID_COLUMNS : 1}
         columnWrapperStyle={isGrid ? styles.gridRow : undefined}
@@ -130,6 +135,31 @@ export function WardrobeScreen() {
             />
           </View>
         )}
+        // Load the next page a screen-height before the end, so scrolling rarely waits.
+        onEndReachedThreshold={1}
+        onEndReached={() => {
+          if (garments.hasNextPage && !garments.isFetchingNextPage) {
+            void garments.fetchNextPage();
+          }
+        }}
+        ListFooterComponent={
+          garments.isFetchingNextPage ? (
+            <ActivityIndicator
+              color={colours.primary}
+              accessibilityLabel="Loading more"
+              style={styles.footer}
+            />
+          ) : garments.isFetchNextPageError ? (
+            <View style={styles.footer}>
+              <Button
+                title="Couldn’t load more — try again"
+                variant="secondary"
+                size="sm"
+                onPress={() => void garments.fetchNextPage()}
+              />
+            </View>
+          ) : null
+        }
         refreshControl={
           <RefreshControl
             refreshing={pulling}
@@ -156,8 +186,6 @@ export function WardrobeScreen() {
         </View>
         <Button title="Add" size="sm" onPress={addClothing} />
       </View>
-
-      {__DEV__ ? <MockStateSwitcher /> : null}
 
       <View style={styles.filters}>
         <CategoryFilter
@@ -218,5 +246,8 @@ const styles = StyleSheet.create({
   },
   gridRow: {
     gap: GRID_GAP,
+  },
+  footer: {
+    paddingVertical: spacing.lg,
   },
 });

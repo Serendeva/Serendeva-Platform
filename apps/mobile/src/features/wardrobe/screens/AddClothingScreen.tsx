@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,7 +15,12 @@ import {
   type GarmentCategory,
   type GarmentStyle,
 } from '@serendeva/types';
-import { describeApiError } from '../../../core/api/errors';
+import {
+  PhotoError,
+  pickPhoto,
+  type PhotoSource,
+  type PreparedPhoto,
+} from '../../../core/capabilities/images/photoCapture';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
@@ -26,6 +33,7 @@ import {
   typography,
 } from '../../../design-system';
 import { useAddGarment } from '../hooks/useWardrobe';
+import { describeWardrobeError } from '../utils/errors';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -35,7 +43,12 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddClothing'>;
 
+const NAME_MAX = 120;
+
 export function AddClothingScreen({ navigation }: Props) {
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
+  const [photoProblem, setPhotoProblem] = useState<unknown>(null);
+  const [preparing, setPreparing] = useState(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string>();
   // null = leave it to be detected from the photo.
@@ -43,24 +56,39 @@ export function AddClothingScreen({ navigation }: Props) {
   const [style, setStyle] = useState<GarmentStyle | null>(null);
   const addGarment = useAddGarment();
 
+  const choosePhoto = async (source: PhotoSource) => {
+    setPhotoProblem(null);
+    setPreparing(true);
+    try {
+      const picked = await pickPhoto(source);
+      if (picked) setPhoto(picked); // null = cancelled: keep whatever was there
+    } catch (err) {
+      setPhotoProblem(err);
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   const submit = () => {
     if (addGarment.isPending) return;
+    if (!photo) {
+      setPhotoProblem(new Error('photo required'));
+      return;
+    }
     // The same rules the API applies to these fields.
+    const trimmed = name.trim();
     const parsed = createGarmentSchema.safeParse({
-      name: name.trim(),
+      ...(trimmed && { name: trimmed }),
       ...(category && { category }),
       ...(style && { style }),
     });
-    if (!parsed.success || !parsed.data.name) {
-      setNameError(
-        name.trim().length > 120
-          ? 'Keep the name under 120 characters.'
-          : 'Give the item a name.',
-      );
+    if (!parsed.success) {
+      setNameError(`Keep the name under ${NAME_MAX} characters.`);
       return;
     }
     addGarment.mutate(
       {
+        photo,
         name: parsed.data.name,
         category: parsed.data.category,
         style: parsed.data.style,
@@ -68,6 +96,16 @@ export function AddClothingScreen({ navigation }: Props) {
       { onSuccess: () => navigation.goBack() },
     );
   };
+
+  const permissionDenied =
+    photoProblem instanceof PhotoError &&
+    photoProblem.reason === 'permission_denied';
+  const photoMessage =
+    photoProblem === null
+      ? null
+      : photoProblem instanceof PhotoError
+        ? describeWardrobeError(photoProblem)
+        : 'Add a photo of the item first.';
 
   return (
     <Screen edges={['bottom']}>
@@ -79,16 +117,58 @@ export function AddClothingScreen({ navigation }: Props) {
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.photo}>
-            <Text style={styles.photoTitle}>Photo</Text>
-            <Text style={styles.photoNote}>
-              Taking or choosing a photo is connected when the wardrobe is wired
-              to the server.
-            </Text>
+          <View style={[styles.photo, photoMessage ? styles.photoError : null]}>
+            {photo ? (
+              <Image
+                source={{ uri: photo.uri }}
+                style={styles.preview}
+                resizeMode="cover"
+                accessibilityLabel="Selected photo"
+              />
+            ) : (
+              <Text style={styles.photoHint}>
+                Photograph the item flat or on a hanger, in good light.
+              </Text>
+            )}
+            <View style={styles.photoActions}>
+              <View style={styles.flex}>
+                <Button
+                  title={photo ? 'Retake' : 'Take photo'}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => void choosePhoto('camera')}
+                  disabled={preparing || addGarment.isPending}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Button
+                  title={photo ? 'Choose another' : 'Choose photo'}
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => void choosePhoto('library')}
+                  disabled={preparing || addGarment.isPending}
+                />
+              </View>
+            </View>
           </View>
+          {photoMessage ? (
+            <View style={styles.photoMessage}>
+              <Text style={styles.error} accessibilityRole="alert">
+                {photoMessage}
+              </Text>
+              {permissionDenied ? (
+                <Button
+                  title="Open Settings"
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => void Linking.openSettings()}
+                />
+              ) : null}
+            </View>
+          ) : null}
 
           <Input
-            label="Name"
+            label="Name (optional)"
             value={name}
             onChangeText={text => {
               setName(text);
@@ -97,6 +177,7 @@ export function AddClothingScreen({ navigation }: Props) {
             error={nameError}
             placeholder="e.g. Blue Oxford Shirt"
             autoCapitalize="words"
+            maxLength={NAME_MAX + 1}
             returnKeyType="done"
           />
 
@@ -136,14 +217,14 @@ export function AddClothingScreen({ navigation }: Props) {
 
           {addGarment.isError ? (
             <Text style={styles.error} accessibilityRole="alert">
-              {describeApiError(addGarment.error)}
+              {describeWardrobeError(addGarment.error)}
             </Text>
           ) : null}
 
           <Button
             title="Add to wardrobe"
             onPress={submit}
-            loading={addGarment.isPending}
+            loading={addGarment.isPending || preparing}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -160,25 +241,34 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
   },
   photo: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    minHeight: 160,
-    padding: spacing.lg,
+    gap: spacing.md,
+    padding: spacing.md,
     borderRadius: radii.md,
     borderWidth: 1,
     borderStyle: 'dashed',
     borderColor: colours.border,
   },
-  photoTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
+  photoError: {
+    borderColor: colours.error,
   },
-  photoNote: {
-    ...typography.caption,
+  preview: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radii.md,
+  },
+  photoHint: {
+    ...typography.body,
     color: colours.textSecondary,
     textAlign: 'center',
+    paddingVertical: spacing.xl,
+  },
+  photoActions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  photoMessage: {
+    gap: spacing.sm,
+    marginTop: -spacing.sm,
   },
   group: {
     gap: spacing.sm,

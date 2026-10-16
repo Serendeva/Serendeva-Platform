@@ -37,11 +37,23 @@ export interface GarmentFilter {
 /** `GET /wardrobe/stats` — what the category tabs need for their counts. */
 export interface WardrobeStats {
   readonly totalCount: number;
-  readonly byCategory: Readonly<Partial<Record<GarmentCategory, number>>>;
+  /** Keyed by category, plus `UNCATEGORIZED` for garments the AI has not classified yet. */
+  readonly byCategory: Readonly<
+    Partial<Record<GarmentCategory | 'UNCATEGORIZED', number>>
+  >;
+}
+
+/** The photo part of an upload: a local file the runtime streams as multipart. */
+export interface GarmentPhoto {
+  readonly uri: string;
+  readonly mimeType: string;
+  readonly fileName: string;
 }
 
 export interface NewGarment {
-  readonly name: string;
+  readonly photo: GarmentPhoto;
+  /** Optional: the API accepts a garment with no name, and it shows as "Untitled item". */
+  readonly name?: string;
   /** Omitted when the user leaves it to be detected from the photo. */
   readonly category?: GarmentCategory;
   readonly style?: GarmentStyle;
