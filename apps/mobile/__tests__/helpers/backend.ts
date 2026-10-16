@@ -1,3 +1,4 @@
+import type { AvatarResponse } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
@@ -126,11 +127,27 @@ export function seedGarments(): Garment[] {
  * wardrobe endpoints with the real envelope, pagination and status codes, records every
  * request, and can be told to fail or stall a route.
  */
+export const READY_AVATAR: AvatarResponse = {
+  id: 'av_1',
+  status: 'READY',
+  meshUrl:
+    'https://r2.example.test/users/usr_1/avatar/av_1/model.glb?X-Amz-Signature=abc',
+  thumbnailUrl:
+    'https://r2.example.test/users/usr_1/avatar/av_1/thumb.webp?X-Amz-Signature=abc',
+  polyCount: 15000,
+  processedAt: '2026-10-16T09:00:00.000Z',
+};
+
 export function fakeBackend(
   fetchMock: FetchMock,
   garments: Garment[] = seedGarments(),
+  avatar: AvatarResponse | null = null,
 ) {
-  const state = { garments: [...garments], nextId: 1 };
+  const state: {
+    garments: Garment[];
+    nextId: number;
+    avatar: AvatarResponse | null;
+  } = { garments: [...garments], nextId: 1, avatar };
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
 
@@ -146,6 +163,41 @@ export function fakeBackend(
   ): FakeResponse {
     if (method === 'POST' && path === '/auth/refresh') {
       return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
+    }
+    if (path === '/avatar') {
+      if (method === 'GET') {
+        return state.avatar
+          ? ok(state.avatar)
+          : fail(404, 'AVATAR_NOT_FOUND', "Avatar doesn't exist.");
+      }
+      if (method === 'POST') {
+        const form = body as { get(name: string): unknown };
+        if (!form.get('frontPhoto')) {
+          return fail(400, 'VALIDATION_ERROR', 'frontPhoto is required');
+        }
+        if (
+          state.avatar &&
+          ['PENDING', 'GENERATING'].includes(state.avatar.status)
+        ) {
+          return fail(409, 'AVATAR_NOT_READY', 'Avatar still processing.');
+        }
+        state.avatar = {
+          id: state.avatar?.id ?? 'av_1',
+          status: 'GENERATING',
+          meshUrl: null,
+          thumbnailUrl: null,
+          polyCount: null,
+          processedAt: null,
+        };
+        return respond(202, { success: true, data: state.avatar });
+      }
+      if (method === 'DELETE') {
+        if (!state.avatar) {
+          return fail(404, 'AVATAR_NOT_FOUND', "Avatar doesn't exist.");
+        }
+        state.avatar = null;
+        return respond(204);
+      }
     }
     if (method === 'GET' && path === '/wardrobe/stats') {
       const byCategory: Record<string, number> = {};

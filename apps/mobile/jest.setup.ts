@@ -52,6 +52,31 @@ class TestFormData {
 }
 global.FormData = TestFormData as unknown as typeof FormData;
 
+// The 3D scene needs a GPU (expo-gl), which Jest does not have. Its stand-in renders a plain
+// view naming the model it was given and reports itself ready, as the real one does once the
+// model is placed; everything around it (download, gestures, states) runs for real.
+jest.mock(
+  './src/features/body-scan/presentation/components/AvatarScene',
+  () => {
+    const { createElement, useEffect } = jest.requireActual('react');
+    const { View } = jest.requireActual('react-native');
+    return {
+      AvatarScene: ({
+        modelUri,
+        onReady,
+      }: {
+        modelUri: string;
+        onReady?: () => void;
+      }) => {
+        useEffect(() => onReady?.(), [onReady]);
+        return createElement(View, {
+          accessibilityLabel: `3D scene: ${modelUri}`,
+        });
+      },
+    };
+  },
+);
+
 // Native photo picker and resizer. Tests that add a photo set what they return.
 jest.mock('expo-image-picker', () => ({
   getCameraPermissionsAsync: jest.fn(),
@@ -64,8 +89,66 @@ jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn() },
 }));
 
+// File system: an in-memory set of files under a fake cache directory, so tests can check
+// what was downloaded and that body photos were deleted.
+const mockFiles = new Set<string>();
+jest.mock('expo-file-system', () => {
+  const cache = { uri: 'file:///cache/' };
+  const join = (parts: (string | { uri: string })[]): string =>
+    parts
+      .map((part, i) => {
+        const raw = typeof part === 'string' ? part : part.uri;
+        return i === 0
+          ? raw.replace(/\/+$/, '')
+          : raw.replace(/^\/+|\/+$/g, '');
+      })
+      .join('/');
+  class MockFile {
+    readonly uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get exists(): boolean {
+      return mockFiles.has(this.uri);
+    }
+    delete(): void {
+      mockFiles.delete(this.uri);
+    }
+    static downloadFileAsync = jest.fn(
+      async (_url: string, destination: MockFile) => {
+        mockFiles.add(destination.uri);
+        return destination;
+      },
+    );
+  }
+  class MockDirectory {
+    readonly uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = `${join(parts)}/`;
+    }
+    get exists(): boolean {
+      return true;
+    }
+    create(): void {}
+    list(): MockFile[] {
+      return [...mockFiles]
+        .filter(
+          uri =>
+            uri.startsWith(this.uri) &&
+            !uri.slice(this.uri.length).includes('/'),
+        )
+        .map(uri => new MockFile(uri));
+    }
+  }
+  return { File: MockFile, Directory: MockDirectory, Paths: { cache } };
+});
+
+/** Test access to the fake file system's contents (see __tests__/helpers/files.ts). */
+(global as unknown as { mockFiles: Set<string> }).mockFiles = mockFiles;
+
 beforeEach(() => {
   mockSecureItems.clear();
+  mockFiles.clear();
 });
 
 // Unmount first, THEN empty the cache. The other way round, screens still on screen
