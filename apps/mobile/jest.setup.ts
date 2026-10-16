@@ -77,6 +77,60 @@ jest.mock(
   },
 );
 
+// Socket.io: no server exists in tests (or yet, in the API). Each io() call returns a fake
+// socket that a test drives as the server would — accept, refuse, emit — through
+// __tests__/helpers/socket.ts.
+const mockSockets: unknown[] = [];
+jest.mock('socket.io-client', () => {
+  type MockHandler = (...args: unknown[]) => void;
+  class FakeSocket {
+    readonly handlers = new Map<string, Set<MockHandler>>();
+    connected = false;
+    active = false;
+    connectCalls = 0;
+    readonly url: string;
+    readonly options: Record<string, unknown>;
+    constructor(mockUrl: string, mockOptions: Record<string, unknown>) {
+      this.url = mockUrl;
+      this.options = mockOptions;
+    }
+    on(event: string, handler: MockHandler): this {
+      const set = this.handlers.get(event) ?? new Set<MockHandler>();
+      set.add(handler);
+      this.handlers.set(event, set);
+      return this;
+    }
+    removeAllListeners(): this {
+      this.handlers.clear();
+      return this;
+    }
+    connect(): this {
+      this.active = true;
+      this.connectCalls += 1;
+      return this;
+    }
+    disconnect(): this {
+      const wasConnected = this.connected;
+      this.connected = false;
+      this.active = false;
+      if (wasConnected) this.fire('disconnect', 'io client disconnect');
+      return this;
+    }
+    fire(event: string, ...args: unknown[]): void {
+      for (const handler of [...(this.handlers.get(event) ?? [])])
+        handler(...args);
+    }
+  }
+  return {
+    io: jest.fn((mockUrl: string, mockOptions: Record<string, unknown>) => {
+      const socket = new FakeSocket(mockUrl, mockOptions);
+      mockSockets.push(socket);
+      return socket;
+    }),
+  };
+});
+(global as unknown as { mockSockets: unknown[] }).mockSockets = mockSockets;
+
 // Native photo picker and resizer. Tests that add a photo set what they return.
 jest.mock('expo-image-picker', () => ({
   getCameraPermissionsAsync: jest.fn(),
@@ -149,6 +203,7 @@ jest.mock('expo-file-system', () => {
 beforeEach(() => {
   mockSecureItems.clear();
   mockFiles.clear();
+  mockSockets.length = 0;
 });
 
 // Unmount first, THEN empty the cache. The other way round, screens still on screen
@@ -156,4 +211,10 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   queryClient.clear();
+  // Banners belong to the test that raised them.
+  jest
+    .requireActual<
+      typeof import('./src/core/capabilities/notifications/inAppNotifications')
+    >('./src/core/capabilities/notifications/inAppNotifications')
+    .clearNotifications();
 });
