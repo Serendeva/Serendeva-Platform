@@ -6,14 +6,15 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import type { Page } from '../../../core/api/client';
+import { pollInterval } from '../../../core/infrastructure/realtime/realtimeClient';
 import { wardrobeApi } from '../api/wardrobe.api';
 import type { Garment, GarmentFilter, NewGarment } from '../types';
 
 const statsKey = [...queryKeys.wardrobe.all(), 'stats'] as const;
 
 /**
- * How often to re-check while a photo is still being analysed. The AI worker usually takes
- * seconds to a minute; push updates over WebSocket replace this polling in weeks 9-10.
+ * How often to re-check while a photo is still being analysed (the AI worker usually takes
+ * seconds to a minute) when no live connection is up to announce it.
  */
 export const PROCESSING_POLL_MS = 5_000;
 
@@ -21,11 +22,16 @@ export function isInProgress(garment: Pick<Garment, 'status'>): boolean {
   return garment.status === 'UPLOADING' || garment.status === 'PROCESSING';
 }
 
-/** Poll while anything shown is still in progress; stop as soon as nothing is. */
+/**
+ * Poll while anything shown is still in progress; stop as soon as nothing is. Slower while
+ * live updates are connected, since a `job:completed` event refreshes the wardrobe anyway.
+ */
 export function pollWhileProcessing(
   garments: readonly Pick<Garment, 'status'>[] | undefined,
 ): number | false {
-  return garments?.some(isInProgress) ? PROCESSING_POLL_MS : false;
+  return garments?.some(isInProgress)
+    ? pollInterval(PROCESSING_POLL_MS)
+    : false;
 }
 
 function nextPage(last: Page<Garment>): number | undefined {

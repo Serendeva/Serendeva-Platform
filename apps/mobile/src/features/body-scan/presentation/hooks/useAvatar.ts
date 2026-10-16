@@ -1,6 +1,7 @@
 import { queryKeys } from '@serendeva/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { discardLocalFile } from '../../../../core/capabilities/images/photoCapture';
+import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { AvatarRepositoryImpl } from '../../data/repositories/AvatarRepositoryImpl';
 import {
   isGenerating,
@@ -28,7 +29,9 @@ export function useAvatar() {
     queryFn: ({ signal }) => repository.get(signal),
     refetchInterval: query => {
       const avatar = query.state.data;
-      return avatar && isGenerating(avatar) ? AVATAR_POLL_MS : false;
+      return avatar && isGenerating(avatar)
+        ? pollInterval(AVATAR_POLL_MS)
+        : false;
     },
   });
 }
