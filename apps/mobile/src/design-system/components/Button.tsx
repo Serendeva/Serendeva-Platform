@@ -18,6 +18,8 @@ interface ButtonProps {
   readonly loading?: boolean;
   /** `sm` for a button that sits inside a header or toolbar. */
   readonly size?: 'md' | 'sm';
+  /** What a screen reader says, when the visible title alone is ambiguous on the screen. */
+  readonly accessibilityLabel?: string;
   readonly children?: ReactNode;
 }
 
@@ -28,6 +30,7 @@ export function Button({
   disabled,
   loading,
   size = 'md',
+  accessibilityLabel,
 }: ButtonProps) {
   const isSecondary = variant === 'secondary';
   const inactive = disabled || loading;
@@ -37,7 +40,7 @@ export function Button({
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{
         disabled: Boolean(inactive),
         busy: Boolean(loading),

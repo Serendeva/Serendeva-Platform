@@ -7,4 +7,12 @@ module.exports = defineConfig([
   {
     ignores: ['dist/*', 'ios/*', 'android/*', '.expo/*'],
   },
+  {
+    // react-three-fiber scenes: JSX like <primitive object> and <directionalLight intensity>
+    // describes three.js objects, not DOM elements, so this DOM-attribute rule does not apply.
+    files: ['src/**/*Scene.tsx'],
+    rules: {
+      'react/no-unknown-property': 'off',
+    },
+  },
 ]);
