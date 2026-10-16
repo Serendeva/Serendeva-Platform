@@ -1,7 +1,12 @@
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Constants from 'expo-constants';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
   Screen,
+  ScreenHeader,
   colours,
   radii,
   spacing,
@@ -13,11 +18,54 @@ import {
   useLogout,
   useResendVerification,
 } from '../../auth';
+import { useAvatar } from '../../body-scan';
+import { useWardrobeStats } from '../../wardrobe';
+import { StatsRow, type Stat } from '../components/StatsRow';
+
+const AVATAR_LABELS = {
+  READY: 'Ready',
+  GENERATING: 'Making',
+  PENDING: 'Making',
+  FAILED: 'Failed',
+} as const;
 
 export function ProfileScreen() {
   const { user } = useAuth();
   const logout = useLogout();
   const resend = useResendVerification();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const wardrobeStats = useWardrobeStats();
+  const avatar = useAvatar();
+
+  const categories = wardrobeStats.data
+    ? Object.keys(wardrobeStats.data.byCategory).filter(
+        key => key !== 'UNCATEGORIZED',
+      ).length
+    : null;
+  const avatarValue =
+    avatar.data === undefined
+      ? null
+      : avatar.data === null
+        ? 'None'
+        : AVATAR_LABELS[avatar.data.status];
+  const stats: Stat[] = [
+    {
+      label: 'Items',
+      value: wardrobeStats.data ? String(wardrobeStats.data.totalCount) : null,
+    },
+    {
+      label: 'Categories',
+      value: categories === null ? null : String(categories),
+    },
+    {
+      label: 'Avatar',
+      value: avatarValue,
+      onPress: () =>
+        navigation.navigate(avatar.data ? 'BodyScanResult' : 'BodyScanIntro'),
+    },
+  ];
+  const version = Constants.expoConfig?.version;
 
   const confirmSignOut = () => {
     Alert.alert(
@@ -36,13 +84,16 @@ export function ProfileScreen() {
 
   return (
     <Screen edges={['top']}>
-      <View style={styles.content}>
-        <View>
-          <Text style={styles.name} accessibilityRole="header">
-            {user ? `${user.firstName} ${user.lastName}` : 'Your profile'}
+      <ScreenHeader title="Profile" />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.account}>
+          <Text style={styles.name}>
+            {user ? `${user.firstName} ${user.lastName}` : 'Your account'}
           </Text>
           {user ? <Text style={styles.email}>{user.email}</Text> : null}
         </View>
+
+        <StatsRow stats={stats} />
 
         {user && !user.isVerified ? (
           <View style={styles.notice}>
@@ -67,23 +118,32 @@ export function ProfileScreen() {
           </View>
         ) : null}
 
-        <View style={styles.spacer} />
         <Button
           title="Sign out"
           variant="secondary"
           onPress={confirmSignOut}
           loading={logout.isPending}
         />
-      </View>
+        {version ? (
+          <Text style={styles.version}>Séréndeva {version}</Text>
+        ) : null}
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    flex: 1,
     padding: spacing.lg,
     gap: spacing.lg,
+  },
+  account: {
+    gap: spacing.xs,
+  },
+  version: {
+    ...typography.caption,
+    color: colours.textSecondary,
+    textAlign: 'center',
   },
   name: {
     ...typography.h2,
@@ -114,8 +174,5 @@ const styles = StyleSheet.create({
   noticeError: {
     ...typography.caption,
     color: colours.error,
-  },
-  spacer: {
-    flex: 1,
   },
 });
