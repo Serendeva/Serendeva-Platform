@@ -5,27 +5,46 @@ import { radii } from '../tokens/radii';
 
 interface BadgeProps {
   readonly label: string;
+  /** `primary` draws attention; `neutral` labels quietly; `error` flags a problem. */
+  readonly tone?: 'primary' | 'neutral' | 'error';
 }
 
-export function Badge({ label }: BadgeProps) {
+export function Badge({ label, tone = 'primary' }: BadgeProps) {
   return (
-    <View style={styles.badge}>
-      <Text style={styles.text}>{label}</Text>
+    <View style={[styles.badge, styles[tone]]}>
+      <Text style={[styles.text, tone !== 'primary' && styles.textOnDark]}>
+        {label}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
-    backgroundColor: colours.primary,
     borderRadius: radii.full,
     paddingVertical: spacing.xs / 2,
     paddingHorizontal: spacing.sm,
     alignSelf: 'flex-start',
+    borderWidth: 1,
+  },
+  primary: {
+    backgroundColor: colours.primary,
+    borderColor: colours.primary,
+  },
+  neutral: {
+    backgroundColor: colours.surface,
+    borderColor: colours.border,
+  },
+  error: {
+    backgroundColor: colours.surface,
+    borderColor: colours.error,
   },
   text: {
-    color: colours.text,
+    color: colours.onPrimary,
     fontSize: 12,
     fontWeight: '600',
+  },
+  textOnDark: {
+    color: colours.text,
   },
 });
