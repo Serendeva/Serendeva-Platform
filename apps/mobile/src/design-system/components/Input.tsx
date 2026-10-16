@@ -1,42 +1,115 @@
-import { TextInput, StyleSheet } from 'react-native';
+import { useState, type Ref } from 'react';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  type TextInputProps,
+} from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { typography } from '../tokens/typography';
 
-interface InputProps {
+interface InputProps extends Omit<TextInputProps, 'style'> {
   readonly value: string;
   readonly onChangeText: (text: string) => void;
-  readonly placeholder?: string;
-  readonly secureTextEntry?: boolean;
+  /** Shown above the field and announced as its accessible name. */
+  readonly label?: string;
+  /** Shown below the field; also turns its border red. */
+  readonly error?: string;
+  readonly ref?: Ref<TextInput>;
 }
 
 export function Input({
-  value,
-  onChangeText,
-  placeholder,
+  label,
+  error,
   secureTextEntry,
+  ref,
+  ...textInputProps
 }: InputProps) {
+  // Password fields start hidden and can be revealed, so a typo is fixable without retyping.
+  const [revealed, setRevealed] = useState(false);
+
   return (
-    <TextInput
-      value={value}
-      onChangeText={onChangeText}
-      placeholder={placeholder}
-      secureTextEntry={secureTextEntry}
-      placeholderTextColor={colours.textSecondary}
-      style={styles.input}
-    />
+    <View style={styles.field}>
+      {label ? <Text style={styles.label}>{label}</Text> : null}
+      <View style={[styles.box, error ? styles.boxError : null]}>
+        <TextInput
+          ref={ref}
+          accessibilityLabel={label}
+          placeholderTextColor={colours.textSecondary}
+          {...textInputProps}
+          secureTextEntry={secureTextEntry && !revealed}
+          style={styles.input}
+        />
+        {secureTextEntry ? (
+          <Pressable
+            onPress={() => setRevealed(current => !current)}
+            accessibilityRole="button"
+            accessibilityLabel={
+              revealed
+                ? `Hide ${label ?? 'password'}`
+                : `Show ${label ?? 'password'}`
+            }
+            hitSlop={spacing.sm}
+            style={styles.toggle}
+          >
+            <Text style={styles.toggleText}>{revealed ? 'Hide' : 'Show'}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {error ? (
+        <Text
+          style={styles.error}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
+          {error}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  input: {
+  field: {
+    gap: spacing.xs,
+  },
+  label: {
+    ...typography.caption,
+    color: colours.textSecondary,
+  },
+  box: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: colours.surface,
-    color: colours.text,
     borderWidth: 1,
     borderColor: colours.border,
     borderRadius: radii.md,
+  },
+  boxError: {
+    borderColor: colours.error,
+  },
+  input: {
+    flex: 1,
+    color: colours.text,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
     fontSize: 16,
+    minHeight: 48,
+  },
+  toggle: {
+    paddingHorizontal: spacing.md,
+  },
+  toggleText: {
+    color: colours.primary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  error: {
+    ...typography.caption,
+    color: colours.error,
   },
 });

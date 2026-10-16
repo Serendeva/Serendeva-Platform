@@ -1,7 +1,28 @@
+import type { AuthResponse, LoginInput, RegisterInput } from '@serendeva/types';
 import { api } from '../../../core/api/client';
 
+export interface TokenPair {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+}
+
+/**
+ * Auth endpoints (API_DESIGN.md §2). All but `resendVerification` are called without a bearer
+ * token; mobile passes the refresh token in the request body (web uses a cookie instead).
+ */
 export const authApi = {
-  login: (email: string, password: string) =>
-    api.post('/auth/login', { email, password }),
-  register: (data: unknown) => api.post('/auth/register', data),
+  login: (input: LoginInput): Promise<AuthResponse> =>
+    api.post<AuthResponse>('/auth/login', input, { auth: false }),
+
+  register: (input: RegisterInput): Promise<AuthResponse> =>
+    api.post<AuthResponse>('/auth/register', input, { auth: false }),
+
+  refresh: (refreshToken: string): Promise<TokenPair> =>
+    api.post<TokenPair>('/auth/refresh', { refreshToken }, { auth: false }),
+
+  logout: (refreshToken: string): Promise<void> =>
+    api.post<void>('/auth/logout', { refreshToken }, { auth: false }),
+
+  resendVerification: (): Promise<void> =>
+    api.post<void>('/auth/resend-verification'),
 };

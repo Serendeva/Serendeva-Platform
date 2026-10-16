@@ -11,8 +11,10 @@ const envConfig: Record<
   development: {
     suffix: '.dev',
     name: 'Séréndeva Dev',
-    // Android emulator reaches host localhost via 10.0.2.2
-    apiBaseUrl: 'http://localhost:3000',
+    // The API's default dev port (apps/api PORT=3001). env.ts appends /api/v1 and swaps
+    // localhost for 10.0.2.2 on the Android emulator; a physical device needs
+    // EXPO_PUBLIC_API_URL instead (see .env.example).
+    apiBaseUrl: 'http://localhost:3001',
   },
   staging: {
     suffix: '.staging',
@@ -45,6 +47,7 @@ const config: ExpoConfig = {
   },
   plugins: [
     'expo-dev-client',
+    'expo-secure-store',
     // Add capability plugins as native modules land, e.g.:
     // ['expo-camera', { cameraPermission: 'Séréndeva uses the camera to capture garments and body scans.' }],
     // 'expo-updates',
