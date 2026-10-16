@@ -2,7 +2,9 @@ import { render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import App from '../../App';
 import { resetAuthForTests } from '../../src/features/auth/store/auth.store';
-import { mockFetch, ok, type FetchMock } from './http';
+import type { Garment } from '../../src/features/wardrobe/types';
+import { fakeBackend, type FakeBackend } from './backend';
+import { mockFetch } from './http';
 
 export const TEST_USER = {
   id: 'usr_1',
@@ -14,11 +16,15 @@ export const TEST_USER = {
 };
 
 /**
- * Launches the real App as a returning, signed-in user and waits for the first screen
- * (the wardrobe). Only the session refresh is answered; a test that expects other requests
- * adds its own handling to the returned fetch mock.
+ * Launches the real App as a returning, signed-in user against a fake backend, and waits
+ * for the first screen (the wardrobe). `prepare` runs before launch, e.g. to make a route fail.
  */
-export async function renderSignedInApp(): Promise<FetchMock> {
+export async function renderSignedInApp(
+  options: {
+    garments?: Garment[];
+    prepare?: (backend: FakeBackend) => void;
+  } = {},
+): Promise<FakeBackend> {
   resetAuthForTests();
   await SecureStore.setItemAsync('serendeva.auth.refreshToken', 'refresh-1');
   await SecureStore.setItemAsync(
@@ -26,15 +32,10 @@ export async function renderSignedInApp(): Promise<FetchMock> {
     JSON.stringify(TEST_USER),
   );
 
-  const fetchMock = mockFetch();
-  fetchMock.mockImplementation(async url => {
-    if (url.endsWith('/auth/refresh')) {
-      return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
-    }
-    throw new Error(`Unexpected request: ${url}`);
-  });
+  const backend = fakeBackend(mockFetch(), options.garments);
+  options.prepare?.(backend);
 
   await render(<App />);
   await screen.findByRole('header', { name: 'Wardrobe' });
-  return fetchMock;
+  return backend;
 }
