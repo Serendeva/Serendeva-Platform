@@ -31,7 +31,7 @@ export function LookPicker({
             accessibilityRole="button"
             accessibilityLabel={garmentName(item)}
             accessibilityState={{ selected }}
-            style={styles.tile}
+            style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
           >
             <View style={[styles.image, selected && styles.imageSelected]}>
               <GarmentImage garment={item} />
@@ -54,6 +54,9 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE,
     gap: spacing.xs,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   image: {
     borderRadius: radii.md,
