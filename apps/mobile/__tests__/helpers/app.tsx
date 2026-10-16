@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import App from '../../App';
 import { resetAuthForTests } from '../../src/features/auth/store/auth.store';
+import type { AvatarResponse } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { fakeBackend, type FakeBackend } from './backend';
 import { mockFetch } from './http';
@@ -22,6 +23,7 @@ export const TEST_USER = {
 export async function renderSignedInApp(
   options: {
     garments?: Garment[];
+    avatar?: AvatarResponse | null;
     prepare?: (backend: FakeBackend) => void;
   } = {},
 ): Promise<FakeBackend> {
@@ -32,7 +34,11 @@ export async function renderSignedInApp(
     JSON.stringify(TEST_USER),
   );
 
-  const backend = fakeBackend(mockFetch(), options.garments);
+  const backend = fakeBackend(
+    mockFetch(),
+    options.garments,
+    options.avatar ?? null,
+  );
   options.prepare?.(backend);
 
   await render(<App />);
