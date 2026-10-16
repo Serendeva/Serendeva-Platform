@@ -1,3 +1,4 @@
+import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -32,6 +33,21 @@ export class PhotoError extends Error {
   }
 }
 
+const PHOTO_ERROR_MESSAGES: Readonly<Record<PhotoErrorReason, string>> = {
+  permission_denied:
+    'Séréndeva needs camera access to take a photo. You can allow it in Settings.',
+  too_small:
+    'That photo is too small. Use one at least 300 pixels on each side.',
+  unsupported_shape:
+    'That photo is too long and thin. Try a regular photo instead.',
+  unreadable: 'That photo could not be opened. Try another one.',
+};
+
+/** What to tell the person when a photo cannot be used. */
+export function describePhotoError(err: PhotoError): string {
+  return PHOTO_ERROR_MESSAGES[err.reason];
+}
+
 /**
  * Factor to scale a photo by so it fits the API's limits: shrink the long edge to the target,
  * but never so far that the short edge drops under the minimum, and never enlarge.
@@ -50,6 +66,21 @@ export function scaleFor(width: number, height: number): number {
     throw new PhotoError('unsupported_shape');
   }
   return scale;
+}
+
+/**
+ * Deletes a local file the app made (picker copy, re-encoded photo). Only ever touches the
+ * app's own cache directory — never a photo in the person's library — and never throws:
+ * a file that cannot be removed is left for the OS to clear with the rest of the cache.
+ */
+export function discardLocalFile(uri: string): void {
+  if (!uri.startsWith(Paths.cache.uri)) return;
+  try {
+    const file = new File(uri);
+    if (file.exists) file.delete();
+  } catch {
+    // Best effort; see above.
+  }
 }
 
 async function ensureCameraPermission(): Promise<void> {
@@ -100,6 +131,8 @@ export async function pickPhoto(
       format: SaveFormat.JPEG,
       compress: JPEG_QUALITY,
     });
+    // The picker's own copy is no longer needed once the upload-ready JPEG exists.
+    discardLocalFile(asset.uri);
     return {
       uri: saved.uri,
       width: saved.width,
