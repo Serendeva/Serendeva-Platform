@@ -1,3 +1,110 @@
-export function useWardrobe() {
-  return { items: [], isLoading: false };
+import { queryKeys } from '@serendeva/api-client';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import type { Page } from '../../../core/api/client';
+import { wardrobeApi } from '../api/wardrobe.api';
+import type { Garment, GarmentFilter, NewGarment } from '../types';
+
+const statsKey = [...queryKeys.wardrobe.all(), 'stats'] as const;
+
+/**
+ * How often to re-check while a photo is still being analysed. The AI worker usually takes
+ * seconds to a minute; push updates over WebSocket replace this polling in weeks 9-10.
+ */
+export const PROCESSING_POLL_MS = 5_000;
+
+export function isInProgress(garment: Pick<Garment, 'status'>): boolean {
+  return garment.status === 'UPLOADING' || garment.status === 'PROCESSING';
+}
+
+/** Poll while anything shown is still in progress; stop as soon as nothing is. */
+export function pollWhileProcessing(
+  garments: readonly Pick<Garment, 'status'>[] | undefined,
+): number | false {
+  return garments?.some(isInProgress) ? PROCESSING_POLL_MS : false;
+}
+
+function nextPage(last: Page<Garment>): number | undefined {
+  const pagination = last.pagination;
+  if (!pagination) return undefined;
+  return pagination.page < pagination.totalPages
+    ? pagination.page + 1
+    : undefined;
+}
+
+// Queries hand their `signal` to the request, so a list nobody is looking at any more (filter
+// switched, screen left, signed out) stops downloading instead of finishing in the background.
+
+/** The caller's garments, a page at a time, optionally narrowed to a category and/or favourites. */
+export function useGarments(filter: GarmentFilter = {}) {
+  return useInfiniteQuery({
+    queryKey: queryKeys.wardrobe.list({ ...filter }),
+    queryFn: ({ pageParam, signal }) =>
+      wardrobeApi.list(filter, pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: nextPage,
+    refetchInterval: query =>
+      pollWhileProcessing(query.state.data?.pages.flatMap(page => page.items)),
+  });
+}
+
+export function useGarment(id: string) {
+  return useQuery({
+    queryKey: queryKeys.wardrobe.detail(id),
+    queryFn: ({ signal }) => wardrobeApi.get(id, signal),
+    refetchInterval: query =>
+      pollWhileProcessing(query.state.data ? [query.state.data] : undefined),
+  });
+}
+
+/** Totals for the category tabs. */
+export function useWardrobeStats() {
+  return useQuery({
+    queryKey: statsKey,
+    queryFn: ({ signal }) => wardrobeApi.stats(signal),
+  });
+}
+
+export function useAddGarment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: NewGarment) => wardrobeApi.create(input),
+    // Every list and the tab counts can now be out of date.
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.wardrobe.all() }),
+  });
+}
+
+export function useToggleFavorite() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (garment: Pick<Garment, 'id' | 'isFavorite'>) =>
+      wardrobeApi.setFavorite(garment.id, !garment.isFavorite),
+    onSuccess: updated => {
+      // Show the new state on the open detail screen at once, then refresh the lists
+      // (a "favourites only" list may have just gained or lost this garment).
+      queryClient.setQueryData(queryKeys.wardrobe.detail(updated.id), updated);
+      return queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+  });
+}
+
+export function useDeleteGarment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => wardrobeApi.remove(id),
+    onSuccess: (_result, id) => {
+      // Drop the detail entry outright — refetching it would only 404.
+      queryClient.removeQueries({ queryKey: queryKeys.wardrobe.detail(id) });
+      return queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+  });
 }

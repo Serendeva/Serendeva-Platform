@@ -16,6 +16,8 @@ interface ButtonProps {
   readonly disabled?: boolean;
   /** Shows a spinner in place of the title and blocks further presses. */
   readonly loading?: boolean;
+  /** `sm` for a button that sits inside a header or toolbar. */
+  readonly size?: 'md' | 'sm';
   readonly children?: ReactNode;
 }
 
@@ -25,6 +27,7 @@ export function Button({
   variant = 'primary',
   disabled,
   loading,
+  size = 'md',
 }: ButtonProps) {
   const isSecondary = variant === 'secondary';
   const inactive = disabled || loading;
@@ -41,6 +44,7 @@ export function Button({
       }}
       style={[
         styles.base,
+        size === 'sm' && styles.small,
         isSecondary && styles.secondary,
         inactive && styles.inactive,
       ]}
@@ -50,7 +54,13 @@ export function Button({
           color={isSecondary ? colours.primary : colours.onPrimary}
         />
       ) : (
-        <Text style={[styles.text, isSecondary && styles.secondaryText]}>
+        <Text
+          style={[
+            styles.text,
+            size === 'sm' && styles.smallText,
+            isSecondary && styles.secondaryText,
+          ]}
+        >
           {title}
         </Text>
       )}
@@ -67,6 +77,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
+  },
+  small: {
+    minHeight: 36,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  smallText: {
+    fontSize: 14,
   },
   secondary: {
     backgroundColor: 'transparent',

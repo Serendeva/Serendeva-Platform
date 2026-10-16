@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Alert, type AlertButton } from 'react-native';
 import App from '../../../App';
-import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
 import { resetAuthForTests } from '../../../src/features/auth/store/auth.store';
+import { fakeBackend } from '../../helpers/backend';
 import {
   bodyOf,
   fail,
@@ -49,6 +49,11 @@ function requestsTo(fetchMock: FetchMock, path: string): unknown[] {
     .map(([, init]) => (init.body ? bodyOf(init) : undefined));
 }
 
+/** The first screen of the signed-in app. */
+function wardrobeScreen() {
+  return screen.findByRole('header', { name: 'Wardrobe' });
+}
+
 async function type(label: string, text: string): Promise<void> {
   await fireEvent.changeText(screen.getByLabelText(label), text);
 }
@@ -68,7 +73,6 @@ describe('auth flow', () => {
   });
 
   afterEach(() => {
-    queryClient.clear();
     jest.restoreAllMocks();
   });
 
@@ -77,7 +81,7 @@ describe('auth flow', () => {
       await render(<App />);
 
       expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
-      expect(screen.queryByText('Wardrobe')).toBeNull();
+      expect(screen.queryByRole('header', { name: 'Wardrobe' })).toBeNull();
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -90,9 +94,7 @@ describe('auth flow', () => {
       await type('Password', 'SecureP@ss123');
       await press('Sign in');
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
       expect(requestsTo(fetchMock, '/auth/login')).toEqual([
         { email: 'ada@example.com', password: 'SecureP@ss123' },
@@ -202,9 +204,7 @@ describe('auth flow', () => {
       await fillRegister();
       await press('Create account');
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(requestsTo(fetchMock, '/auth/register')).toEqual([
         {
           firstName: 'Ada',
@@ -252,10 +252,18 @@ describe('auth flow', () => {
     });
 
     it('opens straight into the app, without flashing the sign-in screen first', async () => {
-      let answerRefresh: (response: FakeResponse) => void = () => undefined;
-      fetchMock.mockImplementation(
-        () => new Promise<FakeResponse>(resolve => (answerRefresh = resolve)),
+      // A working backend, except that the session refresh waits until released.
+      const backend = fakeBackend(fetchMock);
+      const answer = fetchMock.getMockImplementation();
+      let releaseRefresh: () => void = () => undefined;
+      const refreshReleased = new Promise<void>(
+        resolve => (releaseRefresh = resolve),
       );
+      fetchMock.mockImplementation(async (url, init) => {
+        if (url.endsWith('/auth/refresh')) await refreshReleased;
+        if (!answer) throw new Error('fake backend not installed');
+        return answer(url, init);
+      });
 
       await render(<App />);
 
@@ -263,16 +271,11 @@ describe('auth flow', () => {
       expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
 
-      await act(async () =>
-        answerRefresh(
-          ok({ accessToken: 'access-2', refreshToken: 'refresh-2' }),
-        ),
-      );
+      await act(async () => releaseRefresh());
 
-      expect(
-        await screen.findByText('Wardrobe — Placeholder'),
-      ).toBeOnTheScreen();
+      expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
+      expect(backend.requests('POST', '/auth/refresh')).toHaveLength(1);
     });
 
     it('returns to sign-in when the stored session has expired', async () => {
@@ -296,7 +299,7 @@ describe('auth flow', () => {
         .mockImplementation(() => undefined);
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
 
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
@@ -329,7 +332,7 @@ describe('auth flow', () => {
       });
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
       await screen.findByText('Confirm your email');
 
@@ -353,7 +356,7 @@ describe('auth flow', () => {
       });
 
       await render(<App />);
-      await screen.findByText('Wardrobe — Placeholder');
+      await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
       await screen.findByText('Ada Lovelace');
 
