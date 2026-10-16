@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import { Alert, type AlertButton } from 'react-native';
 import App from '../../../App';
-import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
 import { resetAuthForTests } from '../../../src/features/auth/store/auth.store';
+import { fakeBackend } from '../../helpers/backend';
 import {
   bodyOf,
   fail,
@@ -73,7 +73,6 @@ describe('auth flow', () => {
   });
 
   afterEach(() => {
-    queryClient.clear();
     jest.restoreAllMocks();
   });
 
@@ -253,10 +252,18 @@ describe('auth flow', () => {
     });
 
     it('opens straight into the app, without flashing the sign-in screen first', async () => {
-      let answerRefresh: (response: FakeResponse) => void = () => undefined;
-      fetchMock.mockImplementation(
-        () => new Promise<FakeResponse>(resolve => (answerRefresh = resolve)),
+      // A working backend, except that the session refresh waits until released.
+      const backend = fakeBackend(fetchMock);
+      const answer = fetchMock.getMockImplementation();
+      let releaseRefresh: () => void = () => undefined;
+      const refreshReleased = new Promise<void>(
+        resolve => (releaseRefresh = resolve),
       );
+      fetchMock.mockImplementation(async (url, init) => {
+        if (url.endsWith('/auth/refresh')) await refreshReleased;
+        if (!answer) throw new Error('fake backend not installed');
+        return answer(url, init);
+      });
 
       await render(<App />);
 
@@ -264,14 +271,11 @@ describe('auth flow', () => {
       expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
 
-      await act(async () =>
-        answerRefresh(
-          ok({ accessToken: 'access-2', refreshToken: 'refresh-2' }),
-        ),
-      );
+      await act(async () => releaseRefresh());
 
       expect(await wardrobeScreen()).toBeOnTheScreen();
       expect(screen.queryByText('Welcome back')).toBeNull();
+      expect(backend.requests('POST', '/auth/refresh')).toHaveLength(1);
     });
 
     it('returns to sign-in when the stored session has expired', async () => {

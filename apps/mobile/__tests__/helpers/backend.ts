@@ -1,0 +1,268 @@
+import type { Garment } from '../../src/features/wardrobe/types';
+import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
+
+type Failure = FakeResponse | 'network' | 'hang';
+
+export interface RecordedRequest {
+  readonly method: string;
+  readonly path: string;
+  readonly query: URLSearchParams;
+  readonly body: unknown;
+}
+
+function ready(
+  id: string,
+  name: string,
+  category: NonNullable<Garment['category']>,
+  style: Garment['style'],
+  primaryColor: string,
+  wearCount: number,
+  isFavorite = false,
+): Garment {
+  return {
+    id,
+    name,
+    category,
+    style,
+    primaryColor,
+    processedImageUrl: null,
+    thumbnailUrl: null,
+    wearCount,
+    lastWornAt: wearCount > 0 ? '2026-09-28T09:00:00.000Z' : null,
+    isFavorite,
+    status: 'READY',
+  };
+}
+
+/** Fourteen garments covering every status, most categories, and three favourites. */
+export function seedGarments(): Garment[] {
+  return [
+    {
+      id: 'gar_processing',
+      name: null,
+      category: null,
+      style: null,
+      primaryColor: null,
+      processedImageUrl: null,
+      thumbnailUrl: null,
+      wearCount: 0,
+      lastWornAt: null,
+      isFavorite: false,
+      status: 'PROCESSING',
+    },
+    ready(
+      'gar_oxford',
+      'Blue Oxford Shirt',
+      'TOP',
+      'SMART_CASUAL',
+      '#4A90D9',
+      12,
+      true,
+    ),
+    ready('gar_linen', 'White Linen Shirt', 'TOP', 'CASUAL', '#F2F0EB', 7),
+    ready('gar_tee', 'Black Crew Tee', 'TOP', 'CASUAL', '#1C1C1C', 21),
+    {
+      ...ready('gar_polo', 'Striped Polo', 'TOP', 'CASUAL', '#7A8B99', 0),
+      status: 'FAILED',
+    },
+    ready(
+      'gar_jeans',
+      'Indigo Slim Jeans',
+      'BOTTOM',
+      'CASUAL',
+      '#2F3E5C',
+      30,
+      true,
+    ),
+    ready(
+      'gar_trousers',
+      'Charcoal Trousers',
+      'BOTTOM',
+      'FORMAL',
+      '#3B3B3F',
+      9,
+    ),
+    ready(
+      'gar_dress',
+      'Emerald Wrap Dress',
+      'DRESS',
+      'FORMAL',
+      '#1F7A5C',
+      3,
+      true,
+    ),
+    ready(
+      'gar_coat',
+      'Camel Wool Coat',
+      'OUTERWEAR',
+      'SMART_CASUAL',
+      '#B88A5A',
+      5,
+    ),
+    ready('gar_blazer', 'Navy Blazer', 'OUTERWEAR', 'FORMAL', '#1F2A44', 6),
+    ready(
+      'gar_sneakers',
+      'White Leather Sneakers',
+      'FOOTWEAR',
+      'CASUAL',
+      '#EDEDED',
+      40,
+    ),
+    ready('gar_derby', 'Brown Derby Shoes', 'FOOTWEAR', 'FORMAL', '#5A3A22', 4),
+    ready('gar_scarf', 'Silk Scarf', 'ACCESSORY', null, '#C8A96E', 2),
+    ready(
+      'gar_shorts',
+      'Running Shorts',
+      'ACTIVEWEAR',
+      'SPORTY',
+      '#E4572E',
+      15,
+    ),
+  ];
+}
+
+/**
+ * An in-memory stand-in for the API behind `fetch`: answers the session refresh and the
+ * wardrobe endpoints with the real envelope, pagination and status codes, records every
+ * request, and can be told to fail or stall a route.
+ */
+export function fakeBackend(
+  fetchMock: FetchMock,
+  garments: Garment[] = seedGarments(),
+) {
+  const state = { garments: [...garments], nextId: 1 };
+  const requests: RecordedRequest[] = [];
+  const failures = new Map<string, { failure: Failure; times: number }>();
+
+  function find(id: string): Garment | undefined {
+    return state.garments.find(g => g.id === id);
+  }
+
+  function route(
+    method: string,
+    path: string,
+    query: URLSearchParams,
+    body: unknown,
+  ): FakeResponse {
+    if (method === 'POST' && path === '/auth/refresh') {
+      return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
+    }
+    if (method === 'GET' && path === '/wardrobe/stats') {
+      const byCategory: Record<string, number> = {};
+      for (const g of state.garments) {
+        const key = g.category ?? 'UNCATEGORIZED';
+        byCategory[key] = (byCategory[key] ?? 0) + 1;
+      }
+      return ok({
+        totalCount: state.garments.length,
+        byCategory,
+        mostWorn: [],
+      });
+    }
+    if (method === 'GET' && path === '/wardrobe/garments') {
+      const page = Number(query.get('page') ?? 1);
+      const pageSize = Number(query.get('pageSize') ?? 20);
+      const matching = state.garments.filter(
+        g =>
+          (!query.get('category') || g.category === query.get('category')) &&
+          (query.get('isFavorite') !== 'true' || g.isFavorite),
+      );
+      const items = matching.slice((page - 1) * pageSize, page * pageSize);
+      const pagination = {
+        page,
+        pageSize,
+        total: matching.length,
+        totalPages: Math.max(1, Math.ceil(matching.length / pageSize)),
+      };
+      return ok(items, { pagination });
+    }
+    if (method === 'POST' && path === '/wardrobe/garments') {
+      const form = body as { get(name: string): unknown };
+      if (!form.get('image'))
+        return fail(400, 'VALIDATION_ERROR', 'image file is required');
+      const garment: Garment = {
+        id: `gar_new_${state.nextId++}`,
+        name: (form.get('name') as string | null) ?? null,
+        category: (form.get('category') as Garment['category']) ?? null,
+        style: (form.get('style') as Garment['style']) ?? null,
+        primaryColor: null,
+        processedImageUrl: null,
+        thumbnailUrl: null,
+        wearCount: 0,
+        lastWornAt: null,
+        isFavorite: false,
+        status: 'PROCESSING',
+      };
+      state.garments = [garment, ...state.garments];
+      return respond(202, { success: true, data: garment });
+    }
+    const match = /^\/wardrobe\/garments\/([^/]+)$/.exec(path);
+    if (match) {
+      const id = decodeURIComponent(match[1] ?? '');
+      const garment = find(id);
+      if (!garment)
+        return fail(
+          404,
+          'GARMENT_NOT_FOUND',
+          "Garment doesn't exist or not owned.",
+        );
+      if (method === 'GET') return ok(garment);
+      if (method === 'PATCH') {
+        const updated = { ...garment, ...(body as Partial<Garment>) };
+        state.garments = state.garments.map(g => (g.id === id ? updated : g));
+        return ok(updated);
+      }
+      if (method === 'DELETE') {
+        state.garments = state.garments.filter(g => g.id !== id);
+        return respond(204);
+      }
+    }
+    throw new Error(`Fake backend has no route for ${method} ${path}`);
+  }
+
+  fetchMock.mockImplementation(async (url, init) => {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/^\/api\/v1/, '');
+    const method = init.method ?? 'GET';
+    const body =
+      typeof init.body === 'string'
+        ? (JSON.parse(init.body) as unknown)
+        : init.body;
+    requests.push({ method, path, query: parsed.searchParams, body });
+
+    const key = `${method} ${path}`;
+    const planned = failures.get(key);
+    if (planned) {
+      if (planned.times <= 1) failures.delete(key);
+      else planned.times -= 1;
+      if (planned.failure === 'hang') {
+        // Never answers, but gives up when the caller cancels — as a real request would.
+        return new Promise<FakeResponse>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new Error('Aborted')),
+          );
+        });
+      }
+      if (planned.failure === 'network')
+        throw new TypeError('Network request failed');
+      return planned.failure;
+    }
+    return route(method, path, parsed.searchParams, body);
+  });
+
+  return {
+    state,
+    /** Requests made so far, optionally only those to `method path`. */
+    requests(method?: string, path?: string): RecordedRequest[] {
+      return requests.filter(
+        r => (!method || r.method === method) && (!path || r.path === path),
+      );
+    },
+    /** Make the next `times` calls to `METHOD /path` fail (or stall) instead of answering. */
+    fail(key: string, failure: Failure, times = 1): void {
+      failures.set(key, { failure, times });
+    },
+  };
+}
+
+export type FakeBackend = ReturnType<typeof fakeBackend>;
