@@ -141,6 +141,35 @@ describe('User (e2e)', () => {
     expect(gone.body.error.code).toBe('BODY_METRICS_NOT_FOUND');
   });
 
+  it('blocks consent grant and body-data writes for a deactivated (pending-deletion) account', async () => {
+    const { token, email } = await registerAndLogin();
+    await http()
+      .put('/api/v1/users/me/consents/body-data')
+      .set(bearer(token))
+      .send({ granted: true })
+      .expect(200);
+    await prisma.user.update({ where: { email }, data: { isActive: false } });
+
+    const write = await http()
+      .put('/api/v1/users/me/body-metrics')
+      .set(bearer(token))
+      .send({ height: 175 })
+      .expect(403);
+    expect(write.body.error.code).toBe('ACCOUNT_DEACTIVATED');
+
+    await http()
+      .put('/api/v1/users/me/consents/body-data')
+      .set(bearer(token))
+      .send({ granted: false })
+      .expect(200);
+    const regrant = await http()
+      .put('/api/v1/users/me/consents/body-data')
+      .set(bearer(token))
+      .send({ granted: true })
+      .expect(403);
+    expect(regrant.body.error.code).toBe('ACCOUNT_DEACTIVATED');
+  });
+
   it('validation failures persist nothing', async () => {
     const { token } = await registerAndLogin();
     await http()

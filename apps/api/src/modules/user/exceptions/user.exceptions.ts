@@ -24,3 +24,11 @@ export class BodyMetricsNotFoundException extends NotFoundException implements H
     super('No body metrics on file.');
   }
 }
+
+export class AccountDeactivatedException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'ACCOUNT_DEACTIVATED';
+
+  constructor() {
+    super('This account is pending deletion. Log in again to cancel deletion first.');
+  }
+}

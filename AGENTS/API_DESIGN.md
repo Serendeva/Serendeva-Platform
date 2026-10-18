@@ -707,5 +707,6 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |
+| `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion; granting body-data consent or writing body metrics is refused until the user logs in again |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
 | `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |

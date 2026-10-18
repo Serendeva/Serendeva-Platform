@@ -7,7 +7,7 @@ import type {
   UserProfileResponse,
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import { UserNotFoundException } from './exceptions/user.exceptions';
+import { AccountDeactivatedException, UserNotFoundException } from './exceptions/user.exceptions';
 
 const PROFILE_SELECT = {
   id: true,
@@ -84,32 +84,45 @@ export class UserService {
     }
   }
 
-  /** Idempotent: re-granting keeps the original timestamp; revoking clears it. */
+  /**
+   * Revoke always writes null. Grant is a conditional write (only while still null), then a re-read
+   * reports the stored state -- so concurrent grant/revoke/grant calls can never leave the response
+   * disagreeing with the column, and re-granting keeps the original timestamp.
+   */
   async setBodyDataConsent(userId: string, granted: boolean): Promise<BodyDataConsentResponse> {
-    const current = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { bodyDataConsentAt: true },
-    });
-    if (!current) throw new UserNotFoundException();
-
-    if (granted && current.bodyDataConsentAt) {
-      return { bodyDataConsent: true, grantedAt: current.bodyDataConsentAt.toISOString() };
-    }
-    if (!granted && !current.bodyDataConsentAt) {
+    if (!granted) {
+      try {
+        await this.prisma.user.update({
+          where: { id: userId },
+          data: { bodyDataConsentAt: null },
+          select: { id: true },
+        });
+      } catch (err) {
+        if (isRecordNotFound(err)) throw new UserNotFoundException();
+        throw err;
+      }
       return { bodyDataConsent: false, grantedAt: null };
     }
 
-    const bodyDataConsentAt = granted ? new Date() : null;
-    try {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: { bodyDataConsentAt },
-        select: { id: true },
-      });
-    } catch (err) {
-      if (isRecordNotFound(err)) throw new UserNotFoundException();
-      throw err;
-    }
-    return { bodyDataConsent: granted, grantedAt: bodyDataConsentAt?.toISOString() ?? null };
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isActive: true },
+    });
+    if (!current) throw new UserNotFoundException();
+    if (!current.isActive) throw new AccountDeactivatedException();
+
+    await this.prisma.user.updateMany({
+      where: { id: userId, bodyDataConsentAt: null },
+      data: { bodyDataConsentAt: new Date() },
+    });
+    const stored = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { bodyDataConsentAt: true },
+    });
+    if (!stored) throw new UserNotFoundException();
+    return {
+      bodyDataConsent: stored.bodyDataConsentAt !== null,
+      grantedAt: stored.bodyDataConsentAt?.toISOString() ?? null,
+    };
   }
 }

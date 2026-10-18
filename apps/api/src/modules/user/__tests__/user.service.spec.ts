@@ -1,7 +1,7 @@
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
-import { UserNotFoundException } from '../exceptions/user.exceptions';
+import { AccountDeactivatedException, UserNotFoundException } from '../exceptions/user.exceptions';
 import { UserService } from '../user.service';
 
 type UserRow = {
@@ -11,6 +11,7 @@ type UserRow = {
   lastName: string;
   role: 'CONSUMER';
   isVerified: boolean;
+  isActive: boolean;
   skinTone: string | null;
   bodyDataConsentAt: Date | null;
   createdAt: Date;
@@ -25,6 +26,7 @@ function makeDeps(seed?: Partial<UserRow>) {
     lastName: 'Lovelace',
     role: 'CONSUMER',
     isVerified: true,
+    isActive: true,
     skinTone: null,
     bodyDataConsentAt: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -34,6 +36,22 @@ function makeDeps(seed?: Partial<UserRow>) {
     user: {
       findUnique: vi.fn(
         async ({ where: { id } }: { where: { id: string } }) => users.get(id) ?? null,
+      ),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string; bodyDataConsentAt?: null };
+          data: Record<string, unknown>;
+        }) => {
+          const row = users.get(where.id);
+          if (!row || (where.bodyDataConsentAt === null && row.bodyDataConsentAt !== null)) {
+            return { count: 0 };
+          }
+          Object.assign(row, data);
+          return { count: 1 };
+        },
       ),
       update: vi.fn(
         async ({
@@ -107,11 +125,49 @@ describe('UserService', () => {
     expect(typeof result.grantedAt).toBe('string');
   });
 
-  it('setBodyDataConsent(true) twice keeps the first grantedAt', async () => {
+  it('setBodyDataConsent(true) twice keeps the first grantedAt (conditional write, not read-then-write)', async () => {
     const first = await deps.service.setBodyDataConsent('u1', true);
     const second = await deps.service.setBodyDataConsent('u1', true);
     expect(second.grantedAt).toBe(first.grantedAt);
+    const arg = deps.prisma.user.updateMany.mock.calls[0]?.[0] as {
+      where: Record<string, unknown>;
+    };
+    expect(arg.where).toMatchObject({ id: 'u1', bodyDataConsentAt: null });
+  });
+
+  it('a grant that loses a race reports the stored timestamp, not its own', async () => {
+    const racing = makeDeps();
+    racing.prisma.user.updateMany.mockImplementationOnce(async () => {
+      // another request granted first, between our read and our write
+      await racing.prisma.user.update({
+        where: { id: 'u1' },
+        data: { bodyDataConsentAt: new Date('2026-02-02T00:00:00.000Z') },
+      });
+      return { count: 0 };
+    });
+    const result = await racing.service.setBodyDataConsent('u1', true);
+    expect(result).toEqual({ bodyDataConsent: true, grantedAt: '2026-02-02T00:00:00.000Z' });
+  });
+
+  it('setBodyDataConsent(false) always writes null, even if the column reads null', async () => {
+    const result = await deps.service.setBodyDataConsent('u1', false);
+    expect(result).toEqual({ bodyDataConsent: false, grantedAt: null });
     expect(deps.prisma.user.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('setBodyDataConsent(true) throws AccountDeactivatedException for a deactivated user', async () => {
+    deps = makeDeps({ isActive: false });
+    await expect(deps.service.setBodyDataConsent('u1', true)).rejects.toBeInstanceOf(
+      AccountDeactivatedException,
+    );
+  });
+
+  it('setBodyDataConsent(false) is still allowed for a deactivated user', async () => {
+    deps = makeDeps({ isActive: false, bodyDataConsentAt: new Date() });
+    await expect(deps.service.setBodyDataConsent('u1', false)).resolves.toEqual({
+      bodyDataConsent: false,
+      grantedAt: null,
+    });
   });
 
   it('setBodyDataConsent(false) clears the column', async () => {
