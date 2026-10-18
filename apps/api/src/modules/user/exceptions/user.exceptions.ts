@@ -1,0 +1,26 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
+
+export class UserNotFoundException extends NotFoundException implements HasErrorCode {
+  readonly code = 'USER_NOT_FOUND';
+
+  constructor() {
+    super("User doesn't exist.");
+  }
+}
+
+export class ConsentRequiredException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'CONSENT_REQUIRED';
+
+  constructor() {
+    super('Body-data consent is required. Grant it via PUT /users/me/consents/body-data.');
+  }
+}
+
+export class BodyMetricsNotFoundException extends NotFoundException implements HasErrorCode {
+  readonly code = 'BODY_METRICS_NOT_FOUND';
+
+  constructor() {
+    super('No body metrics on file.');
+  }
+}
