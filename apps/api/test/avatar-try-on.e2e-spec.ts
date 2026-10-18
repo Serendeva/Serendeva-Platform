@@ -363,6 +363,18 @@ describe('POST /avatar/try-on (e2e)', () => {
       queuedJobIds.add(res.body.data.jobId as string);
     });
 
+    it('keeps one cached render per option set instead of evicting on alternation', async () => {
+      const s = await readyScenario();
+      await renderOnce(s); // BOTH / FRONT_STANDING
+      await renderOnce(s, { output: 'PREVIEW' });
+      expect(await prisma.tryOnRender.count({ where: { userId: s.ctx.userId } })).toBe(2);
+
+      const both = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(200);
+      const preview = await tryOn(s.ctx, { outfitId: s.outfit.id, output: 'PREVIEW' }).expect(200);
+      expect(both.body.data.cached).toBe(true);
+      expect(preview.body.data.cached).toBe(true);
+    });
+
     it('misses when the avatar is regenerated (same mesh key, newer processedAt)', async () => {
       const s = await readyScenario();
       await renderOnce(s);

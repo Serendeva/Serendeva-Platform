@@ -254,11 +254,24 @@ describe('TryOnService.request', () => {
       expect(prisma.processingJob.create).not.toHaveBeenCalled();
     });
 
-    it('looks the cache up by (userId, outfitId) only', async () => {
+    it('looks the cache up by user, outfit AND the requested output/pose', async () => {
       const { service, prisma } = makeDeps({ render: fresh() });
-      await service.request(USER, REQUEST, 't');
+      await service.request(
+        USER,
+        { ...REQUEST, output: 'SCENE', pose: 'THREE_QUARTER_STANDING' },
+        't',
+      );
       expect(prisma.tryOnRender.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId_outfitId: { userId: USER, outfitId: 'o_1' } } }),
+        expect.objectContaining({
+          where: {
+            userId_outfitId_output_pose: {
+              userId: USER,
+              outfitId: 'o_1',
+              output: 'SCENE',
+              pose: 'THREE_QUARTER_STANDING',
+            },
+          },
+        }),
       );
     });
 

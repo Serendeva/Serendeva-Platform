@@ -106,7 +106,7 @@ export class TryOnService {
     });
     if (data.items.length === 0) throw new OutfitNotReadyException();
 
-    const cached = await this.findFreshRender(userId, outfit.id, avatar.id, contentHash);
+    const cached = await this.findFreshRender(userId, outfit.id, avatar.id, contentHash, request);
     if (cached) return { kind: 'cached', body: await this.toRenderResponse(cached) };
 
     await this.failStaleJobs(userId);
@@ -142,15 +142,17 @@ export class TryOnService {
     return outfit;
   }
 
-  /** A render is reusable only for the same avatar version, outfit content and options. */
+  /** One row per option set; reusable only for the same avatar version and outfit content. */
   private async findFreshRender(
     userId: string,
     outfitId: string,
     avatarId: string,
     contentHash: string,
+    options: Pick<AvatarTryOnRequest, 'output' | 'pose'>,
   ): Promise<CachedRender | null> {
+    const { output, pose } = options;
     const render = await this.prisma.tryOnRender.findUnique({
-      where: { userId_outfitId: { userId, outfitId } },
+      where: { userId_outfitId_output_pose: { userId, outfitId, output, pose } },
       select: {
         avatarId: true,
         outfitId: true,
