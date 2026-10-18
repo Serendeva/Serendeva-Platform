@@ -436,9 +436,9 @@ model OutfitItem {
   // Enforced by a DB CHECK constraint added via migration SQL:
   //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
   // (see DATA_LIFECYCLE.md §7) plus service-layer validation.
-  // NOTE: onDelete: SetNull below means a deleted garment can null out garmentId,
-  // which would violate the XOR — so garment deletion must delete its OutfitItems
-  // (and prune empty outfits) in the same service transaction.
+  // NOTE: both relations cascade. SetNull would null the FK of a deleted garment/catalog item and
+  // violate the XOR CHECK (a 500 on garment delete, and a failing account purge). An outfit left
+  // with no items is kept; it just cannot be rendered (OUTFIT_NOT_READY).
   garmentId      String?
   catalogItemId  String?
   
@@ -451,8 +451,8 @@ model OutfitItem {
   createdAt   DateTime @default(now())
 
   outfit      Outfit       @relation(fields: [outfitId], references: [id], onDelete: Cascade)
-  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: SetNull)
-  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
   @@index([outfitId])
   @@map("outfit_items")
