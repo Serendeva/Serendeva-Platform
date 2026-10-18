@@ -70,11 +70,25 @@ describe('AvatarResultHandler', () => {
     );
     // Only the avatar's CURRENT job may settle it, and only while it is still GENERATING.
     expect(tx.avatar.updateMany).toHaveBeenCalledWith({
-      where: { id: 'avt_1', status: 'GENERATING', jobId: 'job_9', meshKey: { not: null } },
-      data: { status: 'READY', errorMessage: 'no person detected' },
+      where: {
+        id: 'avt_1',
+        status: 'GENERATING',
+        OR: [{ jobId: null }, { jobId: 'job_9' }],
+        meshKey: { not: null },
+      },
+      data: {
+        status: 'READY',
+        errorMessage: 'no person detected',
+        processedAt: expect.any(Date),
+      },
     });
     expect(tx.avatar.updateMany).toHaveBeenCalledWith({
-      where: { id: 'avt_1', status: 'GENERATING', jobId: 'job_9', meshKey: null },
+      where: {
+        id: 'avt_1',
+        status: 'GENERATING',
+        OR: [{ jobId: null }, { jobId: 'job_9' }],
+        meshKey: null,
+      },
       data: { status: 'FAILED', errorMessage: 'no person detected' },
     });
   });

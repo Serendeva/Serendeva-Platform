@@ -7,16 +7,22 @@ interface Row {
   meshKey: string | null;
   jobId: string | null;
   errorMessage: string | null;
+  processedAt?: Date | null;
 }
 
-type Where = { id: string; status?: string; jobId?: string; meshKey?: { not: null } | null };
+type Where = {
+  id: string;
+  status?: string;
+  meshKey?: { not: null } | null;
+  OR?: { jobId: string | null }[];
+};
 
 /** Minimal in-memory `avatar.updateMany` that honours the `where` conditions the helper uses. */
 function makeDb(rows: Row[]) {
   const matches = (row: Row, where: Where): boolean =>
     row.id === where.id &&
     (where.status === undefined || row.status === where.status) &&
-    (where.jobId === undefined || row.jobId === where.jobId) &&
+    (where.OR === undefined || where.OR.some((clause) => row.jobId === clause.jobId)) &&
     (where.meshKey === undefined ||
       (where.meshKey === null ? row.meshKey === null : row.meshKey !== null));
   return {
@@ -67,6 +73,29 @@ describe('settleFailedAttempt', () => {
       expect(rows[0]).toMatchObject({ status, errorMessage: null });
     },
   );
+
+  it('invalidates cached renders on restore: the worker may have overwritten the shared model key', async () => {
+    const before = new Date('2026-10-01T10:00:00.000Z');
+    const rows = [row({ meshKey: 'm.glb', processedAt: before })];
+    await settleFailedAttempt(makeDb(rows) as never, { avatarId: 'a_1', message: 'm' });
+    expect(rows[0]?.processedAt?.getTime()).toBeGreaterThan(before.getTime());
+  });
+
+  it('does not touch processedAt when there is no mesh to restore', async () => {
+    const rows = [row({ processedAt: null })];
+    await settleFailedAttempt(makeDb(rows) as never, { avatarId: 'a_1', message: 'm' });
+    expect(rows[0]?.processedAt).toBeNull();
+  });
+
+  it('also settles an attempt whose job id has not been recorded on the avatar yet', async () => {
+    const rows = [row({ meshKey: 'm.glb', jobId: null })];
+    await settleFailedAttempt(makeDb(rows) as never, {
+      avatarId: 'a_1',
+      message: 'm',
+      jobId: 'job_new',
+    });
+    expect(rows[0]?.status).toBe('READY');
+  });
 
   it('ignores a failure from a superseded job when a jobId is given', async () => {
     const rows = [row({ meshKey: 'm.glb', jobId: 'job_new' })];

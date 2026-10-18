@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type Avatar, type BodyMetrics } from '@serendeva/database';
 import {
   CONTRACT_VERSION,
@@ -22,6 +22,8 @@ interface AvatarPhotos {
 
 @Injectable()
 export class AvatarService {
+  private readonly logger = new Logger(AvatarService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -123,18 +125,53 @@ export class AvatarService {
     } catch (err) {
       // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, end the attempt so the row is
       // never stuck at GENERATING (the sole concurrency guard: stuck = locked out of regenerating).
-      // An avatar that already had a mesh goes back to READY with its old model; only a first-ever
-      // attempt becomes FAILED (settleFailedAttempt). It uses updateMany, so an avatar deleted
-      // mid-flight (concurrent DELETE /avatar) is a no-op that cannot mask the original `err`.
-      await settleFailedAttempt(this.prisma, {
-        avatarId: avatar.id,
-        message: ATTEMPT_FAILED_MESSAGE,
-      });
-      // The job row exists before the upload (the photo key is jobId-scoped), so end it too:
-      // otherwise a rejected photo leaves a QUEUED job that never finishes and sits in
-      // `GET /jobs?status=active` forever.
-      if (jobId) await this.abortJob(jobId);
+      await this.abandonAttempt(userId, avatar.id, jobId);
       throw err;
+    }
+  }
+
+  /**
+   * Undoes a failed attempt. Every step is best effort and independent: a cleanup failure must
+   * neither mask the original error (the caller rethrows it) nor stop the remaining steps.
+   *
+   * - The avatar returns to READY with its old model if it had one, else FAILED (settleFailedAttempt).
+   * - The job row created before the upload is closed (otherwise it sits QUEUED forever in
+   *   `GET /jobs?status=active`) and pulled from the queue in case enqueue reached Redis before
+   *   it threw, so the worker never runs a job nobody is waiting for.
+   * - Body photos already uploaded are deleted now rather than at the 24 h lifecycle sweep.
+   */
+  private async abandonAttempt(
+    userId: string,
+    avatarId: string,
+    jobId: string | null,
+  ): Promise<void> {
+    const steps: [string, () => Promise<unknown>][] = [
+      [
+        'settle avatar',
+        () =>
+          settleFailedAttempt(this.prisma, {
+            avatarId,
+            message: ATTEMPT_FAILED_MESSAGE,
+            ...(jobId ? { jobId } : {}),
+          }),
+      ],
+    ];
+    if (jobId) {
+      steps.push(
+        ['close job', () => this.abortJob(jobId)],
+        ['remove queued job', () => this.queue.removeJob(QUEUE_NAMES.AVATAR, jobId)],
+        [
+          'delete body photos',
+          () => this.storage.deletePrefix(`tmp/body-photos/${userId}/${jobId}/`),
+        ],
+      );
+    }
+    for (const [name, run] of steps) {
+      try {
+        await run();
+      } catch (cleanupErr) {
+        this.logger.error(`Avatar attempt cleanup step "${name}" failed: ${String(cleanupErr)}`);
+      }
     }
   }
 
@@ -185,7 +222,9 @@ export class AvatarService {
   private async claimGenerating(userId: string): Promise<Avatar> {
     const { count } = await this.prisma.avatar.updateMany({
       where: { userId, status: { not: 'GENERATING' } },
-      data: { status: 'GENERATING', errorMessage: null },
+      // jobId cleared: the new attempt records its own once its job exists, and until then a
+      // failure from the previous attempt's job must not be mistaken for this one's.
+      data: { status: 'GENERATING', errorMessage: null, jobId: null },
     });
     if (count === 1) {
       // findUnique, not findUniqueOrThrow: the row can vanish in the sub-millisecond window

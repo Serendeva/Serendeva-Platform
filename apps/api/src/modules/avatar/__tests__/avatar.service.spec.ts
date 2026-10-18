@@ -111,7 +111,7 @@ function makeStorage() {
 }
 
 function makeQueue() {
-  return { enqueue: vi.fn(async () => {}) };
+  return { enqueue: vi.fn(async () => {}), removeJob: vi.fn(async () => {}) };
 }
 
 describe('AvatarService', () => {
@@ -345,12 +345,16 @@ describe('AvatarService', () => {
 
     // The restore targets only avatars that already have a mesh and are still mid-attempt...
     expect(prisma.avatar.updateMany).toHaveBeenCalledWith({
-      where: { id: expect.any(String), status: 'GENERATING', meshKey: { not: null } },
-      data: { status: 'READY', errorMessage: 'Avatar generation failed. Please try again.' },
+      where: expect.objectContaining({ status: 'GENERATING', meshKey: { not: null } }),
+      data: {
+        status: 'READY',
+        errorMessage: 'Avatar generation failed. Please try again.',
+        processedAt: expect.any(Date),
+      },
     });
     // ...and a first-ever attempt (no mesh) still ends FAILED.
     expect(prisma.avatar.updateMany).toHaveBeenCalledWith({
-      where: { id: expect.any(String), status: 'GENERATING', meshKey: null },
+      where: expect.objectContaining({ status: 'GENERATING', meshKey: null }),
       data: { status: 'FAILED', errorMessage: 'Avatar generation failed. Please try again.' },
     });
   });
@@ -372,6 +376,71 @@ describe('AvatarService', () => {
       where: { id: created.id, status: { in: ['QUEUED', 'PROCESSING'] } },
       data: expect.objectContaining({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' }),
     });
+  });
+
+  describe('cleanup after a failed attempt', () => {
+    const attempt = (): Promise<unknown> =>
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      );
+
+    beforeEach(() => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    });
+
+    it("settles only this attempt's own job, or one that has not been recorded yet", async () => {
+      storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+      await expect(attempt()).rejects.toThrow('R2 unreachable');
+      expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ OR: [{ jobId: null }, { jobId: 'job_1' }] }),
+        }),
+      );
+    });
+
+    it('removes a job that may already have reached the queue so the worker never runs it', async () => {
+      queue.enqueue.mockRejectedValueOnce(new Error('redis reply timeout'));
+      await expect(attempt()).rejects.toThrow('redis reply timeout');
+      expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'job_1');
+    });
+
+    it('deletes the transient body photos already uploaded for the aborted attempt', async () => {
+      queue.enqueue.mockRejectedValueOnce(new Error('redis down'));
+      await expect(attempt()).rejects.toThrow('redis down');
+      expect(storage.deletePrefix).toHaveBeenCalledWith('tmp/body-photos/usr_1/job_1/');
+    });
+
+    it('always rethrows the ORIGINAL error, even when cleanup itself fails, and still tries every step', async () => {
+      storage.uploadSanitized.mockRejectedValue(new Error('original failure'));
+      // The first updateMany is the claim (must succeed); every later one is cleanup (fails).
+      const claim = prisma.avatar.updateMany.getMockImplementation();
+      prisma.avatar.updateMany
+        .mockImplementationOnce(claim as never)
+        .mockRejectedValue(new Error('db down during settle'));
+      queue.removeJob.mockRejectedValue(new Error('redis down during remove'));
+      storage.deletePrefix.mockRejectedValue(new Error('r2 down during cleanup'));
+      await expect(attempt()).rejects.toThrow('original failure');
+      expect(prisma.processingJob.updateMany).toHaveBeenCalled();
+      expect(queue.removeJob).toHaveBeenCalled();
+      expect(storage.deletePrefix).toHaveBeenCalled();
+    });
+  });
+
+  it('clears the previous job reference when a new attempt claims the avatar', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    await service.createOrRegenerate(
+      'usr_1',
+      { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+      'trace_1',
+    );
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'usr_1', status: { not: 'GENERATING' } },
+        data: { status: 'GENERATING', errorMessage: null, jobId: null },
+      }),
+    );
   });
 
   it('does not touch any job when the attempt fails before a job was created', async () => {
@@ -431,7 +500,7 @@ describe('AvatarService', () => {
     // itself throw an unhandled error.
     expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'avt_1', status: 'GENERATING', meshKey: null },
+        where: expect.objectContaining({ id: 'avt_1', status: 'GENERATING', meshKey: null }),
         data: expect.objectContaining({ status: 'FAILED' }),
       }),
     );

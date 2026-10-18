@@ -19,15 +19,27 @@ interface FailedAttempt {
  * one becomes FAILED. Both writes are conditioned on `status = GENERATING`, so a late or duplicate
  * failure can never clobber an avatar that has since moved on, and `updateMany` keeps a row deleted
  * mid-flight a harmless no-op (see AvatarResultHandler's P2025 notes).
+ *
+ * `jobId`, when given, must be the attempt's own job -- or the avatar must not have recorded one
+ * yet (`claimGenerating` clears it, and it is set a few steps in) -- so a failure from a superseded
+ * attempt cannot settle a newer one.
+ *
+ * On restore, `processedAt` is bumped: the model key is shared by every attempt
+ * (`users/{u}/avatar/{id}/model.glb`), so a worker that failed late may already have overwritten
+ * it, and try-on renders cached against the old `processedAt` must not be trusted.
  */
 export async function settleFailedAttempt(
   db: Pick<Prisma.TransactionClient, 'avatar'>,
   { avatarId, message, jobId }: FailedAttempt,
 ): Promise<void> {
-  const current = { id: avatarId, status: 'GENERATING' as const, ...(jobId ? { jobId } : {}) };
+  const current = {
+    id: avatarId,
+    status: 'GENERATING' as const,
+    ...(jobId ? { OR: [{ jobId: null }, { jobId }] } : {}),
+  };
   await db.avatar.updateMany({
     where: { ...current, meshKey: { not: null } },
-    data: { status: 'READY', errorMessage: message },
+    data: { status: 'READY', errorMessage: message, processedAt: new Date() },
   });
   await db.avatar.updateMany({
     where: { ...current, meshKey: null },
