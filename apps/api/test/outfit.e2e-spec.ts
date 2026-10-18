@@ -224,6 +224,21 @@ describe('Outfits (e2e)', () => {
       expect(await prisma.outfit.count({ where: { userId: me.userId } })).toBe(0);
     });
 
+    it('maps a garment deleted between the ownership check and the insert to GARMENT_NOT_FOUND (real FK error)', async () => {
+      const me = await newUser();
+      const garment = await seedGarment(me.userId);
+      // The ownership check sees the garment, but it is gone by the time the outfit is inserted.
+      vi.spyOn(prisma.garment, 'findMany').mockImplementationOnce((async () => {
+        await prisma.garment.delete({ where: { id: garment.id } });
+        return [{ id: garment.id, status: 'READY', category: 'TOP' }];
+      }) as never);
+      const res = await call(me, 'post', '/outfits')
+        .send({ garmentIds: [garment.id] })
+        .expect(404);
+      expect(res.body.error.code).toBe('GARMENT_NOT_FOUND');
+      expect(await prisma.outfit.count({ where: { userId: me.userId } })).toBe(0);
+    });
+
     it('enforces the 500-outfit cap', async () => {
       const me = await newUser();
       const garment = await seedGarment(me.userId);
