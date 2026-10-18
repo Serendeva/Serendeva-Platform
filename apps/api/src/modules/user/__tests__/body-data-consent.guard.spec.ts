@@ -1,11 +1,17 @@
 import type { ExecutionContext } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
-import { ConsentRequiredException, UserNotFoundException } from '../exceptions/user.exceptions';
+import {
+  AccountDeactivatedException,
+  ConsentRequiredException,
+  UserNotFoundException,
+} from '../exceptions/user.exceptions';
 import { BodyDataConsentGuard } from '../guards/body-data-consent.guard';
 
-function makeGuard(row: { bodyDataConsentAt: Date | null } | null) {
-  const prisma = { user: { findUnique: vi.fn(async () => row) } };
+function makeGuard(row: { bodyDataConsentAt: Date | null; isActive?: boolean } | null) {
+  const prisma = {
+    user: { findUnique: vi.fn(async () => (row ? { isActive: true, ...row } : null)) },
+  };
   const guard = new BodyDataConsentGuard(prisma as unknown as PrismaService);
   const context = {
     switchToHttp: () => ({ getRequest: () => ({ user: { id: 'u1', role: 'CONSUMER' } }) }),
@@ -29,12 +35,17 @@ describe('BodyDataConsentGuard', () => {
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UserNotFoundException);
   });
 
-  it('looks the user up by the JWT user id and selects only the consent column', async () => {
+  it('looks the user up by the JWT user id and selects only consent and active flag', async () => {
     const { guard, context, prisma } = makeGuard({ bodyDataConsentAt: new Date() });
     await guard.canActivate(context);
     expect(prisma.user.findUnique).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      select: { bodyDataConsentAt: true },
+      select: { bodyDataConsentAt: true, isActive: true },
     });
+  });
+
+  it('throws ACCOUNT_DEACTIVATED for a deactivated user even with consent on file', async () => {
+    const { guard, context } = makeGuard({ bodyDataConsentAt: new Date(), isActive: false });
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(AccountDeactivatedException);
   });
 });
