@@ -79,7 +79,7 @@ These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINE
 
 Files `kebab-case.type.ts` · Classes/Interfaces `PascalCase` (no `I` prefix) · functions `camelCase` · constants/env `SCREAMING_SNAKE_CASE` · DTOs `PascalCase` + `Dto` · Zod schemas `camelCase` + `Schema` · API routes `kebab-case` under `/api/v1/`.
 
-Conventional Commits enforced (commitlint via Husky). Branch names `<type>/SEV-<n>-<kebab-summary>` off `develop` (hotfixes off `main`); PRs ≤ 400 changed lines. Each app has its **own** `.env` — never share one across apps; never commit `.env` (keep `.env.example` current).
+Conventional Commits enforced (commitlint via Husky). Branch names `<type>/SEV-<n>-<kebab-summary>` off `develop` (hotfixes off `main`); PRs ≤ 2000 changed lines (excluding lockfiles/generated files). Each app has its **own** `.env` — never share one across apps; never commit `.env` (keep `.env.example` current).
 
 ## graphify
 
