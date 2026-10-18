@@ -61,6 +61,38 @@ describe('AvatarResultHandler', () => {
     );
   });
 
+  it('should keep a previously generated avatar READY (old mesh) when its regeneration job fails', async () => {
+    const tx = makeTx();
+    await handler.onFailed(
+      tx as never,
+      { id: 'job_9', userId: 'usr_1', entityId: 'avt_1' },
+      { code: 'MESH_GENERATION_FAILED', message: 'no person detected', retryable: false },
+    );
+    // Only the avatar's CURRENT job may settle it, and only while it is still GENERATING.
+    expect(tx.avatar.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'avt_1',
+        status: 'GENERATING',
+        OR: [{ jobId: null }, { jobId: 'job_9' }],
+        meshKey: { not: null },
+      },
+      data: {
+        status: 'READY',
+        errorMessage: 'no person detected',
+        processedAt: expect.any(Date),
+      },
+    });
+    expect(tx.avatar.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'avt_1',
+        status: 'GENERATING',
+        OR: [{ jobId: null }, { jobId: 'job_9' }],
+        meshKey: null,
+      },
+      data: { status: 'FAILED', errorMessage: 'no person detected' },
+    });
+  });
+
   it('should mark the avatar FAILED with the error message on onFailed', async () => {
     const tx = makeTx();
     const { entityId } = await handler.onFailed(
