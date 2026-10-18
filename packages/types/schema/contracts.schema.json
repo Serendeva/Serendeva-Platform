@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "schemas": {
     "jobEnvelope": {
       "type": "object",
@@ -538,6 +538,165 @@
       ],
       "$schema": "http://json-schema.org/draft-07/schema#"
     },
+    "avatarRenderTryOnData": {
+      "type": "object",
+      "properties": {
+        "avatarId": {
+          "type": "string"
+        },
+        "avatarMeshKey": {
+          "type": "string"
+        },
+        "outfitId": {
+          "type": "string"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "outfitItemId": {
+                "type": "string"
+              },
+              "garmentId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "catalogItemId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "category": {
+                "type": "string",
+                "enum": [
+                  "TOP",
+                  "BOTTOM",
+                  "DRESS",
+                  "OUTERWEAR",
+                  "FOOTWEAR",
+                  "ACCESSORY",
+                  "INNERWEAR",
+                  "ACTIVEWEAR"
+                ]
+              },
+              "processedImageKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "meshKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "textureKey": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "outfitItemId",
+              "garmentId",
+              "catalogItemId",
+              "category",
+              "processedImageKey",
+              "meshKey",
+              "textureKey"
+            ]
+          },
+          "minItems": 1
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "output": {
+              "type": "string",
+              "enum": [
+                "PREVIEW",
+                "SCENE",
+                "BOTH"
+              ],
+              "default": "BOTH"
+            },
+            "pose": {
+              "type": "string",
+              "enum": [
+                "FRONT_STANDING",
+                "THREE_QUARTER_STANDING"
+              ],
+              "default": "FRONT_STANDING"
+            }
+          },
+          "default": {
+            "output": "BOTH",
+            "pose": "FRONT_STANDING"
+          }
+        }
+      },
+      "required": [
+        "avatarId",
+        "avatarMeshKey",
+        "outfitId",
+        "items"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "avatarRenderTryOnResult": {
+      "type": "object",
+      "properties": {
+        "avatarId": {
+          "type": "string"
+        },
+        "outfitId": {
+          "type": "string"
+        },
+        "previewKey": {
+          "type": "string"
+        },
+        "sceneKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "thumbnailKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelVersion": {
+          "type": "string"
+        },
+        "fileSizeBytes": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "avatarId",
+        "outfitId",
+        "previewKey",
+        "sceneKey",
+        "thumbnailKey",
+        "modelVersion",
+        "fileSizeBytes",
+        "durationMs"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
     "outfitRecommendData": {
       "type": "object",
       "properties": {
@@ -781,6 +940,7 @@
         "garment:generate-3d",
         "body:measure",
         "avatar:generate",
+        "avatar:render-try-on",
         "outfit:recommend",
         "catalog:process",
         "user:purge",

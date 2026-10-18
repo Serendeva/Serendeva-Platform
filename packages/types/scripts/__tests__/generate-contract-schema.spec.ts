@@ -10,7 +10,7 @@ describe('buildContractSchemaDocument', () => {
   const doc = buildContractSchemaDocument();
 
   it('carries the current contract version', () => {
-    expect(doc.contractVersion).toBe('1.0.0');
+    expect(doc.contractVersion).toBe('1.1.0');
   });
 
   it('every zod-derived schema is a structurally valid draft-07 JSON Schema', () => {
@@ -52,7 +52,7 @@ describe('buildContractSchemaDocument', () => {
     // zod version/import-path mismatch making `instanceof z.ZodType` silently
     // miss exports) fails loudly instead of degrading to a smaller, still-
     // "passing" set. Bump this alongside adding a new `*Schema` export.
-    expect(zodSchemaExportNames).toHaveLength(13);
+    expect(zodSchemaExportNames).toHaveLength(15);
 
     const expectedKeys = zodSchemaExportNames.map((name) => name.replace(/Schema$/, ''));
     const registeredKeys = Object.keys(doc.schemas);
