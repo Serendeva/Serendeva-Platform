@@ -11,6 +11,7 @@ import {
 } from '@serendeva/types';
 import { JobAlreadyActiveException } from '../../../common/exceptions/job-already-active.exception';
 import { JobQueueLimitException } from '../../../common/exceptions/job-queue-limit.exception';
+import { isSerializationFailure } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
@@ -306,8 +307,4 @@ export class TryOnService {
       );
     }
   }
-}
-
-function isSerializationFailure(err: unknown): boolean {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034';
 }
