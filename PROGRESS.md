@@ -4,7 +4,11 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-08-22 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 in progress · **Branch:** `develop`
+**Last updated:** 2026-10-18 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+
+> **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
+
+> **2026-10-17 catch-up note:** this file sat unupdated through 39 commits / 4 merged PRs (#19-22, 2026-08-22→2026-10-16) — backend Calendar module landed and mobile shipped real screens for auth/wardrobe/avatar/try-on/calendar. Checkboxes below are corrected from a fresh codebase read, not from contributor-reported status; keep ticking this file per-PR, not after the fact.
 
 > **Phase 0 verified:** `pnpm install && docker compose up -d && pnpm db:migrate && pnpm dev` yields a booting API (`/health` green, DB+Redis reachable), a building web portal (10 routes), and a bundling mobile app, with the full 23-table schema migrated + seeded. lint/typecheck/build/test all green.
 
@@ -59,8 +63,9 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Feature-sliced `src/features` (4 Simple + 3 Complex/Clean Arch), design-system, Core Platform, native bridges — scaffolded
 - [x] Foundation swap bare RN CLI → Expo SDK 57 prebuild (package.json/app.config.ts/metro/babel/entry/eas.json, removed react-native.config.js+Gemfile+app.json, `native-modules/`→`modules/`) _(verified in 0.8)_
 - [x] `expo prebuild` generates `ios/`+`android/` (gitignored, regenerable); `expo install --fix` version-aligned (reanimated 4.5.0, screens 4.25.2, safe-area-context 5.7.0) _(verified in 0.8)_
-- [-] Actual UI/screens — **deferred until designs are finalized**
+- [x] Actual UI/screens — **auth** (login/register), **wardrobe** (list/capture/upload/detail), **body-scan/avatar** (3D viewer via three.js + react-three-fiber + expo-gl, create/status), **try-on** (look builder + 3D result) all real and API-wired; **calendar** screen + **profile** screen built but calling backend modules that are still stubs (`/users/me`, calendar backend is done); **outfits** screen built with mock/local data only — `OutfitRemoteDataSource` is a literal stub, blocked on backend `outfit` module
 - [-] Native AR modules via Expo Modules API (Kotlin/Swift) — Stage 2
+- [ ] Physical-device run path — no Expo Go (SDK 57 + custom native modules require a dev client); need EAS dev-client build or `expo run:ios`/`expo run:android` from a machine with the matching native toolchain
 
 ### 0.7 Docker / CI / hooks
 
@@ -84,28 +89,88 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 
 ## Phase 1 — Core consumer backend (first real features)
 
-> Not started. Ordered by dependency. Each becomes its own spec → plan → PR.
+> Mostly done (auth, storage, wardrobe, avatar, calendar, contract). Remaining items (`user`, `outfit`, `notifications`, try-on) are tracked in the Phase 2 Production Sprint below. Each becomes its own spec → plan → PR.
 
 - [x] **Auth** — register/login, JWT access + rotating hashed refresh tokens (familyId reuse detection), guards (`SECURITY.md`, `API_DESIGN.md`) — core (PR2), Google Sign-In + reactivation-on-login, and email verification + password reset (PR3, `feature/SEV-3-auth-verification`) all e2e-verified (10 test files, 54/54 pass) against real Postgres+Redis; typecheck/lint/build all green.
 - [ ] **User & body metrics** — profile CRUD, consumer-private body metrics (isolation enforced)
 - [x] **Storage** — R2 upload pipeline (record-before-object, magic-byte + `sharp` re-encode, key-not-URL, signed URLs) — `StorageService.uploadSanitized`/`getSignedUrl`/`deleteObject`/`deletePrefix` live in `apps/api/src/infrastructure/storage/`, unit-verified (mocked S3 client, no live bucket). Consumed by `wardrobe` (wk5-6) and `avatar` (wk7-8) once those land.
 - [x] **Wardrobe** — garment CRUD + `garment:process` enqueue + idempotent result handling (7 endpoints, `JobResultService` shared state machine, both result channels live, e2e-verified)
 - [x] **Avatar** — `avatar:generate` enqueue + status, photo-based or `BodyMetrics`-based create/regenerate, `GET`/`DELETE /avatar`, idempotent result handling via the shared `JobResultService`. `POST /avatar/try-on` implementation pending; its `avatar:render-try-on` contract is now defined in `docs/superpowers/specs/2026-08-13-avatar-try-on-contract-design.md`.
-- [ ] **Outfit** — recommendation strategies + `outfit:recommend` enqueue
-- [ ] **Calendar** — events + Google Calendar integration
-- [ ] **Notifications** — WebSocket gateway + push
+- [ ] **Outfit** — backend is still `@Module({})`, no logic, no `outfit:recommend` contract in `@serendeva/types`; mobile UI/domain layer already scaffolded ahead of it (see 0.6)
+- [x] **Calendar** — events CRUD (controller/service/DTOs/Zod schemas), Google Calendar OAuth sync (client, token cipher, circuit breaker, callback controller), full unit+e2e coverage. Mobile has a basic screen (`EventCard`, `useEvents`) wired to it.
+- [ ] **Notifications** — backend is still `@Module({})`, no WS gateway, no push
 - [x] Cross-repo contract: publish JSON Schema for `serendeva-ai` (CI step)
 
-## Phase 2 — B2B & mobile UX
+## Phase 2 — Production Sprint (2026-10-19 → RC 2026-12-11)
 
-- [ ] Vendor management + catalog
-- [ ] Analytics (k=20 anonymization)
-- [ ] Size mapping/recommendation
-- [ ] Web dashboard real screens; mobile wardrobe/try-on/AR
+> Owners in brackets. Gates: **M1** W2 end (11-01) · **Gate 1** W4 end (11-15) · **Gate 2** W6 end (11-29) · **RC** 12-11. Cut lines + unblocking rules: `AGENTS/TEAM_WORKLOAD.md` §5–6. Leaf owners (Umaya/Dilma) have fallback = Dimath at Gate 1.
+
+### 2.1 Unblock (M1)
+- [ ] Hygiene: delete stray `tatus --short`, commit `apps/mobile/scripts/`, branch protection, choose LICENSE [Dimath]
+- [ ] Contract PR: Zod types + API stubs for `user`/`outfit`/`notification`/`vendor` + MSW mocks [Dimath + Malan]
+- [ ] **`user`** core — `/users/me`, profile, body-metrics CRUD, `CONSENT_REQUIRED`, never-log [Dimath]
+- [ ] EAS dev-client verified on real Android + iPhone [Malan]
+- [ ] Worker reads `envelope.data`, implements v1.1.0 schemas [Chamath]
+- [ ] Resend email adapter behind `EMAIL_SERVICE` [Umaya]
+- [ ] Apple Developer account status confirmed [Chamath]
+
+### 2.2 Backend core (Gate 1)
+- [ ] `POST /avatar/try-on` + cache + `OUTFIT_NOT_READY` [Dimath]
+- [ ] Redis-backed throttler, per-route limits, Idempotency-Key [Dimath]
+- [ ] `ConsentGuard` for body scan [Dimath]
+- [ ] `DELETE /users/me` + platform jobs `user:purge`, `assets:sweep-orphans`, `jobs:prune`, `tmp/body-photos` sweep [Umaya + Dimath]
+- [ ] `notification` — Socket.io gateway (`job:*`, `outfit:suggested`) + Expo push registry [Umaya]
+- [ ] `outfit` — strategies, `outfit:recommend` on `JobResultService`, non-repetition [Umaya] _(PR open by W4 end or Dimath takes over)_
+- [ ] `vendor` — registration/roles, catalog CRUD + upload, hashed API keys, `catalog:process` [Dilma] _(PR open by W4 end)_
+- [ ] Contract bump (additive): `catalog:process`, `size`, `analytics` [Dimath]
+- [ ] Staging worker live (CPU-only) + `catalog:process` [Chamath]
+
+### 2.3 Ops & reliability
+- [ ] Real `deploy-api.yml` / `deploy-web.yml` (build/push, `prisma migrate deploy`, swap) [Dimath]
+- [ ] Prod compose (env, migrate step, healthchecks, non-root images) + nginx TLS + WS upgrade + `limit_req`; CI docker build [Dimath]
+- [ ] Sentry (api/web/mobile) [Dimath/Malan]
+- [ ] Nightly `pg_dump` → R2 + restore drill [Dimath]
+- [ ] Cross-repo round-trip vs real worker on staging [Dimath + Chamath]
+
+### 2.4 Native AR (demo-critical)
+- [ ] Android ARCore Expo Module: GLB on plane → body-anchored overlay → 60 FPS + LOD; freeze TS bridge API (W5) [Dimath]
+- [ ] iOS ARKit Expo Module mirroring bridge interface; free-signed build on Dimath's iPhone [Chamath; Dimath fallback at Gate 1]
+- [ ] Mobile AR screen [Malan]
+
+### 2.5 Mobile
+- [ ] Profile wired to real `/users/me` [Malan]
+- [ ] Try-on screen real (3D result) [Malan]
+- [ ] Outfits screen real; replace `OutfitRemoteDataSource` stub [Malan]
+- [ ] Notifications (polling first, socket + push after gateway) [Malan]
+- [ ] **Mobile feature freeze (end W6)**; Sentry, a11y, empty/error/offline states [Malan]
+- [ ] Maestro E2E + EAS production builds / internal tracks [Malan]
+
+### 2.6 B2B vertical slice (best effort — cut lines apply)
+- [ ] `size` — rule-based cross-vendor mapping, body metrics never returned to vendors [Umaya]
+- [ ] `analytics` — event ingest, k=20 aggregates [Dilma]
+- [ ] Web dashboard / analytics / api-keys / settings on real endpoints [Dilma]
+- [ ] `admin` reduced: Bull Board + deactivate user [Dilma]
+- [ ] **Web freeze (end W6)** [Dilma]
+
+### 2.7 Quality gates (RC)
+- [ ] Playwright web E2E (auth, catalog, analytics, api-keys) [Dilma]
+- [ ] API e2e: calendar, jobs, user, outfit, vendor, notification [owners]
+- [ ] Security review: authz/IDOR, SECURITY.md checklist [Dimath]
+- [ ] Data-isolation audit (body metrics absent from vendor/analytics responses, logs, WS) [Umaya]
+- [ ] Load/queue test + latency budgets (`OPERATIONS_AND_RELIABILITY.md`) [Dimath]
+- [ ] Web prod build, CSP/headers, Lighthouse [Dilma]
+- [ ] RC tag 2026-12-11, go/no-go [Dimath]
+
+### Deferred / out
+- [-] Payments / subscriptions — out of scope
+- [-] Full `admin` portal beyond 2.6
 
 ---
 
 ## Changelog
+
+- **2026-10-18 (re-plan):** Slipped 16-week plan replaced with an 8-week production sprint ending in an RC on 2026-12-11. Code audit found: `user`, `outfit`, `notification`, `vendor`, `analytics`, `size`, `admin` still empty stubs; no `POST /avatar/try-on`, WS gateway, push, real email, deletion/retention jobs, `ConsentGuard`, Redis throttler; deploy workflows are `echo TODO` stubs; no TLS in nginx, Sentry or backups; web has 1 spec, mobile no E2E. Decisions (Dimath): scope = consumer MVP + best-effort B2B slice + native AR in demo; Android AR primary, iOS ARKit by Chamath (has the Mac; no confirmed paid Apple account → free-signed device builds); `user` moved to Dimath as critical path; Umaya/Dilma assigned leaf work with mocks + fallback owner (Dimath) at Gate 1. Updated `AGENTS/TEAM_WORKLOAD.md` + `AGENTS/WORKLOAD_DISTRIBUTION.md` (+ mirrored `docs/` copies); wrote `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`.
+- **2026-10-17 (catch-up, read from code — not from commit messages going forward, see note above):** Reconciled this file against `git log` + a fresh source read after discovering it had drifted 39 commits / ~2 months behind. **Backend:** `CalendarModule` is fully implemented (events CRUD, Google Calendar OAuth sync w/ token cipher + circuit breaker, full test coverage) — was never added to this tracker. `user`, `outfit`, `notification`, `size`, `vendor`, `analytics`, `admin` remain empty `@Module({})` stubs. `POST /avatar/try-on` itself is still unimplemented (only its contract landed 2026-08-13). **Mobile (`apps/mobile`):** real, API-wired screens shipped for auth, wardrobe (capture/upload/list/detail), avatar (3D viewer: three.js + react-three-fiber + expo-gl), and try-on (look builder). `calendar` and `profile` screens exist but call endpoints on stub backend modules (`/users/me` 404s today). `outfits` screen/domain layer is scaffolded but `OutfitRemoteDataSource` is a no-op stub — mock data only, waiting on the backend `outfit` module. **Run-on-device gap identified:** SDK 57 + custom native modules (New Architecture, three.js/expo-gl native deps) means this app cannot run in Expo Go — needs an EAS dev-client build or local `expo run:ios`/`expo run:android`.
 
 - **2026-07-21** — **PR2/3 of Auth done:** `AuthController` (register/login/refresh/logout) wired into `AuthModule` with all Task 1-8 pieces (Argon2id `PasswordService`, rotating hashed-refresh `TokenService` with family reuse detection, HttpOnly refresh cookie + Origin-based CSRF guard for web, body-token fallback for mobile). 4 new e2e tests (`apps/api/test/auth.e2e-spec.ts`) pass against real Postgres+Redis; full suite 25/25, typecheck clean, lint 0 errors. Email verification + password reset still pending (PR3).
 - **2026-07-12** — Switched dev/prod DB to self-hosted Postgres (merged to `main`). Started Phase 0 scaffold on `develop`: wrote design spec, created this tracker, updated guide docs.
