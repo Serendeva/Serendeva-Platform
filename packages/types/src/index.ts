@@ -6,6 +6,7 @@ export * from './user';
 export * from './body-metrics';
 export * from './try-on';
 export * from './jobs';
+export * from './zod-helpers';
 export * from './garment';
 export * from './outfit';
 export * from './avatar';
