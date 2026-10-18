@@ -289,6 +289,8 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
 | `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted |
 | `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications |
 
+The `result` / `error` carried by `job:completed` / `job:failed` must be the same client-safe projection `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys.
+
 Client → server events: none in MVP (all mutations go through REST). Don't add any without updating this table.
 
 ---
