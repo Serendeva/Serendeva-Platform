@@ -45,7 +45,9 @@ describe('QueueEventsListener - active', () => {
     'records the real start time when a job becomes active on %s',
     (queue) => {
       const { jobResults } = makeListener();
-      handlers.get(queue)?.get('active')?.({ jobId: 'job_1', prev: 'waiting' });
+      const onActive = handlers.get(queue)?.get('active');
+      expect(onActive, `no 'active' handler registered on ${queue}`).toBeTypeOf('function');
+      onActive?.({ jobId: 'job_1', prev: 'waiting' });
       expect(jobResults.markProcessing).toHaveBeenCalledWith('job_1');
     },
   );
@@ -55,7 +57,9 @@ describe('QueueEventsListener - active', () => {
     jobResults.markProcessing.mockRejectedValueOnce(new Error('db down'));
     const unhandled = vi.fn();
     process.once('unhandledRejection', unhandled);
-    handlers.get('avatar')?.get('active')?.({ jobId: 'job_1', prev: 'waiting' });
+    const onActive = handlers.get('avatar')?.get('active');
+    expect(onActive, "no 'active' handler registered on avatar").toBeTypeOf('function');
+    onActive?.({ jobId: 'job_1', prev: 'waiting' });
     await new Promise((resolve) => setImmediate(resolve));
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();

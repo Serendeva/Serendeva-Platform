@@ -9,6 +9,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
+import { JobResultService } from '../src/infrastructure/queue/job-result.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
 
 const DOMAIN = '@e2e-tryon.test';
@@ -74,6 +75,19 @@ describe('POST /avatar/try-on (e2e)', () => {
         items: { create: garmentIds.map((garmentId) => ({ garmentId, category: 'TOP' })) },
       },
     });
+  }
+
+  /** Whether BullMQ (Redis) still holds the job -- i.e. whether a worker could still pick it up. */
+  async function isInQueue(jobId: string): Promise<boolean> {
+    const url = new URL(redisUrl);
+    const queue = new Queue('avatar', {
+      connection: { host: url.hostname, port: Number(url.port) || 6379 },
+    });
+    try {
+      return (await queue.getJob(jobId)) !== undefined;
+    } finally {
+      await queue.close();
+    }
   }
 
   /** User + READY avatar + one READY garment + an outfit wearing it. */
@@ -564,6 +578,60 @@ describe('POST /avatar/try-on (e2e)', () => {
 
       const stale = await prisma.processingJob.findUniqueOrThrow({ where: { id: staleId } });
       expect(stale).toMatchObject({ status: 'FAILED', errorCode: 'TIMED_OUT' });
+      // ...and it was pulled out of BullMQ, so no worker renders it for nothing.
+      expect(await isInQueue(staleId)).toBe(false);
+      expect(await isInQueue(second.body.data.jobId as string)).toBe(true);
+    });
+  });
+
+  describe('JobResultService.markProcessing (real database)', () => {
+    it('moves a QUEUED job to PROCESSING and stamps when it started', async () => {
+      const s = await readyScenario();
+      const res = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
+      const jobId = res.body.data.jobId as string;
+      queuedJobIds.add(jobId);
+      const before = Date.now();
+
+      await app.get(JobResultService).markProcessing(jobId);
+
+      const job = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+      expect(job.status).toBe('PROCESSING');
+      expect(job.startedAt?.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    });
+
+    it('refreshes startedAt for a retried attempt while still PROCESSING', async () => {
+      const s = await readyScenario();
+      const res = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
+      const jobId = res.body.data.jobId as string;
+      queuedJobIds.add(jobId);
+      await prisma.processingJob.update({
+        where: { id: jobId },
+        data: { status: 'PROCESSING', startedAt: new Date(Date.now() - 10 * 60_000) },
+      });
+
+      await app.get(JobResultService).markProcessing(jobId);
+
+      const job = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+      expect(Date.now() - (job.startedAt?.getTime() ?? 0)).toBeLessThan(60_000);
+    });
+
+    it('can never reopen a finished job (a late `active` event is a no-op)', async () => {
+      const s = await readyScenario();
+      const jobId = await renderOnce(s);
+      const before = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+      expect(before.status).toBe('COMPLETED');
+
+      await app.get(JobResultService).markProcessing(jobId);
+
+      const after = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+      expect(after.status).toBe('COMPLETED');
+      expect(after.startedAt?.getTime()).toBe(before.startedAt?.getTime());
+    });
+
+    it('ignores an unknown job id', async () => {
+      await expect(
+        app.get(JobResultService).markProcessing('no_such_job'),
+      ).resolves.toBeUndefined();
     });
   });
 

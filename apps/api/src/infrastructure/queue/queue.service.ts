@@ -75,7 +75,10 @@ export class QueueService implements OnModuleDestroy {
       const job = await this.getQueue(queue).getJob(jobId);
       await job?.remove();
     } catch (err) {
-      this.logger.debug(`Could not remove job ${jobId} from ${queue}: ${String(err)}`);
+      // A running job is locked and cannot be removed: expected, and its late result is ignored.
+      if (/locked/i.test(String(err))) return;
+      // Anything else (e.g. Redis down) means discarded work may still get rendered: make it visible.
+      this.logger.warn(`Could not remove job ${jobId} from ${queue}: ${String(err)}`);
     }
   }
 

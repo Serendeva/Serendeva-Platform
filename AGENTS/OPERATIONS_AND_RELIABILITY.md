@@ -104,7 +104,7 @@ A single CPU droplet processes jobs serially-ish. Without quotas, one enthusiast
 | Active `body:measure` / `avatar:generate` per user | 1 each | 409 `JOB_ALREADY_ACTIVE` |
 | Active `avatar:render-try-on` per user + outfit | 1 (partial unique index) | 409 `JOB_ALREADY_ACTIVE` |
 | Active `avatar:render-try-on` per user (all outfits) | 3 (checked + inserted in one Serializable transaction; jittered retry on conflict; persistent conflict → 503, not 429) | 429 `JOB_QUEUE_LIMIT` |
-| `avatar:render-try-on` presumed lost after | 15 min running (since BullMQ `active`) or 60 min queued | job failed `TIMED_OUT` and removed from the queue the next time its owner requests a render (any outfit) |
+| `avatar:render-try-on` presumed lost after | 15 min running (since BullMQ `active`), or 60 min queued (also covers a start that was never observed) | job failed `TIMED_OUT` and removed from the queue the next time its owner requests a render (any outfit) |
 | `outfit:recommend` per user | 20/day | 429 `RATE_LIMIT_EXCEEDED` |
 | Garments per user | 500 | 400 `GARMENT_LIMIT_EXCEEDED` |
 | Global queue depth (any AI queue) | 500 | Alert + temporarily 503 new enqueues with `Retry-After` |
