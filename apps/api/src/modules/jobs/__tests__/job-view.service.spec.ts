@@ -234,7 +234,7 @@ describe('JobViewService - errors', () => {
     expect((await service.toResponse(row())).error).toBeNull();
   });
 
-  it.each(['WORKER_FAILED', 'TIMED_OUT', 'ENQUEUE_FAILED'])(
+  it.each(['WORKER_FAILED', 'TIMED_OUT', 'ENQUEUE_FAILED', 'ATTEMPT_ABORTED'])(
     'replaces the stored text of platform error %s with a generic message',
     async (code) => {
       const { service } = makeService();

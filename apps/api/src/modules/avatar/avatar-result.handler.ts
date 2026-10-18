@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { Prisma } from '@serendeva/database';
 import { avatarGenerateResultSchema, JOB_TYPES } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
+import { settleFailedAttempt } from './avatar-attempt';
 import type { JobResultHandler } from '../../infrastructure/queue/job-result-handler.interface';
 
 @Injectable()
@@ -57,11 +58,9 @@ export class AvatarResultHandler implements JobResultHandler, OnModuleInit {
     error: { code: string; message: string; retryable: boolean },
   ): Promise<{ entityId: string }> {
     const avatarId = this.requireEntityId(job);
-    // See onCompleted -- same updateMany-not-update reasoning (deleted-avatar P2025).
-    await tx.avatar.updateMany({
-      where: { id: avatarId },
-      data: { status: 'FAILED', errorMessage: error.message },
-    });
+    // A failed regeneration must not destroy the avatar the user already has: see settleFailedAttempt
+    // (also the updateMany-not-update reasoning for a deleted avatar, as in onCompleted).
+    await settleFailedAttempt(tx, { avatarId, message: error.message, jobId: job.id });
     return { entityId: avatarId };
   }
 
