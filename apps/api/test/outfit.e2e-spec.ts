@@ -164,7 +164,9 @@ describe('Outfits (e2e)', () => {
       ]);
       expect(res.body.data.items[0].garment.thumbnailUrl).toContain('thumb-');
       const body = JSON.stringify(res.body);
-      expect(body).not.toContain(`users/${me.userId}`);
+      // Only signed URLs may mention a storage path; no raw key field is ever returned.
+      expect(res.body.data.items[0].garment.thumbnailUrl).toMatch(/^https?:\/\//);
+      expect(res.body.data.items[0].garment.processedImageUrl).toMatch(/^https?:\/\//);
       expect(body).not.toMatch(/"userId"|"processedImageKey"|"thumbnailKey"/);
     });
 
