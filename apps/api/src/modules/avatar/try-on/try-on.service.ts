@@ -9,6 +9,7 @@ import {
   type TryOnQueuedResponse,
   type TryOnRenderResponse,
 } from '@serendeva/types';
+import { ConcurrentRequestsException } from '../../../common/exceptions/concurrent-requests.exception';
 import { JobAlreadyActiveException } from '../../../common/exceptions/job-already-active.exception';
 import { JobQueueLimitException } from '../../../common/exceptions/job-queue-limit.exception';
 import { isSerializationFailure } from '../../../infrastructure/database/prisma-errors';
@@ -230,7 +231,7 @@ export class TryOnService {
    * Quota check + job insert as one Serializable transaction, so concurrent requests for different
    * outfits cannot both pass the count and overshoot the cap. Postgres aborts one side with a
    * serialization failure; it is retried after a short jittered pause, and on persistent contention the caller is told
-   * to back off (429) rather than being let through.
+   * to retry shortly (503) rather than being let through.
    */
   private async claimJob(
     userId: string,
@@ -250,7 +251,7 @@ export class TryOnService {
         );
       } catch (err) {
         if (!isSerializationFailure(err)) throw err;
-        if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new JobQueueLimitException();
+        if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new ConcurrentRequestsException();
         await sleep(Math.random() * TRY_ON_CLAIM_BACKOFF_MS * attempt);
       }
     }
