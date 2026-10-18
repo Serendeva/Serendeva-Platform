@@ -1,81 +1,78 @@
 # Séréndeva Platform — Team Workload Breakdown
 
-> Scope: **`serendeva-platform`** repo only (NestJS API, Next.js web, Expo mobile, shared packages). `serendeva-ai` (worker + FIM) is a separate repo/team, led by Chamath — its own workload split is tracked there.
+> Scope: **`serendeva-platform`** repo only (NestJS API, Next.js web, Expo mobile, shared packages). `serendeva-ai` (worker + FIM) is a separate repo, led by Chamath — only its contract touch-points are tracked here.
 >
-> Baseline: `PROGRESS.md` — Phase 0 (scaffold) is complete. This document plans Phase 1 (core consumer backend) and Phase 2 (B2B + native AR), team-assignment layer on top of the phases already defined there.
+> Baseline: `PROGRESS.md`. **This document was re-planned on 2026-10-18** (replaces the original 16-week plan, which slipped: `user`, `outfit`, `notification`, `admin` never started). Full rationale, gap list and risks: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`.
 
-**Last updated:** 2026-07-18
+**Last updated:** 2026-10-18 · **Release candidate:** 2026-12-11 (buffer to ~12-15) · **Window:** 8 weeks, W1 = week of 2026-10-19
 
 ---
 
-## 1. Roster
+## 1. Scope (confirmed 2026-10-18)
+
+- **Stage 1 consumer MVP** to production quality (deploy, monitoring, backups, tests, security review).
+- **B2B portal — best-effort vertical slice** (`vendor` catalog + API keys, rule-based `size`, k=20 `analytics`, web dashboard on real data).
+- **Native AR in the final demo** — Android (ARCore) primary; iOS (ARKit) via Chamath's Mac, Dimath is fallback.
+- Out: payments/subscriptions, full `admin` (reduced to Bull Board + deactivate-user).
+
+## 2. Roster
 
 | Person | Primary role | Owns |
 |---|---|---|
-| **Dimath** | Repo lead, core backend, cross-repo contract, Android AR, `serendeva-ai` contributor | `auth`, `storage`, `wardrobe`, `avatar` modules (hardest backend pieces) + cross-repo contract (`packages/types`) + native Android/Kotlin AR (ARCore) + contributes to `serendeva-ai` repo |
-| **Chamath** | Leads `serendeva-ai` (separate repo/team) + iOS AR | `serendeva-ai` worker + FIM (separate repo — out of scope here) + native iOS/Swift AR (ARKit) |
-| **Malan** | Backend + mobile RN | `calendar` module + **all mobile RN screens** (`apps/mobile` React Native layer) |
-| **Umaya** | Backend + some frontend/design | `user`, `notification`, `outfit` modules + web auth screens + **shares mobile UI mockups** (wardrobe, notification screens) |
-| **Dilma** | Frontend design lead + some backend | Web design system + dashboard + mobile UX mockups (Figma) + **`admin` module (backend)** |
+| **Dimath** | Repo lead, release lead, critical-path backend, Android AR | `user` core, `/avatar/try-on`, platform jobs (deletion/retention), Redis throttler, consent guard, deploy + Sentry + backups, security review, Android ARCore module, contract PRs |
+| **Chamath** | Leads `serendeva-ai` (separate repo) + iOS AR | Worker (`garment:process`, `avatar:generate`, `avatar:render-try-on`, `outfit:recommend`, **`catalog:process`**), staging worker, round-trip tests, iOS ARKit module. Has the Mac |
+| **Malan** | Mobile lead | All `apps/mobile` RN screens: profile, try-on, outfits, notifications, AR screen, size display, Sentry, Maestro E2E, store/EAS builds |
+| **Umaya** | Leaf backend | Resend email adapter, `notification` (WS + push), `outfit`, `size`, data-isolation audit, deletion endpoint |
+| **Dilma** | Web + B2B backend slice | Web hardening/a11y, `vendor`, `analytics`, web dashboard wiring, Playwright E2E, reduced `admin` |
 
-**Mobile split:** RN screens (`apps/mobile`) are **Malan's**. Native AR bridges (Kotlin/Swift) are **Dimath + Chamath's** (Phase 2, prototyped wk 9–12). Web (`apps/web`) is shared across **Umaya + Dilma**. Mobile UX mockups (Figma) are **Dilma-led, shared with Umaya**. Backend is spread across Dimath, Malan, Umaya, and Dilma (`admin`).
+**Critical-path owners:** Dimath, Malan, Chamath only. Umaya/Dilma own *leaf* work others can mock around (see §5).
 
----
+## 3. Dependency order
 
-## 2. Dependency order (why the sequencing below)
+`user` (Dimath, W1) → unblocks mobile profile, consent, deletion, size. Contract PR (types + API stubs for `user`/`outfit`/`notification`/`vendor`, W1) → unblocks mobile/web against mocks. Worker staging (Chamath, W2–4) → unblocks round-trip (W5). Android AR bridge API frozen (Dimath, W5) → unblocks Malan's AR screen. Everything else is leaf.
 
-`auth` (JWT + guards) and `storage` (R2 upload pipeline) block almost everything else — every other module either needs an authenticated user or needs to persist an uploaded asset. Both stay on the lead (Dimath); other backend work starts against DTOs/mocks and wires to the real thing once these land. Mobile RN screens (Malan) wire to each API as it goes live.
+## 4. 8-Week Schedule
 
----
-
-## 3. 16-Week Schedule (Phase 1)
-
-> **12 development weeks + 4 testing weeks.** Development runs in six 2-week bands. Phase 1 fills the full 12 weeks; native AR + B2B are Phase 2 (see §4), though the native AR bridge is prototyped in wk 9–12. Dependency order from §2 is baked in: `auth` (wk 1–2) then `storage` (wk 3–4) unblock everything downstream.
->
-> **Load note:** Malan (calendar + all mobile RN) is the single heaviest lane — sequencing below keeps tasks staggered, not parallel. Umaya (3 backend modules + web auth + shared mockups) and Dilma (design + `admin` backend) are cross-loaded on purpose. Watch Malan for slippage; Dimath/Dilma pick up overflow.
-
-### Development — weeks 1–12
-
-| Weeks | Dimath | Chamath | Malan | Umaya | Dilma |
+| Week | Dimath | Chamath | Malan | Umaya | Dilma |
 |---|---|---|---|---|---|
-| **1–2** · Auth | `auth` module — register/login/refresh/guards/RBAC (`API_DESIGN.md` §2, `SECURITY.md` §3). **Blocks everyone.** | `serendeva-ai` worker foundation (separate repo) | `calendar` scaffolding/DTOs vs auth stubs + mobile auth screens (`(auth)/login.tsx`, `register.tsx`), wired once `auth` live (end wk 2) | Web auth screens (login/register) — design + dev | Web design system (`components/ui/*`, `layout/*`) + mobile auth mockups |
-| **3–4** · Storage | `storage` infra — magic-byte check, `sharp` re-encode, record-before-upload, signed URLs | `serendeva-ai` worker + contract review w/ Dimath | `calendar` module — events CRUD + Google Calendar OAuth + mobile wardrobe screens (UI only) | `user` module — profile + body-metrics CRUD (`CONSENT_REQUIRED` gate, never-log rule) + mobile wardrobe mockups (w/ Dilma) | Web dashboard shell (sidebar/header) + landing page |
-| **5–6** · Wardrobe | `wardrobe` — garment CRUD + `garment:process` enqueue + idempotent callback (`CONTRACTS_AND_EVENTS.md` §3.2/§4.3). **First cross-repo contract test w/ Chamath** | `serendeva-ai` worker (`garment:process`) — contract-test partner | Finish `calendar`; mobile wardrobe wired to real API | Finish `user`; start `notification` (WS gateway + push) | Web catalog screens vs mock data |
-| **7–8** · Avatar | `avatar` — `avatar:generate` enqueue, status, `avatar/try-on` render | `serendeva-ai` worker (`avatar:generate`) | Mobile avatar/try-on screens (`react-three-fiber` viewer) once `avatar` API ready | Finish `notification` module + mobile notification mockups | Web analytics/settings/api-keys placeholders + mobile avatar/try-on mockups |
-| **9–10** · Contract + AR spike | Publish JSON Schema for `serendeva-ai` (CI, `REPOSITORY_MANAGEMENT.md` §6); harden `auth`/`storage`; **spike Android/Kotlin AR (ARCore) bridge** | `serendeva-ai` lead; **spike iOS/Swift AR (ARKit) bridge** | Mobile notification wiring + screen polish | `outfit` module — recommendation strategies (daily/event/weather) + schedule | Web polish + design QA; **start `admin` module (backend)** — pair w/ Dimath on NestJS patterns |
-| **11–12** · Integration + freeze | Harden `wardrobe`/`avatar`; contract-version review; AR bridge spike cont.; cross-module integration | `serendeva-ai` hardening; AR bridge spike cont. | Integrate all mobile screens end-to-end. **Mobile feature-freeze end of wk 12** | Finish `outfit`; bugfixes | Finish `admin` module; mobile UX consistency pass; web responsive + a11y |
+| **W1** (10-19) | Hygiene (delete stray file, commit scripts, branch protection); **contract PR** w/ Malan; **`user` core**; start try-on; AR spike (ARCore GLB on plane) | Worker reads `envelope.data`; v1.1.0 schemas; confirm Apple account | Verify EAS dev-client on Android + iPhone; contract PR; Profile vs mocks | Resend adapter + templates; review `user` PR | Web hardening (verify/reset pages, responsive); NestJS pairing w/ Dimath |
+| **W2** (10-26) · **M1** | Redis throttler + Idempotency-Key; `ConsentGuard`; try-on endpoint; AR body-anchor prototype | Worker staging build; `catalog:process` | Try-on screen; notification wiring (polling) | `DELETE /users/me`; start `notification` | `vendor` module start (registration/roles, catalog CRUD) |
+| **W3** (11-02) | Platform jobs (`user:purge`, `assets:sweep-orphans`, `jobs:prune`); contract bump for `catalog`/`size`/`analytics` | Staging worker live; `catalog:process` done | Outfits screen vs mock server | `notification` gateway + push registry; start `outfit` | `vendor` catalog upload + API keys |
+| **W4** (11-09) · **Gate 1** | Deploy pipeline + nginx TLS/WS + prod compose; Sentry/backups. **Gate 1: AR demo on device? iOS AR owner decided; outfit/vendor PR present?** | **iOS ARKit** module start; round-trip prep | Notifications live; Outfits wired as `outfit` lands | **`outfit` PR open (hard deadline)** | `vendor` PR open; `analytics` start |
+| **W5** (11-16) | Round-trip w/ Chamath; AR 60 FPS + LOD; **freeze AR bridge API** | **Round-trip (G11)**; ARKit module cont. | AR screen vs bridge API | `outfit` finish | `analytics` (k=20) + dashboard wiring |
+| **W6** (11-23) · **Gate 2** | Security review; load/queue test | ARKit on device | **Mobile feature freeze**; Sentry, a11y, states | `size` rule-based | Dashboard/analytics/api-keys real; **web freeze**; Bull Board |
+| **W7** (11-30) | Own-module tests; release gate prep | Worker hardening (retries/DLQ/latency) | Maestro E2E; EAS prod builds | Tests + **data-isolation audit** | Playwright E2E; UX/a11y QA |
+| **W8** (12-07) · **RC 12-11** | Restore drill, RC tag, go/no-go | Final contract checks | Bug fixes only | Bug fixes | Web prod build, CSP, Lighthouse |
 
-### Testing — weeks 13–16
+**Milestones:** M1 (W2) unblock · Gate 1 (W4) backend core + AR check · Gate 2 (W6) freeze + B2B check · RC (W8).
 
-| Week | Focus | Owners |
-|---|---|---|
-| **13** | Unit + integration coverage per module (Vitest); **cross-repo contract round-trip** (payload/callback vs `serendeva-ai`) | Each owner tests own module; Dimath + Chamath drive contract tests |
-| **14** | API E2E (`apps/api/test/*.e2e-spec`), web E2E (Playwright), mobile flow tests; **data-isolation tests** (body metrics never reach vendor endpoints or logs) | Malan (calendar/mobile), Umaya (user/notification/outfit isolation), Dilma (web Playwright + `admin`), Dimath (auth/storage/wardrobe/avatar) |
-| **15** | Security review (`SECURITY.md` — RBAC, refresh-token reuse detection, upload sanitization); latency budgets + queue load test (`OPERATIONS_AND_RELIABILITY.md`); idempotency stress on callbacks | Dimath (security lead), Umaya (data-isolation audit) |
-| **16** | UAT + bug bash + regression; fix critical bugs; RC hardening; tick `PROGRESS.md` boxes with dated Changelog | Everyone |
+## 5. Unblocking rules (Umaya/Dilma pace must not stall others)
 
----
+1. **Contract-first:** W1 PR with Zod types + `API_DESIGN.md` stubs for `user`, `outfit`, `notification`, `vendor`; mobile/web build on MSW mocks immediately.
+2. **Critical path = Dimath / Malan / Chamath.** Umaya/Dilma hold leaf work.
+3. **Fallback owners:** `outfit` → Dimath, `vendor` → Dimath, `notification` → mobile polling `GET /jobs/:id`. Automatic takeover at Gate 1 if no open PR.
+4. **Visible pace:** one SEV issue per task with a date; no PR activity for 3 working days → Dimath pings; `PROGRESS.md` ticked per PR.
+5. **Small PRs** (≤ 400 lines), merged continuously; no big-bang branches.
 
-## 4. Phase 2 — B2B & native AR (deferred beyond the 16-week window)
+## 6. Cut lines (apply at Gates, in order)
 
-Stage 2 — **out of scope for the 16 weeks above** (native AR bridge is only *prototyped* in wk 9–12; full build is here). Ownership map:
+1. iOS ARKit → Android-only AR demo.
+2. `size` → rule-based table only.
+3. `analytics` → 3 aggregate widgets with k=20.
+4. `admin` → Bull Board only.
+5. Web B2B polish → vendor catalog + API keys only.
 
-| Who | Task |
-|---|---|
-| Malan (Dimath reviews) | `vendor`, `analytics` (k=20 anonymization), `size` modules |
-| Umaya + Dilma + Malan | Real web dashboard screens wired to Vendor/Analytics/Size APIs |
-| Dilma | Mobile outfits/calendar/profile mockups + AR camera overlay UX (`try-on/ar.tsx` UI layer) |
-| Dimath | Android/Kotlin AR module (ARCore) via JSI (`native-modules/android/`) — full build |
-| Chamath | iOS/Swift AR module (ARKit) via JSI (`native-modules/ios/`) — full build |
-| Malan | Mobile AR camera view + remaining RN screens wired live |
+**Never cut:** auth, data isolation, consent, deletion, deploy + backups, tests for P0 modules.
 
----
+## 7. iOS build path
 
-## 5. Operational notes
+Chamath has the Mac (Xcode signing); Dimath's iPhone is the test device. No paid Apple Developer account confirmed — free Apple ID signing installs dev builds on a registered device (expires every 7 days, ≤ 3 apps, no TestFlight/EAS iOS cloud builds/APNs). Chamath confirms account status by end of W1. iOS push only if a paid account exists; Android push is the default.
+
+## 8. Operational notes
 
 - Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 400 changed lines (`REPOSITORY_MANAGEMENT.md`).
-- Body metrics/photos are consumer-private — never expose to vendor/B2B endpoints, never log them. Applies directly to Umaya's `user` module and Dimath's `wardrobe`/`avatar` work.
-- Wardrobe/Avatar callback handlers must stay idempotent (terminal job states are immutable) — the trickiest correctness requirement in Phase 1. Worth a pairing session between Dimath and Umaya before her `outfit` job consumer.
-- `admin` is Dilma's first backend module — pair her with Dimath at the wk 9 start (NestJS controller→service→repository layering, Swagger, guards) so she's not blocked.
-- Malan is the single load-risk lane (see §3 note) — review capacity at each 2-week band boundary; Dimath/Dilma absorb overflow.
-- Update `PROGRESS.md` as each module lands — tick boxes only when done *and* verified, add a dated Changelog line.
+- Body metrics/photos are consumer-private — never exposed to vendor/B2B endpoints, never logged. Applies to `user`, `size`, `analytics`, `wardrobe`, `avatar`.
+- Callback handlers stay idempotent (terminal job states immutable). Pair Dimath + Umaya before her `outfit` job consumer.
+- Dilma's `vendor`/`analytics` are her first backend modules — pair with Dimath in W1–2 on controller→service→repository, Swagger, guards.
+- Dimath is the highest-load lane (`user`, try-on, Android AR, ops, iOS AR fallback) — if tight, deploy/monitoring work shifts to Malan/Chamath.
+- Update `PROGRESS.md` per PR — tick boxes only when done *and* verified, add a dated Changelog line.
