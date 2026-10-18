@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GARMENT_CATEGORY, GARMENT_STYLE, OCCASION, OUTFIT_SOURCE } from './enums';
+import { TRY_ON_OUTPUT, TRY_ON_POSE } from './try-on';
 
 /**
  * CROSS-REPO CONTRACT — the single source of truth shared with `serendeva-ai`
@@ -131,8 +132,8 @@ export const avatarRenderTryOnDataSchema = z.object({
     .min(1),
   options: z
     .object({
-      output: z.enum(['PREVIEW', 'SCENE', 'BOTH']).default('BOTH'),
-      pose: z.enum(['FRONT_STANDING', 'THREE_QUARTER_STANDING']).default('FRONT_STANDING'),
+      output: z.enum(TRY_ON_OUTPUT).default('BOTH'),
+      pose: z.enum(TRY_ON_POSE).default('FRONT_STANDING'),
     })
     .default({ output: 'BOTH', pose: 'FRONT_STANDING' }),
 });
