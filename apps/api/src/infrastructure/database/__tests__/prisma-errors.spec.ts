@@ -1,0 +1,47 @@
+import { Prisma } from '@serendeva/database';
+import { describe, expect, it } from 'vitest';
+import { isSerializationFailure } from '../prisma-errors';
+
+function driverAdapterError(cause: Record<string, unknown>): Error {
+  const err = new Error('driver adapter failure');
+  err.name = 'DriverAdapterError';
+  Object.assign(err, { cause });
+  return err;
+}
+
+describe('isSerializationFailure', () => {
+  it("recognises Prisma's own write-conflict code (P2034)", () => {
+    const err = new Prisma.PrismaClientKnownRequestError('conflict', {
+      code: 'P2034',
+      clientVersion: 'test',
+    });
+    expect(isSerializationFailure(err)).toBe(true);
+  });
+
+  it('recognises the pg driver adapter surfacing a serialization failure at commit time', () => {
+    const err = driverAdapterError({
+      kind: 'TransactionWriteConflict',
+      originalCode: '40001',
+      originalMessage:
+        'could not serialize access due to read/write dependencies among transactions',
+    });
+    expect(isSerializationFailure(err)).toBe(true);
+  });
+
+  it('recognises a bare 40001 original code from the adapter', () => {
+    expect(isSerializationFailure(driverAdapterError({ originalCode: '40001' }))).toBe(true);
+  });
+
+  it.each([
+    [
+      'a unique violation',
+      new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }),
+    ],
+    ['another adapter error', driverAdapterError({ kind: 'UniqueConstraintViolation' })],
+    ['a plain error', new Error('boom')],
+    ['a non-error', 'P2034'],
+    ['null', null],
+  ])('does not treat %s as a serialization failure', (_label, err) => {
+    expect(isSerializationFailure(err)).toBe(false);
+  });
+});

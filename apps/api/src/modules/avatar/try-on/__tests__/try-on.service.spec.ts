@@ -392,6 +392,17 @@ describe('TryOnService.request', () => {
       expect(transaction).toHaveBeenCalledTimes(2);
     });
 
+    it('also retries the driver-adapter form of a serialization failure (raised at commit)', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
     it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {
       const { service, transaction, queue } = makeDeps();
       transaction.mockRejectedValue(
