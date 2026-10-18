@@ -11,11 +11,22 @@ import type { JobResultHandler } from '../../../infrastructure/queue/job-result-
 
 type JobRef = { id: string; userId: string | null; entityId: string | null };
 
-const REQUESTED_IDS_SCHEMA = avatarRenderTryOnDataSchema.pick({ avatarId: true, outfitId: true });
+interface CacheTarget {
+  readonly contentHash: string;
+  readonly output: string;
+  readonly pose: string;
+}
+
+const REQUESTED_SCHEMA = avatarRenderTryOnDataSchema.pick({
+  avatarId: true,
+  outfitId: true,
+  options: true,
+});
 
 /**
  * Persists a finished try-on render into the `TryOnRender` cache. The ProcessingJob's `entityId`
- * is the outfit id. The cache key is the hash computed when the render was *requested*
+ * is the outfit id. The cache row is keyed by the options that were *requested* (read from the
+ * stored job payload) and stamped with the hash computed at request time
  * (`ProcessingJob.inputHash`), so a render started for an old avatar/outfit state can never be
  * served as if it matched the current one.
  *
@@ -44,9 +55,9 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
     const outfitId = this.requireEntityId(job);
     const result = avatarRenderTryOnResultSchema.parse(rawResult);
 
-    const contentHash = await this.resolveContentHash(tx, job, outfitId, result);
-    if (contentHash !== null && job.userId !== null) {
-      await this.upsertRender(tx, job.userId, job.id, contentHash, result);
+    const target = await this.resolveCacheTarget(tx, job, outfitId, result);
+    if (target && job.userId !== null) {
+      await this.upsertRender(tx, job.userId, job.id, target, result);
     }
     return { entityId: outfitId };
   }
@@ -60,13 +71,13 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
     return { entityId: this.requireEntityId(job) };
   }
 
-  /** Returns the request-time hash if (and only if) it is safe to cache this result, else null. */
-  private async resolveContentHash(
+  /** Returns what to cache under if (and only if) it is safe to cache this result, else null. */
+  private async resolveCacheTarget(
     tx: Prisma.TransactionClient,
     job: JobRef,
     outfitId: string,
     result: AvatarRenderTryOnResult,
-  ): Promise<string | null> {
+  ): Promise<CacheTarget | null> {
     if (job.userId === null) {
       this.skip(job, 'job has no owner');
       return null;
@@ -81,7 +92,7 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
       return null;
     }
 
-    const requested = REQUESTED_IDS_SCHEMA.safeParse(record.payload);
+    const requested = REQUESTED_SCHEMA.safeParse(record.payload);
     if (
       !requested.success ||
       requested.data.avatarId !== result.avatarId ||
@@ -105,16 +116,21 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
       this.skip(job, 'avatar or outfit no longer exists');
       return null;
     }
-    return record.inputHash;
+    return {
+      contentHash: record.inputHash,
+      output: requested.data.options.output,
+      pose: requested.data.options.pose,
+    };
   }
 
   private async upsertRender(
     tx: Prisma.TransactionClient,
     userId: string,
     jobId: string,
-    contentHash: string,
+    target: CacheTarget,
     result: AvatarRenderTryOnResult,
   ): Promise<void> {
+    const { output, pose, contentHash } = target;
     const fields = {
       avatarId: result.avatarId,
       contentHash,
@@ -124,8 +140,8 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
       jobId,
     };
     await tx.tryOnRender.upsert({
-      where: { userId_outfitId: { userId, outfitId: result.outfitId } },
-      create: { userId, outfitId: result.outfitId, ...fields },
+      where: { userId_outfitId_output_pose: { userId, outfitId: result.outfitId, output, pose } },
+      create: { userId, outfitId: result.outfitId, output, pose, ...fields },
       update: fields,
     });
   }

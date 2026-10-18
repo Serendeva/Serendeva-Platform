@@ -446,13 +446,16 @@ model Outfit {
   @@map("outfits")
 }
 
-// Durable cache of the latest virtual try-on render per (user, outfit). Reusable only while avatarId
-// and contentHash still match the current avatar version / outfit content / options. R2 keys, never URLs.
+// Durable cache of the latest virtual try-on render per (user, outfit, output, pose) -- at most 6 rows
+// per outfit, so alternating option sets do not evict each other. Reusable only while avatarId and
+// contentHash still match the current avatar version / outfit content. R2 keys, never URLs.
 model TryOnRender {
   id           String   @id @default(cuid())
   userId       String
   avatarId     String
   outfitId     String
+  output       String   // PREVIEW | SCENE | BOTH -- the option set this render was made for
+  pose         String   // FRONT_STANDING | THREE_QUARTER_STANDING
   contentHash  String   // sha256 of the canonical render input, computed when the job was requested
   previewKey   String
   sceneKey     String?
@@ -465,7 +468,7 @@ model TryOnRender {
   avatar Avatar @relation(fields: [avatarId], references: [id], onDelete: Cascade)
   outfit Outfit @relation(fields: [outfitId], references: [id], onDelete: Cascade)
 
-  @@unique([userId, outfitId])
+  @@unique([userId, outfitId, output, pose])
   @@index([avatarId])
   @@map("try_on_renders")
 }
@@ -914,7 +917,7 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 | `processing_jobs`  | `(status)`               | Worker queue processing                     |
 | `processing_jobs`  | `(entityType, entityId)` | Entity → job history lookups                |
 | `processing_jobs`  | `UNIQUE (userId, entityId) WHERE type='avatar:render-try-on' AND status IN ('QUEUED','PROCESSING')` | At most one in-flight try-on render per user+outfit (hand-written partial index in the `add_try_on_render` migration) |
-| `try_on_renders`   | `UNIQUE (userId, outfitId)`, `(avatarId)` | One cached render per user+outfit; cascade cleanup by avatar |
+| `try_on_renders`   | `UNIQUE (userId, outfitId, output, pose)`, `(avatarId)` | One cached render per user+outfit+option set; cascade cleanup by avatar |
 
 ---
 
