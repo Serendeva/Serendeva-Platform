@@ -11,4 +11,7 @@ export const TRY_ON_MAX_ACTIVE_PER_USER = 3;
 export const TRY_ON_STALE_AFTER_MS = 15 * 60_000;
 
 /** Attempts at the quota-check + job-insert transaction when Postgres reports a serialization conflict. */
-export const TRY_ON_CLAIM_ATTEMPTS = 3;
+export const TRY_ON_CLAIM_ATTEMPTS = 5;
+
+/** Upper bound of the random pause before retry N is `N * this`, de-synchronising colliding requests. */
+export const TRY_ON_CLAIM_BACKOFF_MS = 25;

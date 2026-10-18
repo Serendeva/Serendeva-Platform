@@ -8,6 +8,7 @@ import type { StorageService } from '../../../../infrastructure/storage/storage.
 import { OutfitNotFoundException } from '../../../outfit/exceptions/outfit.exceptions';
 import {
   TRY_ON_CLAIM_ATTEMPTS,
+  TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
   TRY_ON_STALE_AFTER_MS,
@@ -44,6 +45,7 @@ function outfitRow(overrides: { items?: unknown[] } = {}) {
           userId: USER,
           status: 'READY',
           processedImageKey: 'users/u_1/garments/g_1/processed.webp',
+          processedAt: new Date('2026-09-01T08:00:00.000Z'),
           asset3D: null,
         },
         catalogItem: null,
@@ -109,7 +111,8 @@ function makeDeps(
 
 describe('TryOnService.request', () => {
   beforeEach(() => {
-    vi.useFakeTimers();
+    // Only Date is faked: retry back-off uses real (tiny) timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
   });
 
@@ -160,7 +163,13 @@ describe('TryOnService.request', () => {
             category: 'TOP',
             garmentId: 'g_1',
             catalogItemId: null,
-            garment: { userId: USER, status: 'PROCESSING', processedImageKey: null, asset3D: null },
+            garment: {
+              userId: USER,
+              status: 'PROCESSING',
+              processedImageKey: null,
+              processedAt: null,
+              asset3D: null,
+            },
             catalogItem: null,
           },
         ],
@@ -187,7 +196,13 @@ describe('TryOnService.request', () => {
             category: 'TOP',
             garmentId: 'g_x',
             catalogItemId: null,
-            garment: { userId: 'u_other', status: 'READY', processedImageKey: 'k', asset3D: null },
+            garment: {
+              userId: 'u_other',
+              status: 'READY',
+              processedImageKey: 'k',
+              processedAt: null,
+              asset3D: null,
+            },
             catalogItem: null,
           },
         ],
@@ -337,7 +352,7 @@ describe('TryOnService.request', () => {
   });
 
   describe('job hygiene and quota', () => {
-    it('fails try-on jobs for this outfit that have been active longer than the stale window', async () => {
+    it("fails the user's try-on jobs (on ANY outfit) active longer than the stale window, before counting the quota", async () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
       const call = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
@@ -347,12 +362,14 @@ describe('TryOnService.request', () => {
       expect(call.where).toMatchObject({
         userId: USER,
         type: 'avatar:render-try-on',
-        entityType: 'outfit',
-        entityId: 'o_1',
         status: { in: ['QUEUED', 'PROCESSING'] },
       });
+      // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
+      expect(call.where).not.toHaveProperty('entityId');
       expect(call.where.queuedAt.lt.getTime()).toBe(NOW.getTime() - TRY_ON_STALE_AFTER_MS);
       expect(call.data).toMatchObject({ status: 'FAILED', errorCode: 'TIMED_OUT' });
+      const reapOrder = prisma.processingJob.updateMany.mock.invocationCallOrder[0] ?? 0;
+      expect(reapOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
     });
 
     it('429s JOB_QUEUE_LIMIT at the per-user cap, counting only OTHER outfits', async () => {
@@ -401,6 +418,32 @@ describe('TryOnService.request', () => {
       transaction.mockRejectedValueOnce(conflict);
       expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
       expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('pauses for a bounded, growing interval between retries', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict' },
+      });
+      transaction.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+      const delays: number[] = [];
+      const realSetTimeout = globalThis.setTimeout;
+      const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+        fn: () => void,
+        ms?: number,
+      ) => {
+        delays.push(ms ?? 0);
+        return realSetTimeout(fn, 0);
+      }) as typeof setTimeout);
+      try {
+        await service.request(USER, REQUEST, 't');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(delays).toHaveLength(2);
+      expect(delays[0]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 1);
+      expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
     });
 
     it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {

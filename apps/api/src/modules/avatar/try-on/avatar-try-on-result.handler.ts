@@ -19,9 +19,11 @@ const REQUESTED_IDS_SCHEMA = avatarRenderTryOnDataSchema.pick({ avatarId: true, 
  * (`ProcessingJob.inputHash`), so a render started for an old avatar/outfit state can never be
  * served as if it matched the current one.
  *
- * Deliberately lenient: anything that makes the cache write unsafe (deleted rows, id mismatch,
- * missing hash) skips the write and returns normally. Throwing would roll back the shared
- * transaction and leave the job permanently non-terminal; an FK violation would do the same.
+ * Skips the cache write (and still completes the job) whenever it would be unsafe: deleted
+ * rows, an id mismatch, or a missing hash. Throwing there would roll back the shared transaction
+ * and leave the job non-terminal; an FK violation would do the same. Only a malformed worker
+ * result or a job without `entityId` throws (the same as the other handlers); such a job stays
+ * active until the stale-job sweep in `TryOnService` fails it.
  */
 @Injectable()
 export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit {

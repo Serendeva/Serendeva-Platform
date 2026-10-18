@@ -18,6 +18,7 @@ import { StorageService } from '../../../infrastructure/storage/storage.service'
 import { OutfitNotFoundException } from '../../outfit/exceptions/outfit.exceptions';
 import {
   TRY_ON_CLAIM_ATTEMPTS,
+  TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
   TRY_ON_STALE_AFTER_MS,
@@ -29,7 +30,7 @@ import { buildTryOnInput, type TryOnOutfitItemSource } from './try-on-input';
 const ACTIVE_STATUSES = ['QUEUED', 'PROCESSING'] as const;
 const JOB_TYPE = JOB_TYPES.AVATAR_RENDER_TRY_ON;
 
-const ASSET_SELECT = { select: { meshKey: true, textureKey: true } } as const;
+const ASSET_SELECT = { select: { meshKey: true, textureKey: true, updatedAt: true } } as const;
 
 const OUTFIT_SELECT = {
   id: true,
@@ -42,9 +43,15 @@ const OUTFIT_SELECT = {
       garmentId: true,
       catalogItemId: true,
       garment: {
-        select: { userId: true, status: true, processedImageKey: true, asset3D: ASSET_SELECT },
+        select: {
+          userId: true,
+          status: true,
+          processedImageKey: true,
+          processedAt: true,
+          asset3D: ASSET_SELECT,
+        },
       },
-      catalogItem: { select: { asset3D: ASSET_SELECT } },
+      catalogItem: { select: { isActive: true, asset3D: ASSET_SELECT } },
     },
   },
 } satisfies Prisma.OutfitSelect;
@@ -101,7 +108,7 @@ export class TryOnService {
     const cached = await this.findFreshRender(userId, outfit.id, avatar.id, contentHash);
     if (cached) return { kind: 'cached', body: await this.toRenderResponse(cached) };
 
-    await this.failStaleJobs(userId, outfit.id);
+    await this.failStaleJobs(userId);
     const jobId = await this.claimJob(userId, outfit.id, traceId, data, contentHash);
     await this.enqueueOrFail(userId, jobId, traceId, data);
 
@@ -175,14 +182,16 @@ export class TryOnService {
     };
   }
 
-  /** A lost job must not hold the outfit's single active slot forever. */
-  private async failStaleJobs(userId: string, outfitId: string): Promise<void> {
+  /**
+   * A lost job must not keep holding quota or its outfit's single active slot. Sweeps the user's
+   * try-on jobs across ALL outfits: a job on another (or since-deleted) outfit would otherwise
+   * count against the cap forever, because only a request for that exact outfit could reap it.
+   */
+  private async failStaleJobs(userId: string): Promise<void> {
     await this.prisma.processingJob.updateMany({
       where: {
         userId,
         type: JOB_TYPE,
-        entityType: 'outfit',
-        entityId: outfitId,
         status: { in: [...ACTIVE_STATUSES] },
         queuedAt: { lt: new Date(Date.now() - TRY_ON_STALE_AFTER_MS) },
       },
@@ -198,7 +207,7 @@ export class TryOnService {
   /**
    * Quota check + job insert as one Serializable transaction, so concurrent requests for different
    * outfits cannot both pass the count and overshoot the cap. Postgres aborts one side with a
-   * serialization failure (P2034); it is retried, and on persistent contention the caller is told
+   * serialization failure; it is retried after a short jittered pause, and on persistent contention the caller is told
    * to back off (429) rather than being let through.
    */
   private async claimJob(
@@ -220,6 +229,7 @@ export class TryOnService {
       } catch (err) {
         if (!isSerializationFailure(err)) throw err;
         if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new JobQueueLimitException();
+        await sleep(Math.random() * TRY_ON_CLAIM_BACKOFF_MS * attempt);
       }
     }
   }
@@ -307,4 +317,8 @@ export class TryOnService {
       );
     }
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
