@@ -1,6 +1,7 @@
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
+import { ConcurrentRequestsException } from '../../../../common/exceptions/concurrent-requests.exception';
 import { JobQueueLimitException } from '../../../../common/exceptions/job-queue-limit.exception';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import type { QueueService } from '../../../../infrastructure/queue/queue.service';
@@ -498,7 +499,65 @@ describe('TryOnService.request', () => {
       expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
     });
 
-    it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {
+    it('counts the quota and creates the job in ONE Serializable transaction (no check-then-insert race)', async () => {
+      const { service, transaction, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(transaction.mock.calls[0]?.[1]).toEqual({ isolationLevel: 'Serializable' });
+      const txOrder = transaction.mock.invocationCallOrder[0] ?? 0;
+      expect(txOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      expect(txOrder).toBeLessThan(prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('retries a serialization failure and then succeeds', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = new Prisma.PrismaClientKnownRequestError('conflict', {
+        code: 'P2034',
+        clientVersion: 'test',
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('also retries the driver-adapter form of a serialization failure (raised at commit)', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('pauses for a bounded, growing interval between retries', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict' },
+      });
+      transaction.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+      const delays: number[] = [];
+      const realSetTimeout = globalThis.setTimeout;
+      const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+        fn: () => void,
+        ms?: number,
+      ) => {
+        delays.push(ms ?? 0);
+        return realSetTimeout(fn, 0);
+      }) as typeof setTimeout);
+      try {
+        await service.request(USER, REQUEST, 't');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(delays).toHaveLength(2);
+      expect(delays[0]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 1);
+      expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
+    });
+
+    it('gives up with a retryable 503 (not a quota error) after persistent serialization failures and enqueues nothing', async () => {
       const { service, transaction, queue } = makeDeps();
       transaction.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('conflict', {
@@ -507,7 +566,7 @@ describe('TryOnService.request', () => {
         }),
       );
       await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
-        JobQueueLimitException,
+        ConcurrentRequestsException,
       );
       expect(transaction).toHaveBeenCalledTimes(TRY_ON_CLAIM_ATTEMPTS);
       expect(queue.enqueue).not.toHaveBeenCalled();

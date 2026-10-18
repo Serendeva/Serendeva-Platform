@@ -390,9 +390,11 @@ Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a 
 
 **Renderable item:** a garment owned by the caller with `status = READY` and a `processedImageKey` (its 3D `meshKey`/`textureKey` are included when a 3D asset exists), or a vendor catalog item that has a 3D asset. Non-renderable items are omitted from the render; if none remain the outfit is `OUTFIT_NOT_READY`.
 
-**Cache (200 vs 202):** one cached render is kept per user + outfit. It is served (200) only when the avatar id, the avatar's last generation time (`processedAt`), the renderable outfit items (ids, categories, asset keys, order) and the requested `output`/`pose` all match the request — otherwise a new job is queued (202). Replacing the avatar, reprocessing a garment, adding/removing an item or asking for different options therefore never returns a stale image. A failed render never overwrites an older valid one.
+**Cache (200 vs 202):** one cached render is kept per user + outfit + `output` + `pose` (so alternating option sets do not evict each other). It is served (200) only when the avatar id, the avatar's last generation time (`processedAt`), and the renderable outfit items (ids, categories, asset keys, the garments' `processedAt` and 3D asset `updatedAt`, order) match the request — otherwise a new job is queued (202). Replacing the avatar, reprocessing a garment (even in place under the same key), adding/removing an item or asking for different options therefore never returns a stale image. A failed render never overwrites an older valid one.
 
-**Stuck jobs:** a try-on job still active after 15 minutes is failed (`TIMED_OUT`) the next time its owner requests any render (cache hits excluded), so a lost worker result can neither block an outfit nor hold a quota slot.
+**Stuck jobs:** a try-on job that has been *running* for 15 minutes (counted from the worker's `active` event) or has sat *queued* for 60 minutes is failed (`TIMED_OUT`) and removed from the queue the next time its owner requests any render (cache hits excluded), so a lost worker result can neither block an outfit nor hold a quota slot. A job merely waiting behind other users' work is not reaped.
+
+**Contention:** simultaneous requests are serialised in the database; if conflicts persist after several jittered retries the API answers `503 SERVICE_UNAVAILABLE` (retry shortly) — never `JOB_QUEUE_LIMIT`, which means the per-user cap was really reached.
 
 ### `DELETE /avatar`
 Delete current avatar.
