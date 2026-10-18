@@ -4,7 +4,6 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -17,9 +16,9 @@ import {
   Chip,
   EmptyState,
   Screen,
+  ScreenHeader,
   colours,
   spacing,
-  typography,
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingCard } from '../components/ClothingCard';
@@ -173,19 +172,11 @@ export function WardrobeScreen() {
 
   return (
     <Screen edges={['top']}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title} accessibilityRole="header">
-            Wardrobe
-          </Text>
-          {stats.data ? (
-            <Text style={styles.subtitle}>
-              {itemCount(stats.data.totalCount)}
-            </Text>
-          ) : null}
-        </View>
-        <Button title="Add" size="sm" onPress={addClothing} />
-      </View>
+      <ScreenHeader
+        title="Wardrobe"
+        subtitle={stats.data ? itemCount(stats.data.totalCount) : undefined}
+        action={<Button title="Add" size="sm" onPress={addClothing} />}
+      />
 
       <View style={styles.filters}>
         <CategoryFilter
@@ -209,22 +200,6 @@ export function WardrobeScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SIDE_PADDING,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  title: {
-    ...typography.h1,
-    color: colours.text,
-  },
-  subtitle: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
   filters: {
     gap: spacing.sm,
     paddingVertical: spacing.sm,

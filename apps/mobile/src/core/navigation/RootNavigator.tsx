@@ -3,6 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
+import { navigationRef } from './navigationRef';
 import { TabNavigator } from './TabNavigator';
 import { navigationTheme } from './theme';
 import {
@@ -12,6 +13,8 @@ import {
 import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
 import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
 import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
+import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
+import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
@@ -41,7 +44,7 @@ export function RootNavigator() {
   if (status === 'bootstrapping') return <BootSplash />;
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {status === 'authenticated' ? (
           <>
@@ -84,6 +87,12 @@ export function RootNavigator() {
           <Stack.Screen name="Auth" component={AuthNavigator} />
         )}
       </Stack.Navigator>
+      {status === 'authenticated' ? (
+        <>
+          <RealtimeBridge />
+          <NotificationBanner />
+        </>
+      ) : null}
     </NavigationContainer>
   );
 }

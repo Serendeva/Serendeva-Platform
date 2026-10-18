@@ -12,6 +12,7 @@ import {
   Button,
   EmptyState,
   Screen,
+  ScreenHeader,
   colours,
   radii,
   spacing,
@@ -48,19 +49,19 @@ export function TryOnScreen() {
       .filter(g => g.status === 'READY') ?? [];
 
   const header = (
-    <View style={styles.header}>
-      <Text style={styles.title} accessibilityRole="header">
-        Try on
-      </Text>
-      {avatar.data ? (
-        <Button
-          title="Your avatar"
-          variant="secondary"
-          size="sm"
-          onPress={() => navigation.navigate('BodyScanResult')}
-        />
-      ) : null}
-    </View>
+    <ScreenHeader
+      title="Try on"
+      action={
+        avatar.data ? (
+          <Button
+            title="Your avatar"
+            variant="secondary"
+            size="sm"
+            onPress={() => navigation.navigate('BodyScanResult')}
+          />
+        ) : undefined
+      }
+    />
   );
 
   const renderAvatar = () => {
@@ -179,18 +180,6 @@ export function TryOnScreen() {
 const styles = StyleSheet.create({
   flex: {
     flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  title: {
-    ...typography.h1,
-    color: colours.text,
   },
   centred: {
     flex: 1,

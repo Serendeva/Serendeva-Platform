@@ -6,7 +6,9 @@ import {
 } from '@serendeva/types';
 import { create } from 'zustand';
 import { setApiAuthHandlers } from '../../../core/api/client';
+import { clearNotifications } from '../../../core/capabilities/notifications/inAppNotifications';
 import { queryClient } from '../../../core/infrastructure/cache/queryClient';
+import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
 import { secureStorage } from '../../../core/infrastructure/storage/secureStorage';
 import { authApi } from '../api/auth.api';
 
@@ -164,6 +166,23 @@ export function resetAuthForTests(): void {
     accessToken: null,
   });
 }
+
+// The live connection belongs to a signed-in session: opened on entering it (sign-in or a
+// restored session), closed on leaving it (sign-out or an expired session), so it never
+// carries a token from one account into the next.
+useAuthStore.subscribe((state, previous) => {
+  const wasSignedIn = previous.status === 'authenticated';
+  const isSignedIn = state.status === 'authenticated';
+  if (isSignedIn && !wasSignedIn) {
+    realtime.start({
+      getAccessToken: () => useAuthStore.getState().accessToken,
+      refreshAccessToken: refreshSession,
+    });
+  } else if (!isSignedIn && wasSignedIn) {
+    realtime.stop();
+    clearNotifications();
+  }
+});
 
 setApiAuthHandlers({
   getAccessToken: () => useAuthStore.getState().accessToken,

@@ -1,15 +1,21 @@
 import { View } from 'react-native';
-import { EventCard } from '../components/EventCard';
+import { EmptyState, Screen, ScreenHeader } from '../../../design-system';
 
+/**
+ * Placeholder until the calendar is wired to the calendar API (its backend is in review).
+ * It used to show a hard-coded sample event, which read as real data; this says what is
+ * coming instead.
+ */
 export function CalendarScreen() {
   return (
-    <View style={{ flex: 1, padding: 20 }}>
-      <EventCard
-        title="Wedding Event"
-        date="08 November 2026"
-        location="Colombo"
-        dressCode="Formal"
-      />
-    </View>
+    <Screen edges={['top']}>
+      <ScreenHeader title="Calendar" />
+      <View style={{ flex: 1 }}>
+        <EmptyState
+          title="Your plans will appear here"
+          message="Soon you’ll be able to add events and connect Google Calendar, so outfit ideas can fit your day."
+        />
+      </View>
+    </Screen>
   );
 }
