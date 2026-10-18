@@ -32,7 +32,7 @@ Branch: `feature/SEV-<n>-user-module` off `develop` (use your issue number).
 - Body metrics are consumer-private: never in `publicUserSchema`, never returned by any non-self route, **never logged** (redaction paths + test).
 - Do not rename `BodyMetrics` columns (`avatar.service.ts:39,215-229` reads them directly).
 - Names: files `kebab-case.type.ts`; DTO classes `PascalCase` + `Dto`; Zod schemas `camelCase` + `Schema`.
-- Conventional Commits; PRs ≤ 400 changed lines (split into the PR boundaries noted below if exceeded: PR-A = Tasks 1-3, PR-B = Tasks 4-8).
+- Conventional Commits; PRs ≤ 1000 changed lines (ceiling raised to 2000 on 2026-10-18; this branch ships as one PR).
 
 ## Review Focus
 
@@ -185,7 +185,7 @@ Branch: `feature/SEV-<n>-user-module` off `develop` (use your issue number).
 - Modify: `AGENTS/API_DESIGN.md` (§3: document `GET /users/me` response shape, `PATCH` body, `PUT /users/me/consents/body-data`, `DELETE /users/me/body-metrics`; error table: add `BODY_METRICS_NOT_FOUND`; clarify `CONSENT_REQUIRED` points to the new endpoint), `AGENTS/SECURITY.md` §7 (one line: consent = `bodyDataConsentAt`, revoke blocks writes), `PROGRESS.md` (tick **User & body metrics** in Phase 1 with scope note "detect/deletion/export pending"; tick the `user` core box in §2.1; add dated Changelog line), `apps/mobile` untouched.
 
 - [ ] **Step 1:** Make the doc edits; run `graphify update .` (AST-only).
-- [ ] **Step 2:** Commit `docs: document user module endpoints and consent`; open PR to `develop` (split PR-A / PR-B if over 400 lines), mention in the PR description the 8 design decisions for Umaya/Malan review.
+- [ ] **Step 2:** Commit `docs: document user module endpoints and consent`; open PR to `develop` (single PR; under the 2000-line ceiling), mention in the PR description the 8 design decisions for Umaya/Malan review.
 
 ## Self-review notes
 
