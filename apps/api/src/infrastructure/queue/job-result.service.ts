@@ -34,6 +34,17 @@ export class JobResultService {
     this.handlers.set(handler.jobType, handler);
   }
 
+  /**
+   * Records that a worker actually picked the job up (BullMQ `active`, fired per attempt).
+   * Only touches non-terminal rows, so a late event can never resurrect a finished job.
+   */
+  async markProcessing(jobId: string): Promise<void> {
+    await this.prisma.processingJob.updateMany({
+      where: { id: jobId, status: { in: ['QUEUED', 'PROCESSING'] } },
+      data: { status: 'PROCESSING', startedAt: new Date() },
+    });
+  }
+
   async handle(envelope: ResultEnvelope): Promise<void> {
     const job = await this.prisma.processingJob.findUnique({ where: { id: envelope.jobId } });
     if (!job) {

@@ -9,7 +9,8 @@ const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
- * channel (CONTRACTS_AND_EVENTS.md §4.1). The event payload only carries a
+ * channel (CONTRACTS_AND_EVENTS.md §4.1) -- and to `active`, which stamps the
+ * real start time on the ProcessingJob (used by stale-job detection). The event payload only carries a
  * stringified `returnvalue`/`failedReason`, so `completed` re-fetches the
  * full Job to parse its return value with the shared result-envelope schema.
  */
@@ -56,6 +57,14 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
       // inside JobResultService's $transaction) is logged instead of becoming an unhandled
       // promise rejection, which crashes the process under Node's default
       // --unhandled-rejections=throw.
+      queueEvents.on('active', ({ jobId }) => {
+        this.jobResults.markProcessing(jobId).catch((err: unknown) => {
+          this.logger.error(
+            `Unhandled error handling 'active' event for job ${jobId}: ${String(err)}`,
+            err instanceof Error ? err.stack : undefined,
+          );
+        });
+      });
       queueEvents.on('completed', ({ jobId }) => {
         this.handleCompleted(queue, jobId).catch((err: unknown) => {
           this.logger.error(
