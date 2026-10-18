@@ -456,10 +456,37 @@ Get outfit suggestions for a specific event.
 ```
 
 ### `POST /outfits`
-Create a custom outfit manually.
+Create a custom outfit from your own wardrobe garments. Responds **201** with the outfit.
+
+```json
+// Request (unknown keys are rejected: source/owner/score/preview are server-owned)
+{ "garmentIds": ["gar_123", "gar_456"], "name": "Date night", "occasion": "DATE" }
+```
+
+- `garmentIds`: 1–12 **unique** ids, kept in the order given. Each must be one of the caller's garments (`404 GARMENT_NOT_FOUND` — the same error for "missing" and "not yours") and `READY` with a category (`409 GARMENT_NOT_READY`). `name` (≤ 80 chars, trimmed) and `occasion` are optional.
+- The server sets `source = WARDROBE`, `isGenerated = false`, `isSaved = true`. About 500 outfits per user (`400 OUTFIT_LIMIT_EXCEEDED`; the count is checked, not locked, so parallel requests can overshoot slightly). Rate limit 20/min.
+- The outfit is created atomically; a garment deleted mid-request yields `404 GARMENT_NOT_FOUND`.
+
+```json
+// Response item shape (also returned by GET /outfits and GET /outfits/:id)
+{
+  "id": "outfit_123", "name": "Date night", "occasion": "DATE", "source": "WARDROBE",
+  "matchScore": null, "isSaved": true, "isGenerated": false, "previewUrl": null,
+  "createdAt": "2026-10-18T08:00:00Z",
+  "items": [
+    { "id": "item_1", "category": "TOP", "catalogItemId": null,
+      "garment": { "id": "gar_123", "name": "White Linen Shirt", "status": "READY",
+                   "thumbnailUrl": "https://…", "processedImageUrl": "https://…" } }
+  ]
+}
+```
+Garment URLs are signed at read time; raw R2 keys and the owner id are never returned. Catalog-backed items (vendor catalogs, later) show only `catalogItemId` with `garment: null`.
+
+### `GET /outfits`
+List the caller's outfits, newest first. Query: `page` / `pageSize` (default 20, max 100), `occasion`, `isSaved` (`true|false`). Paginated envelope.
 
 ### `GET /outfits/:id`
-Get outfit details.
+Get one outfit. Another user's or an unknown id returns the same `404 OUTFIT_NOT_FOUND`. An outfit whose garments were all deleted still exists with `items: []` (it cannot be rendered: `OUTFIT_NOT_READY`).
 
 ### `POST /outfits/:id/save`
 Save a suggestion to your collection.
@@ -468,7 +495,7 @@ Save a suggestion to your collection.
 Mark outfit as worn (adds to history).
 
 ### `DELETE /outfits/:id`
-Delete an outfit.
+Delete an outfit: `204`. Its R2 folder (cached try-on renders) is removed first, then the row, which cascades its items, cached renders, schedules and wear history. If storage cleanup fails the outfit is kept so the delete can be retried. The folder is swept a second time after the row is gone, and a try-on render that finishes after its outfit was deleted has its files removed by the result handler, so no orphaned (still signable) render is left behind. Rate limit 20/min.
 
 ---
 
@@ -735,6 +762,8 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
 | `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
+| `GARMENT_NOT_READY` | 409 | A garment in the request is still processing/failed or has no category |
+| `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
 | `FILE_TOO_LARGE` | 400 | Upload exceeds max size |
