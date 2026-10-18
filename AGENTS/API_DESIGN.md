@@ -142,13 +142,28 @@ Reset password with token from email. On success, revokes **all** refresh-token 
 ## 3. User Endpoints
 
 ### `GET /users/me`
-Get current user's profile.
+Get current user's profile. Never includes body metrics.
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "id": "clxyz...", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
+    "role": "CONSUMER", "isVerified": true, "skinTone": "#c68642",
+    "bodyDataConsent": false, "createdAt": "2026-07-07T08:00:00Z"
+  }
+}
+```
 
 ### `PATCH /users/me`
-Update profile (name, skin tone).
+Update profile: `firstName`, `lastName`, `skinTone` (`#RRGGBB` or `null` to clear). Any other key (`role`, `email`, `isVerified`) is ignored. Returns the updated profile. Rate limit 20/min.
+
+### `PUT /users/me/consents/body-data`
+Grant or revoke consent to collect body metrics and photos (`SECURITY.md` §7). Body `{ "granted": true | false }`; returns 200 `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes (`CONSENT_REQUIRED`) but does not delete existing metrics — use `DELETE /users/me/body-metrics`.
 
 ### `PUT /users/me/body-metrics`
-Create or update body measurements.
+Create or update **manual** body measurements. Requires body-data consent (`403 CONSENT_REQUIRED`). Upsert semantics: omitted fields stay unchanged, `null` clears a field; at least one field is required; unknown keys and `source` are rejected (`400`). Every write sets `source: "manual"`, `confidence: null`. Optional fields: `inseam`, `neckCirc`, `footLength`, `footWidth` (in addition to those below). Bounds (cm unless noted): height 50–260, weight 2–400 kg, chest/waist/hips 20–250, shoulderWidth 10–100, armLength 20–120, inseam 20–130, neckCirc 15–80, footLength 10–40, footWidth 4–20. Rate limit 20/min.
 
 ```json
 // Request
@@ -183,7 +198,10 @@ Create or update body measurements.
 ```
 
 ### `GET /users/me/body-metrics`
-Get current body measurements.
+Get current body measurements (own data only; no consent needed to read). `404 BODY_METRICS_NOT_FOUND` if none on file.
+
+### `DELETE /users/me/body-metrics`
+Delete current body measurements. `204`, idempotent, no consent needed.
 
 ### `POST /users/me/body-metrics/detect`
 Upload front + side photos for AI body detection.
@@ -687,6 +705,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `JOB_QUEUE_LIMIT` | 429 | Per-user active-job quota reached (`OPERATIONS_AND_RELIABILITY.md` §5) |
 | `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` reused with a different request body |
 | `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
-| `CONSENT_REQUIRED` | 403 | Body-data consent not granted (`SECURITY.md` §7) |
+| `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
+| `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
 | `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |

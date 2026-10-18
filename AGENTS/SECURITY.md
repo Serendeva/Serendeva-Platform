@@ -331,7 +331,7 @@ R2_ENDPOINT=...
 | **Right to Access** | `GET /user/data-export` — returns all user data as JSON |
 | **Right to Deletion** | `DELETE /user/account` — cascading delete of all data + R2 assets |
 | **Right to Portability** | Export wardrobe, outfits, measurements as standardized format |
-| **Consent Management** | Explicit opt-in for body metric collection, photo processing |
+| **Consent Management** | Explicit opt-in for body metric collection, photo processing. Stored as `User.bodyDataConsentAt` (null = no consent); set via `PUT /users/me/consents/body-data`; enforced by `BodyDataConsentGuard` on body-data write routes. Revoking blocks further writes; existing data is deleted via `DELETE /users/me/body-metrics` |
 
 ---
 
