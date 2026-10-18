@@ -8,6 +8,7 @@ import {
 } from '@serendeva/types';
 import { JobResultService } from '../../../infrastructure/queue/job-result.service';
 import type { JobResultHandler } from '../../../infrastructure/queue/job-result-handler.interface';
+import { keysInsideTryOnFolder, tryOnJobFolder } from './try-on-keys';
 
 type JobRef = { id: string; userId: string | null; entityId: string | null };
 
@@ -103,7 +104,8 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
       return null;
     }
 
-    if (!keysInsideJobFolder(job.userId, result.outfitId, job.id, result)) {
+    const folder = tryOnJobFolder(job.userId, result.outfitId, job.id);
+    if (!keysInsideTryOnFolder(folder, [result.previewKey, result.sceneKey, result.thumbnailKey])) {
       this.skip(job, "worker returned keys outside the job's own folder");
       return null;
     }
@@ -156,20 +158,4 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
     }
     return job.entityId;
   }
-}
-
-/**
- * Artifacts must live under `users/{userId}/outfits/{outfitId}/try-on/{jobId}/` (CONTRACTS_AND_EVENTS.md §6).
- * The API later signs whatever key it stored, so a stray key would hand a user someone else's object.
- */
-function keysInsideJobFolder(
-  userId: string,
-  outfitId: string,
-  jobId: string,
-  result: AvatarRenderTryOnResult,
-): boolean {
-  const folder = `users/${userId}/outfits/${outfitId}/try-on/${jobId}/`;
-  return [result.previewKey, result.sceneKey, result.thumbnailKey].every(
-    (key) => key === null || (key.startsWith(folder) && !key.includes('..')),
-  );
 }
