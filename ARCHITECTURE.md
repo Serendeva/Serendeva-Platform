@@ -414,7 +414,7 @@ hotfix/vX.Y.Z   ← off main for urgent fixes
 
 - Feature branches off `develop`
 - Commits: Conventional Commits (`feat:`, `fix:`, `chore:`, etc.) enforced by commitlint
-- PRs: squash-merge back into `develop`, ≤ 400 lines
+- PRs: squash-merge back into `develop`, ≤ 1000 lines
 - No direct pushes to `main` or `develop`
 
 ---

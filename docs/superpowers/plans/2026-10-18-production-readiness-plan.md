@@ -78,7 +78,7 @@ Critical `user` module moved to Dimath (W1). Umaya owns work others can mock aro
 2. **Critical path owners are Dimath / Malan / Chamath only:** auth, user, try-on, AR, worker, deploy. Umaya/Dilma own leaves.
 3. **Fallback owners:** `outfit` -> Dimath, `vendor` -> Dimath, `notification` -> polling fallback. Takeover is automatic at Gate 1 if no open PR.
 4. **Visible pace:** each task = SEV issue with date; no PR activity for 3 working days -> Dimath pings; PROGRESS.md ticked per PR.
-5. **Small PRs** (<=400 lines), merged continuously; no big-bang branches.
+5. **Reviewable PRs** (<=1000 lines), merged continuously; no big-bang branches.
 
 ## 3. Milestones & gates
 | Date | Milestone | Exit |
@@ -89,7 +89,7 @@ Critical `user` module moved to Dimath (W1). Umaya owns work others can mock aro
 | W8 end (12-13) | **RC** | P0 gaps closed; E2E/security/load pass; restore drill done; PROGRESS.md current |
 
 ## 4. Working rules
-Branch `feature/SEV-<n>-…` off `develop`; PR ≤ 400 lines; spec → plan → PR per module; **tick `PROGRESS.md` per PR**; additive contract changes only; 15-min twice-weekly sync (user module, worker staging, AR bridge, contract). Dimath reviews all contract PRs.
+Branch `feature/SEV-<n>-…` off `develop`; PR ≤ 1000 lines; spec → plan → PR per module; **tick `PROGRESS.md` per PR**; additive contract changes only; 15-min twice-weekly sync (user module, worker staging, AR bridge, contract). Dimath reviews all contract PRs.
 
 ## 5. Cut lines (in order, apply at gates)
 1. iOS ARKit → Android-only AR demo (ARCore).
