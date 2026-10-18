@@ -1,0 +1,99 @@
+import { queryKeys } from '@serendeva/api-client';
+import { JOB_TYPES, WS_EVENTS } from '@serendeva/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { notify } from '../../../core/capabilities/notifications/inAppNotifications';
+import type {
+  JobCompletedEvent,
+  JobFailedEvent,
+} from '../../../core/infrastructure/realtime/events';
+import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
+
+/** What each finished or failed job means to the person, and where tapping it goes. */
+const JOB_MESSAGES: Readonly<
+  Record<
+    string,
+    {
+      readonly action: string;
+      readonly completed: { readonly title: string; readonly body: string };
+      readonly failed: { readonly title: string; readonly body: string };
+    }
+  >
+> = {
+  [JOB_TYPES.GARMENT_PROCESS]: {
+    action: 'garment',
+    completed: {
+      title: 'Your item is ready',
+      body: 'We’ve finished analysing your photo. Tap to see it.',
+    },
+    failed: {
+      title: 'We couldn’t process a photo',
+      body: 'Tap to see the item and try again.',
+    },
+  },
+  [JOB_TYPES.AVATAR_GENERATE]: {
+    action: 'avatar',
+    completed: { title: 'Your avatar is ready', body: 'Tap to see it in 3D.' },
+    failed: {
+      title: 'We couldn’t make your avatar',
+      body: 'Tap to try again with new photos.',
+    },
+  },
+};
+
+/**
+ * Turns live events into what the person sees: the affected screens refresh (wardrobe,
+ * avatar), and a banner says what happened. Mounted once while signed in.
+ */
+export function useRealtimeSync(): void {
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    const refreshFor = (jobType: string) => {
+      if (jobType.startsWith('garment:')) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.wardrobe.all(),
+        });
+      } else if (jobType === JOB_TYPES.AVATAR_GENERATE) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+      }
+    };
+
+    const onJobEnded = (
+      event: JobCompletedEvent | JobFailedEvent,
+      outcome: 'completed' | 'failed',
+    ) => {
+      refreshFor(event.type);
+      const messages = JOB_MESSAGES[event.type];
+      if (!messages) return;
+      notify({
+        id: `${event.jobId}:${outcome}`,
+        ...messages[outcome],
+        action: { type: messages.action, targetId: event.entityId },
+        tone: outcome === 'failed' ? 'error' : 'info',
+      });
+    };
+
+    const unsubscribers = [
+      realtime.on(WS_EVENTS.JOB_COMPLETED, event =>
+        onJobEnded(event, 'completed'),
+      ),
+      realtime.on(WS_EVENTS.JOB_FAILED, event => onJobEnded(event, 'failed')),
+      realtime.on(WS_EVENTS.NOTIFICATION, event =>
+        notify({ ...event, tone: 'info' }),
+      ),
+      // Events missed while disconnected are gone: after every (re)connect, re-read what
+      // is on screen rather than trusting it (CONTRACTS_AND_EVENTS.md §5 reconnect rule).
+      realtime.onStatus(connected => {
+        if (!connected) return;
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.wardrobe.all(),
+        });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+      }),
+    ];
+    return () => {
+      for (const unsubscribe of unsubscribers) unsubscribe();
+    };
+  }, [queryClient]);
+}
