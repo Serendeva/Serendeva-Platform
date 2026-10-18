@@ -578,10 +578,21 @@ Generate API key for FIM access.
 ## 10. Job Status Endpoints
 
 ### `GET /jobs`
-List the caller's jobs. `?status=active` returns QUEUED + PROCESSING — clients call this after every WebSocket (re)connect to reconcile missed events (§11).
+List the caller's jobs, newest first (`queuedAt` desc). Query: `status` = `active` (QUEUED + PROCESSING) or one of `QUEUED|PROCESSING|COMPLETED|FAILED`; `type` = a job type from the registry; `page` / `pageSize` (default 20, max 100). Paginated envelope (`meta.pagination`). Clients call `?status=active` after every WebSocket (re)connect to reconcile missed events (§11). Jobs are pruned after 30 days (`DATA_LIFECYCLE.md` §3).
 
 ### `GET /jobs/:jobId`
-Check async job status (owner only — a job id from another user returns `JOB_NOT_FOUND`, not 403, to avoid resource enumeration).
+Check async job status (owner only — a job id from another user, an unknown id or a malformed id all return the same `404 JOB_NOT_FOUND`, never 403, to avoid resource enumeration).
+
+**What is (not) returned.** Only `id, type, status, progress, entityId, entityType, result, error, queuedAt, startedAt, completedAt`. The stored payload, input hash, trace id, attempts and raw worker result/error text never leave the server. `progress` is coarse: `100` once the job is terminal, otherwise `0` (worker progress is not persisted yet). `result` is a deny-by-default, per-type projection that is only present when `status = COMPLETED`:
+
+| Job type | `result` |
+|---|---|
+| `garment:process` | `{ garmentId, category, primaryColor }` |
+| `avatar:generate` | `{ avatarId }` |
+| `avatar:render-try-on` | `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` — URLs signed from the stored keys, and only if every key lies inside the job's own folder (otherwise `null`) |
+| anything else | `null` until the type is given a projection |
+
+`error` (FAILED jobs) is `{ code, message }`. Platform codes (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`) get a fixed generic message because their stored text can contain infrastructure detail; a worker domain code (e.g. `LANDMARKS_NOT_FOUND`) passes its user-facing message through (max 300 chars); a missing code is reported as `UNKNOWN` with the generic message.
 
 ```json
 // Response (200)
