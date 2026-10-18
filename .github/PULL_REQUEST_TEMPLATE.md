@@ -22,5 +22,6 @@
 - [ ] `docs/PULL_REQUEST_TRACKER.md` updated after GitHub assigns this PR's ID
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass
 - [ ] New endpoints have Swagger + guards + rate limits where needed
+- [ ] `docs/API_REFERENCE.md` updated for any added/removed/changed endpoint (params, payloads, responses, errors)
 - [ ] No consumer-private data (body metrics/photos) exposed or logged
 - [ ] PR is ≤ 2000 changed lines (excluding lockfiles and generated files)
