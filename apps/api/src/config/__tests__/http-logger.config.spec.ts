@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { Writable } from 'node:stream';
+import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { describe, expect, it } from 'vitest';
 import { getHttpLogRedactPaths } from '../http-logger.config';
@@ -36,5 +37,42 @@ describe('HTTP logger redaction', () => {
     const output = chunks.join('');
     expect(output).not.toContain('refresh-token-secret');
     expect(output).toContain('[Redacted]');
+  });
+});
+
+const BODY_METRIC_FIELDS = [
+  'height',
+  'weight',
+  'chest',
+  'waist',
+  'hips',
+  'shoulderWidth',
+  'armLength',
+  'inseam',
+  'neckCirc',
+  'footLength',
+  'footWidth',
+] as const;
+
+describe('HTTP logger body-metric redaction', () => {
+  it.each(BODY_METRIC_FIELDS)('lists req.body.%s as a redacted path', (field) => {
+    expect(getHttpLogRedactPaths()).toContain(`req.body.${field}`);
+  });
+
+  it('does not emit body-metric values in a serialized log line', () => {
+    const chunks: string[] = [];
+    const destination = new Writable({
+      write(chunk: Buffer, _encoding, done): void {
+        chunks.push(chunk.toString());
+        done();
+      },
+    });
+    const logger = pino({ redact: getHttpLogRedactPaths() }, destination);
+    logger.info({ req: { body: { height: 175.25, waist: 80.75, footWidth: 9.5 } } }, 'request');
+
+    const output = chunks.join('');
+    expect(output).not.toContain('175.25');
+    expect(output).not.toContain('80.75');
+    expect(output).not.toContain('9.5');
   });
 });
