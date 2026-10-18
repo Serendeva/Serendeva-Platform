@@ -1,5 +1,5 @@
 import { Prisma } from '@serendeva/database';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 import type { StorageService } from '../../../infrastructure/storage/storage.service';
 import { GarmentNotFoundException } from '../../wardrobe/exceptions/wardrobe.exceptions';
@@ -49,6 +49,10 @@ describe('OutfitService.create', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('looks the garments up by id AND owner', async () => {
@@ -241,6 +245,24 @@ describe('OutfitService.remove', () => {
     expect(storage.deletePrefix.mock.invocationCallOrder[0] ?? 0).toBeLessThan(
       prisma.outfit.deleteMany.mock.invocationCallOrder[0] ?? 0,
     );
+  });
+
+  it('sweeps the folder again after the row is gone, catching a render uploaded in between', async () => {
+    const { service, storage, prisma } = makeDeps();
+    await service.remove(USER, 'o_1');
+    expect(storage.deletePrefix).toHaveBeenCalledTimes(2);
+    expect(storage.deletePrefix).toHaveBeenNthCalledWith(2, `users/${USER}/outfits/o_1/`);
+    expect(storage.deletePrefix.mock.invocationCallOrder[1] ?? 0).toBeGreaterThan(
+      prisma.outfit.deleteMany.mock.invocationCallOrder[0] ?? 0,
+    );
+  });
+
+  it('does not fail the delete if only the second sweep fails (the row is already gone)', async () => {
+    const { service, storage } = makeDeps();
+    storage.deletePrefix
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('r2 down'));
+    await expect(service.remove(USER, 'o_1')).resolves.toBeUndefined();
   });
 
   it('keeps the row (so the delete can be retried) if storage cleanup fails', async () => {

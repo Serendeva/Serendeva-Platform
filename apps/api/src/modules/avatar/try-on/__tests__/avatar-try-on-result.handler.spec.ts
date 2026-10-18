@@ -59,11 +59,14 @@ function makeTx(
 
 describe('AvatarTryOnResultHandler', () => {
   let jobResults: { register: ReturnType<typeof vi.fn> };
+  let storage: { deletePrefix: ReturnType<typeof vi.fn> };
   let handler: AvatarTryOnResultHandler;
+  const FOLDER = 'users/u_1/outfits/o_1/try-on/job_1/';
 
   beforeEach(() => {
     jobResults = { register: vi.fn() };
-    handler = new AvatarTryOnResultHandler(jobResults as never);
+    storage = { deletePrefix: vi.fn(async () => undefined) };
+    handler = new AvatarTryOnResultHandler(jobResults as never, storage as never);
   });
 
   it('handles avatar:render-try-on and registers itself on module init', () => {
@@ -131,6 +134,51 @@ describe('AvatarTryOnResultHandler', () => {
       expect(arg.where.userId_outfitId_output_pose).toMatchObject({
         output: 'PREVIEW',
         pose: 'THREE_QUARTER_STANDING',
+      });
+    });
+
+    describe('render files of a result that can no longer be cached', () => {
+      it.each([
+        ['the avatar was deleted mid-flight', { avatarExists: false }],
+        ['the outfit was deleted mid-flight', { outfitExists: false }],
+      ])(
+        'deletes the job folder when %s (they would otherwise be orphaned)',
+        async (_label, opts) => {
+          const tx = makeTx(opts);
+          await handler.onCompleted(tx as never, JOB, result());
+          expect(storage.deletePrefix).toHaveBeenCalledTimes(1);
+          expect(storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+        },
+      );
+
+      it('still completes the job if the cleanup itself fails', async () => {
+        storage.deletePrefix.mockRejectedValueOnce(new Error('r2 down'));
+        const tx = makeTx({ outfitExists: false });
+        await expect(handler.onCompleted(tx as never, JOB, result())).resolves.toEqual({
+          entityId: 'o_1',
+        });
+      });
+
+      it.each([
+        ['a different avatar was returned', result({ avatarId: 'a_other' }), {}],
+        ['keys point outside the folder', result({ previewKey: 'users/u_2/x/preview.webp' }), {}],
+        [
+          'the stored hash is missing',
+          result(),
+          { record: { inputHash: null, payload: payload() } },
+        ],
+      ])(
+        'deletes nothing when %s (nothing proves what those files are)',
+        async (_label, res, opts) => {
+          const tx = makeTx(opts);
+          await handler.onCompleted(tx as never, JOB, res);
+          expect(storage.deletePrefix).not.toHaveBeenCalled();
+        },
+      );
+
+      it('deletes nothing for a render that was cached normally', async () => {
+        await handler.onCompleted(makeTx() as never, JOB, result());
+        expect(storage.deletePrefix).not.toHaveBeenCalled();
       });
     });
 

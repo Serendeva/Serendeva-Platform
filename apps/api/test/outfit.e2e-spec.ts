@@ -1,3 +1,4 @@
+import * as crypto from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -12,6 +13,7 @@ import { S3_CLIENT, StorageService } from '../src/infrastructure/storage/storage
 import { OutfitService } from '../src/modules/outfit/outfit.service';
 
 const DOMAIN = '@e2e-outfit.test';
+const INTERNAL_SECRET = process.env.INTERNAL_SERVICE_SECRET ?? 'change-me-dev-internal-secret';
 
 interface Ctx {
   token: string;
@@ -388,6 +390,66 @@ describe('Outfits (e2e)', () => {
       });
       const res = await call(me, 'post', '/avatar/try-on').send({ outfitId }).expect(409);
       expect(res.body.error.code).toBe('OUTFIT_NOT_READY');
+    });
+
+    it('removes the render files of a try-on that finishes AFTER its outfit was deleted', async () => {
+      const me = await newUser();
+      const avatar = await prisma.avatar.create({
+        data: { userId: me.userId, status: 'READY', meshKey: 'm.glb', processedAt: new Date() },
+      });
+      const garment = await seedGarment(me.userId);
+      const created = await call(me, 'post', '/outfits')
+        .send({ garmentIds: [garment.id] })
+        .expect(201);
+      const outfitId = created.body.data.id as string;
+      const queued = await call(me, 'post', '/avatar/try-on').send({ outfitId }).expect(202);
+      const jobId = queued.body.data.jobId as string;
+      queuedJobIds.add(jobId);
+
+      await call(me, 'delete', `/outfits/${outfitId}`).expect(204);
+      const deletePrefix = vi.spyOn(storage, 'deletePrefix');
+
+      // The worker had already uploaded the render when the outfit disappeared.
+      const folder = `users/${me.userId}/outfits/${outfitId}/try-on/${jobId}/`;
+      const rawBody = JSON.stringify({
+        contractVersion: '1.1.0',
+        jobId,
+        type: 'avatar:render-try-on',
+        status: 'COMPLETED',
+        entityId: outfitId,
+        result: {
+          avatarId: avatar.id,
+          outfitId,
+          previewKey: `${folder}preview.webp`,
+          sceneKey: null,
+          thumbnailKey: null,
+          modelVersion: 'e2e',
+          fileSizeBytes: 1,
+          durationMs: 1,
+        },
+        error: null,
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        workerVersion: 'e2e',
+      });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      const signature = crypto
+        .createHmac('sha256', INTERNAL_SECRET)
+        .update(`${timestamp}.${rawBody}`)
+        .digest('hex');
+      await http()
+        .post(`/internal/jobs/${jobId}/callback`)
+        .set('Content-Type', 'application/json')
+        .set('X-Serendeva-Timestamp', timestamp)
+        .set('X-Serendeva-Signature', signature)
+        .send(rawBody)
+        .expect(200);
+
+      expect(deletePrefix).toHaveBeenCalledWith(folder);
+      expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } })).status).toBe(
+        'COMPLETED',
+      );
+      expect(await prisma.tryOnRender.count({ where: { userId: me.userId } })).toBe(0);
     });
 
     it('a created outfit can be rendered end to end (try-on queued)', async () => {

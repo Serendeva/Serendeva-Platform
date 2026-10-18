@@ -7,6 +7,7 @@ import {
   type AvatarRenderTryOnResult,
 } from '@serendeva/types';
 import { JobResultService } from '../../../infrastructure/queue/job-result.service';
+import { StorageService } from '../../../infrastructure/storage/storage.service';
 import type { JobResultHandler } from '../../../infrastructure/queue/job-result-handler.interface';
 import { keysInsideTryOnFolder, tryOnJobFolder } from './try-on-keys';
 
@@ -32,7 +33,7 @@ const REQUESTED_SCHEMA = avatarRenderTryOnDataSchema.pick({
  * served as if it matched the current one.
  *
  * Skips the cache write (and still completes the job) whenever it would be unsafe: deleted
- * rows, an id mismatch, or a missing hash. Throwing there would roll back the shared transaction
+ * rows (their render files are then removed), an id mismatch, or a missing hash. Throwing there would roll back the shared transaction
  * and leave the job non-terminal; an FK violation would do the same. Only a malformed worker
  * result or a job without `entityId` throws (the same as the other handlers); such a job stays
  * active until the stale-job sweep in `TryOnService` fails it.
@@ -42,7 +43,10 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
   readonly jobType = JOB_TYPES.AVATAR_RENDER_TRY_ON;
   private readonly logger = new Logger(AvatarTryOnResultHandler.name);
 
-  constructor(private readonly jobResults: JobResultService) {}
+  constructor(
+    private readonly jobResults: JobResultService,
+    private readonly storage: StorageService,
+  ) {}
 
   onModuleInit(): void {
     this.jobResults.register(this);
@@ -116,6 +120,7 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
     ]);
     if (avatars === 0 || outfits === 0) {
       this.skip(job, 'avatar or outfit no longer exists');
+      await this.discardArtifacts(job, folder);
       return null;
     }
     return {
@@ -146,6 +151,20 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
       create: { userId, outfitId: result.outfitId, output, pose, ...fields },
       update: fields,
     });
+  }
+
+  /**
+   * The worker already uploaded this render, but nothing will ever reference it (the avatar or
+   * outfit was deleted mid-flight). Remove the job's own folder -- derived from trusted ids, never
+   * from worker output -- so no orphaned, still-signable render of a deleted outfit is left behind.
+   * Best effort: a cleanup failure must not roll back the shared result transaction.
+   */
+  private async discardArtifacts(job: JobRef, folder: string): Promise<void> {
+    try {
+      await this.storage.deletePrefix(folder);
+    } catch (err) {
+      this.logger.error(`Could not delete orphaned try-on files for job ${job.id}: ${String(err)}`);
+    }
   }
 
   private skip(job: JobRef, reason: string): void {

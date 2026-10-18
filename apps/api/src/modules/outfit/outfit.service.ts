@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import {
   buildPaginationMeta,
@@ -49,6 +49,8 @@ const OUTFIT_SELECT = {
 /** Owner-scoped manual outfits built from the caller's wardrobe. */
 @Injectable()
 export class OutfitService {
+  private readonly logger = new Logger(OutfitService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -124,7 +126,11 @@ export class OutfitService {
     return { items, meta: buildPaginationMeta(query.page, query.pageSize, total) };
   }
 
-  /** R2 first, row second (DATA_LIFECYCLE.md §5): a failed cleanup leaves a retryable row, not orphans. */
+  /**
+   * R2 first, row second (DATA_LIFECYCLE.md §5): a failed cleanup leaves a retryable row, not
+   * orphans. Then a best-effort second sweep, because a try-on render the worker was still
+   * uploading when the first sweep ran would otherwise survive the outfit.
+   */
   async remove(userId: string, outfitId: string): Promise<void> {
     const owned = await this.prisma.outfit.findFirst({
       where: { id: outfitId, userId },
@@ -132,8 +138,17 @@ export class OutfitService {
     });
     if (!owned) throw new OutfitNotFoundException();
 
-    await this.storage.deletePrefix(`users/${userId}/outfits/${outfitId}/`);
+    const folder = `users/${userId}/outfits/${outfitId}/`;
+    await this.storage.deletePrefix(folder);
     await this.prisma.outfit.deleteMany({ where: { id: outfitId, userId } });
+    try {
+      await this.storage.deletePrefix(folder);
+    } catch (err) {
+      // The row is already gone; the orphan sweep job will pick up whatever is left.
+      this.logger.warn(
+        `Second storage sweep failed for deleted outfit ${outfitId}: ${String(err)}`,
+      );
+    }
   }
 
   /** Every id must be the caller's, READY and categorised; returned in the order requested. */

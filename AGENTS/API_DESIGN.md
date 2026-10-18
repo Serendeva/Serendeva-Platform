@@ -464,7 +464,7 @@ Create a custom outfit from your own wardrobe garments. Responds **201** with th
 ```
 
 - `garmentIds`: 1–12 **unique** ids, kept in the order given. Each must be one of the caller's garments (`404 GARMENT_NOT_FOUND` — the same error for "missing" and "not yours") and `READY` with a category (`409 GARMENT_NOT_READY`). `name` (≤ 80 chars, trimmed) and `occasion` are optional.
-- The server sets `source = WARDROBE`, `isGenerated = false`, `isSaved = true`. At most 500 outfits per user (`400 OUTFIT_LIMIT_EXCEEDED`). Rate limit 20/min.
+- The server sets `source = WARDROBE`, `isGenerated = false`, `isSaved = true`. About 500 outfits per user (`400 OUTFIT_LIMIT_EXCEEDED`; the count is checked, not locked, so parallel requests can overshoot slightly). Rate limit 20/min.
 - The outfit is created atomically; a garment deleted mid-request yields `404 GARMENT_NOT_FOUND`.
 
 ```json
@@ -495,7 +495,7 @@ Save a suggestion to your collection.
 Mark outfit as worn (adds to history).
 
 ### `DELETE /outfits/:id`
-Delete an outfit: `204`. Its R2 folder (cached try-on renders) is removed first, then the row, which cascades its items, cached renders, schedules and wear history. If storage cleanup fails the outfit is kept so the delete can be retried. Rate limit 20/min.
+Delete an outfit: `204`. Its R2 folder (cached try-on renders) is removed first, then the row, which cascades its items, cached renders, schedules and wear history. If storage cleanup fails the outfit is kept so the delete can be retried. The folder is swept a second time after the row is gone, and a try-on render that finishes after its outfit was deleted has its files removed by the result handler, so no orphaned (still signable) render is left behind. Rate limit 20/min.
 
 ---
 
