@@ -172,6 +172,19 @@ describe('JobViewService - result projection', () => {
     expect(storage.getSignedUrl).not.toHaveBeenCalled();
   });
 
+  it('returns no result when the stored try-on result is for a different outfit than the job', async () => {
+    const { service, storage } = makeService();
+    const view = await service.toResponse(
+      row({
+        type: 'avatar:render-try-on',
+        entityId: 'o_other',
+        result: tryOnResult(),
+      }),
+    );
+    expect(view.result).toBeNull();
+    expect(storage.getSignedUrl).not.toHaveBeenCalled();
+  });
+
   it('returns no result for a try-on job without an owner (cannot prove the folder)', async () => {
     const { service, storage } = makeService();
     const view = await service.toResponse(
@@ -246,6 +259,43 @@ describe('JobViewService - errors', () => {
     expect(view.error?.code).toBe('LANDMARKS_NOT_FOUND');
     expect(view.error?.message.startsWith('We could not see your whole body.')).toBe(true);
     expect(view.error?.message.length).toBeLessThanOrEqual(300);
+  });
+
+  it.each([
+    ['an unlisted worker code', 'MESH_EXPLODED'],
+    ['the API-assigned UNKNOWN code', 'UNKNOWN'],
+  ])('shows only the generic message for %s, whatever text is stored', async (_label, code) => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      failed({ errorCode: code, errorMessage: 'FAILED result envelope is missing error details' }),
+    );
+    expect(view.error?.code).toBe(code);
+    expect(view.error?.message).not.toContain('envelope');
+  });
+
+  it('withholds a listed worker message that mentions a storage path', async () => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      failed({
+        errorCode: 'INPUT_ASSET_MISSING',
+        errorMessage: 'asset users/u_1/tmp/body-photos/abc.jpg not found',
+      }),
+    );
+    expect(view.error?.code).toBe('INPUT_ASSET_MISSING');
+    expect(view.error?.message).not.toContain('users/');
+    expect(view.error?.message).not.toContain('body-photos');
+  });
+
+  it.each([
+    ['lowercase', 'boom_failed'],
+    ['containing a path', 'users/u_1/x'],
+    ['over 64 characters', 'A'.repeat(65)],
+    ['empty', ''],
+  ])('reports a malformed (%s) error code as UNKNOWN', async (_label, code) => {
+    const { service } = makeService();
+    const view = await service.toResponse(failed({ errorCode: code, errorMessage: 'detail' }));
+    expect(view.error).toMatchObject({ code: 'UNKNOWN' });
+    expect(view.error?.message).not.toContain('detail');
   });
 
   it('falls back to a generic UNKNOWN error when a failed job has no code', async () => {

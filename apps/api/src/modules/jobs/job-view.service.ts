@@ -8,6 +8,7 @@ import {
   type JobResultView,
   type JobStatus,
   type JobType,
+  WORKER_ERROR_CODES,
 } from '@serendeva/types';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { keysInsideTryOnFolder, tryOnJobFolder } from '../avatar/try-on/try-on-keys';
@@ -36,6 +37,11 @@ const PLATFORM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 };
 const GENERIC_FAILURE = 'Processing failed. Please try again.';
 const MAX_ERROR_MESSAGE_LENGTH = 300;
+const ERROR_CODE_PATTERN = /^[A-Z][A-Z0-9_]{0,63}$/;
+/** Worker domain codes whose messages are written for end users (CONTRACTS_AND_EVENTS.md §4.2). */
+const USER_FACING_WORKER_CODES: ReadonlySet<string> = new Set(WORKER_ERROR_CODES);
+/** Even a vetted message must not reveal storage paths (e.g. transient body-photo keys). */
+const STORAGE_PATH_PATTERN = /users\/|tmp\/|body-photos/i;
 
 type Projector = (row: JobRow) => Promise<JobResultView | null>;
 
@@ -94,6 +100,8 @@ export class JobViewService {
     const parsed = avatarRenderTryOnResultSchema.safeParse(row.result);
     // Without an owner we cannot prove which folder the artifacts belong in: expose nothing.
     if (!parsed.success || row.userId === null) return null;
+    // The stored result must be for this job's own outfit (it is saved before the handler checks).
+    if (parsed.data.outfitId !== row.entityId) return null;
 
     const { avatarId, outfitId, previewKey, sceneKey, thumbnailKey } = parsed.data;
     const folder = tryOnJobFolder(row.userId, outfitId, row.id);
@@ -111,16 +119,21 @@ export class JobViewService {
 }
 
 function toError(row: JobRow): JobError {
-  // No code means we cannot vouch for the text either: show only the generic message.
-  if (row.errorCode === null) return { code: 'UNKNOWN', message: GENERIC_FAILURE };
+  // Only well-formed codes are echoed; anything else cannot be vouched for.
+  const code = row.errorCode && ERROR_CODE_PATTERN.test(row.errorCode) ? row.errorCode : 'UNKNOWN';
 
-  const platformMessage = PLATFORM_ERROR_MESSAGES[row.errorCode];
-  if (platformMessage) return { code: row.errorCode, message: platformMessage };
+  const platformMessage = PLATFORM_ERROR_MESSAGES[code];
+  if (platformMessage) return { code, message: platformMessage };
 
-  // A worker domain code: its message is written for end users (OPERATIONS_AND_RELIABILITY.md §3).
+  // Free text is shown only for the closed set of worker codes written for end users, and only
+  // if it does not mention a storage path. Everything else (incl. UNKNOWN) gets the generic text.
   const workerMessage = row.errorMessage?.trim();
+  const showable =
+    USER_FACING_WORKER_CODES.has(code) &&
+    workerMessage &&
+    !STORAGE_PATH_PATTERN.test(workerMessage);
   return {
-    code: row.errorCode,
-    message: workerMessage ? workerMessage.slice(0, MAX_ERROR_MESSAGE_LENGTH) : GENERIC_FAILURE,
+    code,
+    message: showable ? workerMessage.slice(0, MAX_ERROR_MESSAGE_LENGTH) : GENERIC_FAILURE,
   };
 }

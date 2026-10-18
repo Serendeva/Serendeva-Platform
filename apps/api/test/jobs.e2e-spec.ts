@@ -157,6 +157,26 @@ describe('Job status (e2e)', () => {
       expect(page2.body.meta.pagination).toMatchObject({ total: 3, totalPages: 2 });
     });
 
+    it('orders jobs with identical queuedAt deterministically (id descending)', async () => {
+      const me = await newUser();
+      const sameInstant = new Date(Date.now() - 300_000);
+      const a = await seedJob(me.userId, { queuedAt: sameInstant });
+      const b = await seedJob(me.userId, { queuedAt: sameInstant });
+      const expected = [a.id, b.id].sort().reverse();
+      const first = await get(me, '/jobs').expect(200);
+      const second = await get(me, '/jobs').expect(200);
+      expect(first.body.data.map((j: { id: string }) => j.id)).toEqual(expected);
+      expect(second.body.data.map((j: { id: string }) => j.id)).toEqual(expected);
+    });
+
+    it('returns an empty page with the true total when the page is past the end', async () => {
+      const me = await newUser();
+      await seedJob(me.userId);
+      const res = await get(me, '/jobs?page=5').expect(200);
+      expect(res.body.data).toEqual([]);
+      expect(res.body.meta.pagination).toMatchObject({ page: 5, total: 1, totalPages: 1 });
+    });
+
     it('status=active returns exactly QUEUED and PROCESSING', async () => {
       const me = await newUser();
       const queued = await seedJob(me.userId);
@@ -282,6 +302,27 @@ describe('Job status (e2e)', () => {
       });
     });
 
+    it('never shows free text for an unlisted code or one that mentions a storage path', async () => {
+      const me = await newUser();
+      const leaky = await seedJob(me.userId, {
+        status: 'FAILED',
+        completedAt: new Date(),
+        errorCode: 'INPUT_ASSET_MISSING',
+        errorMessage: 'asset users/u_1/tmp/body-photos/abc.jpg not found',
+      });
+      const unlisted = await seedJob(me.userId, {
+        status: 'FAILED',
+        completedAt: new Date(),
+        errorCode: 'UNKNOWN',
+        errorMessage: 'FAILED result envelope is missing error details',
+      });
+      const a = await get(me, `/jobs/${leaky.id}`).expect(200);
+      const b = await get(me, `/jobs/${unlisted.id}`).expect(200);
+      expect(JSON.stringify(a.body)).not.toContain('body-photos');
+      expect(JSON.stringify(b.body)).not.toContain('envelope');
+      expect(b.body.data.error.code).toBe('UNKNOWN');
+    });
+
     it('returns no result for a not-yet-projected job type even when one is stored', async () => {
       const me = await newUser();
       const job = await seedJob(me.userId, {
@@ -356,6 +397,36 @@ describe('Job status (e2e)', () => {
       const res = await get(me, `/jobs/${job.id}`).expect(200);
       expect(res.body.data.result).toBeNull();
       expect(JSON.stringify(res.body)).not.toContain(other.userId);
+    });
+
+    it("returns no result when the stored try-on result belongs to a different outfit than the job's", async () => {
+      const me = await newUser();
+      const job = await tryOnJob(me, { previewKey: 'PLACEHOLDER', sceneKey: null });
+      const folder = `users/${me.userId}/outfits/o_1/try-on/${job.id}/`;
+      await prisma.processingJob.update({
+        where: { id: job.id },
+        data: {
+          entityId: 'o_2', // the job was for o_2 but the stored result claims o_1
+          result: {
+            avatarId: 'a_1',
+            outfitId: 'o_1',
+            previewKey: `${folder}preview.webp`,
+            sceneKey: null,
+            thumbnailKey: null,
+            modelVersion: 'v1',
+            fileSizeBytes: 10,
+            durationMs: 5,
+          },
+        },
+      });
+      const res = await get(me, `/jobs/${job.id}`).expect(200);
+      expect(res.body.data.result).toBeNull();
+    });
+
+    it('returns no result for an ownerless try-on job (not reachable via the API at all)', async () => {
+      const me = await newUser();
+      const ownerless = await seedJob(null, { type: 'avatar:render-try-on', status: 'COMPLETED' });
+      await get(me, `/jobs/${ownerless.id}`).expect(404);
     });
 
     it('reflects a real try-on end to end: queued -> signed callback -> COMPLETED with URLs', async () => {
