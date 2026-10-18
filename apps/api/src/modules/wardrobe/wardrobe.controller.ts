@@ -22,6 +22,7 @@ import type { Request } from 'express';
 import type { SuccessResponse } from '@serendeva/types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
+import { getTraceId } from '../../common/http/trace-id.util';
 import { paginated } from '../../common/http/response.util';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { WardrobeService } from './wardrobe.service';
@@ -77,7 +78,7 @@ export class WardrobeController {
     if (!image) {
       throw new BadRequestException('image file is required');
     }
-    const traceId = (req as Request & { id?: string | number }).id?.toString() ?? 'unknown';
+    const traceId = getTraceId(req);
     const garment = await this.wardrobe.createGarment(user.id, dto, image, traceId);
     return GarmentResponseDto.from(garment, (k) => this.storage.getSignedUrl(k));
   }
