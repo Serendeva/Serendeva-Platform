@@ -85,12 +85,12 @@ describe('POST /avatar/try-on (e2e)', () => {
     return { ctx, avatar, garment, outfit };
   }
 
-  function resultFor(avatarId: string, outfitId: string, jobId: string) {
+  function resultFor(userId: string, avatarId: string, outfitId: string, jobId: string) {
     return {
       avatarId,
       outfitId,
-      previewKey: `users/x/outfits/${outfitId}/try-on/${jobId}/preview.webp`,
-      sceneKey: `users/x/outfits/${outfitId}/try-on/${jobId}/scene.glb`,
+      previewKey: `users/${userId}/outfits/${outfitId}/try-on/${jobId}/preview.webp`,
+      sceneKey: `users/${userId}/outfits/${outfitId}/try-on/${jobId}/scene.glb`,
       thumbnailKey: null,
       modelVersion: 'e2e-1',
       fileSizeBytes: 1234,
@@ -139,7 +139,12 @@ describe('POST /avatar/try-on (e2e)', () => {
     const res = await tryOn(s.ctx, { outfitId: s.outfit.id, ...body }).expect(202);
     const jobId = res.body.data.jobId as string;
     queuedJobIds.add(jobId);
-    await deliver(jobId, s.outfit.id, 'COMPLETED', resultFor(s.avatar.id, s.outfit.id, jobId));
+    await deliver(
+      jobId,
+      s.outfit.id,
+      'COMPLETED',
+      resultFor(s.ctx.userId, s.avatar.id, s.outfit.id, jobId),
+    );
     return jobId;
   }
 
@@ -287,7 +292,12 @@ describe('POST /avatar/try-on (e2e)', () => {
         await queue.close();
       }
 
-      await deliver(jobId, s.outfit.id, 'COMPLETED', resultFor(s.avatar.id, s.outfit.id, jobId));
+      await deliver(
+        jobId,
+        s.outfit.id,
+        'COMPLETED',
+        resultFor(s.ctx.userId, s.avatar.id, s.outfit.id, jobId),
+      );
       expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } })).status).toBe(
         'COMPLETED',
       );
@@ -307,7 +317,12 @@ describe('POST /avatar/try-on (e2e)', () => {
     it('is idempotent when the same result is delivered twice', async () => {
       const s = await readyScenario();
       const jobId = await renderOnce(s);
-      await deliver(jobId, s.outfit.id, 'COMPLETED', resultFor(s.avatar.id, s.outfit.id, jobId));
+      await deliver(
+        jobId,
+        s.outfit.id,
+        'COMPLETED',
+        resultFor(s.ctx.userId, s.avatar.id, s.outfit.id, jobId),
+      );
       expect(await prisma.tryOnRender.count({ where: { userId: s.ctx.userId } })).toBe(1);
     });
 
@@ -327,7 +342,12 @@ describe('POST /avatar/try-on (e2e)', () => {
       const jobId = res.body.data.jobId as string;
       queuedJobIds.add(jobId);
       await prisma.outfit.delete({ where: { id: s.outfit.id } });
-      await deliver(jobId, s.outfit.id, 'COMPLETED', resultFor(s.avatar.id, s.outfit.id, jobId));
+      await deliver(
+        jobId,
+        s.outfit.id,
+        'COMPLETED',
+        resultFor(s.ctx.userId, s.avatar.id, s.outfit.id, jobId),
+      );
       expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } })).status).toBe(
         'COMPLETED',
       );

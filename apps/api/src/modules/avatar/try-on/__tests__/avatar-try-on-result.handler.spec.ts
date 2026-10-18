@@ -138,6 +138,41 @@ describe('AvatarTryOnResultHandler', () => {
       expect(tx.tryOnRender.upsert).not.toHaveBeenCalled();
     });
 
+    describe('worker-returned keys must stay inside the job folder', () => {
+      const folder = 'users/u_1/outfits/o_1/try-on/job_1/';
+
+      it('accepts a result whose scene/thumbnail are null or inside the folder', async () => {
+        const tx = makeTx();
+        await handler.onCompleted(
+          tx as never,
+          JOB,
+          result({ sceneKey: null, thumbnailKey: `${folder}thumb.webp` }),
+        );
+        expect(tx.tryOnRender.upsert).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['previewKey', { previewKey: 'users/u_2/outfits/o_1/try-on/job_1/preview.webp' }],
+        ['sceneKey', { sceneKey: 'users/u_1/outfits/o_other/try-on/job_1/scene.glb' }],
+        ['thumbnailKey', { thumbnailKey: 'users/u_1/outfits/o_1/try-on/job_other/thumb.webp' }],
+        ['a traversal in previewKey', { previewKey: `${folder}../job_2/preview.webp` }],
+        [
+          'a prefix-lookalike previewKey',
+          { previewKey: 'users/u_1/outfits/o_1/try-on/job_10/p.webp' },
+        ],
+        ['an absolute URL', { previewKey: 'https://evil.example/preview.webp' }],
+      ])(
+        'refuses to cache %s outside the job folder (still completes the job)',
+        async (_label, bad) => {
+          const tx = makeTx();
+          await expect(handler.onCompleted(tx as never, JOB, result(bad))).resolves.toEqual({
+            entityId: 'o_1',
+          });
+          expect(tx.tryOnRender.upsert).not.toHaveBeenCalled();
+        },
+      );
+    });
+
     it('writes nothing for a job without an owner', async () => {
       const tx = makeTx();
       await handler.onCompleted(tx as never, { ...JOB, userId: null }, result());
