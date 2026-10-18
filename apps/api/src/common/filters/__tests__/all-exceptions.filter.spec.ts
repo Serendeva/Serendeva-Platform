@@ -1,17 +1,24 @@
 import type { ArgumentsHost } from '@nestjs/common';
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  PayloadTooLargeException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ZodValidationException } from 'nestjs-zod';
+import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../all-exceptions.filter';
 import { EmailAlreadyRegisteredException } from '../../../modules/auth/exceptions/auth.exceptions';
 
-function makeHost(): {
+function makeHost(url = '/api/v1/auth/register'): {
   host: ArgumentsHost;
   res: { status: ReturnType<typeof vi.fn>; json: ReturnType<typeof vi.fn> };
 } {
   const json = vi.fn();
   const status = vi.fn(() => ({ json }));
   const res = { status, json };
-  const req = { method: 'POST', url: '/api/v1/auth/register' };
+  const req = { method: 'POST', url };
   const host = {
     switchToHttp: () => ({
       getResponse: () => res,
@@ -53,5 +60,92 @@ describe('AllExceptionsFilter', () => {
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ error: expect.objectContaining({ code: 'CONFLICT' }) }),
     );
+  });
+
+  describe('payload too large (413)', () => {
+    it("labels multer's oversize-file rejection FILE_TOO_LARGE, keeping the 413 status", () => {
+      const { host, res } = makeHost('/api/v1/wardrobe/garments');
+      filter.catch(new PayloadTooLargeException('File too large'), host);
+      expect(res.status).toHaveBeenCalledWith(413);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.objectContaining({ code: 'FILE_TOO_LARGE' }) }),
+      );
+    });
+
+    it('labels any other oversize body PAYLOAD_TOO_LARGE (not INTERNAL_ERROR)', () => {
+      const { host, res } = makeHost();
+      filter.catch(new PayloadTooLargeException('request entity too large'), host);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ error: expect.objectContaining({ code: 'PAYLOAD_TOO_LARGE' }) }),
+      );
+    });
+  });
+
+  describe('validation errors', () => {
+    const zodError = z
+      .object({ garmentIds: z.array(z.string()).min(1), name: z.string().max(5) })
+      .safeParse({ garmentIds: [], name: 'way too long and private' }).error;
+
+    it('keeps VALIDATION_ERROR and adds per-field details', () => {
+      const { host, res } = makeHost();
+      filter.catch(new ZodValidationException(zodError), host);
+      const body = res.json.mock.calls[0]?.[0] as { error: Record<string, unknown> };
+      expect(res.status).toHaveBeenCalledWith(400);
+      expect(body.error.code).toBe('VALIDATION_ERROR');
+      expect(body.error.details).toEqual([
+        { field: 'garmentIds', message: expect.any(String) },
+        { field: 'name', message: expect.any(String) },
+      ]);
+    });
+
+    it('never echoes the submitted values back', () => {
+      const { host, res } = makeHost();
+      filter.catch(new ZodValidationException(zodError), host);
+      expect(JSON.stringify(res.json.mock.calls[0]?.[0])).not.toContain('private');
+    });
+
+    it('lists the allowed values for an enum mismatch instead of echoing what was sent', () => {
+      const enumError = z
+        .object({ season: z.enum(['SPRING', 'SUMMER']) })
+        .safeParse({ season: 'MONSOON-SECRET' }).error;
+      const { host, res } = makeHost();
+      filter.catch(new ZodValidationException(enumError), host);
+      const body = res.json.mock.calls[0]?.[0] as {
+        error: { details: { field: string; message: string }[] };
+      };
+      expect(body.error.details).toEqual([
+        { field: 'season', message: 'Must be one of: SPRING, SUMMER' },
+      ]);
+      expect(JSON.stringify(body)).not.toContain('MONSOON-SECRET');
+    });
+
+    it('gives other 400s no details', () => {
+      const { host, res } = makeHost();
+      filter.catch(new ConflictException('x'), host);
+      const body = res.json.mock.calls[0]?.[0] as { error: Record<string, unknown> };
+      expect(body.error).not.toHaveProperty('details');
+    });
+  });
+
+  describe('health probes', () => {
+    const report = { status: 'degraded', checks: { database: true, redis: false } };
+
+    it('answers a failing readiness probe with the bare report, not the error envelope', () => {
+      const { host, res } = makeHost('/health/ready');
+      filter.catch(new ServiceUnavailableException(report), host);
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json).toHaveBeenCalledWith(report);
+    });
+
+    it('still wraps a 503 from a normal route in the error envelope', () => {
+      const { host, res } = makeHost('/api/v1/avatar/try-on');
+      filter.catch(new ServiceUnavailableException('busy'), host);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          error: expect.objectContaining({ code: 'SERVICE_UNAVAILABLE' }),
+        }),
+      );
+    });
   });
 });

@@ -6,6 +6,7 @@ import request from 'supertest';
 import sharp from 'sharp';
 import { Worker } from 'bullmq';
 import { ListObjectsV2Command, S3Client } from '@aws-sdk/client-s3';
+import { ThrottlerStorage } from '@nestjs/throttler';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
@@ -77,6 +78,17 @@ describe('Wardrobe (e2e)', () => {
           client.send = s3SendMock as unknown as typeof client.send;
           return client;
         },
+      })
+      // POST /auth/register is @Throttle'd at 5/min; this suite registers more users than that
+      // from one loopback client. Swap only the backing store (the guard still runs).
+      .overrideProvider(ThrottlerStorage)
+      .useValue({
+        increment: async () => ({
+          totalHits: 1,
+          timeToExpire: 60,
+          isBlocked: false,
+          timeToBlockExpire: 0,
+        }),
       })
       .compile();
     app = moduleRef.createNestApplication({ rawBody: true });
@@ -311,6 +323,80 @@ describe('Wardrobe (e2e)', () => {
     // stamps with `new Date()` on each call it actually runs -- must be byte-identical
     // between the two snapshots, not merely "still READY".
     expect(afterSecond).toEqual(afterFirst);
+  });
+
+  describe('upload edge cases', () => {
+    const garmentCount = async (email: string): Promise<number> =>
+      prisma.garment.count({ where: { user: { email } } });
+
+    it('answers an oversize upload with 413 FILE_TOO_LARGE (not INTERNAL_ERROR) and creates nothing', async () => {
+      const email = 'oversize@e2e-wardrobe.test';
+      const accessToken = await registerAndLogin(app, email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('image', Buffer.alloc(11 * 1024 * 1024, 1), 'big.jpg')
+        .expect(413);
+      expect(res.body.error.code).toBe('FILE_TOO_LARGE');
+      expect(await garmentCount(email)).toBe(0);
+    });
+
+    it('rejects a non-image with 400 FILE_INVALID_TYPE and leaves no ghost garment behind', async () => {
+      const email = 'badtype@e2e-wardrobe.test';
+      const accessToken = await registerAndLogin(app, email);
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('image', Buffer.from('definitely not an image'), 'x.jpg')
+        .expect(400);
+      expect(res.body.error.code).toBe('FILE_INVALID_TYPE');
+      expect(await garmentCount(email)).toBe(0);
+      const list = await request(app.getHttpServer())
+        .get('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(list.body.data).toEqual([]);
+    });
+
+    it('accepts a single season value in the multipart form', async () => {
+      const accessToken = await registerAndLogin(app, 'season@e2e-wardrobe.test');
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('image', await makeValidJpegBuffer(), 'a.jpg')
+        .field('season', 'SUMMER')
+        .expect(202);
+      const row = await prisma.garment.findUniqueOrThrow({ where: { id: res.body.data.id } });
+      expect(row.season).toEqual(['SUMMER']);
+    });
+
+    it('accepts a repeated season field as an array', async () => {
+      const accessToken = await registerAndLogin(app, 'seasons@e2e-wardrobe.test');
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('image', await makeValidJpegBuffer(), 'a.jpg')
+        .field('season', 'SUMMER')
+        .field('season', 'AUTUMN')
+        .expect(202);
+      const row = await prisma.garment.findUniqueOrThrow({ where: { id: res.body.data.id } });
+      expect([...row.season].sort()).toEqual(['AUTUMN', 'SUMMER']);
+    });
+
+    it('explains validation failures per field, without echoing the submitted value', async () => {
+      const accessToken = await registerAndLogin(app, 'details@e2e-wardrobe.test');
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/wardrobe/garments')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('image', await makeValidJpegBuffer(), 'a.jpg')
+        .field('season', 'MONSOON-SECRET')
+        .expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toEqual([
+        { field: expect.stringContaining('season'), message: expect.any(String) },
+      ]);
+      expect(JSON.stringify(res.body)).not.toContain('MONSOON-SECRET');
+    });
   });
 
   it('deletes the R2 prefix before deleting the garment row', async () => {

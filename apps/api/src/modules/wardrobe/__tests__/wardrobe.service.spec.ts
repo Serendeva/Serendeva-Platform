@@ -1,4 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  FileTooLargeException,
+  InvalidFileTypeException,
+} from '../../../infrastructure/storage/storage.exceptions';
 import { WardrobeService } from '../wardrobe.service';
 import {
   GarmentLimitExceededException,
@@ -42,6 +46,10 @@ function makeDeps() {
         },
       ),
       findMany: vi.fn(async () => [...garments.values()]),
+      deleteMany: vi.fn(async ({ where: { id } }: { where: { id: string } }) => {
+        const existed = garments.delete(id);
+        return { count: existed ? 1 : 0 };
+      }),
       delete: vi.fn(async ({ where: { id } }: { where: { id: string } }) => {
         garments.delete(id);
       }),
@@ -110,6 +118,22 @@ describe('WardrobeService', () => {
       await expect(service.createGarment('usr_1', {}, makeFile(), 'trace_1')).rejects.toThrow();
       expect(deps.storage.uploadSanitized).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['an unsupported/invalid image', () => new InvalidFileTypeException('unrecognized format')],
+      ['an oversize image', () => new FileTooLargeException()],
+    ])(
+      'should remove the garment row (not leave a FAILED ghost counting toward the limit) when the client sent %s',
+      async (_label, makeError) => {
+        const error = makeError();
+        deps.storage.uploadSanitized.mockRejectedValueOnce(error);
+
+        await expect(service.createGarment('usr_1', {}, makeFile(), 'trace_1')).rejects.toBe(error);
+
+        expect(deps.garments.size).toBe(0);
+        expect(deps.prisma.processingJob.create).not.toHaveBeenCalled();
+      },
+    );
 
     it('should mark the garment FAILED (not left at UPLOADING) if the upload step throws', async () => {
       const uploadError = new Error('R2 bucket unreachable');

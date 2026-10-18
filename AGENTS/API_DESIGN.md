@@ -766,7 +766,8 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
-| `FILE_TOO_LARGE` | 400 | Upload exceeds max size |
+| `FILE_TOO_LARGE` | 413 | Upload exceeds max size (both the upload middleware and the image sanitizer report this) |
+| `PAYLOAD_TOO_LARGE` | 413 | Any other request body over the server limit |
 | `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |
 | `JOB_NOT_FOUND` | 404 | Job doesn't exist or isn't owned by caller |
 | `JOB_ALREADY_ACTIVE` | 409 | A job of this type is already queued/processing for this user |
