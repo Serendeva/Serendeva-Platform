@@ -80,7 +80,7 @@ Critical-path owners: Dimath, Malan, Chamath. Umaya/Dilma hold leaf work with mo
 
 ## Notes
 
-- Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 1000 changed lines. Tick `PROGRESS.md` per PR.
+- Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 2000 changed lines. Tick `PROGRESS.md` per PR.
 - Body metrics/photos are consumer-private — never exposed to vendor/B2B, never logged. Applies to `user`, `size`, `analytics`, `wardrobe`, `avatar`.
 - Callback handlers stay idempotent (terminal states immutable). Pair Dimath + Umaya before `outfit` consumer.
 - No PR activity for 3 working days on a task → Dimath pings; fallback owner takes over at Gate 1.
