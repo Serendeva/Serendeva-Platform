@@ -506,7 +506,7 @@ docs(api): add Swagger annotations for vendor endpoints
 
 - **Title:** Follows commit convention
 - **Description:** What, Why, How + screenshots/videos for UI changes
-- **Size:** Max 400 lines changed (split larger PRs)
+- **Size:** Max 2000 lines changed, excluding lockfiles and generated files (split larger PRs)
 - **Reviews:** Minimum 1 approval required
 - **Checks:** All CI checks must pass (lint, test, build, type-check)
 
