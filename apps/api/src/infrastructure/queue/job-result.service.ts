@@ -7,6 +7,7 @@ import type { JobResultHandler } from './job-result-handler.interface';
 const DOMAIN_EVENT_BY_JOB_TYPE: Partial<Record<JobType, string>> = {
   'garment:process': 'garment.processed',
   'avatar:generate': 'avatar.processed',
+  'avatar:render-try-on': 'avatar.try-on.processed',
 };
 
 /**
