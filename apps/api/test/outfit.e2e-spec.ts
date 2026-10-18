@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT, StorageService } from '../src/infrastructure/storage/storage.service';
+import { OutfitService } from '../src/modules/outfit/outfit.service';
 
 const DOMAIN = '@e2e-outfit.test';
 
@@ -228,10 +229,16 @@ describe('Outfits (e2e)', () => {
       const me = await newUser();
       const garment = await seedGarment(me.userId);
       // The ownership check sees the garment, but it is gone by the time the outfit is inserted.
-      vi.spyOn(prisma.garment, 'findMany').mockImplementationOnce((async () => {
+      // (Spy on the service step, not on a Prisma delegate: restoring a delegate spy breaks later tests.)
+      vi.spyOn(
+        app.get(OutfitService) as unknown as {
+          loadReadyGarments: () => Promise<{ id: string; category: string }[]>;
+        },
+        'loadReadyGarments',
+      ).mockImplementationOnce(async () => {
         await prisma.garment.delete({ where: { id: garment.id } });
-        return [{ id: garment.id, status: 'READY', category: 'TOP' }];
-      }) as never);
+        return [{ id: garment.id, category: 'TOP' }];
+      });
       const res = await call(me, 'post', '/outfits')
         .send({ garmentIds: [garment.id] })
         .expect(404);
