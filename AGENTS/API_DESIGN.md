@@ -142,13 +142,28 @@ Reset password with token from email. On success, revokes **all** refresh-token 
 ## 3. User Endpoints
 
 ### `GET /users/me`
-Get current user's profile.
+Get current user's profile. Never includes body metrics.
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "id": "clxyz...", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
+    "role": "CONSUMER", "isVerified": true, "skinTone": "#c68642",
+    "bodyDataConsent": false, "createdAt": "2026-07-07T08:00:00Z"
+  }
+}
+```
 
 ### `PATCH /users/me`
-Update profile (name, skin tone).
+Update profile: `firstName`, `lastName`, `skinTone` (`#RRGGBB` or `null` to clear). Any other key (`role`, `email`, `isVerified`) is ignored. Returns the updated profile. Rate limit 20/min.
+
+### `PUT /users/me/consents/body-data`
+Grant or revoke consent to collect body metrics and photos (`SECURITY.md` §7). Body `{ "granted": true | false }`; returns 200 `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes (`CONSENT_REQUIRED`) but does not delete existing metrics — use `DELETE /users/me/body-metrics`.
 
 ### `PUT /users/me/body-metrics`
-Create or update body measurements.
+Create or update **manual** body measurements. Requires body-data consent (`403 CONSENT_REQUIRED`). Upsert semantics: omitted fields stay unchanged, `null` clears a field; at least one field is required, and a first write (no row on file yet) must contain at least one non-null measurement (`400`); unknown keys and `source` are rejected (`400`). Every write sets `source: "manual"`, `confidence: null`. Optional fields: `inseam`, `neckCirc`, `footLength`, `footWidth` (in addition to those below). Bounds (cm unless noted): height 50–260, weight 2–400 kg, chest/waist/hips 20–250, shoulderWidth 10–100, armLength 20–120, inseam 20–130, neckCirc 15–80, footLength 10–40, footWidth 4–20. Rate limit 20/min.
 
 ```json
 // Request
@@ -183,7 +198,10 @@ Create or update body measurements.
 ```
 
 ### `GET /users/me/body-metrics`
-Get current body measurements.
+Get current body measurements (own data only; no consent needed to read). `404 BODY_METRICS_NOT_FOUND` if none on file.
+
+### `DELETE /users/me/body-metrics`
+Delete current body measurements. `204`, idempotent, no consent needed.
 
 ### `POST /users/me/body-metrics/detect`
 Upload front + side photos for AI body detection.
@@ -343,13 +361,40 @@ Render the avatar dressed in a specific outfit. This is heavy 3D work → **asyn
 
 ```json
 // Request
-{ "outfitId": "outfit_123" }
+{ "outfitId": "outfit_123", "output": "BOTH", "pose": "FRONT_STANDING" }
 
 // Response (202)
 { "success": true, "data": { "jobId": "job_abc123", "status": "QUEUED", "estimatedSeconds": 30 } }
 ```
 
-Result arrives via `job:completed` (or `GET /jobs/:jobId`) with a signed preview/scene URL. Previously rendered try-ons are returned from cache immediately with **200**.
+The API enqueues `avatar:render-try-on` on the `avatar` queue using the payload/result contract in `CONTRACTS_AND_EVENTS.md` §3.6. It must snapshot the current READY avatar mesh key and outfit items into the job payload; the worker never reads the database.
+
+Result arrives via `job:completed` (or `GET /jobs/:jobId`) with signed preview/scene URLs minted from the stored R2 keys. Previously rendered try-ons for the same user/avatar/outfit/content version are returned from cache immediately with **200**:
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "avatarId": "avt_123",
+    "outfitId": "outfit_123",
+    "previewUrl": "https://r2.serendeva.com/...",
+    "sceneUrl": "https://r2.serendeva.com/...",
+    "thumbnailUrl": "https://r2.serendeva.com/...",
+    "cached": true
+  }
+}
+```
+
+Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a mesh) → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same user/outfit → `JOB_ALREADY_ACTIVE`; 3 try-on jobs already active for other outfits → `JOB_QUEUE_LIMIT` (429). Rate limit 20/min.
+
+**Renderable item:** a garment owned by the caller with `status = READY` and a `processedImageKey` (its 3D `meshKey`/`textureKey` are included when a 3D asset exists), or a vendor catalog item that has a 3D asset. Non-renderable items are omitted from the render; if none remain the outfit is `OUTFIT_NOT_READY`.
+
+**Cache (200 vs 202):** one cached render is kept per user + outfit + `output` + `pose` (so alternating option sets do not evict each other). It is served (200) only when the avatar id, the avatar's last generation time (`processedAt`), and the renderable outfit items (ids, categories, asset keys, the garments' `processedAt` and 3D asset `updatedAt`, order) match the request — otherwise a new job is queued (202). Replacing the avatar, reprocessing a garment (even in place under the same key), adding/removing an item or asking for different options therefore never returns a stale image. A failed render never overwrites an older valid one.
+
+**Stuck jobs:** a try-on job that has been *running* for 15 minutes (counted from the worker's `active` event) or has sat *queued* for 60 minutes (including a job whose start was never observed) is failed (`TIMED_OUT`) and removed from the queue the next time its owner requests any render (cache hits excluded), so a lost worker result can neither block an outfit nor hold a quota slot. A job merely waiting behind other users' work is not reaped.
+
+**Contention:** simultaneous requests are serialised in the database; if conflicts persist after several jittered retries the API answers `503 SERVICE_UNAVAILABLE` (retry shortly) — never `JOB_QUEUE_LIMIT`, which means the per-user cap was really reached.
 
 ### `DELETE /avatar`
 Delete current avatar.
@@ -533,10 +578,21 @@ Generate API key for FIM access.
 ## 10. Job Status Endpoints
 
 ### `GET /jobs`
-List the caller's jobs. `?status=active` returns QUEUED + PROCESSING — clients call this after every WebSocket (re)connect to reconcile missed events (§11).
+List the caller's jobs, newest first (`queuedAt` desc). Query: `status` = `active` (QUEUED + PROCESSING) or one of `QUEUED|PROCESSING|COMPLETED|FAILED`; `type` = a job type from the registry; `page` / `pageSize` (default 20, max 100). Paginated envelope (`meta.pagination`). Clients call `?status=active` after every WebSocket (re)connect to reconcile missed events (§11). Jobs are pruned after 30 days (`DATA_LIFECYCLE.md` §3).
 
 ### `GET /jobs/:jobId`
-Check async job status (owner only — a job id from another user returns `JOB_NOT_FOUND`, not 403, to avoid resource enumeration).
+Check async job status (owner only — a job id from another user, an unknown id or a malformed id all return the same `404 JOB_NOT_FOUND`, never 403, to avoid resource enumeration).
+
+**What is (not) returned.** Only `id, type, status, progress, entityId, entityType, result, error, queuedAt, startedAt, completedAt`. The stored payload, input hash, trace id, attempts and raw worker result/error text never leave the server. `progress` is coarse: `100` once the job is terminal, otherwise `0` (worker progress is not persisted yet). `result` is a deny-by-default, per-type projection that is only present when `status = COMPLETED`:
+
+| Job type | `result` |
+|---|---|
+| `garment:process` | `{ garmentId, category, primaryColor }` |
+| `avatar:generate` | `{ avatarId }` |
+| `avatar:render-try-on` | `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` — URLs signed from the stored keys, and only if every key lies inside the job's own folder (otherwise `null`) |
+| anything else | `null` until the type is given a projection |
+
+`error` (FAILED jobs) is `{ code, message }`. Platform codes (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`) get a fixed generic message because their stored text can contain infrastructure detail; only the closed set of worker domain codes (`WORKER_ERROR_CODES`, e.g. `LANDMARKS_NOT_FOUND`) passes its user-facing message through (max 300 chars, and withheld if it mentions a storage path); every other code — including a missing, malformed or API-assigned `UNKNOWN` one — is reported with the generic message. A try-on `result` is also withheld unless the stored result is for the job's own outfit.
 
 ```json
 // Response (200)
@@ -583,13 +639,13 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
   "status": "COMPLETED",          // or "FAILED"
   "entityId": "gar_123",
   "result": {
-    "processedImageUrl": "garments/u_1/gar_123/processed.png",
+    "processedImageKey": "users/u_1/garments/gar_123/processed.png",
     "category": "TOP",
     "primaryColor": "#4A90D9",
-    "asset3DUrl": "garments/u_1/gar_123/model.glb"
+    "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.0.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.1.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)
@@ -678,6 +734,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AVATAR_NOT_READY` | 409 | Avatar still processing |
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
+| `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
 | `FILE_TOO_LARGE` | 400 | Upload exceeds max size |
@@ -687,6 +744,8 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `JOB_QUEUE_LIMIT` | 429 | Per-user active-job quota reached (`OPERATIONS_AND_RELIABILITY.md` §5) |
 | `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` reused with a different request body |
 | `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
-| `CONSENT_REQUIRED` | 403 | Body-data consent not granted (`SECURITY.md` §7) |
+| `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
+| `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |
+| `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion; granting body-data consent or writing body metrics is refused until the user logs in again |
 | `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
 | `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |

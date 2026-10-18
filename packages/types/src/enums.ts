@@ -29,6 +29,13 @@ export const AVATAR_STATUS = {
 } as const;
 export type AvatarStatus = (typeof AVATAR_STATUS)[keyof typeof AVATAR_STATUS];
 
+export const BODY_METRICS_SOURCE = {
+  MANUAL: 'manual',
+  PHOTO: 'photo',
+  SCAN: 'scan',
+} as const;
+export type BodyMetricsSource = (typeof BODY_METRICS_SOURCE)[keyof typeof BODY_METRICS_SOURCE];
+
 export const GARMENT_CATEGORY = {
   TOP: 'TOP',
   BOTTOM: 'BOTTOM',

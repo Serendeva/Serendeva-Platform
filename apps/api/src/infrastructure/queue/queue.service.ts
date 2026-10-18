@@ -64,6 +64,24 @@ export class QueueService implements OnModuleDestroy {
     this.logger.debug(`Enqueued ${jobType} (${jobId}) on ${queue}`);
   }
 
+  /**
+   * Best-effort removal of a not-yet-running job, so work that was already given up on (e.g. a
+   * job failed as timed out) is not rendered for nothing. Never throws: a job that is running
+   * (locked), already gone, or a Redis blip must not fail the caller -- a late result for a
+   * terminal job is ignored anyway.
+   */
+  async removeJob(queue: QueueName, jobId: string): Promise<void> {
+    try {
+      const job = await this.getQueue(queue).getJob(jobId);
+      await job?.remove();
+    } catch (err) {
+      // A running job is locked and cannot be removed: expected, and its late result is ignored.
+      if (/locked/i.test(String(err))) return;
+      // Anything else (e.g. Redis down) means discarded work may still get rendered: make it visible.
+      this.logger.warn(`Could not remove job ${jobId} from ${queue}: ${String(err)}`);
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
     await Promise.all([...this.queues.values()].map((queue) => queue.close()));
   }

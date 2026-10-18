@@ -45,6 +45,7 @@ function makePrisma() {
   };
   return {
     processingJob: {
+      updateMany: vi.fn(async (_args: unknown) => ({ count: 1 })),
       findUnique: vi.fn(
         async ({ where: { id } }: { where: { id: string } }) => jobs.get(id) ?? null,
       ),
@@ -131,6 +132,29 @@ describe('JobResultService', () => {
     expect(events.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
   });
 
+  it('should emit avatar.try-on.processed when a try-on render completes, and nothing when it fails', async () => {
+    const handler = makeHandler('avatar:render-try-on');
+    handler.onCompleted.mockResolvedValue({ entityId: 'out_1' });
+    handler.onFailed.mockResolvedValue({ entityId: 'out_1' });
+    service.register(handler);
+
+    await service.handle(makeEnvelope({ type: 'avatar:render-try-on' as never }));
+    expect(events.emit).toHaveBeenCalledWith('avatar.try-on.processed', { entityId: 'out_1' });
+
+    prisma.jobs.set('job_2', { id: 'job_2', status: 'PROCESSING' });
+    (events.emit as ReturnType<typeof vi.fn>).mockClear();
+    await service.handle(
+      makeEnvelope({
+        jobId: 'job_2',
+        type: 'avatar:render-try-on' as never,
+        status: 'FAILED',
+        result: null,
+        error: { code: 'RENDER_FAILED', message: 'x', retryable: false },
+      }),
+    );
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
   it('should throw when registering two handlers for the same job type', () => {
     service.register(makeHandler());
     expect(() => service.register(makeHandler())).toThrow();
@@ -164,5 +188,29 @@ describe('JobResultService', () => {
     expect(handler.onFailed).not.toHaveBeenCalled();
     expect(racyEvents.emit).toHaveBeenCalledTimes(1);
     expect(racyEvents.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
+  });
+
+  describe('markProcessing', () => {
+    it('moves an active job to PROCESSING and records when it started, once per attempt', async () => {
+      await service.markProcessing('job_1');
+      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+        where: { id: 'job_1', status: { in: ['QUEUED', 'PROCESSING'] } },
+        data: { status: 'PROCESSING', startedAt: expect.any(Date) },
+      });
+    });
+
+    it('can never resurrect a terminal job (the guard is in the where clause)', async () => {
+      await service.markProcessing('job_terminal');
+      const arg = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
+        where: { status: { in: string[] } };
+      };
+      expect(arg.where.status.in).not.toContain('COMPLETED');
+      expect(arg.where.status.in).not.toContain('FAILED');
+    });
+
+    it('is a quiet no-op when the job is unknown', async () => {
+      prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(service.markProcessing('missing')).resolves.toBeUndefined();
+    });
   });
 });

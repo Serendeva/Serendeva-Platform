@@ -1,9 +1,92 @@
-import { Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
+import {
+  Button,
+  Screen,
+  colours,
+  radii,
+  spacing,
+  typography,
+} from '../../../../design-system';
 
-export function BodyScanIntroScreen() {
+type Props = NativeStackScreenProps<RootStackParamList, 'BodyScanIntro'>;
+
+const TIPS = [
+  'Stand straight, arms slightly away from your body.',
+  'Wear fitted clothes so your shape is clear.',
+  'Fit your whole body in the frame, head to feet.',
+  'Use a plain background and good light.',
+];
+
+export function BodyScanIntroScreen({ navigation }: Props) {
   return (
-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-      <Text>Body Scan — Intro Placeholder</Text>
-    </View>
+    <Screen edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.title} accessibilityRole="header">
+          Create your avatar
+        </Text>
+        <Text style={styles.body}>
+          Séréndeva builds a 3D avatar with your proportions from a photo of you
+          facing the camera, and optionally one from the side. It’s what you’ll
+          try clothes on.
+        </Text>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>For the best result</Text>
+          {TIPS.map(tip => (
+            <Text key={tip} style={styles.tip}>
+              • {tip}
+            </Text>
+          ))}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Your photos stay private</Text>
+          <Text style={styles.tip}>
+            They’re used only to build your avatar. They’re deleted from your
+            phone as soon as they’re sent, and our servers keep them only until
+            your avatar is made — 24 hours at most. They’re never shared.
+          </Text>
+        </View>
+
+        <Button
+          title="Start"
+          onPress={() => navigation.navigate('BodyScanCamera')}
+        />
+      </ScrollView>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  content: {
+    padding: spacing.lg,
+    gap: spacing.lg,
+  },
+  title: {
+    ...typography.h2,
+    color: colours.text,
+  },
+  body: {
+    ...typography.body,
+    color: colours.textSecondary,
+  },
+  card: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colours.border,
+    backgroundColor: colours.surface,
+  },
+  cardTitle: {
+    ...typography.body,
+    fontWeight: '600',
+    color: colours.text,
+  },
+  tip: {
+    ...typography.body,
+    color: colours.textSecondary,
+  },
+});

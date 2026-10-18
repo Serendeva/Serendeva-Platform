@@ -1,7 +1,15 @@
 {
   "extends": "@serendeva/config/typescript/nestjs.json",
   "compilerOptions": {
-    "baseUrl": "./",
+    // The shared NestJS preset sets `moduleResolution: Node` (node10) and `baseUrl`, both
+    // deprecated in TypeScript 6 — which is what the editor's language service runs, so they
+    // showed up as errors here even though the build (TypeScript 5.9) accepted them.
+    // `"ignoreDeprecations": "6.0"` is NOT an option: TypeScript 5.9 rejects that value.
+    // NodeNext still emits CommonJS for this package (no `"type": "module"` in package.json).
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // null unsets the inherited value; nothing here imports via baseUrl.
+    "baseUrl": null,
     "outDir": "./dist",
     "types": ["node", "multer"]
   },

@@ -1,5 +1,10 @@
 import { type ReactNode } from 'react';
-import { TouchableOpacity, Text, StyleSheet } from 'react-native';
+import {
+  ActivityIndicator,
+  TouchableOpacity,
+  Text,
+  StyleSheet,
+} from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
@@ -9,6 +14,12 @@ interface ButtonProps {
   readonly onPress: () => void;
   readonly variant?: 'primary' | 'secondary';
   readonly disabled?: boolean;
+  /** Shows a spinner in place of the title and blocks further presses. */
+  readonly loading?: boolean;
+  /** `sm` for a button that sits inside a header or toolbar. */
+  readonly size?: 'md' | 'sm';
+  /** What a screen reader says, when the visible title alone is ambiguous on the screen. */
+  readonly accessibilityLabel?: string;
   readonly children?: ReactNode;
 }
 
@@ -17,14 +28,45 @@ export function Button({
   onPress,
   variant = 'primary',
   disabled,
+  loading,
+  size = 'md',
+  accessibilityLabel,
 }: ButtonProps) {
+  const isSecondary = variant === 'secondary';
+  const inactive = disabled || loading;
+
   return (
     <TouchableOpacity
       onPress={onPress}
-      disabled={disabled}
-      style={[styles.base, variant === 'secondary' && styles.secondary]}
+      disabled={inactive}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityState={{
+        disabled: Boolean(inactive),
+        busy: Boolean(loading),
+      }}
+      style={[
+        styles.base,
+        size === 'sm' && styles.small,
+        isSecondary && styles.secondary,
+        inactive && styles.inactive,
+      ]}
     >
-      <Text style={styles.text}>{title}</Text>
+      {loading ? (
+        <ActivityIndicator
+          color={isSecondary ? colours.primary : colours.onPrimary}
+        />
+      ) : (
+        <Text
+          style={[
+            styles.text,
+            size === 'sm' && styles.smallText,
+            isSecondary && styles.secondaryText,
+          ]}
+        >
+          {title}
+        </Text>
+      )}
     </TouchableOpacity>
   );
 }
@@ -36,15 +78,31 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     borderRadius: radii.md,
     alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+  },
+  small: {
+    minHeight: 36,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+  },
+  smallText: {
+    fontSize: 14,
   },
   secondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
     borderColor: colours.primary,
   },
+  inactive: {
+    opacity: 0.5,
+  },
   text: {
-    color: colours.text,
+    color: colours.onPrimary,
     fontSize: 16,
     fontWeight: '600',
+  },
+  secondaryText: {
+    color: colours.primary,
   },
 });

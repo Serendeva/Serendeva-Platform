@@ -113,6 +113,7 @@ model User {
   isVerified    Boolean   @default(false)
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
+  bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; see user module
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
@@ -129,6 +130,7 @@ model User {
   refreshTokens    RefreshToken[]
   authEvents       AuthEvent[]
   oauthAccounts    OAuthAccount[]
+  tryOnRenders     TryOnRender[]
 
   // B2B (if vendor member)
   vendorMembership VendorMember?
@@ -262,6 +264,7 @@ model Avatar {
   updatedAt   DateTime     @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tryOnRenders TryOnRender[]
 
   @@map("avatars")
 }
@@ -393,10 +396,39 @@ model Outfit {
   items       OutfitItem[]
   schedules   OutfitSchedule[]
   history     OutfitHistory[]
+  tryOnRenders TryOnRender[]
 
   @@index([userId, createdAt])
   @@index([userId, occasion])
   @@map("outfits")
+}
+
+// Durable cache of the latest virtual try-on render per (user, outfit, output, pose) -- at most 6
+// rows per outfit, so alternating option sets do not evict each other. A render is reusable only
+// while avatarId and contentHash still match the current avatar version / outfit content / options
+// (see docs/superpowers/plans/2026-10-18-avatar-try-on.md). Keys are R2 object keys, never URLs.
+model TryOnRender {
+  id           String   @id @default(cuid())
+  userId       String
+  avatarId     String
+  outfitId     String
+  output       String   // PREVIEW | SCENE | BOTH -- the option set this render was made for
+  pose         String   // FRONT_STANDING | THREE_QUARTER_STANDING
+  contentHash  String   // sha256 of the canonical render input, computed when the job was requested
+  previewKey   String
+  sceneKey     String?
+  thumbnailKey String?
+  jobId        String   // ProcessingJob that produced this render
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatar Avatar @relation(fields: [avatarId], references: [id], onDelete: Cascade)
+  outfit Outfit @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, outfitId, output, pose])
+  @@index([avatarId])
+  @@map("try_on_renders")
 }
 
 model OutfitItem {
@@ -407,9 +439,9 @@ model OutfitItem {
   // Enforced by a DB CHECK constraint added via migration SQL:
   //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
   // (see DATA_LIFECYCLE.md §7) plus service-layer validation.
-  // NOTE: onDelete: SetNull below means a deleted garment can null out garmentId,
-  // which would violate the XOR — so garment deletion must delete its OutfitItems
-  // (and prune empty outfits) in the same service transaction.
+  // NOTE: both relations cascade. SetNull would null the FK of a deleted garment/catalog item and
+  // violate the XOR CHECK (a 500 on garment delete, and a failing account purge). An outfit left
+  // with no items is kept; it just cannot be rendered (OUTFIT_NOT_READY).
   garmentId      String?
   catalogItemId  String?
   
@@ -422,8 +454,8 @@ model OutfitItem {
   createdAt   DateTime @default(now())
 
   outfit      Outfit       @relation(fields: [outfitId], references: [id], onDelete: Cascade)
-  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: SetNull)
-  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
   @@index([outfitId])
   @@map("outfit_items")
@@ -763,9 +795,12 @@ model ProcessingJob {
   userId      String?
   entityId    String?   // garmentId, avatarId, etc.
   entityType  String?   // "garment", "avatar", "outfit"
+  inputHash   String?   // sha256 of the job's canonical input; lets result handlers persist caches keyed to the *requested* content
 
   @@index([status])
   @@index([userId, type])
   @@index([entityType, entityId]) // "what jobs touched this garment?" lookups
+  @@index([userId, queuedAt(sort: Desc), id(sort: Desc)]) // GET /jobs: the caller's jobs, newest first (serves the sort)
+  @@index([userId, status])                                // GET /jobs?status=active on every WebSocket reconnect
   @@map("processing_jobs")
 }

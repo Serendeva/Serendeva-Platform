@@ -2,6 +2,13 @@
 
 <!-- What does this change and why? Link the issue: Closes SEV-NNN -->
 
+## Ownership
+
+<!-- Name the accountable person, not only a team or GitHub handle. -->
+
+- **PR owner:** @github-handle
+- **Responsible team member:** Name (owned area)
+
 ## Type
 
 - [ ] feat
@@ -12,7 +19,8 @@
 ## Checklist
 
 - [ ] `PROGRESS.md` updated (ticked items / changelog)
+- [ ] `docs/PULL_REQUEST_TRACKER.md` updated after GitHub assigns this PR's ID
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass
 - [ ] New endpoints have Swagger + guards + rate limits where needed
 - [ ] No consumer-private data (body metrics/photos) exposed or logged
-- [ ] PR is ≤ 400 changed lines
+- [ ] PR is ≤ 2000 changed lines (excluding lockfiles and generated files)

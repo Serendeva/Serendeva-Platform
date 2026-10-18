@@ -1,0 +1,279 @@
+import { File } from 'expo-file-system';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
+import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
+import { renderSignedInApp } from '../../helpers/app';
+import { READY_AVATAR, type FakeBackend } from '../../helpers/backend';
+import { localFiles } from '../../helpers/files';
+import { fail } from '../../helpers/http';
+import {
+  fakeManipulator,
+  pickerReturns,
+  PREPARED_URI,
+} from '../../helpers/photos';
+
+/** Presses a button, waiting for it to appear (screens here load their data first). */
+async function press(name: string): Promise<void> {
+  await fireEvent.press(await screen.findByRole('button', { name }));
+}
+
+async function openTryOn(): Promise<void> {
+  await fireEvent.press(screen.getByText('Try On'));
+  await screen.findByRole('header', { name: 'Try on' });
+}
+
+/** Stands in for the 5 s poll: ask for the avatar again now. */
+async function poll(): Promise<void> {
+  await act(() => queryClient.refetchQueries({ queryKey: ['avatar', 'me'] }));
+}
+
+function finishGeneration(backend: FakeBackend): void {
+  backend.state.avatar = READY_AVATAR;
+}
+
+async function confirmAlert(alert: jest.SpyInstance): Promise<void> {
+  const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
+  await act(async () =>
+    buttons.find(b => b.style === 'destructive')?.onPress?.(),
+  );
+}
+
+// Avatar creation and the Try On tab in the real App, over HTTP to a fake backend.
+// Only the GPU scene is replaced (see jest.setup.ts).
+describe('avatar and try-on', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('creating an avatar', () => {
+    it('goes from the Try On tab through photos to a generated 3D avatar', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      await openTryOn();
+
+      await press('Create your avatar');
+      expect(
+        await screen.findByText('Your photos stay private'),
+      ).toBeOnTheScreen();
+      await press('Start');
+
+      expect(
+        await screen.findByRole('button', { name: 'Create avatar' }),
+      ).toBeDisabled();
+      await press('Choose front photo');
+      expect(await screen.findByLabelText('Front photo')).toBeOnTheScreen();
+      await press('Create avatar');
+
+      expect(await screen.findByText('Making your avatar…')).toBeOnTheScreen();
+      const upload = backend.requests('POST', '/avatar')[0]?.body as {
+        parts: [string, unknown][];
+      };
+      expect(upload.parts).toEqual([
+        [
+          'frontPhoto',
+          { uri: PREPARED_URI, name: 'front.jpg', type: 'image/jpeg' },
+        ],
+      ]);
+      // Body photos never outlive the upload.
+      expect(localFiles().has(PREPARED_URI)).toBe(false);
+
+      finishGeneration(backend);
+      await poll();
+
+      expect(
+        await screen.findByLabelText(
+          'Your avatar in 3D. Drag sideways to turn it.',
+        ),
+      ).toBeOnTheScreen();
+      expect(File.downloadFileAsync).toHaveBeenCalledWith(
+        READY_AVATAR.meshUrl,
+        expect.anything(),
+      );
+      expect(
+        screen.getByLabelText(
+          /^3D scene: file:\/\/\/cache\/avatar-models\/av_1-\d+\.glb$/,
+        ),
+      ).toBeOnTheScreen();
+    });
+
+    it('sends the optional side photo as well when one is taken', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      await openTryOn();
+      await press('Create your avatar');
+      await press('Start');
+      await screen.findByRole('button', { name: 'Create avatar' });
+
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+      await press('Choose side photo');
+      await screen.findByLabelText('Side (optional) photo');
+      await press('Create avatar');
+
+      await screen.findByText('Making your avatar…');
+      const upload = backend.requests('POST', '/avatar')[0]?.body as {
+        parts: [string, unknown][];
+      };
+      expect(upload.parts.map(([name]) => name)).toEqual([
+        'frontPhoto',
+        'sidePhoto',
+      ]);
+      expect([...localFiles()].filter(uri => uri.endsWith('.jpg'))).toEqual([]);
+    });
+
+    it('deletes photos that were taken but never uploaded when the person leaves', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      await renderSignedInApp();
+      await openTryOn();
+      await press('Create your avatar');
+      await press('Start');
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+      expect(localFiles().has(PREPARED_URI)).toBe(true);
+
+      await act(async () => screen.unmount());
+
+      expect(localFiles().has(PREPARED_URI)).toBe(false);
+    });
+
+    it('explains a failed upload, and asks for new photos (the old ones are already gone)', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      backend.fail('POST /avatar', fail(409, 'AVATAR_NOT_READY', 'busy'));
+      await openTryOn();
+      await press('Create your avatar');
+      await press('Start');
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+
+      await press('Create avatar');
+
+      expect(
+        await screen.findByText(/already being made.*take the photos again/),
+      ).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Front photo')).toBeNull();
+      expect(localFiles().has(PREPARED_URI)).toBe(false);
+    });
+  });
+
+  describe('Try On tab', () => {
+    it('shows progress while the avatar is being made', async () => {
+      await renderSignedInApp({
+        avatar: { ...READY_AVATAR, status: 'GENERATING', meshUrl: null },
+      });
+      await openTryOn();
+
+      expect(await screen.findByText('Making your avatar…')).toBeOnTheScreen();
+    });
+
+    it('offers new photos when generation failed', async () => {
+      await renderSignedInApp({
+        avatar: { ...READY_AVATAR, status: 'FAILED', meshUrl: null },
+      });
+      await openTryOn();
+
+      expect(
+        await screen.findByText('We couldn’t make your avatar'),
+      ).toBeOnTheScreen();
+      await press('Take new photos');
+      expect(await screen.findByText('Create your avatar')).toBeOnTheScreen();
+    });
+
+    it('builds a look from ready garments, one per category, and is honest about fitting', async () => {
+      await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+      await screen.findByLabelText(
+        'Your avatar in 3D. Drag sideways to turn it.',
+      );
+
+      // Only garments that finished processing can be picked.
+      expect(
+        await screen.findByRole('button', { name: 'Blue Oxford Shirt' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Striped Polo' })).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Untitled item' }),
+      ).toBeNull();
+
+      await press('Blue Oxford Shirt');
+      await press('Indigo Slim Jeans');
+      expect(screen.getByText('Tops · Blue Oxford Shirt')).toBeOnTheScreen();
+      expect(screen.getByText('Bottoms · Indigo Slim Jeans')).toBeOnTheScreen();
+      expect(
+        screen.getByText(/Seeing it on your avatar is coming soon/),
+      ).toBeOnTheScreen();
+
+      await press('Black Crew Tee');
+      expect(screen.queryByText('Tops · Blue Oxford Shirt')).toBeNull();
+      expect(screen.getByText('Tops · Black Crew Tee')).toBeOnTheScreen();
+
+      await press('Clear');
+      expect(screen.queryByText('Your look')).toBeNull();
+    });
+
+    it('lets the model download be retried when it fails', async () => {
+      jest
+        .mocked(File.downloadFileAsync)
+        .mockRejectedValueOnce(new Error('offline'));
+      await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+
+      expect(
+        await screen.findByText('Couldn’t load your avatar.'),
+      ).toBeOnTheScreen();
+      await press('Try again');
+
+      expect(
+        await screen.findByLabelText(
+          'Your avatar in 3D. Drag sideways to turn it.',
+        ),
+      ).toBeOnTheScreen();
+    });
+  });
+
+  describe('managing the avatar', () => {
+    it('deletes the avatar after confirmation, along with its downloaded model', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      const backend = await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+      await screen.findByLabelText(
+        'Your avatar in 3D. Drag sideways to turn it.',
+      );
+      await press('Your avatar');
+      await screen.findByRole('button', { name: 'Delete avatar' });
+      await waitFor(() =>
+        expect(
+          [...localFiles()].some(uri => uri.includes('avatar-models')),
+        ).toBe(true),
+      );
+
+      await press('Delete avatar');
+      expect(backend.requests('DELETE', '/avatar')).toEqual([]);
+      await confirmAlert(alert);
+
+      expect(await screen.findByText('No avatar yet')).toBeOnTheScreen();
+      expect(backend.requests('DELETE', '/avatar')).toHaveLength(1);
+      expect([...localFiles()].some(uri => uri.includes('avatar-models'))).toBe(
+        false,
+      );
+    });
+
+    it('cannot start a second generation while one is running', async () => {
+      await renderSignedInApp({
+        avatar: { ...READY_AVATAR, status: 'GENERATING', meshUrl: null },
+      });
+      await openTryOn();
+      await press('Your avatar');
+
+      expect(
+        await screen.findByRole('button', { name: 'Retake photos' }),
+      ).toBeDisabled();
+    });
+  });
+});

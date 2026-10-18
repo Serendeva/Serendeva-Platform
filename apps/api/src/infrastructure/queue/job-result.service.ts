@@ -7,6 +7,7 @@ import type { JobResultHandler } from './job-result-handler.interface';
 const DOMAIN_EVENT_BY_JOB_TYPE: Partial<Record<JobType, string>> = {
   'garment:process': 'garment.processed',
   'avatar:generate': 'avatar.processed',
+  'avatar:render-try-on': 'avatar.try-on.processed',
 };
 
 /**
@@ -31,6 +32,17 @@ export class JobResultService {
       throw new Error(`JobResultHandler already registered for job type: ${handler.jobType}`);
     }
     this.handlers.set(handler.jobType, handler);
+  }
+
+  /**
+   * Records that a worker actually picked the job up (BullMQ `active`, fired per attempt).
+   * Only touches non-terminal rows, so a late event can never resurrect a finished job.
+   */
+  async markProcessing(jobId: string): Promise<void> {
+    await this.prisma.processingJob.updateMany({
+      where: { id: jobId, status: { in: ['QUEUED', 'PROCESSING'] } },
+      data: { status: 'PROCESSING', startedAt: new Date() },
+    });
   }
 
   async handle(envelope: ResultEnvelope): Promise<void> {

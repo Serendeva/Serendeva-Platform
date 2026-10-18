@@ -1,0 +1,232 @@
+import {
+  type CanActivate,
+  type ExecutionContext,
+  type INestApplication,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
+import { cleanupOpenApiDoc, ZodValidationPipe } from 'nestjs-zod';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AllExceptionsFilter } from '../../../common/filters/all-exceptions.filter';
+import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
+import { TransformInterceptor } from '../../../common/interceptors/transform.interceptor';
+import { BodyMetricsController } from '../body-metrics.controller';
+import { BodyMetricsService } from '../body-metrics.service';
+import { ConsentRequiredException } from '../exceptions/user.exceptions';
+import { BodyDataConsentGuard } from '../guards/body-data-consent.guard';
+import { UserController } from '../user.controller';
+import { UserService } from '../user.service';
+
+/** Stands in for the real JWT strategy: `Bearer <userId>` authenticates as that user. */
+class FakeJwtGuard implements CanActivate {
+  canActivate(ctx: ExecutionContext): boolean {
+    const req = ctx
+      .switchToHttp()
+      .getRequest<{ headers: Record<string, string>; user?: unknown }>();
+    const [scheme, userId] = (req.headers.authorization ?? '').split(' ');
+    if (scheme !== 'Bearer' || !userId) throw new UnauthorizedException();
+    req.user = { id: userId, role: 'CONSUMER' };
+    return true;
+  }
+}
+
+const state = { consent: true };
+class FakeConsentGuard implements CanActivate {
+  canActivate(): boolean {
+    if (!state.consent) throw new ConsentRequiredException();
+    return true;
+  }
+}
+
+const PROFILE = {
+  id: 'usr_1',
+  email: 'a@b.test',
+  firstName: 'Ada',
+  lastName: 'Lovelace',
+  role: 'CONSUMER',
+  isVerified: true,
+  skinTone: null,
+  bodyDataConsent: false,
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
+const METRICS = {
+  id: 'bm_1',
+  height: 175,
+  weight: null,
+  chest: null,
+  waist: 80,
+  hips: null,
+  shoulderWidth: null,
+  armLength: null,
+  inseam: null,
+  neckCirc: null,
+  footLength: null,
+  footWidth: null,
+  source: 'manual',
+  confidence: null,
+  updatedAt: '2026-03-03T00:00:00.000Z',
+};
+
+describe('User HTTP layer', () => {
+  let app: INestApplication;
+  const users = { getProfile: vi.fn(), updateProfile: vi.fn(), setBodyDataConsent: vi.fn() };
+  const bodyMetrics = { upsert: vi.fn(), get: vi.fn(), remove: vi.fn() };
+  const auth = { Authorization: 'Bearer usr_1' };
+  const http = (): ReturnType<typeof request> => request(app.getHttpServer());
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [UserController, BodyMetricsController],
+      providers: [
+        { provide: UserService, useValue: users },
+        { provide: BodyMetricsService, useValue: bodyMetrics },
+        { provide: APP_PIPE, useClass: ZodValidationPipe },
+        { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+        { provide: APP_FILTER, useClass: AllExceptionsFilter },
+      ],
+    })
+      .overrideGuard(JwtAuthGuard)
+      .useClass(FakeJwtGuard)
+      .overrideGuard(BodyDataConsentGuard)
+      .useClass(FakeConsentGuard)
+      .compile();
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix('api/v1');
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app?.close();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    state.consent = true;
+  });
+
+  it('documents all six user routes in OpenAPI', () => {
+    const doc = cleanupOpenApiDoc(
+      SwaggerModule.createDocument(
+        app,
+        new DocumentBuilder().setTitle('test').addBearerAuth().build(),
+      ),
+    );
+    expect(Object.keys(doc.paths).sort()).toEqual([
+      '/api/v1/users/me',
+      '/api/v1/users/me/body-metrics',
+      '/api/v1/users/me/consents/body-data',
+    ]);
+    for (const [path, item] of Object.entries(doc.paths)) {
+      for (const operation of Object.values(item ?? {})) {
+        expect(JSON.stringify((operation as { security?: unknown }).security), path).toContain(
+          'bearer',
+        );
+      }
+    }
+  });
+
+  it.each([
+    ['get', '/api/v1/users/me'],
+    ['patch', '/api/v1/users/me'],
+    ['put', '/api/v1/users/me/consents/body-data'],
+    ['put', '/api/v1/users/me/body-metrics'],
+    ['get', '/api/v1/users/me/body-metrics'],
+    ['delete', '/api/v1/users/me/body-metrics'],
+  ] as const)('%s %s requires a bearer token', async (method, path) => {
+    await http()[method](path).expect(401);
+    expect(users.getProfile).not.toHaveBeenCalled();
+    expect(bodyMetrics.upsert).not.toHaveBeenCalled();
+  });
+
+  it('GET /users/me returns the profile with no body-metric keys', async () => {
+    users.getProfile.mockResolvedValue(PROFILE);
+    const res = await http().get('/api/v1/users/me').set(auth).expect(200);
+    expect(res.body.data).toEqual(PROFILE);
+    for (const key of ['height', 'weight', 'waist', 'hips', 'chest', 'bodyMetrics']) {
+      expect(res.body.data).not.toHaveProperty(key);
+    }
+    expect(users.getProfile).toHaveBeenCalledWith('usr_1');
+  });
+
+  it('PATCH /users/me strips role/email/isVerified before they reach the service', async () => {
+    users.updateProfile.mockResolvedValue(PROFILE);
+    await http()
+      .patch('/api/v1/users/me')
+      .set(auth)
+      .send({ firstName: 'Grace', role: 'ADMIN', email: 'x@y.test', isVerified: false })
+      .expect(200);
+    expect(users.updateProfile).toHaveBeenCalledWith('usr_1', { firstName: 'Grace' });
+  });
+
+  it('PUT /users/me/consents/body-data rejects a non-boolean', async () => {
+    await http()
+      .put('/api/v1/users/me/consents/body-data')
+      .set(auth)
+      .send({ granted: 'yes' })
+      .expect(400);
+    expect(users.setBodyDataConsent).not.toHaveBeenCalled();
+  });
+
+  it('PUT /users/me/consents/body-data returns 200 with the consent state', async () => {
+    users.setBodyDataConsent.mockResolvedValue({ bodyDataConsent: true, grantedAt: 'x' });
+    const res = await http()
+      .put('/api/v1/users/me/consents/body-data')
+      .set(auth)
+      .send({ granted: true })
+      .expect(200);
+    expect(res.body.data).toEqual({ bodyDataConsent: true, grantedAt: 'x' });
+    expect(users.setBodyDataConsent).toHaveBeenCalledWith('usr_1', true);
+  });
+
+  describe('PUT /users/me/body-metrics', () => {
+    it.each([
+      ['an empty body', {}],
+      ['a negative value', { height: -1 }],
+      ['a numeric string', { height: '175' }],
+      ['a client-supplied source', { height: 175, source: 'scan' }],
+    ])('400s on %s and persists nothing', async (_label, body) => {
+      await http().put('/api/v1/users/me/body-metrics').set(auth).send(body).expect(400);
+      expect(bodyMetrics.upsert).not.toHaveBeenCalled();
+    });
+
+    it('403s with CONSENT_REQUIRED when consent is missing', async () => {
+      state.consent = false;
+      const res = await http()
+        .put('/api/v1/users/me/body-metrics')
+        .set(auth)
+        .send({ height: 175 })
+        .expect(403);
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(bodyMetrics.upsert).not.toHaveBeenCalled();
+    });
+
+    it('200s and delegates to the service for the caller', async () => {
+      bodyMetrics.upsert.mockResolvedValue(METRICS);
+      const res = await http()
+        .put('/api/v1/users/me/body-metrics')
+        .set(auth)
+        .send({ height: 175, waist: 80 })
+        .expect(200);
+      expect(res.body.data).toEqual(METRICS);
+      expect(bodyMetrics.upsert).toHaveBeenCalledWith('usr_1', { height: 175, waist: 80 });
+    });
+  });
+
+  it('GET /users/me/body-metrics works without consent', async () => {
+    state.consent = false;
+    bodyMetrics.get.mockResolvedValue(METRICS);
+    const res = await http().get('/api/v1/users/me/body-metrics').set(auth).expect(200);
+    expect(res.body.data).toEqual(METRICS);
+  });
+
+  it('DELETE /users/me/body-metrics returns 204 with an empty body, without consent', async () => {
+    state.consent = false;
+    bodyMetrics.remove.mockResolvedValue(undefined);
+    const res = await http().delete('/api/v1/users/me/body-metrics').set(auth).expect(204);
+    expect(res.text).toBe('');
+    expect(bodyMetrics.remove).toHaveBeenCalledWith('usr_1');
+  });
+});

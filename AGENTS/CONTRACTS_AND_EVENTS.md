@@ -29,7 +29,7 @@
 |---|---|---|---|
 | `garment` | `serendeva-ai` worker | `garment:process`, `garment:generate-3d` | 2 (CPU-bound image work) |
 | `body` | `serendeva-ai` worker | `body:measure` | 1 (heaviest CV pipeline; photos are sensitive — drain fast) |
-| `avatar` | `serendeva-ai` worker | `avatar:generate` | 1 |
+| `avatar` | `serendeva-ai` worker | `avatar:generate`, `avatar:render-try-on` | 1 |
 | `outfit` | `serendeva-ai` worker | `outfit:recommend` | 4 (lighter, latency-sensitive) |
 | `catalog` *(Stage 2)* | `serendeva-ai` worker | `catalog:process` | 2 |
 | `platform` | **the API itself** (NestJS BullMQ processor) | `user:purge`, `assets:sweep-orphans`, `jobs:prune`, `email:send` | 4 |
@@ -57,7 +57,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.0.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "contractVersion": "1.1.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
   "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
   "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
   "userId": "usr_cm3x…",            // owner; null only for system jobs
@@ -151,7 +151,46 @@ const DEFAULT_JOB_OPTIONS = {
   "polyCount": 15000, "fileSizeBytes": 2400000, "photosDeleted": true }
 ```
 
-### 3.6 `outfit:recommend`
+### 3.6 `avatar:render-try-on`
+
+```jsonc
+// data — snapshot only; worker never queries the DB. API must require READY avatar + non-empty outfit.
+{
+  "avatarId": "avt_1",
+  "avatarMeshKey": "users/usr_1/avatar/avt_1/model.glb",
+  "outfitId": "outfit_1",
+  "items": [
+    {
+      "outfitItemId": "outfit_item_1",
+      "garmentId": "gar_1",                  // nullable for vendor-backed items
+      "catalogItemId": null,                 // nullable for wardrobe-backed items
+      "category": "TOP",                    // GarmentCategory enum
+      "processedImageKey": "users/usr_1/garments/gar_1/processed.png",
+      "meshKey": "users/usr_1/garments/gar_1/model.glb",       // nullable until 3D generation exists
+      "textureKey": "users/usr_1/garments/gar_1/texture.jpg"   // nullable until 3D generation exists
+    }
+  ],
+  "options": { "output": "BOTH", "pose": "FRONT_STANDING" }    // output: PREVIEW|SCENE|BOTH
+}
+
+// result
+{
+  "avatarId": "avt_1",
+  "outfitId": "outfit_1",
+  "previewKey": "users/usr_1/outfits/outfit_1/try-on/job_1/preview.webp",
+  "sceneKey": "users/usr_1/outfits/outfit_1/try-on/job_1/scene.glb",
+  "thumbnailKey": "users/usr_1/outfits/outfit_1/try-on/job_1/thumb.webp",
+  "modelVersion": "vto-0.1.0",
+  "fileSizeBytes": 3200000,
+  "durationMs": 24000
+}
+```
+
+`previewKey` is required because mobile/web need an immediate image preview for outfit cards. `sceneKey` is nullable so the same job can support a 2D virtual try-on provider first and a full 3D scene later without changing the contract. The API's public `POST /avatar/try-on` route maps to this job type.
+
+**Job bookkeeping (API-side, not part of the worker contract):** the `ProcessingJob` has `entityType = "outfit"`, `entityId = outfitId` and `inputHash = sha256(canonical(payload data) + avatar.processedAt)`. A partial unique index allows one `QUEUED|PROCESSING` try-on job per user + outfit. On completion the result handler upserts the `TryOnRender` cache row (one per user + outfit + `output` + `pose`, options read from the stored payload) using the request-time `inputHash`; it skips the write (and still completes the job) if the avatar/outfit was deleted, the ids do not match the request, the hash is missing, or any returned key is not inside `users/{userId}/outfits/{outfitId}/try-on/{jobId}/`. Completing emits the domain event `avatar.try-on.processed` (`{ entityId: outfitId }`). Superseded render files under `.../try-on/{oldJobId}/` are left for the `assets:sweep-orphans` platform job.
+
+### 3.7 `outfit:recommend`
 
 ```jsonc
 // data — a SNAPSHOT; worker never queries the DB. >100KB → R2 pointer (§3.1).
@@ -201,7 +240,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.0.0",
+  "contractVersion": "1.1.0",
   "jobId": "job_cm3x…",
   "type": "garment:process",
   "status": "COMPLETED",                      // "COMPLETED" | "FAILED"
@@ -250,6 +289,8 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
 | `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted |
 | `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications |
 
+The `result` / `error` carried by `job:completed` / `job:failed` must be the same client-safe projection `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys.
+
 Client → server events: none in MVP (all mutations go through REST). Don't add any without updating this table.
 
 ---
@@ -265,6 +306,9 @@ users/{userId}/garments/{garmentId}/texture.jpg
 users/{userId}/avatar/{avatarId}/model.glb
 users/{userId}/avatar/{avatarId}/thumb.webp
 users/{userId}/outfits/{outfitId}/preview.webp
+users/{userId}/outfits/{outfitId}/try-on/{jobId}/preview.webp
+users/{userId}/outfits/{outfitId}/try-on/{jobId}/scene.glb
+users/{userId}/outfits/{outfitId}/try-on/{jobId}/thumb.webp
 vendors/{vendorId}/catalog/{catalogItemId}/original.{ext}
 vendors/{vendorId}/catalog/{catalogItemId}/processed.png
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)

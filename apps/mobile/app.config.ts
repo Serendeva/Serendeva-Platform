@@ -11,8 +11,10 @@ const envConfig: Record<
   development: {
     suffix: '.dev',
     name: 'Séréndeva Dev',
-    // Android emulator reaches host localhost via 10.0.2.2
-    apiBaseUrl: 'http://localhost:3000',
+    // The API's default dev port (apps/api PORT=3001). env.ts appends /api/v1 and swaps
+    // localhost for 10.0.2.2 on the Android emulator; a physical device needs
+    // EXPO_PUBLIC_API_URL instead (see .env.example).
+    apiBaseUrl: 'http://localhost:3001',
   },
   staging: {
     suffix: '.staging',
@@ -42,9 +44,25 @@ const config: ExpoConfig = {
   },
   android: {
     package: `com.serendeva.mobile${env.suffix}`,
+    // Needed for "Take photo": without it the runtime camera prompt is always refused.
+    permissions: ['android.permission.CAMERA'],
+    // expo-image-picker declares this for video capture, which the app never does.
+    blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
   plugins: [
     'expo-dev-client',
+    'expo-secure-store',
+    'expo-asset',
+    [
+      'expo-image-picker',
+      {
+        cameraPermission:
+          'Séréndeva uses the camera to photograph clothes for your wardrobe.',
+        photosPermission:
+          'Séréndeva uses your photos to add clothes to your wardrobe.',
+        microphonePermission: false,
+      },
+    ],
     // Add capability plugins as native modules land, e.g.:
     // ['expo-camera', { cameraPermission: 'Séréndeva uses the camera to capture garments and body scans.' }],
     // 'expo-updates',

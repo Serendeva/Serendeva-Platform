@@ -1,0 +1,220 @@
+import { cleanup } from '@testing-library/react-native';
+import mockSafeAreaContext from 'react-native-safe-area-context/jest/mock';
+import { queryClient } from './src/core/infrastructure/cache/queryClient';
+
+// The real SafeAreaProvider renders nothing until native code reports the insets, which
+// never happens under Jest — every screen would silently be missing from the tree.
+// This is the mock the library ships for exactly that reason.
+jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
+
+// In-memory stand-in for the device keychain. Tests reach it through `expo-secure-store`
+// exactly as the app does; the store is emptied before every test.
+const mockSecureItems = new Map<string, string>();
+
+jest.mock('expo-secure-store', () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 'AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY',
+  getItemAsync: jest.fn(
+    async (key: string) => mockSecureItems.get(key) ?? null,
+  ),
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureItems.set(key, value);
+  }),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureItems.delete(key);
+  }),
+}));
+
+// TanStack Query garbage-collects unused cache entries on a 5-minute timer. A timer left
+// pending at the end of a run keeps the Jest process alive for those 5 minutes, so tests
+// never schedule one. Retries are off so a failing request fails the test immediately.
+queryClient.setDefaultOptions({
+  queries: {
+    ...queryClient.getDefaultOptions().queries,
+    retry: false,
+    gcTime: Infinity,
+  },
+  mutations: { gcTime: Infinity },
+});
+
+// React Native's FormData accepts a local file as { uri, name, type }; Node's (which Jest
+// runs on) would turn that into the string "[object Object]". This stand-in records the
+// parts as given, the way React Native would send them.
+class TestFormData {
+  readonly parts: [string, unknown][] = [];
+
+  append(name: string, value: unknown): void {
+    this.parts.push([name, value]);
+  }
+
+  get(name: string): unknown {
+    return this.parts.find(([key]) => key === name)?.[1] ?? null;
+  }
+}
+global.FormData = TestFormData as unknown as typeof FormData;
+
+// The 3D scene needs a GPU (expo-gl), which Jest does not have. Its stand-in renders a plain
+// view naming the model it was given and reports itself ready, as the real one does once the
+// model is placed; everything around it (download, gestures, states) runs for real.
+jest.mock(
+  './src/features/body-scan/presentation/components/AvatarScene',
+  () => {
+    const { createElement, useEffect } = jest.requireActual('react');
+    const { View } = jest.requireActual('react-native');
+    return {
+      AvatarScene: ({
+        modelUri,
+        onReady,
+      }: {
+        modelUri: string;
+        onReady?: () => void;
+      }) => {
+        useEffect(() => onReady?.(), [onReady]);
+        return createElement(View, {
+          accessibilityLabel: `3D scene: ${modelUri}`,
+        });
+      },
+    };
+  },
+);
+
+// Socket.io: no server exists in tests (or yet, in the API). Each io() call returns a fake
+// socket that a test drives as the server would — accept, refuse, emit — through
+// __tests__/helpers/socket.ts.
+const mockSockets: unknown[] = [];
+jest.mock('socket.io-client', () => {
+  type MockHandler = (...args: unknown[]) => void;
+  class FakeSocket {
+    readonly handlers = new Map<string, Set<MockHandler>>();
+    connected = false;
+    active = false;
+    connectCalls = 0;
+    readonly url: string;
+    readonly options: Record<string, unknown>;
+    constructor(mockUrl: string, mockOptions: Record<string, unknown>) {
+      this.url = mockUrl;
+      this.options = mockOptions;
+    }
+    on(event: string, handler: MockHandler): this {
+      const set = this.handlers.get(event) ?? new Set<MockHandler>();
+      set.add(handler);
+      this.handlers.set(event, set);
+      return this;
+    }
+    removeAllListeners(): this {
+      this.handlers.clear();
+      return this;
+    }
+    connect(): this {
+      this.active = true;
+      this.connectCalls += 1;
+      return this;
+    }
+    disconnect(): this {
+      const wasConnected = this.connected;
+      this.connected = false;
+      this.active = false;
+      if (wasConnected) this.fire('disconnect', 'io client disconnect');
+      return this;
+    }
+    fire(event: string, ...args: unknown[]): void {
+      for (const handler of [...(this.handlers.get(event) ?? [])])
+        handler(...args);
+    }
+  }
+  return {
+    io: jest.fn((mockUrl: string, mockOptions: Record<string, unknown>) => {
+      const socket = new FakeSocket(mockUrl, mockOptions);
+      mockSockets.push(socket);
+      return socket;
+    }),
+  };
+});
+(global as unknown as { mockSockets: unknown[] }).mockSockets = mockSockets;
+
+// Native photo picker and resizer. Tests that add a photo set what they return.
+jest.mock('expo-image-picker', () => ({
+  getCameraPermissionsAsync: jest.fn(),
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+}));
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
+  ImageManipulator: { manipulate: jest.fn() },
+}));
+
+// File system: an in-memory set of files under a fake cache directory, so tests can check
+// what was downloaded and that body photos were deleted.
+const mockFiles = new Set<string>();
+jest.mock('expo-file-system', () => {
+  const cache = { uri: 'file:///cache/' };
+  const join = (parts: (string | { uri: string })[]): string =>
+    parts
+      .map((part, i) => {
+        const raw = typeof part === 'string' ? part : part.uri;
+        return i === 0
+          ? raw.replace(/\/+$/, '')
+          : raw.replace(/^\/+|\/+$/g, '');
+      })
+      .join('/');
+  class MockFile {
+    readonly uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = join(parts);
+    }
+    get exists(): boolean {
+      return mockFiles.has(this.uri);
+    }
+    delete(): void {
+      mockFiles.delete(this.uri);
+    }
+    static downloadFileAsync = jest.fn(
+      async (_url: string, destination: MockFile) => {
+        mockFiles.add(destination.uri);
+        return destination;
+      },
+    );
+  }
+  class MockDirectory {
+    readonly uri: string;
+    constructor(...parts: (string | { uri: string })[]) {
+      this.uri = `${join(parts)}/`;
+    }
+    get exists(): boolean {
+      return true;
+    }
+    create(): void {}
+    list(): MockFile[] {
+      return [...mockFiles]
+        .filter(
+          uri =>
+            uri.startsWith(this.uri) &&
+            !uri.slice(this.uri.length).includes('/'),
+        )
+        .map(uri => new MockFile(uri));
+    }
+  }
+  return { File: MockFile, Directory: MockDirectory, Paths: { cache } };
+});
+
+/** Test access to the fake file system's contents (see __tests__/helpers/files.ts). */
+(global as unknown as { mockFiles: Set<string> }).mockFiles = mockFiles;
+
+beforeEach(() => {
+  mockSecureItems.clear();
+  mockFiles.clear();
+  mockSockets.length = 0;
+});
+
+// Unmount first, THEN empty the cache. The other way round, screens still on screen
+// immediately refetch what was cleared, and those stray requests land in the next test.
+afterEach(async () => {
+  await cleanup();
+  queryClient.clear();
+  // Banners belong to the test that raised them.
+  jest
+    .requireActual<
+      typeof import('./src/core/capabilities/notifications/inAppNotifications')
+    >('./src/core/capabilities/notifications/inAppNotifications')
+    .clearNotifications();
+});
