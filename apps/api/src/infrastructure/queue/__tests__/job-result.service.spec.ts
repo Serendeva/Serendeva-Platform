@@ -131,6 +131,29 @@ describe('JobResultService', () => {
     expect(events.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
   });
 
+  it('should emit avatar.try-on.processed when a try-on render completes, and nothing when it fails', async () => {
+    const handler = makeHandler('avatar:render-try-on');
+    handler.onCompleted.mockResolvedValue({ entityId: 'out_1' });
+    handler.onFailed.mockResolvedValue({ entityId: 'out_1' });
+    service.register(handler);
+
+    await service.handle(makeEnvelope({ type: 'avatar:render-try-on' as never }));
+    expect(events.emit).toHaveBeenCalledWith('avatar.try-on.processed', { entityId: 'out_1' });
+
+    prisma.jobs.set('job_2', { id: 'job_2', status: 'PROCESSING' });
+    (events.emit as ReturnType<typeof vi.fn>).mockClear();
+    await service.handle(
+      makeEnvelope({
+        jobId: 'job_2',
+        type: 'avatar:render-try-on' as never,
+        status: 'FAILED',
+        result: null,
+        error: { code: 'RENDER_FAILED', message: 'x', retryable: false },
+      }),
+    );
+    expect(events.emit).not.toHaveBeenCalled();
+  });
+
   it('should throw when registering two handlers for the same job type', () => {
     service.register(makeHandler());
     expect(() => service.register(makeHandler())).toThrow();
