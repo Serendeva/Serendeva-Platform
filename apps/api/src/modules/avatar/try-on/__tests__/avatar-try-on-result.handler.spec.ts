@@ -79,10 +79,19 @@ describe('AvatarTryOnResultHandler', () => {
 
       expect(out).toEqual({ entityId: 'o_1' });
       expect(tx.tryOnRender.upsert).toHaveBeenCalledWith({
-        where: { userId_outfitId: { userId: 'u_1', outfitId: 'o_1' } },
+        where: {
+          userId_outfitId_output_pose: {
+            userId: 'u_1',
+            outfitId: 'o_1',
+            output: 'BOTH',
+            pose: 'FRONT_STANDING',
+          },
+        },
         create: {
           userId: 'u_1',
           outfitId: 'o_1',
+          output: 'BOTH',
+          pose: 'FRONT_STANDING',
           avatarId: 'a_1',
           contentHash: 'hash_1',
           previewKey: 'users/u_1/outfits/o_1/try-on/job_1/preview.webp',
@@ -106,6 +115,23 @@ describe('AvatarTryOnResultHandler', () => {
       await handler.onCompleted(tx as never, JOB, result());
       expect(tx.avatar.count).toHaveBeenCalledWith({ where: { id: 'a_1', userId: 'u_1' } });
       expect(tx.outfit.count).toHaveBeenCalledWith({ where: { id: 'o_1', userId: 'u_1' } });
+    });
+
+    it('keys the cache row by the options that were REQUESTED (read from the stored payload)', async () => {
+      const tx = makeTx({
+        record: {
+          inputHash: 'hash_1',
+          payload: payload({ options: { output: 'PREVIEW', pose: 'THREE_QUARTER_STANDING' } }),
+        },
+      });
+      await handler.onCompleted(tx as never, JOB, result());
+      const arg = tx.tryOnRender.upsert.mock.calls[0]?.[0] as unknown as {
+        where: { userId_outfitId_output_pose: Record<string, string> };
+      };
+      expect(arg.where.userId_outfitId_output_pose).toMatchObject({
+        output: 'PREVIEW',
+        pose: 'THREE_QUARTER_STANDING',
+      });
     });
 
     it('is safe to replay: a second delivery upserts the same single row', async () => {
@@ -136,6 +162,41 @@ describe('AvatarTryOnResultHandler', () => {
       const tx = makeTx();
       await handler.onCompleted(tx as never, JOB, mismatched);
       expect(tx.tryOnRender.upsert).not.toHaveBeenCalled();
+    });
+
+    describe('worker-returned keys must stay inside the job folder', () => {
+      const folder = 'users/u_1/outfits/o_1/try-on/job_1/';
+
+      it('accepts a result whose scene/thumbnail are null or inside the folder', async () => {
+        const tx = makeTx();
+        await handler.onCompleted(
+          tx as never,
+          JOB,
+          result({ sceneKey: null, thumbnailKey: `${folder}thumb.webp` }),
+        );
+        expect(tx.tryOnRender.upsert).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['previewKey', { previewKey: 'users/u_2/outfits/o_1/try-on/job_1/preview.webp' }],
+        ['sceneKey', { sceneKey: 'users/u_1/outfits/o_other/try-on/job_1/scene.glb' }],
+        ['thumbnailKey', { thumbnailKey: 'users/u_1/outfits/o_1/try-on/job_other/thumb.webp' }],
+        ['a traversal in previewKey', { previewKey: `${folder}../job_2/preview.webp` }],
+        [
+          'a prefix-lookalike previewKey',
+          { previewKey: 'users/u_1/outfits/o_1/try-on/job_10/p.webp' },
+        ],
+        ['an absolute URL', { previewKey: 'https://evil.example/preview.webp' }],
+      ])(
+        'refuses to cache %s outside the job folder (still completes the job)',
+        async (_label, bad) => {
+          const tx = makeTx();
+          await expect(handler.onCompleted(tx as never, JOB, result(bad))).resolves.toEqual({
+            entityId: 'o_1',
+          });
+          expect(tx.tryOnRender.upsert).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it('writes nothing for a job without an owner', async () => {

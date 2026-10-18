@@ -1,6 +1,7 @@
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
+import { ConcurrentRequestsException } from '../../../../common/exceptions/concurrent-requests.exception';
 import { JobQueueLimitException } from '../../../../common/exceptions/job-queue-limit.exception';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import type { QueueService } from '../../../../infrastructure/queue/queue.service';
@@ -11,7 +12,8 @@ import {
   TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
-  TRY_ON_STALE_AFTER_MS,
+  TRY_ON_STALE_PROCESSING_MS,
+  TRY_ON_STALE_QUEUED_MS,
 } from '../../avatar.config';
 import { AvatarNotFoundException } from '../../exceptions/avatar.exceptions';
 import {
@@ -72,6 +74,7 @@ function makeDeps(
     outfit?: ReturnType<typeof outfitRow> | null;
     render?: Record<string, unknown> | null;
     activeCount?: number;
+    staleJobs?: Array<{ id: string }>;
   } = {},
 ) {
   const jobs: Array<Record<string, unknown>> = [];
@@ -86,6 +89,7 @@ function makeDeps(
     },
     tryOnRender: { findUnique: vi.fn(async (_args: unknown) => opts.render ?? null) },
     processingJob: {
+      findMany: vi.fn(async (_args: unknown) => opts.staleJobs ?? []),
       updateMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
       count: vi.fn(async (_args: unknown) => opts.activeCount ?? 0),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -100,7 +104,7 @@ function makeDeps(
   );
   Object.assign(prisma, { $transaction: transaction });
   const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
-  const queue = { enqueue: vi.fn(async () => undefined) };
+  const queue = { enqueue: vi.fn(async () => undefined), removeJob: vi.fn(async () => undefined) };
   const service = new TryOnService(
     prisma as unknown as PrismaService,
     storage as unknown as StorageService,
@@ -251,11 +255,24 @@ describe('TryOnService.request', () => {
       expect(prisma.processingJob.create).not.toHaveBeenCalled();
     });
 
-    it('looks the cache up by (userId, outfitId) only', async () => {
+    it('looks the cache up by user, outfit AND the requested output/pose', async () => {
       const { service, prisma } = makeDeps({ render: fresh() });
-      await service.request(USER, REQUEST, 't');
+      await service.request(
+        USER,
+        { ...REQUEST, output: 'SCENE', pose: 'THREE_QUARTER_STANDING' },
+        't',
+      );
       expect(prisma.tryOnRender.findUnique).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId_outfitId: { userId: USER, outfitId: 'o_1' } } }),
+        expect.objectContaining({
+          where: {
+            userId_outfitId_output_pose: {
+              userId: USER,
+              outfitId: 'o_1',
+              output: 'SCENE',
+              pose: 'THREE_QUARTER_STANDING',
+            },
+          },
+        }),
       );
     });
 
@@ -334,7 +351,7 @@ describe('TryOnService.request', () => {
       queue.enqueue.mockRejectedValueOnce(boom);
       await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
       expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
-        where: { id: 'job_1', status: 'QUEUED' },
+        where: { id: 'job_1', status: { in: ['QUEUED', 'PROCESSING'] } },
         data: expect.objectContaining({ status: 'FAILED', errorCode: 'ENQUEUE_FAILED' }),
       });
     });
@@ -343,33 +360,80 @@ describe('TryOnService.request', () => {
       const { service, queue, prisma } = makeDeps();
       const boom = new Error('redis down');
       queue.enqueue.mockRejectedValueOnce(boom);
-      // 1st call: stale-job sweep (fine); 2nd call: marking the job failed (breaks)
-      prisma.processingJob.updateMany
-        .mockResolvedValueOnce({ count: 0 })
-        .mockRejectedValueOnce(new Error('db also down'));
+      // No stale jobs, so the only updateMany is the one marking the job failed (it breaks).
+      prisma.processingJob.updateMany.mockRejectedValueOnce(new Error('db also down'));
       await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
     });
   });
 
   describe('job hygiene and quota', () => {
-    it("fails the user's try-on jobs (on ANY outfit) active longer than the stale window, before counting the quota", async () => {
+    it("finds the user's overdue try-on jobs on ANY outfit before counting the quota", async () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
-      const call = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
-        where: Record<string, unknown> & { queuedAt: { lt: Date } };
-        data: Record<string, unknown>;
+      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+        where: { userId: string; type: string; OR: Array<Record<string, unknown>> };
       };
-      expect(call.where).toMatchObject({
-        userId: USER,
-        type: 'avatar:render-try-on',
-        status: { in: ['QUEUED', 'PROCESSING'] },
-      });
+      expect(call.where).toMatchObject({ userId: USER, type: 'avatar:render-try-on' });
       // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
       expect(call.where).not.toHaveProperty('entityId');
-      expect(call.where.queuedAt.lt.getTime()).toBe(NOW.getTime() - TRY_ON_STALE_AFTER_MS);
-      expect(call.data).toMatchObject({ status: 'FAILED', errorCode: 'TIMED_OUT' });
-      const reapOrder = prisma.processingJob.updateMany.mock.invocationCallOrder[0] ?? 0;
-      expect(reapOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      const sweepOrder = prisma.processingJob.findMany.mock.invocationCallOrder[0] ?? 0;
+      expect(sweepOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('measures staleness from when work started, not from when it was queued', async () => {
+      const { service, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+        where: { OR: Array<Record<string, unknown>> };
+      };
+      const processingCutoff = new Date(NOW.getTime() - TRY_ON_STALE_PROCESSING_MS);
+      const queuedCutoff = new Date(NOW.getTime() - TRY_ON_STALE_QUEUED_MS);
+      expect(call.where.OR).toEqual([
+        // running too long, counted from the BullMQ `active` event
+        { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
+        // never observed starting (event missed): fall back to a generous queue-age bound
+        { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
+        // waiting far longer than any healthy backlog
+        { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
+      ]);
+      expect(TRY_ON_STALE_QUEUED_MS).toBeGreaterThan(TRY_ON_STALE_PROCESSING_MS);
+    });
+
+    it('fails overdue jobs re-checking the FULL overdue predicate, then drops them from the queue', async () => {
+      const { service, prisma, queue } = makeDeps({
+        staleJobs: [{ id: 'old_1' }, { id: 'old_2' }],
+      });
+      await service.request(USER, REQUEST, 't');
+      const findWhere = (
+        prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+          where: { OR: unknown[] };
+        }
+      ).where;
+      // A job that started between the select and the update must not be failed as "queued too long".
+      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: { in: ['old_1', 'old_2'] },
+          userId: USER,
+          type: 'avatar:render-try-on',
+          OR: findWhere.OR,
+        },
+        data: expect.objectContaining({ status: 'FAILED', errorCode: 'TIMED_OUT' }),
+      });
+      expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_1');
+      expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_2');
+    });
+
+    it('touches neither the database nor the queue when nothing is overdue', async () => {
+      const { service, prisma, queue } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(prisma.processingJob.updateMany).not.toHaveBeenCalled();
+      expect(queue.removeJob).not.toHaveBeenCalled();
+    });
+
+    it('still serves the request if removing an overdue job from the queue fails', async () => {
+      const { service, queue } = makeDeps({ staleJobs: [{ id: 'old_1' }] });
+      queue.removeJob.mockRejectedValueOnce(new Error('redis down'));
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
     });
 
     it('429s JOB_QUEUE_LIMIT at the per-user cap, counting only OTHER outfits', async () => {
@@ -446,7 +510,65 @@ describe('TryOnService.request', () => {
       expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
     });
 
-    it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {
+    it('counts the quota and creates the job in ONE Serializable transaction (no check-then-insert race)', async () => {
+      const { service, transaction, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(transaction.mock.calls[0]?.[1]).toEqual({ isolationLevel: 'Serializable' });
+      const txOrder = transaction.mock.invocationCallOrder[0] ?? 0;
+      expect(txOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      expect(txOrder).toBeLessThan(prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('retries a serialization failure and then succeeds', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = new Prisma.PrismaClientKnownRequestError('conflict', {
+        code: 'P2034',
+        clientVersion: 'test',
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('also retries the driver-adapter form of a serialization failure (raised at commit)', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('pauses for a bounded, growing interval between retries', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict' },
+      });
+      transaction.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+      const delays: number[] = [];
+      const realSetTimeout = globalThis.setTimeout;
+      const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+        fn: () => void,
+        ms?: number,
+      ) => {
+        delays.push(ms ?? 0);
+        return realSetTimeout(fn, 0);
+      }) as typeof setTimeout);
+      try {
+        await service.request(USER, REQUEST, 't');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(delays).toHaveLength(2);
+      expect(delays[0]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 1);
+      expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
+    });
+
+    it('gives up with a retryable 503 (not a quota error) after persistent serialization failures and enqueues nothing', async () => {
       const { service, transaction, queue } = makeDeps();
       transaction.mockRejectedValue(
         new Prisma.PrismaClientKnownRequestError('conflict', {
@@ -455,7 +577,7 @@ describe('TryOnService.request', () => {
         }),
       );
       await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
-        JobQueueLimitException,
+        ConcurrentRequestsException,
       );
       expect(transaction).toHaveBeenCalledTimes(TRY_ON_CLAIM_ATTEMPTS);
       expect(queue.enqueue).not.toHaveBeenCalled();

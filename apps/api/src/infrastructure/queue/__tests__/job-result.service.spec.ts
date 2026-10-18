@@ -45,6 +45,7 @@ function makePrisma() {
   };
   return {
     processingJob: {
+      updateMany: vi.fn(async (_args: unknown) => ({ count: 1 })),
       findUnique: vi.fn(
         async ({ where: { id } }: { where: { id: string } }) => jobs.get(id) ?? null,
       ),
@@ -187,5 +188,29 @@ describe('JobResultService', () => {
     expect(handler.onFailed).not.toHaveBeenCalled();
     expect(racyEvents.emit).toHaveBeenCalledTimes(1);
     expect(racyEvents.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
+  });
+
+  describe('markProcessing', () => {
+    it('moves an active job to PROCESSING and records when it started, once per attempt', async () => {
+      await service.markProcessing('job_1');
+      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+        where: { id: 'job_1', status: { in: ['QUEUED', 'PROCESSING'] } },
+        data: { status: 'PROCESSING', startedAt: expect.any(Date) },
+      });
+    });
+
+    it('can never resurrect a terminal job (the guard is in the where clause)', async () => {
+      await service.markProcessing('job_terminal');
+      const arg = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
+        where: { status: { in: string[] } };
+      };
+      expect(arg.where.status.in).not.toContain('COMPLETED');
+      expect(arg.where.status.in).not.toContain('FAILED');
+    });
+
+    it('is a quiet no-op when the job is unknown', async () => {
+      prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(service.markProcessing('missing')).resolves.toBeUndefined();
+    });
   });
 });
