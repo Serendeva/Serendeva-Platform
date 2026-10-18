@@ -439,10 +439,35 @@ model Outfit {
   items       OutfitItem[]
   schedules   OutfitSchedule[]
   history     OutfitHistory[]
+  tryOnRenders TryOnRender[]
 
   @@index([userId, createdAt])
   @@index([userId, occasion])
   @@map("outfits")
+}
+
+// Durable cache of the latest virtual try-on render per (user, outfit). Reusable only while avatarId
+// and contentHash still match the current avatar version / outfit content / options. R2 keys, never URLs.
+model TryOnRender {
+  id           String   @id @default(cuid())
+  userId       String
+  avatarId     String
+  outfitId     String
+  contentHash  String   // sha256 of the canonical render input, computed when the job was requested
+  previewKey   String
+  sceneKey     String?
+  thumbnailKey String?
+  jobId        String   // ProcessingJob that produced this render
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatar Avatar @relation(fields: [avatarId], references: [id], onDelete: Cascade)
+  outfit Outfit @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, outfitId])
+  @@index([avatarId])
+  @@map("try_on_renders")
 }
 
 model OutfitItem {
@@ -453,9 +478,9 @@ model OutfitItem {
   // Enforced by a DB CHECK constraint added via migration SQL:
   //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
   // (see DATA_LIFECYCLE.md §7) plus service-layer validation.
-  // NOTE: onDelete: SetNull below means a deleted garment can null out garmentId,
-  // which would violate the XOR — so garment deletion must delete its OutfitItems
-  // (and prune empty outfits) in the same service transaction.
+  // NOTE: both relations cascade. SetNull would null the FK of a deleted garment/catalog item and
+  // violate the XOR CHECK (a 500 on garment delete, and a failing account purge). An outfit left
+  // with no items is kept; it just cannot be rendered (OUTFIT_NOT_READY).
   garmentId      String?
   catalogItemId  String?
 
@@ -468,8 +493,8 @@ model OutfitItem {
   createdAt   DateTime @default(now())
 
   outfit      Outfit       @relation(fields: [outfitId], references: [id], onDelete: Cascade)
-  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: SetNull)
-  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: SetNull)
+  garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: Cascade)
+  catalogItem CatalogItem? @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
   @@index([outfitId])
   @@map("outfit_items")
@@ -809,6 +834,7 @@ model ProcessingJob {
   userId      String?
   entityId    String?   // garmentId, avatarId, etc.
   entityType  String?   // "garment", "avatar", "outfit"
+  inputHash   String?   // sha256 of the job's canonical input; lets result handlers persist caches keyed to the *requested* content
 
   @@index([status])
   @@index([userId, type])
@@ -887,6 +913,8 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 | `catalog_events`   | `(vendorId, occurredAt)` | Nightly analytics aggregation               |
 | `processing_jobs`  | `(status)`               | Worker queue processing                     |
 | `processing_jobs`  | `(entityType, entityId)` | Entity → job history lookups                |
+| `processing_jobs`  | `UNIQUE (userId, entityId) WHERE type='avatar:render-try-on' AND status IN ('QUEUED','PROCESSING')` | At most one in-flight try-on render per user+outfit (hand-written partial index in the `add_try_on_render` migration) |
+| `try_on_renders`   | `UNIQUE (userId, outfitId)`, `(avatarId)` | One cached render per user+outfit; cascade cleanup by avatar |
 
 ---
 

@@ -1,0 +1,469 @@
+import { Prisma } from '@serendeva/database';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
+import { JobQueueLimitException } from '../../../../common/exceptions/job-queue-limit.exception';
+import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
+import type { QueueService } from '../../../../infrastructure/queue/queue.service';
+import type { StorageService } from '../../../../infrastructure/storage/storage.service';
+import { OutfitNotFoundException } from '../../../outfit/exceptions/outfit.exceptions';
+import {
+  TRY_ON_CLAIM_ATTEMPTS,
+  TRY_ON_CLAIM_BACKOFF_MS,
+  TRY_ON_ESTIMATED_SECONDS,
+  TRY_ON_MAX_ACTIVE_PER_USER,
+  TRY_ON_STALE_AFTER_MS,
+} from '../../avatar.config';
+import { AvatarNotFoundException } from '../../exceptions/avatar.exceptions';
+import {
+  AvatarNotReadyException,
+  OutfitNotReadyException,
+} from '../../exceptions/try-on.exceptions';
+import { buildTryOnInput } from '../try-on-input';
+import { TryOnService } from '../try-on.service';
+
+const USER = 'u_1';
+const NOW = new Date('2026-10-18T12:00:00.000Z');
+const PROCESSED_AT = new Date('2026-10-01T10:00:00.000Z');
+
+const AVATAR = {
+  id: 'a_1',
+  status: 'READY',
+  meshKey: 'users/u_1/avatar/a_1/model.glb',
+  processedAt: PROCESSED_AT,
+};
+
+function outfitRow(overrides: { items?: unknown[] } = {}) {
+  return {
+    id: 'o_1',
+    items: overrides.items ?? [
+      {
+        id: 'oi_1',
+        category: 'TOP',
+        garmentId: 'g_1',
+        catalogItemId: null,
+        garment: {
+          userId: USER,
+          status: 'READY',
+          processedImageKey: 'users/u_1/garments/g_1/processed.webp',
+          processedAt: new Date('2026-09-01T08:00:00.000Z'),
+          asset3D: null,
+        },
+        catalogItem: null,
+      },
+    ],
+  };
+}
+
+const REQUEST = { outfitId: 'o_1', output: 'BOTH', pose: 'FRONT_STANDING' } as const;
+
+function expectedInput() {
+  const outfit = outfitRow();
+  return buildTryOnInput({
+    userId: USER,
+    avatar: { id: AVATAR.id, meshKey: AVATAR.meshKey, processedAt: PROCESSED_AT },
+    outfit: { id: outfit.id, items: outfit.items as never },
+    options: { output: 'BOTH', pose: 'FRONT_STANDING' },
+  });
+}
+
+function makeDeps(
+  opts: {
+    avatar?: typeof AVATAR | null;
+    outfit?: ReturnType<typeof outfitRow> | null;
+    render?: Record<string, unknown> | null;
+    activeCount?: number;
+  } = {},
+) {
+  const jobs: Array<Record<string, unknown>> = [];
+  const prisma = {
+    avatar: {
+      findUnique: vi.fn(async () => (opts.avatar === undefined ? AVATAR : opts.avatar)),
+    },
+    outfit: {
+      findFirst: vi.fn(async (_args: unknown) =>
+        opts.outfit === undefined ? outfitRow() : opts.outfit,
+      ),
+    },
+    tryOnRender: { findUnique: vi.fn(async (_args: unknown) => opts.render ?? null) },
+    processingJob: {
+      updateMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
+      count: vi.fn(async (_args: unknown) => opts.activeCount ?? 0),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        const row = { id: `job_${jobs.length + 1}`, ...data };
+        jobs.push(row);
+        return row;
+      }),
+    },
+  };
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>, _options?: unknown) =>
+    fn(prisma),
+  );
+  Object.assign(prisma, { $transaction: transaction });
+  const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
+  const queue = { enqueue: vi.fn(async () => undefined) };
+  const service = new TryOnService(
+    prisma as unknown as PrismaService,
+    storage as unknown as StorageService,
+    queue as unknown as QueueService,
+  );
+  return { prisma, transaction, storage, queue, service, jobs };
+}
+
+describe('TryOnService.request', () => {
+  beforeEach(() => {
+    // Only Date is faked: retry back-off uses real (tiny) timers.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+
+  describe('preconditions', () => {
+    it('404s AVATAR_NOT_FOUND when the user has no avatar', async () => {
+      const { service, queue } = makeDeps({ avatar: null });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        AvatarNotFoundException,
+      );
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it.each(['PENDING', 'GENERATING', 'FAILED'])(
+      '409s AVATAR_NOT_READY for a %s avatar',
+      async (status) => {
+        const { service, queue, prisma } = makeDeps({ avatar: { ...AVATAR, status } });
+        await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+          AvatarNotReadyException,
+        );
+        expect(prisma.processingJob.create).not.toHaveBeenCalled();
+        expect(queue.enqueue).not.toHaveBeenCalled();
+      },
+    );
+
+    it('409s AVATAR_NOT_READY when a READY avatar has no mesh key', async () => {
+      const { service } = makeDeps({ avatar: { ...AVATAR, meshKey: null as never } });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        AvatarNotReadyException,
+      );
+    });
+
+    it('404s OUTFIT_NOT_FOUND for a missing or foreign outfit, scoping the lookup by user', async () => {
+      const { service, prisma, queue } = makeDeps({ outfit: null });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        OutfitNotFoundException,
+      );
+      expect(prisma.outfit.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'o_1', userId: USER } }),
+      );
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('409s OUTFIT_NOT_READY when no item is renderable', async () => {
+      const outfit = outfitRow({
+        items: [
+          {
+            id: 'oi_1',
+            category: 'TOP',
+            garmentId: 'g_1',
+            catalogItemId: null,
+            garment: {
+              userId: USER,
+              status: 'PROCESSING',
+              processedImageKey: null,
+              processedAt: null,
+              asset3D: null,
+            },
+            catalogItem: null,
+          },
+        ],
+      });
+      const { service, queue } = makeDeps({ outfit });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        OutfitNotReadyException,
+      );
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('409s OUTFIT_NOT_READY for an empty outfit', async () => {
+      const { service } = makeDeps({ outfit: outfitRow({ items: [] }) });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        OutfitNotReadyException,
+      );
+    });
+
+    it("never renders another user's garment that somehow sits in the outfit", async () => {
+      const outfit = outfitRow({
+        items: [
+          {
+            id: 'oi_1',
+            category: 'TOP',
+            garmentId: 'g_x',
+            catalogItemId: null,
+            garment: {
+              userId: 'u_other',
+              status: 'READY',
+              processedImageKey: 'k',
+              processedAt: null,
+              asset3D: null,
+            },
+            catalogItem: null,
+          },
+        ],
+      });
+      const { service } = makeDeps({ outfit });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        OutfitNotReadyException,
+      );
+    });
+
+    it('loads outfit items in a deterministic order (createdAt, id)', async () => {
+      const { service, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      const arg = prisma.outfit.findFirst.mock.calls[0]?.[0] as unknown as {
+        select: { items: { orderBy: unknown } };
+      };
+      expect(arg.select.items.orderBy).toEqual([{ createdAt: 'asc' }, { id: 'asc' }]);
+    });
+  });
+
+  describe('cache', () => {
+    const fresh = () => ({
+      avatarId: 'a_1',
+      outfitId: 'o_1',
+      contentHash: expectedInput().contentHash,
+      previewKey: 'users/u_1/outfits/o_1/try-on/job_0/preview.webp',
+      sceneKey: 'users/u_1/outfits/o_1/try-on/job_0/scene.glb',
+      thumbnailKey: null,
+    });
+
+    it('serves a matching render as 200 with signed URLs and enqueues nothing', async () => {
+      const { service, queue, prisma } = makeDeps({ render: fresh() });
+      const result = await service.request(USER, REQUEST, 't');
+      expect(result).toEqual({
+        kind: 'cached',
+        body: {
+          avatarId: 'a_1',
+          outfitId: 'o_1',
+          previewUrl: 'https://signed.test/users/u_1/outfits/o_1/try-on/job_0/preview.webp',
+          sceneUrl: 'https://signed.test/users/u_1/outfits/o_1/try-on/job_0/scene.glb',
+          thumbnailUrl: null,
+          cached: true,
+        },
+      });
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(prisma.processingJob.create).not.toHaveBeenCalled();
+    });
+
+    it('looks the cache up by (userId, outfitId) only', async () => {
+      const { service, prisma } = makeDeps({ render: fresh() });
+      await service.request(USER, REQUEST, 't');
+      expect(prisma.tryOnRender.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId_outfitId: { userId: USER, outfitId: 'o_1' } } }),
+      );
+    });
+
+    it('treats a render with a different content hash as a miss', async () => {
+      const { service, queue } = makeDeps({ render: { ...fresh(), contentHash: 'stale' } });
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats a render made for a different avatar as a miss', async () => {
+      const { service } = makeDeps({ render: { ...fresh(), avatarId: 'a_old' } });
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+    });
+
+    it('does not let a cached render satisfy a request with different options', async () => {
+      const { service } = makeDeps({ render: fresh() });
+      const result = await service.request(USER, { ...REQUEST, output: 'PREVIEW' }, 't');
+      expect(result.kind).toBe('queued');
+    });
+  });
+
+  describe('enqueue', () => {
+    it('creates the job row first, then enqueues with the same id and the exact payload', async () => {
+      const { service, queue, prisma, jobs } = makeDeps();
+      const result = await service.request(USER, REQUEST, 'trace_1');
+      const { data, contentHash } = expectedInput();
+
+      expect(result).toEqual({
+        kind: 'queued',
+        body: { jobId: 'job_1', status: 'QUEUED', estimatedSeconds: TRY_ON_ESTIMATED_SECONDS },
+      });
+      expect(jobs[0]).toMatchObject({
+        type: 'avatar:render-try-on',
+        status: 'QUEUED',
+        traceId: 'trace_1',
+        userId: USER,
+        entityType: 'outfit',
+        entityId: 'o_1',
+        inputHash: contentHash,
+        payload: data,
+      });
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:render-try-on',
+        'job_1',
+        'trace_1',
+        USER,
+        data,
+      );
+      const createOrder = prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0;
+      const enqueueOrder = queue.enqueue.mock.invocationCallOrder[0] ?? 0;
+      expect(createOrder).toBeLessThan(enqueueOrder);
+    });
+
+    it('maps a unique-index violation to JOB_ALREADY_ACTIVE and enqueues nothing', async () => {
+      const { service, queue, prisma } = makeDeps();
+      prisma.processingJob.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }),
+      );
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        JobAlreadyActiveException,
+      );
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('rethrows unexpected database errors untouched', async () => {
+      const { service, prisma } = makeDeps();
+      const boom = new Error('db down');
+      prisma.processingJob.create.mockRejectedValueOnce(boom);
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
+    });
+
+    it('marks the job FAILED (freeing the active slot) and rethrows when enqueue fails', async () => {
+      const { service, queue, prisma } = makeDeps();
+      const boom = new Error('redis down');
+      queue.enqueue.mockRejectedValueOnce(boom);
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
+      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+        where: { id: 'job_1', status: 'QUEUED' },
+        data: expect.objectContaining({ status: 'FAILED', errorCode: 'ENQUEUE_FAILED' }),
+      });
+    });
+
+    it('still rethrows the enqueue error if marking the job failed also fails', async () => {
+      const { service, queue, prisma } = makeDeps();
+      const boom = new Error('redis down');
+      queue.enqueue.mockRejectedValueOnce(boom);
+      // 1st call: stale-job sweep (fine); 2nd call: marking the job failed (breaks)
+      prisma.processingJob.updateMany
+        .mockResolvedValueOnce({ count: 0 })
+        .mockRejectedValueOnce(new Error('db also down'));
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
+    });
+  });
+
+  describe('job hygiene and quota', () => {
+    it("fails the user's try-on jobs (on ANY outfit) active longer than the stale window, before counting the quota", async () => {
+      const { service, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      const call = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
+        where: Record<string, unknown> & { queuedAt: { lt: Date } };
+        data: Record<string, unknown>;
+      };
+      expect(call.where).toMatchObject({
+        userId: USER,
+        type: 'avatar:render-try-on',
+        status: { in: ['QUEUED', 'PROCESSING'] },
+      });
+      // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
+      expect(call.where).not.toHaveProperty('entityId');
+      expect(call.where.queuedAt.lt.getTime()).toBe(NOW.getTime() - TRY_ON_STALE_AFTER_MS);
+      expect(call.data).toMatchObject({ status: 'FAILED', errorCode: 'TIMED_OUT' });
+      const reapOrder = prisma.processingJob.updateMany.mock.invocationCallOrder[0] ?? 0;
+      expect(reapOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('429s JOB_QUEUE_LIMIT at the per-user cap, counting only OTHER outfits', async () => {
+      const { service, prisma, queue } = makeDeps({ activeCount: TRY_ON_MAX_ACTIVE_PER_USER });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        JobQueueLimitException,
+      );
+      expect(prisma.processingJob.count).toHaveBeenCalledWith({
+        where: {
+          userId: USER,
+          type: 'avatar:render-try-on',
+          status: { in: ['QUEUED', 'PROCESSING'] },
+          entityId: { not: 'o_1' },
+        },
+      });
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('counts the quota and creates the job in ONE Serializable transaction (no check-then-insert race)', async () => {
+      const { service, transaction, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(transaction.mock.calls[0]?.[1]).toEqual({ isolationLevel: 'Serializable' });
+      const txOrder = transaction.mock.invocationCallOrder[0] ?? 0;
+      expect(txOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      expect(txOrder).toBeLessThan(prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('retries a serialization failure and then succeeds', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = new Prisma.PrismaClientKnownRequestError('conflict', {
+        code: 'P2034',
+        clientVersion: 'test',
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('also retries the driver-adapter form of a serialization failure (raised at commit)', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict', originalCode: '40001' },
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('pauses for a bounded, growing interval between retries', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = Object.assign(new Error('write conflict'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'TransactionWriteConflict' },
+      });
+      transaction.mockRejectedValueOnce(conflict).mockRejectedValueOnce(conflict);
+      const delays: number[] = [];
+      const realSetTimeout = globalThis.setTimeout;
+      const spy = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+        fn: () => void,
+        ms?: number,
+      ) => {
+        delays.push(ms ?? 0);
+        return realSetTimeout(fn, 0);
+      }) as typeof setTimeout);
+      try {
+        await service.request(USER, REQUEST, 't');
+      } finally {
+        spy.mockRestore();
+      }
+      expect(delays).toHaveLength(2);
+      expect(delays[0]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 1);
+      expect(delays[1]).toBeLessThanOrEqual(TRY_ON_CLAIM_BACKOFF_MS * 2);
+    });
+
+    it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {
+      const { service, transaction, queue } = makeDeps();
+      transaction.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('conflict', {
+          code: 'P2034',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        JobQueueLimitException,
+      );
+      expect(transaction).toHaveBeenCalledTimes(TRY_ON_CLAIM_ATTEMPTS);
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('allows a request just under the cap', async () => {
+      const { service } = makeDeps({ activeCount: TRY_ON_MAX_ACTIVE_PER_USER - 1 });
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+    });
+  });
+});
