@@ -11,7 +11,8 @@ import {
   TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
-  TRY_ON_STALE_AFTER_MS,
+  TRY_ON_STALE_PROCESSING_MS,
+  TRY_ON_STALE_QUEUED_MS,
 } from '../../avatar.config';
 import { AvatarNotFoundException } from '../../exceptions/avatar.exceptions';
 import {
@@ -356,18 +357,32 @@ describe('TryOnService.request', () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
       const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
-        where: Record<string, unknown> & { queuedAt: { lt: Date } };
+        where: { userId: string; type: string; OR: Array<Record<string, unknown>> };
       };
-      expect(call.where).toMatchObject({
-        userId: USER,
-        type: 'avatar:render-try-on',
-        status: { in: ['QUEUED', 'PROCESSING'] },
-      });
+      expect(call.where).toMatchObject({ userId: USER, type: 'avatar:render-try-on' });
       // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
       expect(call.where).not.toHaveProperty('entityId');
-      expect(call.where.queuedAt.lt.getTime()).toBe(NOW.getTime() - TRY_ON_STALE_AFTER_MS);
       const sweepOrder = prisma.processingJob.findMany.mock.invocationCallOrder[0] ?? 0;
       expect(sweepOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('measures staleness from when work started, not from when it was queued', async () => {
+      const { service, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+        where: { OR: Array<Record<string, unknown>> };
+      };
+      const processingCutoff = new Date(NOW.getTime() - TRY_ON_STALE_PROCESSING_MS);
+      const queuedCutoff = new Date(NOW.getTime() - TRY_ON_STALE_QUEUED_MS);
+      expect(call.where.OR).toEqual([
+        // running too long, counted from the BullMQ `active` event
+        { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
+        // never observed starting (event missed): fall back to a generous queue-age bound
+        { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
+        // waiting far longer than any healthy backlog
+        { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
+      ]);
+      expect(TRY_ON_STALE_QUEUED_MS).toBeGreaterThan(TRY_ON_STALE_PROCESSING_MS);
     });
 
     it('fails overdue jobs (guarded to still-active rows) and drops them from the queue', async () => {

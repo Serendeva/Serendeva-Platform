@@ -21,7 +21,8 @@ import {
   TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
-  TRY_ON_STALE_AFTER_MS,
+  TRY_ON_STALE_PROCESSING_MS,
+  TRY_ON_STALE_QUEUED_MS,
 } from '../avatar.config';
 import { AvatarNotFoundException } from '../exceptions/avatar.exceptions';
 import { AvatarNotReadyException, OutfitNotReadyException } from '../exceptions/try-on.exceptions';
@@ -189,12 +190,21 @@ export class TryOnService {
    * worker does not render work nobody is waiting for.
    */
   private async failStaleJobs(userId: string): Promise<void> {
+    const now = Date.now();
+    const processingCutoff = new Date(now - TRY_ON_STALE_PROCESSING_MS);
+    const queuedCutoff = new Date(now - TRY_ON_STALE_QUEUED_MS);
     const stale = await this.prisma.processingJob.findMany({
       where: {
         userId,
         type: JOB_TYPE,
-        status: { in: [...ACTIVE_STATUSES] },
-        queuedAt: { lt: new Date(Date.now() - TRY_ON_STALE_AFTER_MS) },
+        OR: [
+          // running too long, counted from the BullMQ `active` event
+          { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
+          // never observed starting (event missed): fall back to a generous queue-age bound
+          { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
+          // waiting far longer than any healthy backlog
+          { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
+        ],
       },
       select: { id: true },
     });

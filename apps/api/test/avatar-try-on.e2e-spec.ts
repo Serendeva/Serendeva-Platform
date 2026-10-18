@@ -485,7 +485,7 @@ describe('POST /avatar/try-on (e2e)', () => {
       // The worker died: all three jobs are overdue, and one of their outfits was since deleted.
       await prisma.processingJob.updateMany({
         where: { id: { in: jobIds } },
-        data: { queuedAt: new Date(Date.now() - 16 * 60_000) },
+        data: { status: 'PROCESSING', startedAt: new Date(Date.now() - 16 * 60_000) },
       });
       await prisma.outfit.delete({ where: { id: c.id } });
 
@@ -496,7 +496,47 @@ describe('POST /avatar/try-on (e2e)', () => {
       expect(reaped.every((j) => j.errorCode === 'TIMED_OUT')).toBe(true);
     });
 
-    it('fails a job that has been stuck for over 15 minutes so the outfit can be re-rendered', async () => {
+    it('does NOT reap a job that is merely waiting in a long queue, or one that just started', async () => {
+      const s = await readyScenario();
+      const first = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
+      const jobId = first.body.data.jobId as string;
+      queuedJobIds.add(jobId);
+
+      // Queued for 20 minutes behind other users' work: slow, not lost.
+      await prisma.processingJob.update({
+        where: { id: jobId },
+        data: { queuedAt: new Date(Date.now() - 20 * 60_000) },
+      });
+      await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(409);
+
+      // Queued a long time ago but only started a minute ago: the clock runs from the start.
+      await prisma.processingJob.update({
+        where: { id: jobId },
+        data: { status: 'PROCESSING', startedAt: new Date(Date.now() - 60_000) },
+      });
+      await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(409);
+      expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } })).status).toBe(
+        'PROCESSING',
+      );
+    });
+
+    it('reaps a job that sat QUEUED for over an hour (worker never picked it up)', async () => {
+      const s = await readyScenario();
+      const first = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
+      const staleId = first.body.data.jobId as string;
+      queuedJobIds.add(staleId);
+      await prisma.processingJob.update({
+        where: { id: staleId },
+        data: { queuedAt: new Date(Date.now() - 61 * 60_000) },
+      });
+      const second = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
+      queuedJobIds.add(second.body.data.jobId as string);
+      expect(
+        (await prisma.processingJob.findUniqueOrThrow({ where: { id: staleId } })).errorCode,
+      ).toBe('TIMED_OUT');
+    });
+
+    it('fails a job that has been running for over 15 minutes so the outfit can be re-rendered', async () => {
       const s = await readyScenario();
       const first = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
       const staleId = first.body.data.jobId as string;
@@ -505,7 +545,7 @@ describe('POST /avatar/try-on (e2e)', () => {
 
       await prisma.processingJob.update({
         where: { id: staleId },
-        data: { queuedAt: new Date(Date.now() - 16 * 60_000) },
+        data: { status: 'PROCESSING', startedAt: new Date(Date.now() - 16 * 60_000) },
       });
       const second = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
       queuedJobIds.add(second.body.data.jobId as string);
