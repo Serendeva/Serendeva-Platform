@@ -84,3 +84,16 @@ export const googleAuthSchema = z
   })
   .strict();
 export type GoogleAuthInput = z.infer<typeof googleAuthSchema>;
+
+/** Own-profile projection for `GET /users/me`. NEVER include body metrics. */
+export interface UserProfileResponse {
+  readonly id: string;
+  readonly email: string;
+  readonly firstName: string;
+  readonly lastName: string;
+  readonly role: Role;
+  readonly isVerified: boolean;
+  readonly skinTone: string | null;
+  readonly bodyDataConsent: boolean;
+  readonly createdAt: string;
+}
