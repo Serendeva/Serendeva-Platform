@@ -8,7 +8,10 @@ export const createGarmentSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   category: z.nativeEnum(GARMENT_CATEGORY).optional(),
   style: z.nativeEnum(GARMENT_STYLE).optional(),
-  season: z.array(z.nativeEnum(SEASON)).optional(),
+  // A multipart form field repeated once arrives as a bare string, not an array.
+  season: z
+    .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.nativeEnum(SEASON)))
+    .optional(),
   isFavorite: booleanish.optional(),
 });
 export type CreateGarmentInput = z.infer<typeof createGarmentSchema>;

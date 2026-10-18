@@ -1,0 +1,352 @@
+# Séréndeva API Reference (implemented endpoints)
+
+> **This file documents what the API does today**, derived from the code. The design intent and not-yet-built endpoints live in [`AGENTS/API_DESIGN.md`](../AGENTS/API_DESIGN.md); the cross-repo job/WebSocket contract lives in [`AGENTS/CONTRACTS_AND_EVENTS.md`](../AGENTS/CONTRACTS_AND_EVENTS.md). Live OpenAPI (Swagger) is served by the API at `/docs`.
+>
+> **Keeping it current:** a test (`apps/api/src/docs/__tests__/api-reference.spec.ts`) fails if a controller route is missing from this file, or this file documents a route that no longer exists. Every PR that adds, removes or changes an endpoint updates this file (see the PR checklist).
+
+**Last verified against the code:** 2026-10-18
+
+## Contents
+
+1. [Conventions](#1-conventions)
+2. [Auth](#2-auth) · 3. [Users](#3-users-profile-consent-body-metrics) · 4. [Wardrobe](#4-wardrobe) · 5. [Avatar & try-on](#5-avatar--try-on) · 6. [Outfits](#6-outfits) · 7. [Jobs](#7-jobs) · 8. [Calendar](#8-calendar)
+9. [Operational endpoints](#9-operational-endpoints-not-for-clients) · 10. [Enums](#10-enum-reference) · 11. [Error codes](#11-error-codes) · 12. [Not implemented yet](#12-documented-but-not-implemented-yet)
+
+---
+
+## 1. Conventions
+
+**Base URL:** `/api/v1` (e.g. `POST /api/v1/auth/login`). Exceptions, served **without** the prefix: `/health*` and `/internal/jobs/*` (§9). Every path below is relative to `/api/v1` unless stated.
+
+**Authentication:** `Authorization: Bearer <accessToken>` on every route marked 🔒. Tokens come from §2. Missing/invalid token → `401 UNAUTHORIZED`. Web clients may instead hold the refresh token in the `serendeva_rt` HttpOnly cookie; mobile sends it in the request body.
+
+**Success envelope:** `{ "success": true, "data": <payload>, "meta"?: { "pagination": … } }`. `204` responses have no body. A few routes return a bare `{ "success": true }` (marked below).
+
+**Error envelope** (HTTP status = the error's status):
+```json
+{ "success": false, "error": { "code": "OUTFIT_NOT_FOUND", "message": "Outfit doesn't exist or not owned.", "timestamp": "2026-10-18T08:00:00.000Z", "path": "/api/v1/outfits/x" } }
+```
+`code` is machine-readable (§11). Request validation failures are `400 VALIDATION_ERROR` with `message: "Validation failed"` and a per-field list in `error.details`: `[ { "field": "garmentIds", "message": "Array must contain at least 1 element(s)" } ]` (field paths and rule messages only; submitted values are never echoed, and enum errors list the allowed values). Unexpected failures are `500 INTERNAL_ERROR` with a generic message.
+
+**Pagination:** list routes take `page` (≥1, default 1) and `pageSize` (1–100, default 20) and return `meta.pagination = { page, pageSize, total, totalPages }`. A page past the end returns an empty `data` array.
+
+**Rate limiting:** default **100 requests / minute** per client; stricter per-route limits are listed under each endpoint. Over the limit → `429 RATE_LIMITED`. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
+
+**Strict bodies:** most request schemas reject unknown keys (`400`). Server-owned fields (owner, source, scores, status…) can never be set by a client.
+
+**Files are never returned as keys.** Image/model fields in responses are **signed URLs** (time-limited), minted at read time. Raw storage keys, `userId`, payloads and internal job fields are never returned.
+
+**Async work:** heavy operations (garment processing, avatar generation, try-on rendering) return `202` with a handle, and finish later. Track them with `GET /jobs/:jobId` / `GET /jobs?status=active` (§7). The WebSocket push channel is not live yet (§12).
+
+**Dates:** ISO-8601 UTC strings (`2026-10-18T08:00:00.000Z`); date-only filters are `YYYY-MM-DD`.
+
+---
+
+## 2. Auth
+
+Response shape for register / login / google — `AuthResponse`:
+```json
+{ "user": { "id": "…", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace", "role": "CONSUMER", "isVerified": false },
+  "accessToken": "<jwt>", "refreshToken": "<opaque>" }
+```
+The same refresh token is also set as the `serendeva_rt` HttpOnly cookie. Refresh tokens rotate on every use; replaying an old one revokes the whole session family.
+
+### `POST /auth/register`
+Create a consumer account (sends a verification email). **Throttle: 5/min.** Status **201**.
+Body: `email` (valid email, lower-cased) · `password` (8–128 chars) · `firstName` (1–80) · `lastName` (1–80).
+Errors: `409 USER_EMAIL_EXISTS`, `400 VALIDATION_ERROR`.
+
+### `POST /auth/login`
+**Throttle: 5/min.** Status 200. Body: `email`, `password`. Returns `AuthResponse`.
+Errors: `401 AUTH_INVALID_CREDENTIALS`. A deletion-pending account is reactivated on successful login.
+
+### `POST /auth/google`
+Sign in / register with a Google ID token. **Throttle: 5/min.** Status 200. Body: `idToken` (string ≥ 20 chars). Returns `AuthResponse`.
+Errors: `401 AUTH_GOOGLE_TOKEN_INVALID`.
+
+### `POST /auth/refresh`
+Exchange a refresh token for a new pair. Status 200. Body: `refreshToken` (string ≥ 20 chars; optional if the `serendeva_rt` cookie is sent — **if both are sent the cookie wins**; neither → `401 AUTH_REFRESH_TOKEN_INVALID`). Returns `{ "accessToken", "refreshToken" }` and re-sets the cookie.
+CSRF: when the cookie is present, the `Origin` header must equal the configured web origin, else `403 FORBIDDEN`.
+Errors: `401 AUTH_REFRESH_TOKEN_INVALID`.
+
+### `POST /auth/logout`
+Revoke the current refresh token and clear the cookie. Status 200, body `refreshToken` (optional with cookie, same CSRF rule). Returns bare `{ "success": true }`.
+
+### `POST /auth/verify-email`
+Confirm an email address. **Throttle: 10/min.** Status 200. Body: `email`, `token` (≥ 32 chars, from the email). Returns bare `{ "success": true }`.
+Errors: `401 AUTH_VERIFICATION_TOKEN_INVALID`.
+
+### `POST /auth/resend-verification` 🔒
+Re-send the verification email for the current account. **Throttle: 3/hour.** Status 200, no body. Returns bare `{ "success": true }`.
+
+### `POST /auth/forgot-password`
+Send a password reset email. **Always 200** (never reveals whether the account exists). **Throttle: 5/hour.** Body: `email`. Returns bare `{ "success": true }`.
+
+### `POST /auth/reset-password`
+**Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (8–128). Revokes **all** sessions. Returns bare `{ "success": true }`.
+Errors: `401 AUTH_RESET_TOKEN_INVALID`.
+
+---
+
+## 3. Users (profile, consent, body metrics)
+
+Body metrics are **consumer-private**: only ever the caller's own row, never exposed to vendor/B2B routes, never logged.
+
+### `GET /users/me` 🔒
+The caller's profile.
+```json
+{ "id": "…", "email": "…", "firstName": "Ada", "lastName": "Lovelace", "role": "CONSUMER",
+  "isVerified": true, "skinTone": "#c68642", "bodyDataConsent": false, "createdAt": "2026-10-18T08:00:00.000Z" }
+```
+Errors: `404 USER_NOT_FOUND`.
+
+### `PATCH /users/me` 🔒
+Update the profile. **Throttle: 20/min.** Body (all optional): `firstName` (1–80) · `lastName` (1–80) · `skinTone` (`#RRGGBB`, or `null` to clear). Unknown keys (`role`, `email`, `isVerified`…) are **ignored**. Returns the updated profile. Errors: `404 USER_NOT_FOUND`.
+
+### `PUT /users/me/consents/body-data` 🔒
+Grant or revoke consent to collect body metrics/photos. **Throttle: 20/min.** Status 200. Body: `{ "granted": true | false }`. Returns `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes but does not delete existing metrics.
+Errors: `403 ACCOUNT_DEACTIVATED` when granting on an account pending deletion, `404 USER_NOT_FOUND`.
+
+### `PUT /users/me/body-metrics` 🔒
+Create or update **manual** measurements. **Requires consent.** **Throttle: 20/min.** Status 200.
+Body (≥ 1 field; omitted = unchanged, `null` = clear; a first write must contain at least one non-null value; no other keys, `source` is server-set): `height` 50–260 · `weight` 2–400 (kg) · `chest` 20–250 · `waist` 20–250 · `hips` 20–250 · `shoulderWidth` 10–100 · `armLength` 20–120 · `inseam` 20–130 · `neckCirc` 15–80 · `footLength` 10–40 · `footWidth` 4–20 (cm unless noted).
+Returns `{ "id", "height", "weight", "chest", "waist", "hips", "shoulderWidth", "armLength", "inseam", "neckCirc", "footLength", "footWidth", "source": "manual", "confidence": null, "updatedAt" }` (unset fields `null`).
+Errors: `403 CONSENT_REQUIRED`, `403 ACCOUNT_DEACTIVATED`, `404 USER_NOT_FOUND`, `400 VALIDATION_ERROR` (also when a first write contains only `null`s).
+
+### `GET /users/me/body-metrics` 🔒
+The caller's measurements (same shape as above); no consent needed to read.
+Errors: `404 BODY_METRICS_NOT_FOUND`.
+
+### `DELETE /users/me/body-metrics` 🔒
+Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed.
+
+---
+
+## 4. Wardrobe
+
+`GarmentResponse`:
+```json
+{ "id": "…", "name": "White shirt" | null, "category": "TOP" | null, "style": "CASUAL" | null, "primaryColor": "#4A90D9" | null,
+  "processedImageUrl": "https://…" | null, "thumbnailUrl": "https://…" | null,
+  "wearCount": 0, "lastWornAt": null, "isFavorite": false, "status": "READY" }
+```
+`status`: `UPLOADING → PROCESSING → READY | FAILED`. Category/style/colour are filled by the AI worker once `READY`. Limit: 500 garments per user.
+
+### `GET /wardrobe/garments` 🔒
+List the caller's garments. Query: `category` · `style` · `season` (one value) · `isFavorite` (`true|false|1|0`) · `sort` (`createdAt` default | `lastWornAt`) · `order` (`desc` default | `asc`) · `page` · `pageSize`. Returns `GarmentResponse[]` + `meta.pagination`.
+
+### `POST /wardrobe/garments` 🔒
+Upload a garment photo for AI processing. **Throttle: 10/min.** `multipart/form-data`, status **202**.
+Fields: `image` (**required** file, max 10 MB; content-sniffed, re-encoded, EXIF stripped) · `name` (1–120) · `category` · `style` · `season` (one value, or the field repeated for several) · `isFavorite`.
+Returns the new `GarmentResponse` (`status` `PROCESSING`); processing finishes asynchronously (poll `GET /wardrobe/garments/:id` or the job).
+Errors: `400` (missing image) · `413 FILE_TOO_LARGE` · `400 FILE_INVALID_TYPE` (a rejected file leaves no garment behind and does not count toward the limit) · `400 GARMENT_LIMIT_EXCEEDED` · `429 JOB_QUEUE_LIMIT` (5 garments already processing).
+
+### `GET /wardrobe/garments/:id` 🔒
+One garment. Errors: `404 GARMENT_NOT_FOUND` (also for another user's id).
+
+### `PATCH /wardrobe/garments/:id` 🔒
+Update. Body (all optional): `name` · `category` · `style` · `season[]` · `isFavorite`. Returns the garment. Errors: `404 GARMENT_NOT_FOUND`.
+
+### `DELETE /wardrobe/garments/:id` 🔒
+Delete a garment (its stored images are removed first). `204`. Any outfit items using it are removed; the outfit remains. Errors: `404 GARMENT_NOT_FOUND`.
+
+### `GET /wardrobe/garments/:id/3d` 🔒
+3D asset URLs — currently always `{ "meshUrl": null, "thumbnailUrl": null, "available": false }` (3D garment generation is not built). Errors: `404 GARMENT_NOT_FOUND`.
+
+### `GET /wardrobe/stats` 🔒
+`{ "totalCount": 12, "byCategory": { "TOP": 5, "UNCATEGORIZED": 1 }, "mostWorn": GarmentResponse[] (up to 10) }`.
+
+---
+
+## 5. Avatar & try-on
+
+`AvatarResponse`: `{ "id", "status": "PENDING|GENERATING|READY|FAILED", "meshUrl": "https://…" | null, "thumbnailUrl": "https://…" | null, "polyCount": 15000 | null, "processedAt": "<ISO>" | null }`. One avatar per user.
+
+### `POST /avatar` 🔒
+Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**.
+Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
+Returns `AvatarResponse` with `status: "GENERATING"`.
+Errors: `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
+
+### `GET /avatar` 🔒
+Current avatar (status + signed URLs). Errors: `404 AVATAR_NOT_FOUND`.
+
+### `DELETE /avatar` 🔒
+Delete the avatar and its stored files. `204`. Errors: `404 AVATAR_NOT_FOUND`.
+
+### `POST /avatar/try-on` 🔒
+Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.**
+Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH`) · `pose` (`FRONT_STANDING|THREE_QUARTER_STANDING`, default `FRONT_STANDING`). No other keys.
+- **200** — a cached render that provably matches the current avatar, outfit contents and options:
+  `{ "avatarId", "outfitId", "previewUrl": "https://…", "sceneUrl": "https://…" | null, "thumbnailUrl": "https://…" | null, "cached": true }`
+- **202** — a render was queued: `{ "jobId": "…", "status": "QUEUED", "estimatedSeconds": 30 }`. Track via `GET /jobs/:jobId`; when `COMPLETED` its `result` carries the signed URLs.
+
+Only garments that are the caller's, `READY` and have a processed image are rendered; the rest are skipped.
+Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
+
+---
+
+## 6. Outfits
+
+`OutfitResponse`:
+```json
+{ "id": "…", "name": "Date night" | null, "occasion": "DATE" | null, "source": "WARDROBE", "matchScore": null,
+  "isSaved": true, "isGenerated": false, "previewUrl": null, "createdAt": "<ISO>",
+  "items": [ { "id": "…", "category": "TOP", "catalogItemId": null,
+               "garment": { "id": "…", "name": "White shirt" | null, "status": "READY", "thumbnailUrl": "https://…" | null, "processedImageUrl": "https://…" | null } } ] }
+```
+Items are in creation order. A vendor-catalog item (future) has `garment: null` and a `catalogItemId`. An outfit whose garments were all deleted still exists with `items: []`.
+
+### `POST /outfits` 🔒
+Create an outfit from the caller's wardrobe garments. **Throttle: 20/min.** Status **201**.
+Body: `garmentIds` (**required**, 1–12 unique ids, order kept) · `name` (1–80 visible chars, trimmed) · `occasion`. No other keys (source/owner/score are server-set; the outfit is saved, `source: WARDROBE`). About 500 outfits per user.
+Errors: `404 GARMENT_NOT_FOUND` (any id missing **or not yours** — identical error) · `409 GARMENT_NOT_READY` · `400 OUTFIT_LIMIT_EXCEEDED` · `400 VALIDATION_ERROR`.
+
+### `GET /outfits` 🔒
+List the caller's outfits, newest first. Query: `occasion` · `isSaved` (`true|false|1|0`) · `page` · `pageSize`. Returns `OutfitResponse[]` + `meta.pagination`.
+
+### `GET /outfits/:id` 🔒
+One outfit. Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
+
+### `DELETE /outfits/:id` 🔒
+Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Also removes its scheduled/worn history. Errors: `404 OUTFIT_NOT_FOUND`.
+
+---
+
+## 7. Jobs
+
+`JobResponse`:
+```json
+{ "id": "…", "type": "avatar:render-try-on", "status": "QUEUED|PROCESSING|COMPLETED|FAILED", "progress": 0,
+  "entityId": "…" | null, "entityType": "outfit" | null,
+  "result": { … } | null, "error": { "code": "…", "message": "…" } | null,
+  "queuedAt": "<ISO>", "startedAt": "<ISO>" | null, "completedAt": "<ISO>" | null }
+```
+- `progress` is coarse: `100` once finished, otherwise `0`.
+- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }`. Other job types return `null`.
+- `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
+
+### `GET /jobs` 🔒
+The caller's jobs, newest first. Query: `status` = `active` (QUEUED + PROCESSING) | `QUEUED` | `PROCESSING` | `COMPLETED` | `FAILED` · `type` (e.g. `garment:process`, `avatar:generate`, `avatar:render-try-on`) · `page` · `pageSize`. Use `?status=active` to reconcile after reconnecting.
+
+### `GET /jobs/:jobId` 🔒
+One job. Errors: `404 JOB_NOT_FOUND` (identical for another user's, unknown and malformed ids).
+
+---
+
+## 8. Calendar
+
+`CalendarEvent`:
+```json
+{ "id": "…", "title": "Wedding", "description": null, "startAt": "2026-11-08T04:30:00.000Z", "endAt": null, "isAllDay": false,
+  "location": "Colombo" | null, "latitude": null, "longitude": null, "isIndoor": null,
+  "occasion": "WEDDING" | null, "dressCode": "Formal" | null, "timezone": "Asia/Colombo" | null,
+  "source": "APP" | "GOOGLE", "createdAt": "<ISO>", "updatedAt": "<ISO>" }
+```
+Events with `source: "GOOGLE"` are owned by Google: only `occasion`, `dressCode`, `isIndoor`, `latitude`, `longitude` can be changed here; other edits return `409 CALENDAR_EVENT_READ_ONLY`.
+
+### `GET /calendar/events` 🔒
+Query: `from`, `to` (`YYYY-MM-DD`, `to` ≥ `from`) · `timezone` (IANA, how `from`/`to` are read; default UTC) · `page` · `pageSize`. **Without `from`, the list starts at the current time** (past events are left out); without `to` there is no end. Events still running at the start of the window are included. Sorted soonest first. Returns `CalendarEvent[]` + `meta.pagination`.
+
+### `POST /calendar/events` 🔒
+Create. Body: `title` (**required**, 1–120) · `startAt` (**required**, ISO datetime with offset) · `endAt` (not before `startAt`) · `description` (≤ 1000) · `isAllDay` · `location` (≤ 255) · `latitude`/`longitude` (**both or neither**, −90..90 / −180..180) · `isIndoor` · `occasion` · `dressCode` (≤ 120) · `timezone` (IANA). Returns the event (status 201).
+
+### `GET /calendar/events/:id` 🔒
+One event. Errors: `404 CALENDAR_EVENT_NOT_FOUND`.
+
+### `PATCH /calendar/events/:id` 🔒
+Partial update (same fields as create, all optional). Errors: `404 CALENDAR_EVENT_NOT_FOUND`, `409 CALENDAR_EVENT_READ_ONLY`, `400` if a one-sided edit would put the stored `endAt` before `startAt`.
+
+### `DELETE /calendar/events/:id` 🔒
+`204`. Errors: `404 CALENDAR_EVENT_NOT_FOUND`, `409 CALENDAR_EVENT_READ_ONLY` (Google-synced events cannot be deleted here).
+
+### `GET /calendar/events/:id/outfits` 🔒
+Outfits planned for the event. Query: `page`, `pageSize`. Each row: `{ "scheduleId", "date": "YYYY-MM-DD", "notes": string | null, "outfit": { "id", "name", "occasion", "matchScore", "previewUrl" } }`. Errors: `404 CALENDAR_EVENT_NOT_FOUND`.
+
+### `GET /calendar/sync/google` 🔒
+Google Calendar connection status: `{ "connected": boolean, "provider": string | null, "lastSyncedAt": "<ISO>" | null }` (never contains tokens).
+
+### `POST /calendar/sync/google` 🔒
+Sync now, or start the connection. **Throttle: 10/min.** Status 200. Returns either
+`{ "status": "AUTHORIZATION_REQUIRED", "authorizationUrl": "https://accounts.google.com/…" }` (open it in a browser) or
+`{ "status": "SYNCED", "imported": 3, "updated": 1, "removed": 0, "lastSyncedAt": "<ISO>" }`.
+Errors: `502 CALENDAR_SYNC_FAILED`, `503 SERVICE_UNAVAILABLE` (Google sync not configured on the server).
+
+### `DELETE /calendar/sync/google` 🔒
+Disconnect Google Calendar (revokes the grant, removes imported events). `204`.
+
+### `GET /calendar/sync/google/callback`
+OAuth redirect target loaded by the user's **browser** (no bearer token; the signed `state` authenticates it). **Throttle: 10/min.** Query: `code`, `state`, `error`. Responds **302** redirecting back to the app (default `serendeva://calendar/google`). Not called by API clients.
+
+---
+
+## 9. Operational endpoints (not for clients)
+
+Served **without** the `/api/v1` prefix, no bearer token, not wrapped in the envelope.
+
+### `GET /health`
+Liveness: `200 { "status": "ok" }`.
+
+### `GET /health/ready`
+Readiness: `200 { "status": "ok", "checks": { "database": true, "redis": true } }`, or **`503` with the same bare shape** (`status: "degraded"`, the failing check `false`) — not the error envelope.
+
+### `POST /internal/jobs/:jobId/callback`
+Worker → API result delivery (service-to-service only). Headers: `X-Serendeva-Timestamp` (unix seconds) and `X-Serendeva-Signature` = hex `HMAC-SHA256(INTERNAL_SERVICE_SECRET, "<timestamp>.<raw request body>")`. Body: the result envelope (`contractVersion`, `jobId`, `type`, `status: COMPLETED|FAILED`, `entityId`, `result`, `error`, `startedAt`, `finishedAt`, `workerVersion` — see `CONTRACTS_AND_EVENTS.md` §4). Status 200 `{ "success": true }`; duplicate deliveries are no-ops. `400` if the path `jobId` differs from the body's; `403` if the signature headers are missing, the body is over 1 MB, the timestamp is outside the allowed window, or the signature does not match; `400` if the envelope fails validation.
+
+---
+
+## 10. Enum reference
+
+| Enum | Values |
+|---|---|
+| `role` | `CONSUMER`, `VENDOR_MEMBER`, `VENDOR_ADMIN`, `ADMIN`, `SUPER_ADMIN` |
+| `category` (garment) | `TOP`, `BOTTOM`, `DRESS`, `OUTERWEAR`, `FOOTWEAR`, `ACCESSORY`, `INNERWEAR`, `ACTIVEWEAR` |
+| `style` | `CASUAL`, `FORMAL`, `SMART_CASUAL`, `SPORTY`, `TRADITIONAL`, `STREETWEAR`, `BOHEMIAN`, `VINTAGE` |
+| `season` | `SPRING`, `SUMMER`, `AUTUMN`, `WINTER`, `ALL_SEASON` |
+| `occasion` | `DAILY`, `WORK`, `FORMAL_EVENT`, `CASUAL_OUTING`, `PARTY`, `WEDDING`, `INTERVIEW`, `DATE`, `SPORTS`, `TRAVEL` |
+| garment `status` | `UPLOADING`, `PROCESSING`, `READY`, `FAILED` |
+| avatar `status` | `PENDING`, `GENERATING`, `READY`, `FAILED` |
+| job `status` | `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED` |
+| outfit `source` | `WARDROBE`, `VENDOR`, `MIXED` |
+| calendar event `source` | `APP`, `GOOGLE` |
+
+---
+
+## 11. Error codes
+
+Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `401 UNAUTHORIZED` · `403 FORBIDDEN` · `404 NOT_FOUND` · `409 CONFLICT` · `413 PAYLOAD_TOO_LARGE` · `429 RATE_LIMITED` · `500 INTERNAL_ERROR` · `503 SERVICE_UNAVAILABLE`.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `AUTH_INVALID_CREDENTIALS` | 401 | Wrong email or password |
+| `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid or unverified |
+| `AUTH_REFRESH_TOKEN_INVALID` | 401 | Refresh token invalid, expired or already used |
+| `AUTH_VERIFICATION_TOKEN_INVALID` | 401 | Email verification token invalid/expired |
+| `AUTH_RESET_TOKEN_INVALID` | 401 | Password reset token invalid/expired |
+| `USER_EMAIL_EXISTS` | 409 | Email already registered |
+| `USER_NOT_FOUND` | 404 | Account no longer exists |
+| `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion |
+| `CONSENT_REQUIRED` | 403 | Body-data consent not granted |
+| `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file |
+| `FILE_TOO_LARGE` | 413 | Upload over the 10 MB limit |
+| `FILE_INVALID_TYPE` | 400 | Upload is not a supported image |
+| `GARMENT_NOT_FOUND` | 404 | Garment missing or not the caller's |
+| `GARMENT_NOT_READY` | 409 | Garment still processing/failed or uncategorised |
+| `GARMENT_LIMIT_EXCEEDED` | 400 | 500-garment limit reached |
+| `AVATAR_NOT_FOUND` | 404 | No avatar |
+| `AVATAR_NOT_READY` | 409 | Avatar generating, failed or has no model |
+| `OUTFIT_NOT_FOUND` | 404 | Outfit missing or not the caller's |
+| `OUTFIT_NOT_READY` | 409 | Outfit has nothing renderable |
+| `OUTFIT_LIMIT_EXCEEDED` | 400 | ~500-outfit limit reached |
+| `JOB_NOT_FOUND` | 404 | Job missing or not the caller's |
+| `JOB_ALREADY_ACTIVE` | 409 | An equivalent job is already queued/running |
+| `JOB_QUEUE_LIMIT` | 429 | Too many jobs of that kind already active |
+| `CALENDAR_EVENT_NOT_FOUND` | 404 | Event missing or not the caller's |
+| `CALENDAR_EVENT_READ_ONLY` | 409 | Google-synced event field cannot be edited |
+| `CALENDAR_SYNC_FAILED` | 502 | Google Calendar request failed |
+
+---
+
+## 12. Documented but not implemented yet
+
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io gateway (`job:*`, `outfit:suggested`, `notification` events) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · outfit recommendations (`GET /outfits/suggestions/daily`, `POST /outfits/suggestions/event`, `POST /outfits/:id/save`, `POST /outfits/:id/wear`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

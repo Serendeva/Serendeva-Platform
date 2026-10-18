@@ -32,6 +32,12 @@ describe('validateUpload', () => {
     await expect(validateUpload(file)).resolves.toBe('jpeg');
   });
 
+  it('reports an oversize file as 413 FILE_TOO_LARGE, the same as the upload middleware does', () => {
+    const error = new FileTooLargeException();
+    expect(error.getStatus()).toBe(413);
+    expect(error.code).toBe('FILE_TOO_LARGE');
+  });
+
   it('should throw FileTooLargeException for a buffer over 10MB', async () => {
     const oversized = Buffer.alloc(10 * 1024 * 1024 + 1);
     await expect(validateUpload(makeMulterFile(oversized))).rejects.toThrow(FileTooLargeException);
