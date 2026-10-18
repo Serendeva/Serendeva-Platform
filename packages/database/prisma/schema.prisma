@@ -800,5 +800,7 @@ model ProcessingJob {
   @@index([status])
   @@index([userId, type])
   @@index([entityType, entityId]) // "what jobs touched this garment?" lookups
+  @@index([userId, queuedAt(sort: Desc), id(sort: Desc)]) // GET /jobs: the caller's jobs, newest first (serves the sort)
+  @@index([userId, status])                                // GET /jobs?status=active on every WebSocket reconnect
   @@map("processing_jobs")
 }

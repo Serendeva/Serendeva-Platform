@@ -5,6 +5,7 @@ export * from './contracts';
 export * from './user';
 export * from './body-metrics';
 export * from './try-on';
+export * from './jobs';
 export * from './garment';
 export * from './outfit';
 export * from './avatar';

@@ -916,6 +916,7 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 | `catalog_events`   | `(vendorId, occurredAt)` | Nightly analytics aggregation               |
 | `processing_jobs`  | `(status)`               | Worker queue processing                     |
 | `processing_jobs`  | `(entityType, entityId)` | Entity → job history lookups                |
+| `processing_jobs`  | `(userId, queuedAt DESC, id DESC)`, `(userId, status)` | `GET /jobs`: caller's jobs newest first; `?status=active` on every WebSocket reconnect |
 | `processing_jobs`  | `UNIQUE (userId, entityId) WHERE type='avatar:render-try-on' AND status IN ('QUEUED','PROCESSING')` | At most one in-flight try-on render per user+outfit (hand-written partial index in the `add_try_on_render` migration) |
 | `try_on_renders`   | `UNIQUE (userId, outfitId, output, pose)`, `(avatarId)` | One cached render per user+outfit+option set; cascade cleanup by avatar |
 
