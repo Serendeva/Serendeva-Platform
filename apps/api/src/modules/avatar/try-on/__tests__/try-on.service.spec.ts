@@ -7,6 +7,7 @@ import type { QueueService } from '../../../../infrastructure/queue/queue.servic
 import type { StorageService } from '../../../../infrastructure/storage/storage.service';
 import { OutfitNotFoundException } from '../../../outfit/exceptions/outfit.exceptions';
 import {
+  TRY_ON_CLAIM_ATTEMPTS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
   TRY_ON_STALE_AFTER_MS,
@@ -92,6 +93,10 @@ function makeDeps(
       }),
     },
   };
+  const transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>, _options?: unknown) =>
+    fn(prisma),
+  );
+  Object.assign(prisma, { $transaction: transaction });
   const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
   const queue = { enqueue: vi.fn(async () => undefined) };
   const service = new TryOnService(
@@ -99,7 +104,7 @@ function makeDeps(
     storage as unknown as StorageService,
     queue as unknown as QueueService,
   );
-  return { prisma, storage, queue, service, jobs };
+  return { prisma, transaction, storage, queue, service, jobs };
 }
 
 describe('TryOnService.request', () => {
@@ -363,6 +368,42 @@ describe('TryOnService.request', () => {
           entityId: { not: 'o_1' },
         },
       });
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('counts the quota and creates the job in ONE Serializable transaction (no check-then-insert race)', async () => {
+      const { service, transaction, prisma } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(transaction).toHaveBeenCalledTimes(1);
+      expect(transaction.mock.calls[0]?.[1]).toEqual({ isolationLevel: 'Serializable' });
+      const txOrder = transaction.mock.invocationCallOrder[0] ?? 0;
+      expect(txOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      expect(txOrder).toBeLessThan(prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('retries a serialization failure and then succeeds', async () => {
+      const { service, transaction } = makeDeps();
+      const conflict = new Prisma.PrismaClientKnownRequestError('conflict', {
+        code: 'P2034',
+        clientVersion: 'test',
+      });
+      transaction.mockRejectedValueOnce(conflict);
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up with JOB_QUEUE_LIMIT after persistent serialization failures and enqueues nothing', async () => {
+      const { service, transaction, queue } = makeDeps();
+      transaction.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('conflict', {
+          code: 'P2034',
+          clientVersion: 'test',
+        }),
+      );
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        JobQueueLimitException,
+      );
+      expect(transaction).toHaveBeenCalledTimes(TRY_ON_CLAIM_ATTEMPTS);
       expect(queue.enqueue).not.toHaveBeenCalled();
     });
 

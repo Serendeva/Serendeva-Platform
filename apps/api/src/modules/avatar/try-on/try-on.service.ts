@@ -16,6 +16,7 @@ import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { OutfitNotFoundException } from '../../outfit/exceptions/outfit.exceptions';
 import {
+  TRY_ON_CLAIM_ATTEMPTS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
   TRY_ON_STALE_AFTER_MS,
@@ -100,9 +101,7 @@ export class TryOnService {
     if (cached) return { kind: 'cached', body: await this.toRenderResponse(cached) };
 
     await this.failStaleJobs(userId, outfit.id);
-    await this.assertUnderQuota(userId, outfit.id);
-
-    const jobId = await this.createJob(userId, outfit.id, traceId, data, contentHash);
+    const jobId = await this.claimJob(userId, outfit.id, traceId, data, contentHash);
     await this.enqueueOrFail(userId, jobId, traceId, data);
 
     return {
@@ -195,9 +194,42 @@ export class TryOnService {
     });
   }
 
+  /**
+   * Quota check + job insert as one Serializable transaction, so concurrent requests for different
+   * outfits cannot both pass the count and overshoot the cap. Postgres aborts one side with a
+   * serialization failure (P2034); it is retried, and on persistent contention the caller is told
+   * to back off (429) rather than being let through.
+   */
+  private async claimJob(
+    userId: string,
+    outfitId: string,
+    traceId: string,
+    data: AvatarRenderTryOnData,
+    contentHash: string,
+  ): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.prisma.$transaction(
+          async (tx) => {
+            await this.assertUnderQuota(tx, userId, outfitId);
+            return this.createJob(tx, userId, outfitId, traceId, data, contentHash);
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+      } catch (err) {
+        if (!isSerializationFailure(err)) throw err;
+        if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new JobQueueLimitException();
+      }
+    }
+  }
+
   /** Counts OTHER outfits only, so a duplicate request for this outfit still reports JOB_ALREADY_ACTIVE. */
-  private async assertUnderQuota(userId: string, outfitId: string): Promise<void> {
-    const active = await this.prisma.processingJob.count({
+  private async assertUnderQuota(
+    db: Prisma.TransactionClient,
+    userId: string,
+    outfitId: string,
+  ): Promise<void> {
+    const active = await db.processingJob.count({
       where: {
         userId,
         type: JOB_TYPE,
@@ -210,6 +242,7 @@ export class TryOnService {
 
   /** The partial unique index on active try-on jobs makes "one in flight per outfit" atomic. */
   private async createJob(
+    db: Prisma.TransactionClient,
     userId: string,
     outfitId: string,
     traceId: string,
@@ -217,7 +250,7 @@ export class TryOnService {
     contentHash: string,
   ): Promise<string> {
     try {
-      const job = await this.prisma.processingJob.create({
+      const job = await db.processingJob.create({
         data: {
           type: JOB_TYPE,
           status: 'QUEUED',
@@ -273,4 +306,8 @@ export class TryOnService {
       );
     }
   }
+}
+
+function isSerializationFailure(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2034';
 }
