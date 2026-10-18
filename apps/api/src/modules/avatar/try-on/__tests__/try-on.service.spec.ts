@@ -72,6 +72,7 @@ function makeDeps(
     outfit?: ReturnType<typeof outfitRow> | null;
     render?: Record<string, unknown> | null;
     activeCount?: number;
+    staleJobs?: Array<{ id: string }>;
   } = {},
 ) {
   const jobs: Array<Record<string, unknown>> = [];
@@ -86,6 +87,7 @@ function makeDeps(
     },
     tryOnRender: { findUnique: vi.fn(async (_args: unknown) => opts.render ?? null) },
     processingJob: {
+      findMany: vi.fn(async (_args: unknown) => opts.staleJobs ?? []),
       updateMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
       count: vi.fn(async (_args: unknown) => opts.activeCount ?? 0),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -100,7 +102,7 @@ function makeDeps(
   );
   Object.assign(prisma, { $transaction: transaction });
   const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
-  const queue = { enqueue: vi.fn(async () => undefined) };
+  const queue = { enqueue: vi.fn(async () => undefined), removeJob: vi.fn(async () => undefined) };
   const service = new TryOnService(
     prisma as unknown as PrismaService,
     storage as unknown as StorageService,
@@ -343,21 +345,18 @@ describe('TryOnService.request', () => {
       const { service, queue, prisma } = makeDeps();
       const boom = new Error('redis down');
       queue.enqueue.mockRejectedValueOnce(boom);
-      // 1st call: stale-job sweep (fine); 2nd call: marking the job failed (breaks)
-      prisma.processingJob.updateMany
-        .mockResolvedValueOnce({ count: 0 })
-        .mockRejectedValueOnce(new Error('db also down'));
+      // No stale jobs, so the only updateMany is the one marking the job failed (it breaks).
+      prisma.processingJob.updateMany.mockRejectedValueOnce(new Error('db also down'));
       await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
     });
   });
 
   describe('job hygiene and quota', () => {
-    it("fails the user's try-on jobs (on ANY outfit) active longer than the stale window, before counting the quota", async () => {
+    it("finds the user's overdue try-on jobs on ANY outfit before counting the quota", async () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
-      const call = prisma.processingJob.updateMany.mock.calls[0]?.[0] as unknown as {
+      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
         where: Record<string, unknown> & { queuedAt: { lt: Date } };
-        data: Record<string, unknown>;
       };
       expect(call.where).toMatchObject({
         userId: USER,
@@ -367,9 +366,34 @@ describe('TryOnService.request', () => {
       // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
       expect(call.where).not.toHaveProperty('entityId');
       expect(call.where.queuedAt.lt.getTime()).toBe(NOW.getTime() - TRY_ON_STALE_AFTER_MS);
-      expect(call.data).toMatchObject({ status: 'FAILED', errorCode: 'TIMED_OUT' });
-      const reapOrder = prisma.processingJob.updateMany.mock.invocationCallOrder[0] ?? 0;
-      expect(reapOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+      const sweepOrder = prisma.processingJob.findMany.mock.invocationCallOrder[0] ?? 0;
+      expect(sweepOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
+    });
+
+    it('fails overdue jobs (guarded to still-active rows) and drops them from the queue', async () => {
+      const { service, prisma, queue } = makeDeps({
+        staleJobs: [{ id: 'old_1' }, { id: 'old_2' }],
+      });
+      await service.request(USER, REQUEST, 't');
+      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['old_1', 'old_2'] }, status: { in: ['QUEUED', 'PROCESSING'] } },
+        data: expect.objectContaining({ status: 'FAILED', errorCode: 'TIMED_OUT' }),
+      });
+      expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_1');
+      expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_2');
+    });
+
+    it('touches neither the database nor the queue when nothing is overdue', async () => {
+      const { service, prisma, queue } = makeDeps();
+      await service.request(USER, REQUEST, 't');
+      expect(prisma.processingJob.updateMany).not.toHaveBeenCalled();
+      expect(queue.removeJob).not.toHaveBeenCalled();
+    });
+
+    it('still serves the request if removing an overdue job from the queue fails', async () => {
+      const { service, queue } = makeDeps({ staleJobs: [{ id: 'old_1' }] });
+      queue.removeJob.mockRejectedValueOnce(new Error('redis down'));
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
     });
 
     it('429s JOB_QUEUE_LIMIT at the per-user cap, counting only OTHER outfits', async () => {

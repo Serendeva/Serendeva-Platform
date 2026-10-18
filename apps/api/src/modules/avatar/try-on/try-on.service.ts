@@ -184,17 +184,26 @@ export class TryOnService {
 
   /**
    * A lost job must not keep holding quota or its outfit's single active slot. Sweeps the user's
-   * try-on jobs across ALL outfits: a job on another (or since-deleted) outfit would otherwise
-   * count against the cap forever, because only a request for that exact outfit could reap it.
+   * overdue try-on jobs across ALL outfits (a job on another, or since-deleted, outfit would
+   * otherwise count against the cap forever), fails them, and drops them from the queue so the
+   * worker does not render work nobody is waiting for.
    */
   private async failStaleJobs(userId: string): Promise<void> {
-    await this.prisma.processingJob.updateMany({
+    const stale = await this.prisma.processingJob.findMany({
       where: {
         userId,
         type: JOB_TYPE,
         status: { in: [...ACTIVE_STATUSES] },
         queuedAt: { lt: new Date(Date.now() - TRY_ON_STALE_AFTER_MS) },
       },
+      select: { id: true },
+    });
+    if (stale.length === 0) return;
+
+    const ids = stale.map((job) => job.id);
+    // Re-guard on "still active": a result may have landed between the select and this update.
+    await this.prisma.processingJob.updateMany({
+      where: { id: { in: ids }, status: { in: [...ACTIVE_STATUSES] } },
       data: {
         status: 'FAILED',
         errorCode: 'TIMED_OUT',
@@ -202,6 +211,7 @@ export class TryOnService {
         completedAt: new Date(),
       },
     });
+    await Promise.allSettled(ids.map((id) => this.queue.removeJob(QUEUE_NAMES.AVATAR, id)));
   }
 
   /**
