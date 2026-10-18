@@ -6,6 +6,8 @@ type ContractItem = AvatarRenderTryOnData['items'][number];
 interface Asset3D {
   readonly meshKey: string;
   readonly textureKey: string | null;
+  /** R2 keys are fixed per entity, so a regenerated asset keeps its key: its version must be hashed. */
+  readonly updatedAt: Date;
 }
 
 export interface TryOnOutfitItemSource {
@@ -17,9 +19,14 @@ export interface TryOnOutfitItemSource {
     readonly userId: string;
     readonly status: string;
     readonly processedImageKey: string | null;
+    /** Set each time the garment is (re)processed; the processed image key itself does not change. */
+    readonly processedAt: Date | null;
     readonly asset3D: Asset3D | null;
   } | null;
-  readonly catalogItem: { readonly asset3D: Asset3D | null } | null;
+  readonly catalogItem: {
+    readonly isActive: boolean;
+    readonly asset3D: Asset3D | null;
+  } | null;
 }
 
 export interface TryOnSource {
@@ -59,8 +66,16 @@ function sortKeys(value: unknown): unknown {
   return value;
 }
 
+interface RenderableItem {
+  readonly item: ContractItem;
+  /** Part of the content hash only (never sent to the worker): when the item's assets last changed. */
+  readonly version: { readonly outfitItemId: string; readonly stamps: readonly (string | null)[] };
+}
+
+const iso = (date: Date | null | undefined): string | null => date?.toISOString() ?? null;
+
 /** An item is renderable only if it brings an asset the worker can use and the caller may use it. */
-function toContractItem(item: TryOnOutfitItemSource, userId: string): ContractItem | null {
+function toRenderable(item: TryOnOutfitItemSource, userId: string): RenderableItem | null {
   const base = {
     outfitItemId: item.id,
     garmentId: item.garmentId,
@@ -74,22 +89,37 @@ function toContractItem(item: TryOnOutfitItemSource, userId: string): ContractIt
       return null;
     }
     return {
-      ...base,
-      processedImageKey: garment.processedImageKey,
-      meshKey: garment.asset3D?.meshKey ?? null,
-      textureKey: garment.asset3D?.textureKey ?? null,
+      item: {
+        ...base,
+        processedImageKey: garment.processedImageKey,
+        meshKey: garment.asset3D?.meshKey ?? null,
+        textureKey: garment.asset3D?.textureKey ?? null,
+      },
+      version: {
+        outfitItemId: item.id,
+        stamps: [iso(garment.processedAt), iso(garment.asset3D?.updatedAt)],
+      },
     };
   }
 
   const asset = item.catalogItem?.asset3D;
-  if (!asset) return null;
-  return { ...base, processedImageKey: null, meshKey: asset.meshKey, textureKey: asset.textureKey };
+  if (!item.catalogItem?.isActive || !asset) return null;
+  return {
+    item: {
+      ...base,
+      processedImageKey: null,
+      meshKey: asset.meshKey,
+      textureKey: asset.textureKey,
+    },
+    version: { outfitItemId: item.id, stamps: [iso(asset.updatedAt)] },
+  };
 }
 
 export function buildTryOnInput(source: TryOnSource): TryOnInput {
-  const items = source.outfit.items
-    .map((item) => toContractItem(item, source.userId))
-    .filter((item): item is ContractItem => item !== null);
+  const renderable = source.outfit.items
+    .map((item) => toRenderable(item, source.userId))
+    .filter((entry): entry is RenderableItem => entry !== null);
+  const items = renderable.map((entry) => entry.item);
 
   const data: AvatarRenderTryOnData = {
     avatarId: source.avatar.id,
@@ -103,7 +133,8 @@ export function buildTryOnInput(source: TryOnSource): TryOnInput {
     .update(
       canonicalJson({
         data,
-        avatarProcessedAt: source.avatar.processedAt?.toISOString() ?? null,
+        avatarProcessedAt: iso(source.avatar.processedAt),
+        itemVersions: renderable.map((entry) => entry.version),
       }),
     )
     .digest('hex');

@@ -392,7 +392,7 @@ Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a 
 
 **Cache (200 vs 202):** one cached render is kept per user + outfit. It is served (200) only when the avatar id, the avatar's last generation time (`processedAt`), the renderable outfit items (ids, categories, asset keys, order) and the requested `output`/`pose` all match the request — otherwise a new job is queued (202). Replacing the avatar, reprocessing a garment, adding/removing an item or asking for different options therefore never returns a stale image. A failed render never overwrites an older valid one.
 
-**Stuck jobs:** a try-on job still active after 15 minutes is failed (`TIMED_OUT`) the next time that outfit is requested, so a lost worker result cannot block an outfit.
+**Stuck jobs:** a try-on job still active after 15 minutes is failed (`TIMED_OUT`) the next time its owner requests any render (cache hits excluded), so a lost worker result can neither block an outfit nor hold a quota slot.
 
 ### `DELETE /avatar`
 Delete current avatar.

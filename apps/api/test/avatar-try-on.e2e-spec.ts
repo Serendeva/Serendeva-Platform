@@ -61,6 +61,7 @@ describe('POST /avatar/try-on (e2e)', () => {
         category: 'TOP',
         originalImageKey: `users/${userId}/garments/orig.jpg`,
         processedImageKey: `users/${userId}/garments/processed-${++seq}.webp`,
+        processedAt: new Date('2026-09-01T08:00:00.000Z'),
         ...overrides,
       },
     });
@@ -353,12 +354,12 @@ describe('POST /avatar/try-on (e2e)', () => {
       queuedJobIds.add(res.body.data.jobId as string);
     });
 
-    it('misses when a garment is reprocessed', async () => {
+    it('misses when a garment is reprocessed in place (R2 keys are fixed per garment)', async () => {
       const s = await readyScenario();
       await renderOnce(s);
       await prisma.garment.update({
         where: { id: s.garment.id },
-        data: { processedImageKey: 'users/x/garments/reprocessed.webp' },
+        data: { processedAt: new Date('2026-10-10T08:00:00.000Z') },
       });
       const res = await tryOn(s.ctx, { outfitId: s.outfit.id }).expect(202);
       queuedJobIds.add(res.body.data.jobId as string);
@@ -413,8 +414,9 @@ describe('POST /avatar/try-on (e2e)', () => {
 
       const accepted = responses.filter((r) => r.status === 202).length;
       const limited = responses.filter((r) => r.status === 429);
-      expect(accepted).toBeLessThanOrEqual(3);
-      expect(accepted + limited.length).toBe(6);
+      // Exactly the cap: none overshoot, and none are wrongly turned away by retry contention.
+      expect(accepted).toBe(3);
+      expect(limited).toHaveLength(3);
       for (const r of limited) expect(r.body.error.code).toBe('JOB_QUEUE_LIMIT');
       expect(
         await prisma.processingJob.count({
@@ -436,6 +438,42 @@ describe('POST /avatar/try-on (e2e)', () => {
       const fourth = await seedOutfit(ctx.userId, [garment.id]);
       const res = await tryOn(ctx, { outfitId: fourth.id }).expect(429);
       expect(res.body.error.code).toBe('JOB_QUEUE_LIMIT');
+    });
+
+    it('frees quota held by lost jobs on OTHER outfits, even ones that no longer exist', async () => {
+      const ctx = await newUser();
+      await seedAvatar(ctx.userId);
+      const outfits = [];
+      for (let i = 0; i < 4; i++) {
+        const garment = await seedGarment(ctx.userId);
+        outfits.push(await seedOutfit(ctx.userId, [garment.id]));
+      }
+      const [a, b, c, d] = outfits as [
+        (typeof outfits)[0],
+        (typeof outfits)[0],
+        (typeof outfits)[0],
+        (typeof outfits)[0],
+      ];
+      const jobIds: string[] = [];
+      for (const outfit of [a, b, c]) {
+        const res = await tryOn(ctx, { outfitId: outfit.id }).expect(202);
+        jobIds.push(res.body.data.jobId as string);
+      }
+      jobIds.forEach((id) => queuedJobIds.add(id));
+      await tryOn(ctx, { outfitId: d.id }).expect(429);
+
+      // The worker died: all three jobs are overdue, and one of their outfits was since deleted.
+      await prisma.processingJob.updateMany({
+        where: { id: { in: jobIds } },
+        data: { queuedAt: new Date(Date.now() - 16 * 60_000) },
+      });
+      await prisma.outfit.delete({ where: { id: c.id } });
+
+      const res = await tryOn(ctx, { outfitId: d.id }).expect(202);
+      queuedJobIds.add(res.body.data.jobId as string);
+      const reaped = await prisma.processingJob.findMany({ where: { id: { in: jobIds } } });
+      expect(reaped.map((j) => j.status)).toEqual(['FAILED', 'FAILED', 'FAILED']);
+      expect(reaped.every((j) => j.errorCode === 'TIMED_OUT')).toBe(true);
     });
 
     it('fails a job that has been stuck for over 15 minutes so the outfit can be re-rendered', async () => {
