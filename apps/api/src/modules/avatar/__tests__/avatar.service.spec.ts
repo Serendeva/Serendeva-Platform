@@ -95,6 +95,7 @@ function makePrisma() {
     processingJob: {
       create: vi.fn(async () => ({ id: 'job_1' })),
       update: vi.fn(async () => ({})),
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
   };
 }
@@ -330,6 +331,64 @@ describe('AvatarService', () => {
     ).rejects.toThrow(Prisma.PrismaClientKnownRequestError);
   });
 
+  it('keeps a previously generated avatar usable (READY, old mesh) when a regeneration attempt fails mid-sequence', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow('R2 unreachable');
+
+    // The restore targets only avatars that already have a mesh and are still mid-attempt...
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith({
+      where: { id: expect.any(String), status: 'GENERATING', meshKey: { not: null } },
+      data: { status: 'READY', errorMessage: 'Avatar generation failed. Please try again.' },
+    });
+    // ...and a first-ever attempt (no mesh) still ends FAILED.
+    expect(prisma.avatar.updateMany).toHaveBeenCalledWith({
+      where: { id: expect.any(String), status: 'GENERATING', meshKey: null },
+      data: { status: 'FAILED', errorMessage: 'Avatar generation failed. Please try again.' },
+    });
+  });
+
+  it('also fails the job row it created, so no phantom QUEUED job lingers after a rejected upload', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow('R2 unreachable');
+
+    const created = await prisma.processingJob.create.mock.results[0]?.value;
+    expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+      where: { id: created.id, status: { in: ['QUEUED', 'PROCESSING'] } },
+      data: expect.objectContaining({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' }),
+    });
+  });
+
+  it('does not touch any job when the attempt fails before a job was created', async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+    prisma.processingJob.create.mockRejectedValueOnce(new Error('db constraint'));
+
+    await expect(
+      service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        'trace_1',
+      ),
+    ).rejects.toThrow('db constraint');
+
+    expect(prisma.processingJob.updateMany).not.toHaveBeenCalled();
+  });
+
   it('marks the avatar FAILED and rethrows if upload fails mid-sequence', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
     storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
@@ -368,11 +427,11 @@ describe('AvatarService', () => {
       ),
     ).rejects.toThrow('R2 unreachable');
 
-    // The mark-FAILED attempt used updateMany (a safe no-op on the now-deleted row) and did
-    // not itself throw an unhandled error.
+    // Ending the attempt used updateMany (a safe no-op on the now-deleted row) and did not
+    // itself throw an unhandled error.
     expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'avt_1' },
+        where: { id: 'avt_1', status: 'GENERATING', meshKey: null },
         data: expect.objectContaining({ status: 'FAILED' }),
       }),
     );

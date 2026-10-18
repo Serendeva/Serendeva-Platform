@@ -166,6 +166,8 @@ Delete a garment (its stored images are removed first). `204`. Any outfit items 
 Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**.
 Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
 Returns `AvatarResponse` with `status: "GENERATING"`.
+
+**A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. The attempt's job is closed (`ATTEMPT_ABORTED`), so nothing lingers in `GET /jobs?status=active`.
 Errors: `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
 
 ### `GET /avatar` 🔒
@@ -224,7 +226,7 @@ Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Als
 ```
 - `progress` is coarse: `100` once finished, otherwise `0`.
 - `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }`. Other job types return `null`.
-- `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
+- `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
 
 ### `GET /jobs` 🔒
 The caller's jobs, newest first. Query: `status` = `active` (QUEUED + PROCESSING) | `QUEUED` | `PROCESSING` | `COMPLETED` | `FAILED` · `type` (e.g. `garment:process`, `avatar:generate`, `avatar:render-try-on`) · `page` · `pageSize`. Use `?status=active` to reconcile after reconnecting.
