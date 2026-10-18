@@ -113,6 +113,7 @@ model User {
   isVerified    Boolean   @default(false)
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
+  bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; see user module
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

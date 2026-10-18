@@ -3,6 +3,7 @@ export * from './enums';
 export * from './api';
 export * from './contracts';
 export * from './user';
+export * from './body-metrics';
 export * from './garment';
 export * from './outfit';
 export * from './avatar';
