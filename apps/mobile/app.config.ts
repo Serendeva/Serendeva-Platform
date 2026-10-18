@@ -70,6 +70,9 @@ const config: ExpoConfig = {
   extra: {
     appEnv: APP_ENV,
     apiBaseUrl: env.apiBaseUrl,
+    eas: {
+      projectId: '67cf0e89-cb3a-4adc-ba6d-a7c438d6062f',
+    },
   },
 };
 
