@@ -8,7 +8,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { BodyMetricsResponse } from '@serendeva/types';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -19,6 +19,7 @@ import { BodyDataConsentGuard } from './guards/body-data-consent.guard';
 
 /** Consumer-private: only ever the caller's own row, never exposed to vendor/B2B routes. */
 @ApiTags('users')
+@ApiBearerAuth()
 @Controller('users/me/body-metrics')
 @UseGuards(JwtAuthGuard)
 export class BodyMetricsController {

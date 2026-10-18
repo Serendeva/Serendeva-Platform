@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Put, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { BodyDataConsentResponse, UserProfileResponse } from '@serendeva/types';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -9,6 +9,7 @@ import { UpdateProfileDto } from './dto/update-profile.dto';
 import { UserService } from './user.service';
 
 @ApiTags('users')
+@ApiBearerAuth()
 @Controller('users/me')
 @UseGuards(JwtAuthGuard)
 export class UserController {

@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { BodyMetricsService } from '../body-metrics.service';
@@ -101,6 +102,19 @@ describe('BodyMetricsService', () => {
     };
     expect(call.create).toMatchObject({ source: 'manual', confidence: null });
     expect(call.update).toMatchObject({ source: 'manual', confidence: null });
+  });
+
+  it('upsert rejects a first write that carries no measurement (all nulls) and creates nothing', async () => {
+    await expect(deps.service.upsert('u1', { height: null })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(deps.prisma.bodyMetrics.upsert).not.toHaveBeenCalled();
+  });
+
+  it('upsert still lets a user clear fields once measurements exist', async () => {
+    await deps.service.upsert('u1', { height: 175 });
+    const result = await deps.service.upsert('u1', { height: null });
+    expect(result.height).toBeNull();
   });
 
   it('get throws BodyMetricsNotFoundException when no row exists', async () => {

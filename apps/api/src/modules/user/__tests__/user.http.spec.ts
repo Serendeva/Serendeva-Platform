@@ -109,13 +109,23 @@ describe('User HTTP layer', () => {
 
   it('documents all six user routes in OpenAPI', () => {
     const doc = cleanupOpenApiDoc(
-      SwaggerModule.createDocument(app, new DocumentBuilder().setTitle('test').build()),
+      SwaggerModule.createDocument(
+        app,
+        new DocumentBuilder().setTitle('test').addBearerAuth().build(),
+      ),
     );
     expect(Object.keys(doc.paths).sort()).toEqual([
       '/api/v1/users/me',
       '/api/v1/users/me/body-metrics',
       '/api/v1/users/me/consents/body-data',
     ]);
+    for (const [path, item] of Object.entries(doc.paths)) {
+      for (const operation of Object.values(item ?? {})) {
+        expect(JSON.stringify((operation as { security?: unknown }).security), path).toContain(
+          'bearer',
+        );
+      }
+    }
   });
 
   it.each([
