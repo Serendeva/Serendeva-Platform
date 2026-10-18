@@ -85,19 +85,33 @@ describe('User (e2e)', () => {
     for (const key of BODY_METRIC_KEYS) expect(res.body.data).not.toHaveProperty(key);
   });
 
-  it('PATCH updates names and skin tone but ignores role/isVerified', async () => {
-    const { token } = await registerAndLogin();
+  it('PATCH updates names and skin tone but ignores role/email/isVerified', async () => {
+    const { token, email } = await registerAndLogin();
     const res = await http()
       .patch('/api/v1/users/me')
       .set(bearer(token))
-      .send({ firstName: 'Grace', skinTone: '#aabbcc', role: 'ADMIN', isVerified: true })
+      .send({
+        firstName: 'Grace',
+        skinTone: '#aabbcc',
+        role: 'ADMIN',
+        isVerified: true,
+        email: `taken${DOMAIN}`,
+      })
       .expect(200);
     expect(res.body.data).toMatchObject({
+      email,
       firstName: 'Grace',
       skinTone: '#aabbcc',
       role: 'CONSUMER',
       isVerified: false,
     });
+  });
+
+  it('PATCH with an empty body leaves the profile unchanged', async () => {
+    const { token } = await registerAndLogin();
+    const before = await http().get('/api/v1/users/me').set(bearer(token)).expect(200);
+    const res = await http().patch('/api/v1/users/me').set(bearer(token)).send({}).expect(200);
+    expect(res.body.data).toEqual(before.body.data);
   });
 
   it('walks the consent lifecycle: blocked, granted, written, revoked, still readable and deletable', async () => {
@@ -177,8 +191,19 @@ describe('User (e2e)', () => {
       .set(bearer(token))
       .send({ granted: true })
       .expect(200);
-    for (const body of [{}, { height: -1 }, { height: '175' }, { height: 175, source: 'scan' }]) {
-      await http().put('/api/v1/users/me/body-metrics').set(bearer(token)).send(body).expect(400);
+    for (const body of [
+      {},
+      { height: -1 },
+      { height: '175' },
+      { height: 175, source: 'scan' },
+      { height: null },
+    ]) {
+      const res = await http()
+        .put('/api/v1/users/me/body-metrics')
+        .set(bearer(token))
+        .send(body)
+        .expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
     }
     await http().get('/api/v1/users/me/body-metrics').set(bearer(token)).expect(404);
   });

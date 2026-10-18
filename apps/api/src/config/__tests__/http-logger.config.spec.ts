@@ -75,4 +75,38 @@ describe('HTTP logger body-metric redaction', () => {
     expect(output).not.toContain('80.75');
     expect(output).not.toContain('9.5');
   });
+
+  it('keeps body-metric values out of real pino-http request logs', async () => {
+    const chunks: string[] = [];
+    const destination = new Writable({
+      write(chunk: Buffer, _encoding, done): void {
+        chunks.push(chunk.toString());
+        done();
+      },
+    });
+    const logger = pinoHttp({ redact: getHttpLogRedactPaths() }, destination);
+    const server = createServer((request, response) => {
+      logger(request, response);
+      request.resume();
+      request.on('end', () => response.end('ok'));
+    });
+    server.listen(0, '127.0.0.1');
+
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('test server has no TCP address');
+    await fetch(`http://127.0.0.1:${address.port}/api/v1/users/me/body-metrics`, {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ height: 175.25, waist: 80.75 }),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    server.close();
+    await once(server, 'close');
+
+    const output = chunks.join('');
+    expect(output).toContain('body-metrics');
+    expect(output).not.toContain('175.25');
+    expect(output).not.toContain('80.75');
+  });
 });

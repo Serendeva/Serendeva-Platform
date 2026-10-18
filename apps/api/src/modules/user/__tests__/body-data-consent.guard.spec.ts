@@ -1,4 +1,4 @@
-import type { ExecutionContext } from '@nestjs/common';
+import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 import {
@@ -47,5 +47,14 @@ describe('BodyDataConsentGuard', () => {
   it('throws ACCOUNT_DEACTIVATED for a deactivated user even with consent on file', async () => {
     const { guard, context } = makeGuard({ bodyDataConsentAt: new Date(), isActive: false });
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(AccountDeactivatedException);
+  });
+
+  it('throws Unauthorized (not a 500) when no authenticated user is on the request', async () => {
+    const { guard, prisma } = makeGuard({ bodyDataConsentAt: new Date() });
+    const context = {
+      switchToHttp: () => ({ getRequest: () => ({}) }),
+    } as unknown as ExecutionContext;
+    await expect(guard.canActivate(context)).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(prisma.user.findUnique).not.toHaveBeenCalled();
   });
 });
