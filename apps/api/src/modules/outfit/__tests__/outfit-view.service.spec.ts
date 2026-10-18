@@ -119,4 +119,29 @@ describe('OutfitViewService', () => {
     );
     expect(body).not.toMatch(/"(thumbnailKey|processedImageKey|previewKey|userId)"/);
   });
+
+  describe('toResponses (list)', () => {
+    it('signs each distinct key once even when many outfits share the same garment', async () => {
+      const { view, storage } = make();
+      const rows = [row({ id: 'o_1' }), row({ id: 'o_2' }), row({ id: 'o_3' })];
+      const out = await view.toResponses(rows);
+      expect(out.map((o) => o.id)).toEqual(['o_1', 'o_2', 'o_3']);
+      // 3 outfits x 1 shared garment x (thumbnail + processed image) = 2 distinct keys
+      expect(storage.getSignedUrl).toHaveBeenCalledTimes(2);
+      expect(out[2]?.items[0]?.garment?.thumbnailUrl).toBe(out[0]?.items[0]?.garment?.thumbnailUrl);
+    });
+
+    it('returns an empty list for no rows without signing anything', async () => {
+      const { view, storage } = make();
+      expect(await view.toResponses([])).toEqual([]);
+      expect(storage.getSignedUrl).not.toHaveBeenCalled();
+    });
+
+    it('does not share cached URLs between separate calls', async () => {
+      const { view, storage } = make();
+      await view.toResponses([row()]);
+      await view.toResponses([row()]);
+      expect(storage.getSignedUrl).toHaveBeenCalledTimes(4);
+    });
+  });
 });

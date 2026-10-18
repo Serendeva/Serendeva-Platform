@@ -14,6 +14,12 @@ describe('createOutfitSchema', () => {
     ).toMatchObject({ name: 'Date night', occasion });
   });
 
+  it('still accepts non-Latin and emoji names', () => {
+    expect(
+      createOutfitSchema.safeParse({ garmentIds: ['g_1'], name: 'සවස් ඇඳුම 👗' }).success,
+    ).toBe(true);
+  });
+
   it('accepts exactly the maximum number of items', () => {
     const ids = Array.from({ length: OUTFIT_MAX_ITEMS }, (_, i) => `g_${i}`);
     expect(createOutfitSchema.safeParse({ garmentIds: ids }).success).toBe(true);
@@ -32,6 +38,9 @@ describe('createOutfitSchema', () => {
     ['a non-string garment id', { garmentIds: [42] }],
     ['a blank name', { garmentIds: ['g_1'], name: '   ' }],
     ['an 81-character name', { garmentIds: ['g_1'], name: 'x'.repeat(81) }],
+    ['a zero-width-only name', { garmentIds: ['g_1'], name: '\u200B\u200B' }],
+    ['a control-character-only name', { garmentIds: ['g_1'], name: '\u0007\u0008' }],
+    ['a BOM-only name', { garmentIds: ['g_1'], name: '\uFEFF' }],
     ['an unknown occasion', { garmentIds: ['g_1'], occasion: 'PICNIC' }],
     ['a client-chosen source', { garmentIds: ['g_1'], source: 'VENDOR' }],
     ['a client-chosen owner', { garmentIds: ['g_1'], userId: 'u_2' }],

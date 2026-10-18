@@ -34,15 +34,27 @@ export interface OutfitRow {
   }[];
 }
 
+type Signer = (key: string | null) => Promise<string | null>;
+
 /** Shapes outfit rows for clients, minting signed R2 URLs at read time (DATABASE_SCHEMA.md §3.6). */
 @Injectable()
 export class OutfitViewService {
   constructor(private readonly storage: StorageService) {}
 
-  async toResponse(row: OutfitRow): Promise<OutfitResponse> {
+  toResponse(row: OutfitRow): Promise<OutfitResponse> {
+    return this.shape(row, this.signer());
+  }
+
+  /** For lists: one signer per call, so a garment worn in many outfits is signed once. */
+  async toResponses(rows: readonly OutfitRow[]): Promise<OutfitResponse[]> {
+    const sign = this.signer();
+    return Promise.all(rows.map((row) => this.shape(row, sign)));
+  }
+
+  private async shape(row: OutfitRow, sign: Signer): Promise<OutfitResponse> {
     const [previewUrl, items] = await Promise.all([
-      this.sign(row.previewKey),
-      Promise.all(row.items.map((item) => this.toItem(item))),
+      sign(row.previewKey),
+      Promise.all(row.items.map((item) => this.toItem(item, sign))),
     ]);
     return {
       id: row.id,
@@ -58,7 +70,10 @@ export class OutfitViewService {
     };
   }
 
-  private async toItem(item: OutfitRow['items'][number]): Promise<OutfitItemResponse> {
+  private async toItem(
+    item: OutfitRow['items'][number],
+    sign: Signer,
+  ): Promise<OutfitItemResponse> {
     const { garment } = item;
     if (!garment) {
       return {
@@ -69,8 +84,8 @@ export class OutfitViewService {
       };
     }
     const [thumbnailUrl, processedImageUrl] = await Promise.all([
-      this.sign(garment.thumbnailKey),
-      this.sign(garment.processedImageKey),
+      sign(garment.thumbnailKey),
+      sign(garment.processedImageKey),
     ]);
     return {
       id: item.id,
@@ -86,7 +101,17 @@ export class OutfitViewService {
     };
   }
 
-  private sign(key: string | null): Promise<string | null> {
-    return key ? this.storage.getSignedUrl(key) : Promise.resolve(null);
+  /** Memoises by key (as promises, so concurrent requests for one key share one signing call). */
+  private signer(): Signer {
+    const cache = new Map<string, Promise<string>>();
+    return (key) => {
+      if (!key) return Promise.resolve(null);
+      let signed = cache.get(key);
+      if (!signed) {
+        signed = this.storage.getSignedUrl(key);
+        cache.set(key, signed);
+      }
+      return signed;
+    };
   }
 }

@@ -8,6 +8,7 @@ import {
   type OutfitResponse,
   type PaginationMeta,
 } from '@serendeva/types';
+import { isForeignKeyViolation } from '../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { GarmentNotFoundException } from '../wardrobe/exceptions/wardrobe.exceptions';
@@ -85,7 +86,7 @@ export class OutfitService {
       return this.view.toResponse(row);
     } catch (err) {
       // A garment deleted between the ownership check and the insert.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+      if (isForeignKeyViolation(err)) {
         throw new GarmentNotFoundException();
       }
       throw err;
@@ -119,7 +120,7 @@ export class OutfitService {
       }),
       this.prisma.outfit.count({ where }),
     ]);
-    const items = await Promise.all(rows.map((row) => this.view.toResponse(row)));
+    const items = await this.view.toResponses(rows);
     return { items, meta: buildPaginationMeta(query.page, query.pageSize, total) };
   }
 

@@ -33,7 +33,10 @@ function makeDeps(opts: { garments?: unknown[]; outfitCount?: number; found?: bo
     },
   };
   const storage = { deletePrefix: vi.fn(async (_prefix: string) => undefined) };
-  const view = { toResponse: vi.fn(async (r: OutfitRow) => ({ id: r.id })) };
+  const view = {
+    toResponse: vi.fn(async (r: OutfitRow) => ({ id: r.id })),
+    toResponses: vi.fn(async (rows: OutfitRow[]) => rows.map((r) => ({ id: r.id }))),
+  };
   const service = new OutfitService(
     prisma as unknown as PrismaService,
     storage as unknown as StorageService,
@@ -128,6 +131,19 @@ describe('OutfitService.create', () => {
     const { service, prisma } = makeDeps({ garments: [garment('g_1')] });
     prisma.outfit.create.mockRejectedValueOnce(
       new Prisma.PrismaClientKnownRequestError('fk', { code: 'P2003', clientVersion: 'test' }),
+    );
+    await expect(service.create(USER, { garmentIds: ['g_1'] })).rejects.toBeInstanceOf(
+      GarmentNotFoundException,
+    );
+  });
+
+  it('also maps the raw driver-adapter foreign-key form to GARMENT_NOT_FOUND', async () => {
+    const { service, prisma } = makeDeps({ garments: [garment('g_1')] });
+    prisma.outfit.create.mockRejectedValueOnce(
+      Object.assign(new Error('fk'), {
+        name: 'DriverAdapterError',
+        cause: { kind: 'ForeignKeyConstraintViolation', originalCode: '23503' },
+      }),
     );
     await expect(service.create(USER, { garmentIds: ['g_1'] })).rejects.toBeInstanceOf(
       GarmentNotFoundException,
