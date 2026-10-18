@@ -9,6 +9,7 @@ import {
   type TryOnQueuedResponse,
   type TryOnRenderResponse,
 } from '@serendeva/types';
+import { ConcurrentRequestsException } from '../../../common/exceptions/concurrent-requests.exception';
 import { JobAlreadyActiveException } from '../../../common/exceptions/job-already-active.exception';
 import { JobQueueLimitException } from '../../../common/exceptions/job-queue-limit.exception';
 import { isSerializationFailure } from '../../../infrastructure/database/prisma-errors';
@@ -21,7 +22,8 @@ import {
   TRY_ON_CLAIM_BACKOFF_MS,
   TRY_ON_ESTIMATED_SECONDS,
   TRY_ON_MAX_ACTIVE_PER_USER,
-  TRY_ON_STALE_AFTER_MS,
+  TRY_ON_STALE_PROCESSING_MS,
+  TRY_ON_STALE_QUEUED_MS,
 } from '../avatar.config';
 import { AvatarNotFoundException } from '../exceptions/avatar.exceptions';
 import { AvatarNotReadyException, OutfitNotReadyException } from '../exceptions/try-on.exceptions';
@@ -105,7 +107,7 @@ export class TryOnService {
     });
     if (data.items.length === 0) throw new OutfitNotReadyException();
 
-    const cached = await this.findFreshRender(userId, outfit.id, avatar.id, contentHash);
+    const cached = await this.findFreshRender(userId, outfit.id, avatar.id, contentHash, request);
     if (cached) return { kind: 'cached', body: await this.toRenderResponse(cached) };
 
     await this.failStaleJobs(userId);
@@ -141,15 +143,17 @@ export class TryOnService {
     return outfit;
   }
 
-  /** A render is reusable only for the same avatar version, outfit content and options. */
+  /** One row per option set; reusable only for the same avatar version and outfit content. */
   private async findFreshRender(
     userId: string,
     outfitId: string,
     avatarId: string,
     contentHash: string,
+    options: Pick<AvatarTryOnRequest, 'output' | 'pose'>,
   ): Promise<CachedRender | null> {
+    const { output, pose } = options;
     const render = await this.prisma.tryOnRender.findUnique({
-      where: { userId_outfitId: { userId, outfitId } },
+      where: { userId_outfitId_output_pose: { userId, outfitId, output, pose } },
       select: {
         avatarId: true,
         outfitId: true,
@@ -184,17 +188,23 @@ export class TryOnService {
 
   /**
    * A lost job must not keep holding quota or its outfit's single active slot. Sweeps the user's
-   * try-on jobs across ALL outfits: a job on another (or since-deleted) outfit would otherwise
-   * count against the cap forever, because only a request for that exact outfit could reap it.
+   * overdue try-on jobs across ALL outfits (a job on another, or since-deleted, outfit would
+   * otherwise count against the cap forever), fails them, and drops them from the queue so the
+   * worker does not render work nobody is waiting for.
    */
   private async failStaleJobs(userId: string): Promise<void> {
+    const overdue = this.overdueCondition();
+    const stale = await this.prisma.processingJob.findMany({
+      where: { userId, type: JOB_TYPE, ...overdue },
+      select: { id: true },
+    });
+    if (stale.length === 0) return;
+
+    const ids = stale.map((job) => job.id);
+    // Re-check the FULL overdue condition (not just "still active"): a job that started between
+    // the select and this update is no longer overdue and must not be failed.
     await this.prisma.processingJob.updateMany({
-      where: {
-        userId,
-        type: JOB_TYPE,
-        status: { in: [...ACTIVE_STATUSES] },
-        queuedAt: { lt: new Date(Date.now() - TRY_ON_STALE_AFTER_MS) },
-      },
+      where: { id: { in: ids }, userId, type: JOB_TYPE, ...overdue },
       data: {
         status: 'FAILED',
         errorCode: 'TIMED_OUT',
@@ -202,13 +212,31 @@ export class TryOnService {
         completedAt: new Date(),
       },
     });
+    await Promise.allSettled(ids.map((id) => this.queue.removeJob(QUEUE_NAMES.AVATAR, id)));
+  }
+
+  /** "Presumed lost": running too long, or never observed starting and queued far too long. */
+  private overdueCondition(): Pick<Prisma.ProcessingJobWhereInput, 'OR'> {
+    const now = Date.now();
+    const processingCutoff = new Date(now - TRY_ON_STALE_PROCESSING_MS);
+    const queuedCutoff = new Date(now - TRY_ON_STALE_QUEUED_MS);
+    return {
+      OR: [
+        // running too long, counted from the BullMQ `active` event
+        { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
+        // never observed starting (event missed): fall back to a generous queue-age bound
+        { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
+        // waiting far longer than any healthy backlog
+        { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
+      ],
+    };
   }
 
   /**
    * Quota check + job insert as one Serializable transaction, so concurrent requests for different
    * outfits cannot both pass the count and overshoot the cap. Postgres aborts one side with a
    * serialization failure; it is retried after a short jittered pause, and on persistent contention the caller is told
-   * to back off (429) rather than being let through.
+   * to retry shortly (503) rather than being let through.
    */
   private async claimJob(
     userId: string,
@@ -228,7 +256,7 @@ export class TryOnService {
         );
       } catch (err) {
         if (!isSerializationFailure(err)) throw err;
-        if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new JobQueueLimitException();
+        if (attempt >= TRY_ON_CLAIM_ATTEMPTS) throw new ConcurrentRequestsException();
         await sleep(Math.random() * TRY_ON_CLAIM_BACKOFF_MS * attempt);
       }
     }
@@ -301,7 +329,7 @@ export class TryOnService {
   private async markEnqueueFailed(jobId: string): Promise<void> {
     try {
       await this.prisma.processingJob.updateMany({
-        where: { id: jobId, status: 'QUEUED' },
+        where: { id: jobId, status: { in: [...ACTIVE_STATUSES] } },
         data: {
           status: 'FAILED',
           errorCode: 'ENQUEUE_FAILED',
