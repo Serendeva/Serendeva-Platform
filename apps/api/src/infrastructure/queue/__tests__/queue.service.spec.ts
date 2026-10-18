@@ -1,3 +1,4 @@
+import type { Logger } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const queueInstances: Array<{
@@ -60,6 +61,25 @@ describe('QueueService.removeJob', () => {
       }),
     });
     await expect(service.removeJob('avatar', 'job_1')).resolves.toBeUndefined();
+  });
+
+  it('warns about unexpected failures but stays quiet about a merely locked job', async () => {
+    const service = makeService();
+    await service.enqueue('avatar', 'avatar:generate', 'seed', 't', 'u', {});
+    const warn = vi
+      .spyOn((service as unknown as { logger: Logger }).logger, 'warn')
+      .mockImplementation(() => undefined);
+    queueInstances[0]?.getJob.mockResolvedValue({
+      remove: vi.fn(async () => {
+        throw new Error('Could not remove job job_1 as it is locked by another worker');
+      }),
+    });
+    await service.removeJob('avatar', 'job_1');
+    expect(warn).not.toHaveBeenCalled();
+
+    queueInstances[0]?.getJob.mockRejectedValue(new Error('connection lost'));
+    await service.removeJob('avatar', 'job_2');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('job_2'));
   });
 
   it('swallows a queue lookup failure (Redis blip) so cleanup never fails a request', async () => {

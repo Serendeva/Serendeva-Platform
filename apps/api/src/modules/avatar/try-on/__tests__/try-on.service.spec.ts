@@ -351,7 +351,7 @@ describe('TryOnService.request', () => {
       queue.enqueue.mockRejectedValueOnce(boom);
       await expect(service.request(USER, REQUEST, 't')).rejects.toBe(boom);
       expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
-        where: { id: 'job_1', status: 'QUEUED' },
+        where: { id: 'job_1', status: { in: ['QUEUED', 'PROCESSING'] } },
         data: expect.objectContaining({ status: 'FAILED', errorCode: 'ENQUEUE_FAILED' }),
       });
     });
@@ -399,13 +399,24 @@ describe('TryOnService.request', () => {
       expect(TRY_ON_STALE_QUEUED_MS).toBeGreaterThan(TRY_ON_STALE_PROCESSING_MS);
     });
 
-    it('fails overdue jobs (guarded to still-active rows) and drops them from the queue', async () => {
+    it('fails overdue jobs re-checking the FULL overdue predicate, then drops them from the queue', async () => {
       const { service, prisma, queue } = makeDeps({
         staleJobs: [{ id: 'old_1' }, { id: 'old_2' }],
       });
       await service.request(USER, REQUEST, 't');
+      const findWhere = (
+        prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+          where: { OR: unknown[] };
+        }
+      ).where;
+      // A job that started between the select and the update must not be failed as "queued too long".
       expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
-        where: { id: { in: ['old_1', 'old_2'] }, status: { in: ['QUEUED', 'PROCESSING'] } },
+        where: {
+          id: { in: ['old_1', 'old_2'] },
+          userId: USER,
+          type: 'avatar:render-try-on',
+          OR: findWhere.OR,
+        },
         data: expect.objectContaining({ status: 'FAILED', errorCode: 'TIMED_OUT' }),
       });
       expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_1');

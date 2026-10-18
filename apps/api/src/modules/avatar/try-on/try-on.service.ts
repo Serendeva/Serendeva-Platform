@@ -193,30 +193,18 @@ export class TryOnService {
    * worker does not render work nobody is waiting for.
    */
   private async failStaleJobs(userId: string): Promise<void> {
-    const now = Date.now();
-    const processingCutoff = new Date(now - TRY_ON_STALE_PROCESSING_MS);
-    const queuedCutoff = new Date(now - TRY_ON_STALE_QUEUED_MS);
+    const overdue = this.overdueCondition();
     const stale = await this.prisma.processingJob.findMany({
-      where: {
-        userId,
-        type: JOB_TYPE,
-        OR: [
-          // running too long, counted from the BullMQ `active` event
-          { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
-          // never observed starting (event missed): fall back to a generous queue-age bound
-          { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
-          // waiting far longer than any healthy backlog
-          { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
-        ],
-      },
+      where: { userId, type: JOB_TYPE, ...overdue },
       select: { id: true },
     });
     if (stale.length === 0) return;
 
     const ids = stale.map((job) => job.id);
-    // Re-guard on "still active": a result may have landed between the select and this update.
+    // Re-check the FULL overdue condition (not just "still active"): a job that started between
+    // the select and this update is no longer overdue and must not be failed.
     await this.prisma.processingJob.updateMany({
-      where: { id: { in: ids }, status: { in: [...ACTIVE_STATUSES] } },
+      where: { id: { in: ids }, userId, type: JOB_TYPE, ...overdue },
       data: {
         status: 'FAILED',
         errorCode: 'TIMED_OUT',
@@ -225,6 +213,23 @@ export class TryOnService {
       },
     });
     await Promise.allSettled(ids.map((id) => this.queue.removeJob(QUEUE_NAMES.AVATAR, id)));
+  }
+
+  /** "Presumed lost": running too long, or never observed starting and queued far too long. */
+  private overdueCondition(): Pick<Prisma.ProcessingJobWhereInput, 'OR'> {
+    const now = Date.now();
+    const processingCutoff = new Date(now - TRY_ON_STALE_PROCESSING_MS);
+    const queuedCutoff = new Date(now - TRY_ON_STALE_QUEUED_MS);
+    return {
+      OR: [
+        // running too long, counted from the BullMQ `active` event
+        { status: 'PROCESSING', startedAt: { lt: processingCutoff } },
+        // never observed starting (event missed): fall back to a generous queue-age bound
+        { status: 'PROCESSING', startedAt: null, queuedAt: { lt: queuedCutoff } },
+        // waiting far longer than any healthy backlog
+        { status: 'QUEUED', queuedAt: { lt: queuedCutoff } },
+      ],
+    };
   }
 
   /**
@@ -324,7 +329,7 @@ export class TryOnService {
   private async markEnqueueFailed(jobId: string): Promise<void> {
     try {
       await this.prisma.processingJob.updateMany({
-        where: { id: jobId, status: 'QUEUED' },
+        where: { id: jobId, status: { in: [...ACTIVE_STATUSES] } },
         data: {
           status: 'FAILED',
           errorCode: 'ENQUEUE_FAILED',
