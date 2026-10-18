@@ -52,7 +52,7 @@
 2. **Critical path = Dimath / Malan / Chamath.** Umaya/Dilma hold leaf work.
 3. **Fallback owners:** `outfit` → Dimath, `vendor` → Dimath, `notification` → mobile polling `GET /jobs/:id`. Automatic takeover at Gate 1 if no open PR.
 4. **Visible pace:** one SEV issue per task with a date; no PR activity for 3 working days → Dimath pings; `PROGRESS.md` ticked per PR.
-5. **Small PRs** (≤ 400 lines), merged continuously; no big-bang branches.
+5. **Reviewable PRs** (≤ 1000 lines), merged continuously; no big-bang branches.
 
 ## 6. Cut lines (apply at Gates, in order)
 
@@ -70,7 +70,7 @@ Chamath has the Mac (Xcode signing); Dimath's iPhone is the test device. No paid
 
 ## 8. Operational notes
 
-- Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 400 changed lines (`REPOSITORY_MANAGEMENT.md`).
+- Branch per task: `feature/SEV-<n>-<short-summary>` off `develop`. PRs ≤ 1000 changed lines (`REPOSITORY_MANAGEMENT.md`).
 - Body metrics/photos are consumer-private — never exposed to vendor/B2B endpoints, never logged. Applies to `user`, `size`, `analytics`, `wardrobe`, `avatar`.
 - Callback handlers stay idempotent (terminal job states immutable). Pair Dimath + Umaya before her `outfit` job consumer.
 - Dilma's `vendor`/`analytics` are her first backend modules — pair with Dimath in W1–2 on controller→service→repository, Swagger, guards.

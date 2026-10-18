@@ -94,7 +94,7 @@ Follow **Conventional Commits** exactly as defined in [`CODE_STANDARDS.md`](./CO
 |---|---|
 | **Title** | Conventional-commit format (becomes the squash commit) |
 | **Description** | `.github/PULL_REQUEST_TEMPLATE.md`: **What / Why / How**, screenshots/clips for UI, and **contract impact** (does this change a job payload? see §6) |
-| **Size** | ≤ 400 changed lines; split larger work |
+| **Size** | ≤ 1000 changed lines (excluding lockfiles and generated files); split larger work along task boundaries so each PR stays reviewable |
 | **Linked issue** | `Closes #NNN` — every PR traces to an issue |
 | **Checks** | All CI green (lint, type-check, test, build, contract-check) |
 | **Reviews** | ≥ 1 approval, incl. required Code Owner |

@@ -15,4 +15,4 @@
 - [ ] `pnpm lint && pnpm typecheck && pnpm test` pass
 - [ ] New endpoints have Swagger + guards + rate limits where needed
 - [ ] No consumer-private data (body metrics/photos) exposed or logged
-- [ ] PR is ≤ 400 changed lines
+- [ ] PR is ≤ 1000 changed lines (excluding lockfiles and generated files)
