@@ -19,6 +19,8 @@ export interface OutfitRow {
   readonly isSaved: boolean;
   readonly isGenerated: boolean;
   readonly previewKey: string | null;
+  readonly reasoning?: string | null;
+  readonly modelVersion?: string | null;
   readonly createdAt: Date;
   readonly items: readonly {
     readonly id: string;
@@ -66,6 +68,8 @@ export class OutfitViewService {
       isGenerated: row.isGenerated,
       previewUrl,
       createdAt: row.createdAt.toISOString(),
+      reasoning: row.reasoning ?? null,
+      modelVersion: row.modelVersion ?? null,
       items,
     };
   }

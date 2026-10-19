@@ -31,6 +31,8 @@ const OUTFIT_SELECT = {
   isSaved: true,
   isGenerated: true,
   previewKey: true,
+  reasoning: true,
+  modelVersion: true,
   createdAt: true,
   items: {
     // Deterministic order: the try-on content hash and the worker payload depend on it.
