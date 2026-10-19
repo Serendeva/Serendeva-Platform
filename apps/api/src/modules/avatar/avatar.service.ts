@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type Avatar, type BodyMetrics } from '@serendeva/database';
 import {
   CONTRACT_VERSION,
@@ -8,6 +8,7 @@ import {
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
+import { ATTEMPT_FAILED_MESSAGE, settleFailedAttempt } from './avatar-attempt';
 import { QueueService } from '../../infrastructure/queue/queue.service';
 import {
   AvatarGenerationInProgressException,
@@ -21,6 +22,8 @@ interface AvatarPhotos {
 
 @Injectable()
 export class AvatarService {
+  private readonly logger = new Logger(AvatarService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -49,6 +52,7 @@ export class AvatarService {
     // non-GENERATING status and both proceed to enqueue. claimGenerating replaces that
     // with a single atomic conditional write, closing the race.
     const avatar = await this.claimGenerating(userId);
+    let jobId: string | null = null;
 
     try {
       // Created before any upload -- the transient body-photo R2 key scheme is keyed by
@@ -70,6 +74,7 @@ export class AvatarService {
           entityType: 'avatar',
         },
       });
+      jobId = job.id;
 
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -118,22 +123,68 @@ export class AvatarService {
 
       return updated;
     } catch (err) {
-      // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, mark FAILED so the row is
-      // visible/retryable rather than stuck at GENERATING forever.
-      // updateMany, not update: the Avatar row may have been deleted mid-flight (e.g. a
-      // concurrent DELETE /avatar racing this request) -- same updateMany-not-update
-      // reasoning as AvatarResultHandler's P2025 fix. update() on a nonexistent row throws
-      // Prisma's P2025, which would mask the original `err` below. updateMany matching zero
-      // rows is a harmless no-op.
-      await this.prisma.avatar.updateMany({
-        where: { id: avatar.id },
-        data: {
-          status: 'FAILED',
-          errorMessage: 'Avatar generation failed. Please try again.',
-        },
-      });
+      // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, end the attempt so the row is
+      // never stuck at GENERATING (the sole concurrency guard: stuck = locked out of regenerating).
+      await this.abandonAttempt(userId, avatar.id, jobId);
       throw err;
     }
+  }
+
+  /**
+   * Undoes a failed attempt. Every step is best effort and independent: a cleanup failure must
+   * neither mask the original error (the caller rethrows it) nor stop the remaining steps.
+   *
+   * - The avatar returns to READY with its old model if it had one, else FAILED (settleFailedAttempt).
+   * - The job row created before the upload is closed (otherwise it sits QUEUED forever in
+   *   `GET /jobs?status=active`) and pulled from the queue in case enqueue reached Redis before
+   *   it threw, so the worker never runs a job nobody is waiting for.
+   * - Body photos already uploaded are deleted now rather than at the 24 h lifecycle sweep.
+   */
+  private async abandonAttempt(
+    userId: string,
+    avatarId: string,
+    jobId: string | null,
+  ): Promise<void> {
+    const steps: [string, () => Promise<unknown>][] = [
+      [
+        'settle avatar',
+        () =>
+          settleFailedAttempt(this.prisma, {
+            avatarId,
+            message: ATTEMPT_FAILED_MESSAGE,
+            ...(jobId ? { jobId } : {}),
+          }),
+      ],
+    ];
+    if (jobId) {
+      steps.push(
+        ['close job', () => this.abortJob(jobId)],
+        ['remove queued job', () => this.queue.removeJob(QUEUE_NAMES.AVATAR, jobId)],
+        [
+          'delete body photos',
+          () => this.storage.deletePrefix(`tmp/body-photos/${userId}/${jobId}/`),
+        ],
+      );
+    }
+    for (const [name, run] of steps) {
+      try {
+        await run();
+      } catch (cleanupErr) {
+        this.logger.error(`Avatar attempt cleanup step "${name}" failed: ${String(cleanupErr)}`);
+      }
+    }
+  }
+
+  private async abortJob(jobId: string): Promise<void> {
+    await this.prisma.processingJob.updateMany({
+      where: { id: jobId, status: { in: ['QUEUED', 'PROCESSING'] } },
+      data: {
+        status: 'FAILED',
+        errorCode: 'ATTEMPT_ABORTED',
+        errorMessage: ATTEMPT_FAILED_MESSAGE,
+        completedAt: new Date(),
+      },
+    });
   }
 
   async getAvatar(userId: string): Promise<Avatar> {
@@ -171,7 +222,9 @@ export class AvatarService {
   private async claimGenerating(userId: string): Promise<Avatar> {
     const { count } = await this.prisma.avatar.updateMany({
       where: { userId, status: { not: 'GENERATING' } },
-      data: { status: 'GENERATING', errorMessage: null },
+      // jobId cleared: the new attempt records its own once its job exists, and until then a
+      // failure from the previous attempt's job must not be mistaken for this one's.
+      data: { status: 'GENERATING', errorMessage: null, jobId: null },
     });
     if (count === 1) {
       // findUnique, not findUniqueOrThrow: the row can vanish in the sub-millisecond window

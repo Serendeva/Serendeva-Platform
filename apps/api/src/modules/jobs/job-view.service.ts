@@ -34,6 +34,7 @@ const PLATFORM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   WORKER_FAILED: 'Processing failed. Please try again.',
   TIMED_OUT: 'The job took too long and was cancelled. Please try again.',
   ENQUEUE_FAILED: 'The job could not be started. Please try again.',
+  ATTEMPT_ABORTED: 'The request could not be completed. Please try again.',
 };
 const GENERIC_FAILURE = 'Processing failed. Please try again.';
 const MAX_ERROR_MESSAGE_LENGTH = 300;

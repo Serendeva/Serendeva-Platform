@@ -332,4 +332,127 @@ describe('Avatar (e2e)', () => {
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
   });
+
+  describe('a failed attempt does not destroy the avatar the user already has', () => {
+    async function seedReadyAvatar(email: string) {
+      const accessToken = await registerAndLogin(app, email);
+      const { id: userId } = await prisma.user.findUniqueOrThrow({
+        where: { email },
+        select: { id: true },
+      });
+      const avatar = await prisma.avatar.create({
+        data: {
+          userId,
+          status: 'READY',
+          meshKey: `users/${userId}/avatar/old/model.glb`,
+          thumbnailKey: `users/${userId}/avatar/old/thumb.webp`,
+          polyCount: 15000,
+          processedAt: new Date('2026-10-01T10:00:00.000Z'),
+        },
+      });
+      return { accessToken, userId, avatar };
+    }
+
+    it('keeps the old avatar READY and leaves no phantom job when a regeneration photo is rejected', async () => {
+      const { accessToken, userId, avatar } = await seedReadyAvatar(
+        'keep-bad-photo@e2e-avatar.test',
+      );
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
+        .expect(400);
+      expect(res.body.error.code).toBe('FILE_INVALID_TYPE');
+
+      const after = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(after.body.data.status).toBe('READY');
+      expect(after.body.data.meshUrl).toContain('old/model.glb');
+      const row = await prisma.avatar.findUniqueOrThrow({ where: { id: avatar.id } });
+      expect(row.errorMessage).toEqual(expect.any(String));
+
+      const active = await request(app.getHttpServer())
+        .get('/api/v1/jobs?status=active')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(active.body.data).toEqual([]);
+      const aborted = await prisma.processingJob.findFirstOrThrow({
+        where: { userId, type: 'avatar:generate' },
+      });
+      expect(aborted).toMatchObject({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' });
+
+      // ...and the user can simply try again.
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(202);
+    });
+
+    it('marks a first-ever attempt FAILED when its photo is rejected (nothing to fall back to)', async () => {
+      const accessToken = await registerAndLogin(app, 'first-bad-photo@e2e-avatar.test');
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
+        .expect(400);
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(res.body.data.status).toBe('FAILED');
+      expect(res.body.data.meshUrl).toBeNull();
+    });
+
+    it('keeps the old avatar READY when the worker reports the regeneration failed', async () => {
+      const { accessToken, avatar } = await seedReadyAvatar('keep-worker-fail@e2e-avatar.test');
+      const created = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(202);
+      expect(created.body.data.status).toBe('GENERATING');
+      const job = await prisma.processingJob.findFirstOrThrow({
+        where: { entityId: avatar.id, type: 'avatar:generate' },
+      });
+
+      const rawBody = JSON.stringify({
+        contractVersion: '1.1.0',
+        jobId: job.id,
+        type: 'avatar:generate',
+        status: 'FAILED',
+        entityId: avatar.id,
+        result: null,
+        error: {
+          code: 'LANDMARKS_NOT_FOUND',
+          message: 'We could not see your whole body.',
+          retryable: false,
+        },
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        workerVersion: 'e2e',
+      });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      await request(app.getHttpServer())
+        .post(`/internal/jobs/${job.id}/callback`)
+        .set('Content-Type', 'application/json')
+        .set('X-Serendeva-Timestamp', timestamp)
+        .set('X-Serendeva-Signature', signCallback(timestamp, rawBody))
+        .send(rawBody)
+        .expect(200);
+
+      const after = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(after.body.data.status).toBe('READY');
+      expect(after.body.data.meshUrl).toContain('old/model.glb');
+      expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
+        'FAILED',
+      );
+    });
+  });
 });

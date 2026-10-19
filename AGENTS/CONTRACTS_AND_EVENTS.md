@@ -151,6 +151,8 @@ const DEFAULT_JOB_OPTIONS = {
   "polyCount": 15000, "fileSizeBytes": 2400000, "photosDeleted": true }
 ```
 
+**Worker write ordering (regeneration safety):** `meshKey` / `thumbnailKey` are the same keys for every attempt of the same avatar, and a user's *previous* avatar stays in use if an attempt fails. The worker must therefore write the final `model.glb` / `thumb.webp` **only as its last step, after which nothing can fail** (build and verify in a job-scoped scratch location first). If a worker does overwrite them and then fails, the API cannot know; it conservatively invalidates cached try-on renders when it restores the previous avatar.
+
 ### 3.6 `avatar:render-try-on`
 
 ```jsonc
