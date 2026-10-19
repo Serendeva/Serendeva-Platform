@@ -234,7 +234,7 @@ Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Als
   "queuedAt": "<ISO>", "startedAt": "<ISO>" | null, "completedAt": "<ISO>" | null }
 ```
 - `progress` is coarse: `100` once finished, otherwise `0`.
-- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }`. Other job types return `null`.
+- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` · `outfit:recommend` → `{ outfitIds }` (ids of the stored suggestions; possibly empty). Other job types return `null`.
 - `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
 
 ### `GET /jobs` 🔒
@@ -255,7 +255,7 @@ Not an HTTP route. Full contract: `AGENTS/CONTRACTS_AND_EVENTS.md` §5.
 | `job:completed` | `{ jobId, type, entityId, result }` — `result` is the same safe projection as `JobResponse.result` |
 | `job:failed` | `{ jobId, type, entityId, error: { code, message } }` — same sanitized `error` as `JobResponse.error` |
 
-`job:progress`, `outfit:suggested` and `notification` payloads are defined but nothing emits them yet.
+`outfit:suggested` — `{ outfitIds, requestType }` — is also pushed (right after `job:completed`) when a daily suggestions run stored at least one outfit; then call `GET /outfits/suggestions/daily`. `job:progress` and `notification` payloads are defined but nothing emits them yet.
 
 **Constraints**
 - Events go only to the owning user's sockets; at most **5 sockets per user**. A 6th drops the oldest, which first receives `connection:evicted` (no payload) — **do not auto-reconnect** after that event, or the user's tabs will evict each other in a loop.
@@ -381,4 +381,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress`, `outfit:suggested` and `notification` events (only `job:completed` / `job:failed` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · outfit recommendations (`GET /outfits/suggestions/daily`, `POST /outfits/suggestions/event`, `POST /outfits/:id/save`, `POST /outfits/:id/wear`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · `POST /outfits/:id/save` and `POST /outfits/:id/wear` · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

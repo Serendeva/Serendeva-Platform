@@ -304,7 +304,7 @@ Implemented in `apps/api/src/modules/notification/realtime/`. Payload schemas li
 | `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED, including a try-on job failed by the stale-job reaper (`TIMED_OUT`) | **Live** |
 | `connection:evicted` | *(no payload)* | Sent only to the socket being dropped because its user opened a 6th; **do not auto-reconnect** | **Live** (connection-level signal, not a user event; not in `WS_EVENTS` or the versioned job contract) |
 | `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress | Schema only — worker progress is not persisted, nothing emits it |
-| `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted | Schema only — no producer yet |
+| `outfit:suggested` | `{ outfitIds: string[], requestType }` | A daily recommendation run completed with at least one stored outfit (sent right after `job:completed`; `requestType: 'DAILY'`) | **Live** for daily suggestions; `EVENT` runs come with event suggestions |
 | `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications | Schema only — no producer yet |
 
 The `result` / `error` in `job:completed` / `job:failed` are the same **client-safe projection** `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys. Platform failures carry a generic message, not internal error text. API-side aborts that the caller already saw as an HTTP error (e.g. an enqueue failure) emit nothing.
