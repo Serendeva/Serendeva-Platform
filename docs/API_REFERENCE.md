@@ -36,7 +36,7 @@
 
 **Files are never returned as keys.** Image/model fields in responses are **signed URLs** (time-limited), minted at read time. Raw storage keys, `userId`, payloads and internal job fields are never returned.
 
-**Async work:** heavy operations (garment processing, avatar generation, try-on rendering) return `202` with a handle, and finish later. Track them with `GET /jobs/:jobId` / `GET /jobs?status=active` (§7). The WebSocket push channel is not live yet (§12).
+**Async work:** heavy operations (garment processing, avatar generation, try-on rendering) return `202` with a handle, and finish later. Track them with `GET /jobs/:jobId` / `GET /jobs?status=active` (§7). Finished jobs are also pushed over Socket.io (§7, *Realtime push*), but that push is only a hint.
 
 **Dates:** ISO-8601 UTC strings (`2026-10-18T08:00:00.000Z`); date-only filters are `YYYY-MM-DD`.
 
@@ -232,6 +232,26 @@ The caller's jobs, newest first. Query: `status` = `active` (QUEUED + PROCESSING
 ### `GET /jobs/:jobId` 🔒
 One job. Errors: `404 JOB_NOT_FOUND` (identical for another user's, unknown and malformed ids).
 
+### Realtime push (Socket.io)
+Not an HTTP route. Full contract: `AGENTS/CONTRACTS_AND_EVENTS.md` §5.
+
+**Connect:** to the API server root with Socket.io (path `/socket.io`, **WebSocket transport only**), passing the access token in the handshake: `io(url, { transports: ['websocket'], auth: { token: accessToken } })`. Never put the token in the URL. Refused handshakes surface as `connect_error` with `message: "Unauthorized"` and `data.code: 4401` — refresh the access token and retry.
+
+**Server → client events** (the client sends none):
+
+| Event | Payload |
+|---|---|
+| `job:completed` | `{ jobId, type, entityId, result }` — `result` is the same safe projection as `JobResponse.result` |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` — same sanitized `error` as `JobResponse.error` |
+
+`job:progress`, `outfit:suggested` and `notification` payloads are defined but nothing emits them yet.
+
+**Constraints**
+- Events go only to the owning user's sockets; at most **5 sockets per user** (a 6th drops the oldest).
+- The server **disconnects a socket when its access token expires**; reconnect with a fresh token (clients do not auto-reconnect after a server-initiated disconnect).
+- **No replay.** After every (re)connect, call `GET /jobs?status=active`.
+- Messages sent by the client are ignored; over 1 KB the connection is dropped.
+
 ---
 
 ## 8. Calendar
@@ -349,4 +369,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io gateway (`job:*`, `outfit:suggested`, `notification` events) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · outfit recommendations (`GET /outfits/suggestions/daily`, `POST /outfits/suggestions/event`, `POST /outfits/:id/save`, `POST /outfits/:id/wear`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress`, `outfit:suggested` and `notification` events (only `job:completed` / `job:failed` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · outfit recommendations (`GET /outfits/suggestions/daily`, `POST /outfits/suggestions/event`, `POST /outfits/:id/save`, `POST /outfits/:id/wear`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

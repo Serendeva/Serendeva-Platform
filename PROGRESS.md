@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-10-18 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+**Last updated:** 2026-10-19 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
 
 > **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
 
@@ -98,7 +98,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] **Avatar** — `avatar:generate` enqueue + status, photo-based or `BodyMetrics`-based create/regenerate, `GET`/`DELETE /avatar`, idempotent result handling via the shared `JobResultService`. `POST /avatar/try-on` shipped 2026-10-18 (cache table, atomic one-per-outfit guard, per-user cap); contract in `docs/superpowers/specs/2026-08-13-avatar-try-on-contract-design.md`. Mobile cannot use it until `POST /outfits` and `GET /jobs/:jobId` exist (follow-up plans).
 - [ ] **Outfit** — backend is still `@Module({})`, no logic, no `outfit:recommend` contract in `@serendeva/types`; mobile UI/domain layer already scaffolded ahead of it (see 0.6)
 - [x] **Calendar** — events CRUD (controller/service/DTOs/Zod schemas), Google Calendar OAuth sync (client, token cipher, circuit breaker, callback controller), full unit+e2e coverage. Mobile has a basic screen (`EventCard`, `useEvents`) wired to it.
-- [ ] **Notifications** — backend is still `@Module({})`, no WS gateway, no push
+- [~] **Notifications** — Socket.io gateway live (`job:completed` / `job:failed`, authenticated, per-user rooms; `feature/SEV-18-socketio-gateway`); no push notifications, no `job:progress` / `outfit:suggested` / `notification` producers yet
 - [x] Cross-repo contract: publish JSON Schema for `serendeva-ai` (CI step)
 
 ## Phase 2 — Production Sprint (2026-10-19 → RC 2026-12-11)
@@ -118,11 +118,12 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] `POST /avatar/try-on` + cache + `OUTFIT_NOT_READY` [Dimath] _(`feature/SEV-12-avatar-try-on`, 2026-10-18)_
 - [x] `GET /jobs/:jobId` + `GET /jobs` (`feature/SEV-14-jobs-status-endpoints`) [Dimath]
 - [x] Manual outfits: `POST /outfits`, `GET /outfits`, `GET /outfits/:id`, `DELETE /outfits/:id` (`feature/SEV-15-outfit-endpoints`) [Dimath, covering Umaya's blocked lane]
-- [ ] Follow-up: Socket.io gateway (`notification` module), then outfit recommendations (`suggestions/*`, `save`, `wear`, `outfit:recommend`)
+- [x] Socket.io gateway (`notification` module) — `job:completed` / `job:failed` push, handshake auth, expiry disconnect, 5-socket cap (`feature/SEV-18-socketio-gateway`) [Dimath]
+- [ ] Follow-up: outfit recommendations (`suggestions/*`, `save`, `wear`, `outfit:recommend`)
 - [ ] Redis-backed throttler, per-route limits, Idempotency-Key [Dimath]
 - [~] `ConsentGuard` for body scan [Dimath] — `BodyDataConsentGuard` shipped with `user`; still to apply on avatar photo path + detect
 - [ ] `DELETE /users/me` + platform jobs `user:purge`, `assets:sweep-orphans`, `jobs:prune`, `tmp/body-photos` sweep [Umaya + Dimath]
-- [ ] `notification` — Socket.io gateway (`job:*`, `outfit:suggested`) + Expo push registry [Umaya]
+- [~] `notification` — Socket.io gateway shipped by Dimath (`job:*`); still open: `outfit:suggested` / `notification` producers + Expo push registry [Umaya]
 - [ ] `outfit` — strategies, `outfit:recommend` on `JobResultService`, non-repetition [Umaya] _(PR open by W4 end or Dimath takes over)_
 - [ ] `vendor` — registration/roles, catalog CRUD + upload, hashed API keys, `catalog:process` [Dilma] _(PR open by W4 end)_
 - [ ] Contract bump (additive): `catalog:process`, `size`, `analytics` [Dimath]
@@ -171,6 +172,8 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 ---
 
 ## Changelog
+
+- **2026-10-19 (`feature/SEV-18-socketio-gateway`):** Socket.io realtime gateway shipped in the `notification` module. Clients connect to the API root (`/socket.io`, WebSocket only) with the access JWT in `handshake.auth.token`; bad/expired/refresh-type tokens are refused with `Unauthorized` / `4401`; each socket joins `user:{id}`, is disconnected at its token's expiry, and a 6th socket per user evicts the oldest. `JobResultService.handle` (after commit, winner only) and the try-on stale-job reaper (now one `updateManyAndReturn`, so exactly the rows it failed) announce a terminal job with an internal `job.ended` event; `JobEventsListener` loads the owner's client-safe job view and `RealtimeEmitterService` pushes `job:completed` / `job:failed` (schema-validated, best effort — a socket failure never affects job processing). Shared payload schemas in `@serendeva/types/realtime.ts` (no contract version bump). 15 real-socket E2E tests (handshake refusals, owner-only routing with a positive control, replay → one event, multi-device, expiry + reconnect, eviction, forged/oversized client events, no replay + `GET /jobs` reconcile, broken emit never breaks completion), each guarantee mutation-checked. Verification: API suite 69 files / 834 tests green against real Postgres + Redis; typecheck and lint clean. **Known gap:** the mobile `realtimeClient` does not reconnect after the server-initiated disconnect at token expiry, so live updates stop after ~15 min until the app restarts (needs a `socket.connect()` on `io server disconnect`, with a fresh token) — tracked as a separate mobile follow-up. Not built: `job:progress` (worker progress is not persisted), `outfit:suggested`, `notification`, Expo push, Redis adapter for multi-instance.
 
 - **2026-10-18 (`docs/SEV-16-api-reference`):** Added `docs/API_REFERENCE.md` — a code-derived reference of every implemented endpoint (auth, users, wardrobe, avatar/try-on, outfits, jobs, calendar, operational) with parameters, request bodies, response shapes, limits, enums and error codes, plus a list of designed-but-unbuilt endpoints. `apps/api/src/docs/__tests__/api-reference.spec.ts` fails if a controller route is undocumented, a documented route no longer exists, or a route is listed twice (mutation-checked). `CLAUDE.md` and the PR template now require updating it with endpoint changes. Two independent Opus fact-checks of the reference against the code surfaced real defects, fixed here with tests (e2e-verified against the real app): an oversize upload returned `413 INTERNAL_ERROR` (now `413 FILE_TOO_LARGE`; `PAYLOAD_TOO_LARGE` for other oversize bodies); a rejected non-image upload left a `FAILED` ghost garment that counted toward the 500 limit (row now removed); a single `season` multipart field returned 400 (now accepted); validation errors dropped their details (now `error.details: [{ field, message }]`, enum errors list allowed values rather than echoing the input); a failing `/health/ready` lost its `checks` body to the error envelope (bare report restored). Known and not fixed here: regenerating an avatar with a rejected photo flips a previously `READY` avatar to `FAILED` (needs a restore-on-failure design); the design doc's mandatory `requestId` in error bodies is not implemented.
 
