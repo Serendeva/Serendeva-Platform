@@ -1,4 +1,10 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+} from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
 
 /** Missing and not-owned are indistinguishable on purpose (no resource enumeration). */
@@ -24,5 +30,17 @@ export class OutfitLimitExceededException extends BadRequestException implements
 
   constructor() {
     super('Maximum outfit count (500) reached.');
+  }
+}
+
+/** The user has used up the day's outfit-recommendation runs (OPERATIONS_AND_RELIABILITY.md). */
+export class RecommendationQuotaExceededException extends HttpException implements HasErrorCode {
+  readonly code = 'RATE_LIMIT_EXCEEDED';
+
+  constructor() {
+    super(
+      'Daily outfit suggestion limit reached. Try again tomorrow.',
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 }

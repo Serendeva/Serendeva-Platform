@@ -22,7 +22,8 @@ import { OutfitViewService } from './outfit-view.service';
 /** Maximum outfits per user (mirrors the 500-garment cap); a soft guard behind the route throttle. */
 const MAX_OUTFITS_PER_USER = 500;
 
-const OUTFIT_SELECT = {
+/** The columns every outfit response is shaped from (also used by the recommendation cache). */
+export const OUTFIT_SELECT = {
   id: true,
   name: true,
   occasion: true,
