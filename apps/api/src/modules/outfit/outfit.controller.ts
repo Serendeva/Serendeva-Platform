@@ -8,25 +8,41 @@ import {
   Param,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiAcceptedResponse,
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
 import type { OutfitResponse, SuccessResponse } from '@serendeva/types';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { paginated } from '../../common/http/response.util';
+import { getTraceId } from '../../common/http/trace-id.util';
 import { CreateOutfitDto } from './dto/create-outfit.dto';
+import { DailySuggestionsQueryDto } from './dto/daily-suggestions-query.dto';
 import { OutfitListQueryDto } from './dto/outfit-list-query.dto';
 import { OutfitService } from './outfit.service';
+import { RecommendationService } from './recommendation/recommendation.service';
 
-/** Manual outfits built from the caller's own wardrobe (suggestions/save/wear come with the recommender). */
+/** Outfits: manual ones built from the caller's wardrobe, and AI daily suggestions. */
 @ApiTags('outfits')
 @ApiBearerAuth()
 @Controller('outfits')
 @UseGuards(JwtAuthGuard)
 export class OutfitController {
-  constructor(private readonly outfits: OutfitService) {}
+  constructor(
+    private readonly outfits: OutfitService,
+    private readonly recommendations: RecommendationService,
+  ) {}
 
   @Post()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -43,6 +59,33 @@ export class OutfitController {
   ): Promise<SuccessResponse<OutfitResponse[]>> {
     const { items, meta } = await this.outfits.list(user.id, query);
     return paginated(items, meta);
+  }
+
+  @Get('suggestions/daily')
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: "Today's outfit suggestions from your closet (ready now, or a queued run)",
+  })
+  @ApiOkResponse({ description: "Today's finished suggestions (possibly none)" })
+  @ApiAcceptedResponse({
+    description: 'A run was started or is in flight; track it via job events',
+  })
+  async dailySuggestions(
+    @CurrentUser() user: AuthUser,
+    @Query() query: DailySuggestionsQueryDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OutfitResponse[] | { jobId: string }> {
+    const result = await this.recommendations.getDaily(
+      user.id,
+      { refresh: query.refresh ?? false },
+      getTraceId(req),
+    );
+    if (result.kind === 'queued') {
+      res.status(HttpStatus.ACCEPTED);
+      return { jobId: result.jobId };
+    }
+    return result.outfits;
   }
 
   @Get(':id')

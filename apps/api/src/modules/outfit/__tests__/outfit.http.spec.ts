@@ -18,9 +18,11 @@ import {
   GarmentNotReadyException,
   OutfitLimitExceededException,
   OutfitNotFoundException,
+  RecommendationQuotaExceededException,
 } from '../exceptions/outfit.exceptions';
 import { OutfitController } from '../outfit.controller';
 import { OutfitService } from '../outfit.service';
+import { RecommendationService } from '../recommendation/recommendation.service';
 
 /** Stands in for the real JWT strategy: `Bearer <userId>` authenticates as that user. */
 class FakeJwtGuard implements CanActivate {
@@ -52,6 +54,7 @@ const META = { page: 1, pageSize: 20, total: 1, totalPages: 1 };
 describe('Outfit HTTP layer', () => {
   let app: INestApplication;
   const outfits = { create: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn() };
+  const suggestions = { getDaily: vi.fn() };
   const auth = { Authorization: 'Bearer usr_1' };
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
 
@@ -60,6 +63,7 @@ describe('Outfit HTTP layer', () => {
       controllers: [OutfitController],
       providers: [
         { provide: OutfitService, useValue: outfits },
+        { provide: RecommendationService, useValue: suggestions },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
@@ -85,6 +89,7 @@ describe('Outfit HTTP layer', () => {
     ['post', '/api/v1/outfits'],
     ['get', '/api/v1/outfits'],
     ['get', '/api/v1/outfits/o_1'],
+    ['get', '/api/v1/outfits/suggestions/daily'],
     ['delete', '/api/v1/outfits/o_1'],
   ] as const)('%s %s requires a bearer token', async (method, path) => {
     await http()[method](path).expect(401);
@@ -92,6 +97,7 @@ describe('Outfit HTTP layer', () => {
     expect(outfits.list).not.toHaveBeenCalled();
     expect(outfits.get).not.toHaveBeenCalled();
     expect(outfits.remove).not.toHaveBeenCalled();
+    expect(suggestions.getDaily).not.toHaveBeenCalled();
   });
 
   describe('POST /outfits', () => {
@@ -194,11 +200,64 @@ describe('Outfit HTTP layer', () => {
         new DocumentBuilder().setTitle('t').addBearerAuth().build(),
       ),
     );
-    expect(Object.keys(doc.paths).sort()).toEqual(['/api/v1/outfits', '/api/v1/outfits/{id}']);
+    expect(Object.keys(doc.paths).sort()).toEqual([
+      '/api/v1/outfits',
+      '/api/v1/outfits/suggestions/daily',
+      '/api/v1/outfits/{id}',
+    ]);
     for (const item of Object.values(doc.paths)) {
       for (const operation of Object.values(item ?? {})) {
         expect(JSON.stringify((operation as { security?: unknown }).security)).toContain('bearer');
       }
     }
+  });
+
+  describe('GET /outfits/suggestions/daily', () => {
+    const daily = '/api/v1/outfits/suggestions/daily';
+
+    it('answers 200 with the outfits when a finished run exists', async () => {
+      suggestions.getDaily.mockResolvedValueOnce({ kind: 'ready', outfits: [OUTFIT] });
+      const res = await http().get(daily).set(auth).expect(200);
+      expect(res.body).toEqual({ success: true, data: [OUTFIT] });
+      expect(suggestions.getDaily).toHaveBeenCalledWith(
+        'usr_1',
+        { refresh: false },
+        expect.any(String),
+      );
+    });
+
+    it('answers 202 with the job id when a run was started or is in flight', async () => {
+      suggestions.getDaily.mockResolvedValueOnce({ kind: 'queued', jobId: 'job_9' });
+      const res = await http().get(daily).set(auth).expect(202);
+      expect(res.body).toEqual({ success: true, data: { jobId: 'job_9' } });
+    });
+
+    it('passes ?refresh=true through as a boolean', async () => {
+      suggestions.getDaily.mockResolvedValueOnce({ kind: 'ready', outfits: [] });
+      await http().get(`${daily}?refresh=true`).set(auth).expect(200);
+      expect(suggestions.getDaily).toHaveBeenCalledWith(
+        'usr_1',
+        { refresh: true },
+        expect.any(String),
+      );
+    });
+
+    it('rejects unknown query parameters and a non-boolean refresh with 400', async () => {
+      await http().get(`${daily}?bogus=1`).set(auth).expect(400);
+      await http().get(`${daily}?refresh=maybe`).set(auth).expect(400);
+      expect(suggestions.getDaily).not.toHaveBeenCalled();
+    });
+
+    it('is not captured by the :id route', async () => {
+      suggestions.getDaily.mockResolvedValueOnce({ kind: 'ready', outfits: [] });
+      await http().get(daily).set(auth).expect(200);
+      expect(outfits.get).not.toHaveBeenCalled();
+    });
+
+    it("answers 429 RATE_LIMIT_EXCEEDED when the day's runs are spent", async () => {
+      suggestions.getDaily.mockRejectedValueOnce(new RecommendationQuotaExceededException());
+      const res = await http().get(daily).set(auth).expect(429);
+      expect(res.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    });
   });
 });

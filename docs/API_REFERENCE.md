@@ -194,10 +194,11 @@ Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no m
 ```json
 { "id": "…", "name": "Date night" | null, "occasion": "DATE" | null, "source": "WARDROBE", "matchScore": null,
   "isSaved": true, "isGenerated": false, "previewUrl": null, "createdAt": "<ISO>",
+  "reasoning": null, "modelVersion": null,
   "items": [ { "id": "…", "category": "TOP", "catalogItemId": null,
                "garment": { "id": "…", "name": "White shirt" | null, "status": "READY", "thumbnailUrl": "https://…" | null, "processedImageUrl": "https://…" | null } } ] }
 ```
-Items are in creation order. A vendor-catalog item (future) has `garment: null` and a `catalogItemId`. An outfit whose garments were all deleted still exists with `items: []`.
+`reasoning` / `modelVersion` are set only on AI-suggested outfits (`isGenerated: true`), otherwise `null`. Items are in creation order. A vendor-catalog item (future) has `garment: null` and a `catalogItemId`. An outfit whose garments were all deleted still exists with `items: []`.
 
 ### `POST /outfits` 🔒
 Create an outfit from the caller's wardrobe garments. **Throttle: 20/min.** Status **201**.
@@ -206,6 +207,14 @@ Errors: `404 GARMENT_NOT_FOUND` (any id missing **or not yours** — identical e
 
 ### `GET /outfits` 🔒
 List the caller's outfits, newest first. Query: `occasion` · `isSaved` (`true|false|1|0`) · `page` · `pageSize`. Returns `OutfitResponse[]` + `meta.pagination`.
+
+### `GET /outfits/suggestions/daily` 🔒
+Today's outfit suggestions built from the caller's own closet. **Throttle: 20/min.** Suggestions are produced asynchronously by the AI worker, so this answers one of two ways:
+- **`200`** with `OutfitResponse[]` (best match first) when today's run has finished. The list can be empty (nothing suitable, or no processed garments yet); an empty answer is final for the day, not retried on every call. Suggestions are saved outfits-in-waiting: `isGenerated: true`, `isSaved: false`, with `reasoning`.
+- **`202`** with `{ "jobId" }` when a run was started or is already in flight (only one runs at a time). Track it with `GET /jobs/:jobId`; you are also pushed `job:completed` and `outfit:suggested` over Socket.io (§7), then call this endpoint again for the `200`.
+
+Query: `refresh=true|false` — skip today's finished run and start a new one (still reuses a run already in flight; counts toward the daily limit). No other parameters (`400 VALIDATION_ERROR`).
+"Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
 
 ### `GET /outfits/:id` 🔒
 One outfit. Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
@@ -360,6 +369,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `OUTFIT_NOT_FOUND` | 404 | Outfit missing or not the caller's |
 | `OUTFIT_NOT_READY` | 409 | Outfit has nothing renderable |
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | ~500-outfit limit reached |
+| `RATE_LIMIT_EXCEEDED` | 429 | Daily outfit-suggestion runs used up |
 | `JOB_NOT_FOUND` | 404 | Job missing or not the caller's |
 | `JOB_ALREADY_ACTIVE` | 409 | An equivalent job is already queued/running |
 | `JOB_QUEUE_LIMIT` | 429 | Too many jobs of that kind already active |
