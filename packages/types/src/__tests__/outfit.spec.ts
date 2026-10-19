@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { OCCASION } from '../enums';
-import { OUTFIT_MAX_ITEMS, createOutfitSchema, outfitListQuerySchema } from '../outfit';
+import {
+  OUTFIT_MAX_ITEMS,
+  createOutfitSchema,
+  dailySuggestionsQuerySchema,
+  outfitListQuerySchema,
+} from '../outfit';
 
 describe('createOutfitSchema', () => {
   it('accepts the minimal body', () => {
@@ -71,5 +76,21 @@ describe('outfitListQuerySchema', () => {
     ['unknown keys', { userId: 'u_2' }],
   ])('rejects %s', (_label, query) => {
     expect(outfitListQuerySchema.safeParse(query).success).toBe(false);
+  });
+});
+
+describe('dailySuggestionsQuerySchema', () => {
+  it('accepts no query and leaves refresh unset', () => {
+    expect(dailySuggestionsQuerySchema.parse({})).toEqual({});
+  });
+
+  it('reads refresh as a boolean from its query-string form', () => {
+    expect(dailySuggestionsQuerySchema.parse({ refresh: 'true' })).toEqual({ refresh: true });
+    expect(dailySuggestionsQuerySchema.parse({ refresh: 'false' })).toEqual({ refresh: false });
+  });
+
+  it('rejects unknown keys and a non-boolean refresh', () => {
+    expect(dailySuggestionsQuerySchema.safeParse({ bogus: '1' }).success).toBe(false);
+    expect(dailySuggestionsQuerySchema.safeParse({ refresh: 'maybe' }).success).toBe(false);
   });
 });

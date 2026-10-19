@@ -21,8 +21,10 @@ export interface JobError {
   readonly message: string;
 }
 
-/** Client-safe, flat result projection: ids, labels and signed URLs only -- never raw R2 keys. */
-export type JobResultView = Readonly<Record<string, string | number | boolean | null>>;
+/** Client-safe, flat result projection: ids (or lists of ids), labels and signed URLs only -- never raw R2 keys. */
+export type JobResultView = Readonly<
+  Record<string, string | number | boolean | null | readonly string[]>
+>;
 
 export interface JobResponse {
   readonly id: string;

@@ -2,11 +2,20 @@ import { Module } from '@nestjs/common';
 import { OutfitController } from './outfit.controller';
 import { OutfitViewService } from './outfit-view.service';
 import { OutfitService } from './outfit.service';
+import { OutfitRecommendResultHandler } from './recommendation/outfit-recommend-result.handler';
+import { RecommendationInputService } from './recommendation/recommendation-input.service';
+import { RecommendationService } from './recommendation/recommendation.service';
 
-/** Manual outfits (create/list/get/delete). Recommendation strategies + `outfit:recommend` come later. */
+/** Outfits: manual (create/list/get/delete) and AI-suggested (`outfit:recommend` results, daily suggestions). */
 @Module({
   controllers: [OutfitController],
-  providers: [OutfitService, OutfitViewService],
+  providers: [
+    OutfitService,
+    OutfitViewService,
+    OutfitRecommendResultHandler,
+    RecommendationInputService,
+    RecommendationService,
+  ],
   exports: [OutfitViewService],
 })
 export class OutfitModule {}

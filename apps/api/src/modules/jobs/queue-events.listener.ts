@@ -5,7 +5,7 @@ import { CONTRACT_VERSION, resultEnvelopeSchema, type QueueName } from '@serende
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
-const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar'];
+const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar', 'outfit'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
