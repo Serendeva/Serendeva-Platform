@@ -89,7 +89,10 @@ describe('OutfitService.create', () => {
     await expect(service.create(USER, { garmentIds: ['g_1'] })).rejects.toBeInstanceOf(
       OutfitLimitExceededException,
     );
-    expect(prisma.outfit.count).toHaveBeenCalledWith({ where: { userId: USER } });
+    // Unsaved AI suggestions are disposable and must not use up the user's 500-outfit allowance.
+    expect(prisma.outfit.count).toHaveBeenCalledWith({
+      where: { userId: USER, OR: [{ isGenerated: false }, { isSaved: true }] },
+    });
     expect(prisma.garment.findMany).not.toHaveBeenCalled();
   });
 

@@ -84,7 +84,8 @@ describe('RecommendationInputService.build', () => {
     expect(data.user).toEqual({
       id: USER,
       skinTone: '#c68642',
-      preferences: { preferred_styles: ['CASUAL'], disliked_colors: ['#ff0000'] },
+      // the registry (CONTRACTS_AND_EVENTS.md 3.7) names these camelCase; the DB keys are snake_case
+      preferences: { preferredStyles: ['CASUAL'], dislikedColors: ['#ff0000'] },
     });
     expect(prisma.userPreference.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

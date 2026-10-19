@@ -61,7 +61,10 @@ export class OutfitService {
   ) {}
 
   async create(userId: string, input: CreateOutfitInput): Promise<OutfitResponse> {
-    const outfitCount = await this.prisma.outfit.count({ where: { userId } });
+    // Unsaved AI suggestions are disposable: only outfits the user made or kept use up the allowance.
+    const outfitCount = await this.prisma.outfit.count({
+      where: { userId, OR: [{ isGenerated: false }, { isSaved: true }] },
+    });
     if (outfitCount >= MAX_OUTFITS_PER_USER) throw new OutfitLimitExceededException();
 
     const garments = await this.loadReadyGarments(userId, input.garmentIds);

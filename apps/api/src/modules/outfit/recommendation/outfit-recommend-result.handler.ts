@@ -49,7 +49,7 @@ export class OutfitRecommendResultHandler implements JobResultHandler, OnModuleI
     }
 
     const candidates = outfits.slice(0, MAX_RESULTS);
-    const owned = await this.ownedGarmentIds(tx, job.userId, candidates);
+    const owned = await this.ownedGarments(tx, job.userId, candidates);
     const requestType = entityId === DAILY_ENTITY_ID ? 'DAILY' : 'EVENT';
 
     const outfitIds: string[] = [];
@@ -89,36 +89,42 @@ export class OutfitRecommendResultHandler implements JobResultHandler, OnModuleI
     return { entityId: job.entityId ?? DAILY_ENTITY_ID };
   }
 
-  private async ownedGarmentIds(
+  /** The user's own READY garments among those named, with the category WE hold for each. */
+  private async ownedGarments(
     tx: Prisma.TransactionClient,
     userId: string,
     outfits: ReadonlyArray<{ items: ReadonlyArray<{ garmentId: string | null }> }>,
-  ): Promise<ReadonlySet<string>> {
+  ): Promise<ReadonlyMap<string, GarmentCategory>> {
     const ids = [
       ...new Set(
         outfits.flatMap((o) => o.items.flatMap((i) => (i.garmentId ? [i.garmentId] : []))),
       ),
     ];
-    if (ids.length === 0) return new Set();
+    if (ids.length === 0) return new Map();
     const rows = await tx.garment.findMany({
-      where: { userId, status: 'READY', id: { in: ids } },
-      select: { id: true },
+      where: { userId, status: 'READY', category: { not: null }, id: { in: ids } },
+      select: { id: true, category: true },
     });
-    return new Set(rows.map((r) => r.id));
+    const categories = new Map<string, GarmentCategory>();
+    for (const row of rows) if (row.category !== null) categories.set(row.id, row.category);
+    return categories;
   }
 
-  /** Closet items the user owns, each garment once, in the worker's order. */
+  /**
+   * Closet items the user owns, each garment once, in the worker's order. The category comes from
+   * OUR record of the garment: try-on renders each item by it, so a worker's mislabel must not stick.
+   */
   private validItems(
-    items: ReadonlyArray<{ garmentId: string | null; category: GarmentCategory }>,
-    owned: ReadonlySet<string>,
+    items: ReadonlyArray<{ garmentId: string | null }>,
+    owned: ReadonlyMap<string, GarmentCategory>,
   ): SuggestedItem[] {
     const seen = new Set<string>();
     const valid: SuggestedItem[] = [];
     for (const item of items) {
-      if (item.garmentId === null || !owned.has(item.garmentId) || seen.has(item.garmentId))
-        continue;
+      const category = item.garmentId === null ? undefined : owned.get(item.garmentId);
+      if (item.garmentId === null || category === undefined || seen.has(item.garmentId)) continue;
       seen.add(item.garmentId);
-      valid.push({ garmentId: item.garmentId, category: item.category });
+      valid.push({ garmentId: item.garmentId, category });
     }
     return valid;
   }

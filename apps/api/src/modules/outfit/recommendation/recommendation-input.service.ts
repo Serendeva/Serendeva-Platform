@@ -3,7 +3,11 @@ import type { OutfitRecommendData } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { MAX_RESULTS, RECENT_OUTFIT_DAYS, SNAPSHOT_GARMENT_CAP } from './recommendation.constants';
 
-const PREFERENCE_KEYS = ['preferred_styles', 'disliked_colors'] as const;
+/** DB key -> the name the registry gives it in the snapshot (CONTRACTS_AND_EVENTS.md 3.7). */
+const PREFERENCE_KEYS = {
+  preferred_styles: 'preferredStyles',
+  disliked_colors: 'dislikedColors',
+} as const;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RecommendationInput {
@@ -26,7 +30,7 @@ export class RecommendationInputService {
     const [user, preferences, garments, worn] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { skinTone: true } }),
       this.prisma.userPreference.findMany({
-        where: { userId, key: { in: [...PREFERENCE_KEYS] } },
+        where: { userId, key: { in: Object.keys(PREFERENCE_KEYS) } },
         select: { key: true, value: true },
       }),
       this.prisma.garment.findMany({
@@ -74,7 +78,12 @@ export class RecommendationInputService {
       user: {
         id: userId,
         skinTone: user?.skinTone ?? null,
-        preferences: Object.fromEntries(preferences.map((p) => [p.key, p.value])),
+        preferences: Object.fromEntries(
+          preferences.flatMap((p) => {
+            const name = PREFERENCE_KEYS[p.key as keyof typeof PREFERENCE_KEYS];
+            return name ? [[name, p.value]] : [];
+          }),
+        ),
       },
       garments: garments.map((g) => ({ ...g, lastWornAt: g.lastWornAt?.toISOString() ?? null })),
       recentOutfits: worn.map((w) => ({

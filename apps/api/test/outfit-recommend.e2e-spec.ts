@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { S3Client } from '@aws-sdk/client-s3';
 import { outfitRecommendDataSchema, WS_EVENTS } from '@serendeva/types';
-import { Queue } from 'bullmq';
+import { Queue, Worker } from 'bullmq';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -271,9 +271,68 @@ describe('Daily outfit suggestions (e2e)', () => {
       modelVersion: 'e2e-fim',
     });
     expect(outfit.items.map((i: { garment: { id: string } }) => i.garment.id)).toEqual([g1, g2]);
+    // deliver() claims every item is a TOP; the stored categories are the garments' own (TOP, BOTTOM).
+    expect(outfit.items.map((i: { category: string }) => i.category)).toEqual(['TOP', 'BOTTOM']);
     expect(JSON.stringify(res.body)).not.toMatch(/"(original|processed)ImageKey"|"thumbnailKey"/);
     const stored = await prisma.outfit.findUniqueOrThrow({ where: { id: outfit.id } });
     expect(stored).toMatchObject({ userId: me.id, requestType: 'DAILY' });
+  });
+
+  it('applies a result returned by a real BullMQ worker, the primary result channel', async () => {
+    const me = await newUser();
+    const [g1, g2] = await seedGarments(me, 2);
+    if (!g1 || !g2) throw new Error('test setup failed');
+    const url = new URL(redisUrl);
+    const worker = new Worker(
+      'outfit',
+      async (bullJob) => ({
+        contractVersion: '1.1.0',
+        jobId: bullJob.id,
+        type: 'outfit:recommend',
+        status: 'COMPLETED',
+        entityId: 'DAILY',
+        result: {
+          modelVersion: 'e2e-worker',
+          outfits: [
+            {
+              matchScore: 77,
+              occasion: 'DAILY',
+              source: 'WARDROBE',
+              reasoning: 'From a real worker',
+              items: [g1, g2].map((garmentId) => ({
+                garmentId,
+                catalogItemId: null,
+                category: 'TOP',
+              })),
+            },
+          ],
+        },
+        error: null,
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        workerVersion: 'e2e-worker@1.0.0',
+      }),
+      { connection: { host: url.hostname, port: Number(url.port) || 6379 } },
+    );
+    try {
+      const jobId = await startRun(me);
+
+      await until('the job to complete', async () => {
+        const job = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+        return job.status === 'COMPLETED';
+      });
+
+      const job = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+      expect(job.startedAt).not.toBeNull(); // the `active` event was heard too
+      const res = await getDaily(me).expect(200);
+      expect(res.body.data).toHaveLength(1);
+      expect(res.body.data[0]).toMatchObject({
+        reasoning: 'From a real worker',
+        modelVersion: 'e2e-worker',
+      });
+    } finally {
+      await worker.close();
+    }
   });
 
   it('pushes job:completed and outfit:suggested to the owner only', async () => {

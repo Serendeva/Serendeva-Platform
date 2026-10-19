@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JobResultService } from '../../../../infrastructure/queue/job-result.service';
 import { OutfitRecommendResultHandler } from '../outfit-recommend-result.handler';
 
+const DB_CATEGORY: Record<string, string> = { g_1: 'TOP', g_2: 'BOTTOM', g_3: 'FOOTWEAR' };
+
 const JOB: { id: string; userId: string | null; entityId: string | null } = {
   id: 'job_1',
   userId: 'u_1',
@@ -30,7 +32,12 @@ function outfitOf(
 function setup(owned: string[] = ['g_1', 'g_2', 'g_3']) {
   let n = 0;
   const tx = {
-    garment: { findMany: vi.fn(async (_args: unknown) => owned.map((id) => ({ id }))) },
+    // Our own record of each garment: its category is authoritative, not the worker's claim.
+    garment: {
+      findMany: vi.fn(async (_args: unknown) =>
+        owned.map((id) => ({ id, category: DB_CATEGORY[id] ?? 'TOP' })),
+      ),
+    },
     outfit: { create: vi.fn(async (_args: unknown) => ({ id: `o_${++n}` })) },
     processingJob: { update: vi.fn(async (_args: unknown) => ({})) },
   };
@@ -106,8 +113,13 @@ describe('OutfitRecommendResultHandler', () => {
     await run(result);
 
     expect(tx.garment.findMany).toHaveBeenCalledWith({
-      where: { userId: 'u_1', status: 'READY', id: { in: ['g_1', 'g_foreign', 'g_2'] } },
-      select: { id: true },
+      where: {
+        userId: 'u_1',
+        status: 'READY',
+        category: { not: null },
+        id: { in: ['g_1', 'g_foreign', 'g_2'] },
+      },
+      select: { id: true, category: true },
     });
     const items = (
       tx.outfit.create.mock.calls[0]?.[0] as { data: { items: { create: unknown[] } } }
@@ -117,6 +129,27 @@ describe('OutfitRecommendResultHandler', () => {
       { garmentId: 'g_2', category: 'BOTTOM' },
     ]);
     expect(storedResult()).toEqual({ outfitIds: ['o_1'], modelVersion: 'fim-1' });
+  });
+
+  it('stores the category our database has for a garment, not the one the worker claims', async () => {
+    const { run, tx } = setup();
+    await run({
+      modelVersion: 'fim-1',
+      // the worker calls the BOTTOM g_2 a TOP and the FOOTWEAR g_3 an ACCESSORY
+      outfits: [
+        outfitOf([
+          { garmentId: 'g_2', category: 'TOP' },
+          { garmentId: 'g_3', category: 'ACCESSORY' },
+        ]),
+      ],
+    });
+    const items = (
+      tx.outfit.create.mock.calls[0]?.[0] as { data: { items: { create: unknown[] } } }
+    ).data.items.create;
+    expect(items).toEqual([
+      { garmentId: 'g_2', category: 'BOTTOM' },
+      { garmentId: 'g_3', category: 'FOOTWEAR' },
+    ]);
   });
 
   it('drops catalog items, repeated garments and outfits left with fewer than two items', async () => {
