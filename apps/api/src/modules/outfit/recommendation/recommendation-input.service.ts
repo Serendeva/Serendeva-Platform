@@ -1,0 +1,89 @@
+import { Injectable } from '@nestjs/common';
+import type { OutfitRecommendData } from '@serendeva/types';
+import { PrismaService } from '../../../infrastructure/database/prisma.service';
+import { MAX_RESULTS, RECENT_OUTFIT_DAYS, SNAPSHOT_GARMENT_CAP } from './recommendation.constants';
+
+const PREFERENCE_KEYS = ['preferred_styles', 'disliked_colors'] as const;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface RecommendationInput {
+  readonly data: OutfitRecommendData;
+  /** READY garments described in `data` (after the cap); zero means there is nothing to recommend. */
+  readonly garmentCount: number;
+}
+
+/**
+ * Builds the context snapshot sent to the worker, which never queries the database (registry §3.6).
+ * It reads exactly four things: skin tone, two preference keys, READY garment attributes, and the
+ * last two weeks of worn outfits. Body metrics, photos and storage keys are never selected.
+ */
+@Injectable()
+export class RecommendationInputService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async build(userId: string, now: Date): Promise<RecommendationInput> {
+    const since = new Date(now.getTime() - RECENT_OUTFIT_DAYS * DAY_MS);
+    const [user, preferences, garments, worn] = await Promise.all([
+      this.prisma.user.findUnique({ where: { id: userId }, select: { skinTone: true } }),
+      this.prisma.userPreference.findMany({
+        where: { userId, key: { in: [...PREFERENCE_KEYS] } },
+        select: { key: true, value: true },
+      }),
+      this.prisma.garment.findMany({
+        where: { userId, status: 'READY' },
+        orderBy: [{ lastWornAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+        take: SNAPSHOT_GARMENT_CAP,
+        select: {
+          id: true,
+          category: true,
+          style: true,
+          season: true,
+          primaryColor: true,
+          secondaryColor: true,
+          colorPalette: true,
+          fabric: true,
+          tags: true,
+          wearCount: true,
+          lastWornAt: true,
+          isFavorite: true,
+        },
+      }),
+      this.prisma.outfitHistory.findMany({
+        where: { userId, wornAt: { gte: since } },
+        orderBy: { wornAt: 'desc' },
+        select: {
+          outfitId: true,
+          wornAt: true,
+          outfit: { select: { items: { select: { garmentId: true } } } },
+        },
+      }),
+    ]);
+
+    const data: OutfitRecommendData = {
+      requestType: 'DAILY',
+      date: now.toISOString().slice(0, 10),
+      occasion: null,
+      calendarEventId: null,
+      weather: null,
+      constraints: {
+        includeVendorItems: false,
+        budget: null,
+        currency: 'USD',
+        maxResults: MAX_RESULTS,
+      },
+      user: {
+        id: userId,
+        skinTone: user?.skinTone ?? null,
+        preferences: Object.fromEntries(preferences.map((p) => [p.key, p.value])),
+      },
+      garments: garments.map((g) => ({ ...g, lastWornAt: g.lastWornAt?.toISOString() ?? null })),
+      recentOutfits: worn.map((w) => ({
+        outfitId: w.outfitId,
+        garmentIds: w.outfit.items.flatMap((i) => (i.garmentId === null ? [] : [i.garmentId])),
+        wornAt: w.wornAt.toISOString(),
+      })),
+      catalogCandidates: [],
+    };
+    return { data, garmentCount: garments.length };
+  }
+}
