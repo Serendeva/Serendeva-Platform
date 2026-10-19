@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@serendeva/database';
 import {
   CONTRACT_VERSION,
@@ -14,6 +15,7 @@ import { JobAlreadyActiveException } from '../../../common/exceptions/job-alread
 import { JobQueueLimitException } from '../../../common/exceptions/job-queue-limit.exception';
 import { isSerializationFailure } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
+import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import { OutfitNotFoundException } from '../../outfit/exceptions/outfit.exceptions';
@@ -89,6 +91,7 @@ export class TryOnService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly queue: QueueService,
+    private readonly events: EventEmitter2,
   ) {}
 
   async request(
@@ -189,30 +192,39 @@ export class TryOnService {
   /**
    * A lost job must not keep holding quota or its outfit's single active slot. Sweeps the user's
    * overdue try-on jobs across ALL outfits (a job on another, or since-deleted, outfit would
-   * otherwise count against the cap forever), fails them, and drops them from the queue so the
-   * worker does not render work nobody is waiting for.
+   * otherwise count against the cap forever), fails them, tells their owner, and drops them from
+   * the queue so the worker does not render work nobody is waiting for.
+   *
+   * One conditional UPDATE both decides and reports: the overdue predicate is evaluated by the
+   * database at write time, so a job that started or finished meanwhile is not touched, and the
+   * rows returned are exactly the ones THIS call failed. That makes the announcement exactly-once
+   * per reaped job, even when two sweeps overlap (the second matches nothing).
    */
   private async failStaleJobs(userId: string): Promise<void> {
-    const overdue = this.overdueCondition();
-    const stale = await this.prisma.processingJob.findMany({
-      where: { userId, type: JOB_TYPE, ...overdue },
-      select: { id: true },
-    });
-    if (stale.length === 0) return;
-
-    const ids = stale.map((job) => job.id);
-    // Re-check the FULL overdue condition (not just "still active"): a job that started between
-    // the select and this update is no longer overdue and must not be failed.
-    await this.prisma.processingJob.updateMany({
-      where: { id: { in: ids }, userId, type: JOB_TYPE, ...overdue },
+    const reaped = await this.prisma.processingJob.updateManyAndReturn({
+      where: { userId, type: JOB_TYPE, ...this.overdueCondition() },
       data: {
         status: 'FAILED',
         errorCode: 'TIMED_OUT',
         errorMessage: 'No result received before the job timed out.',
         completedAt: new Date(),
       },
+      select: { id: true },
     });
-    await Promise.allSettled(ids.map((id) => this.queue.removeJob(QUEUE_NAMES.AVATAR, id)));
+    if (reaped.length === 0) return;
+
+    for (const { id } of reaped) this.announceJobEnded(id, userId);
+    await Promise.allSettled(reaped.map(({ id }) => this.queue.removeJob(QUEUE_NAMES.AVATAR, id)));
+  }
+
+  /** Best effort: a throwing listener must not block the user's new render request. */
+  private announceJobEnded(jobId: string, userId: string): void {
+    const event: JobEndedEvent = { jobId, userId };
+    try {
+      this.events.emit(JOB_ENDED_EVENT, event);
+    } catch (err) {
+      this.logger.error(`A "${JOB_ENDED_EVENT}" listener failed for job ${jobId}: ${String(err)}`);
+    }
   }
 
   /** "Presumed lost": running too long, or never observed starting and queued far too long. */
