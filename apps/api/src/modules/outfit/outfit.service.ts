@@ -22,7 +22,8 @@ import { OutfitViewService } from './outfit-view.service';
 /** Maximum outfits per user (mirrors the 500-garment cap); a soft guard behind the route throttle. */
 const MAX_OUTFITS_PER_USER = 500;
 
-const OUTFIT_SELECT = {
+/** The columns every outfit response is shaped from (also used by the recommendation cache). */
+export const OUTFIT_SELECT = {
   id: true,
   name: true,
   occasion: true,
@@ -31,6 +32,8 @@ const OUTFIT_SELECT = {
   isSaved: true,
   isGenerated: true,
   previewKey: true,
+  reasoning: true,
+  modelVersion: true,
   createdAt: true,
   items: {
     // Deterministic order: the try-on content hash and the worker payload depend on it.
@@ -58,7 +61,10 @@ export class OutfitService {
   ) {}
 
   async create(userId: string, input: CreateOutfitInput): Promise<OutfitResponse> {
-    const outfitCount = await this.prisma.outfit.count({ where: { userId } });
+    // Unsaved AI suggestions are disposable: only outfits the user made or kept use up the allowance.
+    const outfitCount = await this.prisma.outfit.count({
+      where: { userId, OR: [{ isGenerated: false }, { isSaved: true }] },
+    });
     if (outfitCount >= MAX_OUTFITS_PER_USER) throw new OutfitLimitExceededException();
 
     const garments = await this.loadReadyGarments(userId, input.garmentIds);

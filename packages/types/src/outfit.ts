@@ -41,6 +41,10 @@ export const outfitListQuerySchema = paginationQuerySchema
   .strict();
 export type OutfitListQuery = z.infer<typeof outfitListQuerySchema>;
 
+/** `GET /outfits/suggestions/daily`: `refresh` skips today's cached run and starts a new one. */
+export const dailySuggestionsQuerySchema = z.object({ refresh: booleanish.optional() }).strict();
+export type DailySuggestionsQuery = z.infer<typeof dailySuggestionsQuerySchema>;
+
 export interface OutfitItemGarmentView {
   readonly id: string;
   readonly name: string | null;
@@ -67,5 +71,8 @@ export interface OutfitResponse {
   readonly isGenerated: boolean;
   readonly previewUrl: string | null;
   readonly createdAt: string;
+  /** Why the outfit was suggested; null for manual outfits. */
+  readonly reasoning?: string | null;
+  readonly modelVersion?: string | null;
   readonly items: readonly OutfitItemResponse[];
 }

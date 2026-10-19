@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import { WS_EVENTS } from '@serendeva/types';
+import { JOB_TYPES, WS_EVENTS, type JobResponse } from '@serendeva/types';
+import { DAILY_ENTITY_ID } from '../../outfit/recommendation/recommendation.constants';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { JobsService } from '../../jobs/jobs.service';
 import { RealtimeEmitterService } from './realtime-emitter.service';
@@ -31,6 +32,7 @@ export class JobEventsListener {
           entityId: job.entityId,
           result: job.result,
         });
+        this.announceSuggestions(userId, job);
       } else if (job.status === 'FAILED') {
         this.emitter.emitToUser(userId, WS_EVENTS.JOB_FAILED, {
           jobId: job.id,
@@ -43,5 +45,16 @@ export class JobEventsListener {
       // Not found (deleted/not owned) or a transient failure: nothing to push, nothing to break.
       this.logger.warn(`Could not announce job ${jobId}: ${String(err)}`);
     }
+  }
+
+  /** A finished recommendation run that produced outfits also tells the user they are ready. */
+  private announceSuggestions(userId: string, job: JobResponse): void {
+    if (job.type !== JOB_TYPES.OUTFIT_RECOMMEND) return;
+    const ids = job.result?.outfitIds;
+    if (!Array.isArray(ids) || ids.length === 0) return;
+    this.emitter.emitToUser(userId, WS_EVENTS.OUTFIT_SUGGESTED, {
+      outfitIds: [...ids],
+      requestType: job.entityId === DAILY_ENTITY_ID ? 'DAILY' : 'EVENT',
+    });
   }
 }

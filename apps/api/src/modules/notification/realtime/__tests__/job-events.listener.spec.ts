@@ -35,6 +35,68 @@ function make(found: JobResponse | Error) {
   return { jobs, emitter, listener };
 }
 
+const recommended = (overrides: Partial<JobResponse> = {}): JobResponse =>
+  job({
+    type: 'outfit:recommend',
+    entityType: 'suggestions',
+    entityId: 'DAILY',
+    result: { outfitIds: ['o_1', 'o_2'] },
+    ...overrides,
+  });
+
+describe('JobEventsListener.onJobEnded - outfit suggestions', () => {
+  it('also pushes outfit:suggested with the new outfit ids when a daily run completes', async () => {
+    const { listener, emitter } = make(recommended());
+    await listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(emitter.emitToUser).toHaveBeenCalledWith('u_1', WS_EVENTS.JOB_COMPLETED, {
+      jobId: 'job_1',
+      type: 'outfit:recommend',
+      entityId: 'DAILY',
+      result: { outfitIds: ['o_1', 'o_2'] },
+    });
+    expect(emitter.emitToUser).toHaveBeenCalledWith('u_1', WS_EVENTS.OUTFIT_SUGGESTED, {
+      outfitIds: ['o_1', 'o_2'],
+      requestType: 'DAILY',
+    });
+  });
+
+  it('labels a run that is not the daily one as an EVENT request', async () => {
+    const { listener, emitter } = make(recommended({ entityId: 'cal_1' }));
+    await listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(emitter.emitToUser).toHaveBeenCalledWith('u_1', WS_EVENTS.OUTFIT_SUGGESTED, {
+      outfitIds: ['o_1', 'o_2'],
+      requestType: 'EVENT',
+    });
+  });
+
+  it('does not announce suggestions when there are none, or the run failed', async () => {
+    const empty = make(recommended({ result: { outfitIds: [] } }));
+    await empty.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(empty.emitter.emitToUser).toHaveBeenCalledTimes(1); // job:completed only
+
+    const failed = make(
+      recommended({ status: 'FAILED', result: null, error: { code: 'TIMED_OUT', message: 'x' } }),
+    );
+    await failed.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(failed.emitter.emitToUser).toHaveBeenCalledTimes(1); // job:failed only
+    expect(failed.emitter.emitToUser).not.toHaveBeenCalledWith(
+      'u_1',
+      WS_EVENTS.OUTFIT_SUGGESTED,
+      expect.anything(),
+    );
+  });
+
+  it('does not push suggestions for other job types', async () => {
+    const { listener, emitter } = make(job());
+    await listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(emitter.emitToUser).not.toHaveBeenCalledWith(
+      'u_1',
+      WS_EVENTS.OUTFIT_SUGGESTED,
+      expect.anything(),
+    );
+  });
+});
+
 describe('JobEventsListener.onJobEnded', () => {
   it('loads the job as its owner and pushes job:completed with the safe projection', async () => {
     const { listener, jobs, emitter } = make(job());

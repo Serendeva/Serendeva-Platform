@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
 import {
   avatarRenderTryOnResultSchema,
   garmentProcessResultSchema,
@@ -46,6 +47,10 @@ const STORAGE_PATH_PATTERN = /users\/|tmp\/|body-photos/i;
 
 type Projector = (row: JobRow) => Promise<JobResultView | null>;
 
+const storedRecommendationSchema = z
+  .object({ outfitIds: z.array(z.string()), modelVersion: z.string() })
+  .strict();
+
 /**
  * Turns a stored ProcessingJob into the client-safe `JobResponse`. Shared by `GET /jobs` and the
  * future WebSocket gateway so both expose exactly the same thing. Result projection is deny-by-
@@ -61,6 +66,7 @@ export class JobViewService {
       [JOB_TYPES.GARMENT_PROCESS]: (row) => this.projectGarment(row),
       [JOB_TYPES.AVATAR_GENERATE]: (row) => this.projectAvatar(row),
       [JOB_TYPES.AVATAR_RENDER_TRY_ON]: (row) => this.projectTryOn(row),
+      [JOB_TYPES.OUTFIT_RECOMMEND]: (row) => this.projectRecommendation(row),
     };
   }
 
@@ -91,6 +97,12 @@ export class JobViewService {
     if (!parsed.success) return null;
     const { category, primaryColor } = parsed.data.classification;
     return { garmentId: row.entityId, category, primaryColor };
+  }
+
+  /** The handler rewrites the stored result to `{ outfitIds, modelVersion }`; anything else is raw worker output. */
+  private async projectRecommendation(row: JobRow): Promise<JobResultView | null> {
+    const parsed = storedRecommendationSchema.safeParse(row.result);
+    return parsed.success ? { outfitIds: parsed.data.outfitIds } : null;
   }
 
   private async projectAvatar(row: JobRow): Promise<JobResultView | null> {

@@ -37,6 +37,22 @@ function make() {
 }
 
 describe('OutfitViewService', () => {
+  it('exposes the explanation and model version of a generated outfit', async () => {
+    const { view } = make();
+    const out = await view.toResponse(
+      row({ isGenerated: true, reasoning: 'Earthy tones suit the season', modelVersion: 'fim-1' }),
+    );
+    expect(out.reasoning).toBe('Earthy tones suit the season');
+    expect(out.modelVersion).toBe('fim-1');
+  });
+
+  it('reports no explanation for a manual outfit', async () => {
+    const { view } = make();
+    const out = await view.toResponse(row());
+    expect(out.reasoning).toBeNull();
+    expect(out.modelVersion).toBeNull();
+  });
+
   it('shapes the outfit with signed garment URLs and ISO dates', async () => {
     const { view } = make();
     const out = await view.toResponse(row());

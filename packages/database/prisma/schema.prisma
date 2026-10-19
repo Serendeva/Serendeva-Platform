@@ -387,6 +387,11 @@ model Outfit {
   
   isGenerated Boolean      @default(false) // AI-generated vs user-created
   isSaved     Boolean      @default(false) // User saved this suggestion
+
+  // Set only on AI-generated outfits (outfit:recommend result handler)
+  reasoning    String?     // Worker-written explanation (NFR-28)
+  modelVersion String?     // Which model produced it
+  requestType  String?     // 'DAILY' | 'EVENT' -- taken from our own job, never from the worker
   
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
