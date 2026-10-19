@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { JobType, ResultEnvelope } from '@serendeva/types';
 import { PrismaService } from '../database/prisma.service';
+import { JOB_ENDED_EVENT, type JobEndedEvent } from './job-ended.event';
 import type { JobResultHandler } from './job-result-handler.interface';
 
 const DOMAIN_EVENT_BY_JOB_TYPE: Partial<Record<JobType, string>> = {
@@ -123,6 +124,24 @@ export class JobResultService {
     const domainEvent = DOMAIN_EVENT_BY_JOB_TYPE[envelope.type as JobType];
     if (domainEvent && envelope.status === 'COMPLETED') {
       this.events.emit(domainEvent, { entityId });
+    }
+    this.announceJobEnded(job.id, job.userId);
+  }
+
+  /**
+   * Tells the rest of the API this job just reached a terminal state (the realtime layer pushes it
+   * to the owner). Called only by the delivery that won the transition and only after the commit,
+   * so a listener always reads the final row and a duplicate delivery can never announce twice.
+   * Best effort: a throwing listener must not turn an already-committed result into a failure.
+   */
+  private announceJobEnded(jobId: string, userId: string | null): void {
+    // No owner, nobody to tell (and the realtime layer addresses rooms by user id).
+    if (userId === null) return;
+    const event: JobEndedEvent = { jobId, userId };
+    try {
+      this.events.emit(JOB_ENDED_EVENT, event);
+    } catch (err) {
+      this.logger.error(`A "${JOB_ENDED_EVENT}" listener failed for job ${jobId}: ${String(err)}`);
     }
   }
 }

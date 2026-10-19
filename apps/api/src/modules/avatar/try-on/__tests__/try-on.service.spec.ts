@@ -1,9 +1,11 @@
+import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
 import { ConcurrentRequestsException } from '../../../../common/exceptions/concurrent-requests.exception';
 import { JobQueueLimitException } from '../../../../common/exceptions/job-queue-limit.exception';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
+import { JOB_ENDED_EVENT } from '../../../../infrastructure/queue/job-ended.event';
 import type { QueueService } from '../../../../infrastructure/queue/queue.service';
 import type { StorageService } from '../../../../infrastructure/storage/storage.service';
 import { OutfitNotFoundException } from '../../../outfit/exceptions/outfit.exceptions';
@@ -89,7 +91,7 @@ function makeDeps(
     },
     tryOnRender: { findUnique: vi.fn(async (_args: unknown) => opts.render ?? null) },
     processingJob: {
-      findMany: vi.fn(async (_args: unknown) => opts.staleJobs ?? []),
+      updateManyAndReturn: vi.fn(async (_args: unknown) => opts.staleJobs ?? []),
       updateMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
       count: vi.fn(async (_args: unknown) => opts.activeCount ?? 0),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
@@ -105,12 +107,14 @@ function makeDeps(
   Object.assign(prisma, { $transaction: transaction });
   const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
   const queue = { enqueue: vi.fn(async () => undefined), removeJob: vi.fn(async () => undefined) };
+  const events = { emit: vi.fn() };
   const service = new TryOnService(
     prisma as unknown as PrismaService,
     storage as unknown as StorageService,
     queue as unknown as QueueService,
+    events as unknown as EventEmitter2,
   );
-  return { prisma, transaction, storage, queue, service, jobs };
+  return { prisma, transaction, storage, queue, events, service, jobs };
 }
 
 describe('TryOnService.request', () => {
@@ -367,23 +371,23 @@ describe('TryOnService.request', () => {
   });
 
   describe('job hygiene and quota', () => {
-    it("finds the user's overdue try-on jobs on ANY outfit before counting the quota", async () => {
+    it("fails the user's overdue try-on jobs on ANY outfit before counting the quota", async () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
-      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+      const call = prisma.processingJob.updateManyAndReturn.mock.calls[0]?.[0] as unknown as {
         where: { userId: string; type: string; OR: Array<Record<string, unknown>> };
       };
       expect(call.where).toMatchObject({ userId: USER, type: 'avatar:render-try-on' });
       // A lost job on another (or since-deleted) outfit must not hold a quota slot forever.
       expect(call.where).not.toHaveProperty('entityId');
-      const sweepOrder = prisma.processingJob.findMany.mock.invocationCallOrder[0] ?? 0;
+      const sweepOrder = prisma.processingJob.updateManyAndReturn.mock.invocationCallOrder[0] ?? 0;
       expect(sweepOrder).toBeLessThan(prisma.processingJob.count.mock.invocationCallOrder[0] ?? 0);
     });
 
     it('measures staleness from when work started, not from when it was queued', async () => {
       const { service, prisma } = makeDeps();
       await service.request(USER, REQUEST, 't');
-      const call = prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
+      const call = prisma.processingJob.updateManyAndReturn.mock.calls[0]?.[0] as unknown as {
         where: { OR: Array<Record<string, unknown>> };
       };
       const processingCutoff = new Date(NOW.getTime() - TRY_ON_STALE_PROCESSING_MS);
@@ -399,41 +403,61 @@ describe('TryOnService.request', () => {
       expect(TRY_ON_STALE_QUEUED_MS).toBeGreaterThan(TRY_ON_STALE_PROCESSING_MS);
     });
 
-    it('fails overdue jobs re-checking the FULL overdue predicate, then drops them from the queue', async () => {
+    it('fails overdue jobs in ONE conditional update that reports exactly which rows it changed, then drops them from the queue', async () => {
       const { service, prisma, queue } = makeDeps({
         staleJobs: [{ id: 'old_1' }, { id: 'old_2' }],
       });
       await service.request(USER, REQUEST, 't');
-      const findWhere = (
-        prisma.processingJob.findMany.mock.calls[0]?.[0] as unknown as {
-          where: { OR: unknown[] };
-        }
-      ).where;
-      // A job that started between the select and the update must not be failed as "queued too long".
-      expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
-        where: {
-          id: { in: ['old_1', 'old_2'] },
-          userId: USER,
-          type: 'avatar:render-try-on',
-          OR: findWhere.OR,
-        },
+      // The overdue predicate is evaluated by the UPDATE itself, so a job that started or finished
+      // meanwhile is never failed, and only the rows really changed come back.
+      expect(prisma.processingJob.updateManyAndReturn).toHaveBeenCalledTimes(1);
+      expect(prisma.processingJob.updateManyAndReturn).toHaveBeenCalledWith({
+        where: { userId: USER, type: 'avatar:render-try-on', OR: expect.any(Array) },
         data: expect.objectContaining({ status: 'FAILED', errorCode: 'TIMED_OUT' }),
+        select: { id: true },
       });
       expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_1');
       expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'old_2');
     });
 
-    it('touches neither the database nor the queue when nothing is overdue', async () => {
-      const { service, prisma, queue } = makeDeps();
+    it('announces each job it reaped, to its owner, so a stuck spinner gets its job:failed', async () => {
+      const { service, events } = makeDeps({ staleJobs: [{ id: 'old_1' }, { id: 'old_2' }] });
       await service.request(USER, REQUEST, 't');
-      expect(prisma.processingJob.updateMany).not.toHaveBeenCalled();
+      expect(events.emit).toHaveBeenCalledTimes(2);
+      expect(events.emit).toHaveBeenCalledWith(JOB_ENDED_EVENT, { jobId: 'old_1', userId: USER });
+      expect(events.emit).toHaveBeenCalledWith(JOB_ENDED_EVENT, { jobId: 'old_2', userId: USER });
+    });
+
+    it('announces nothing and leaves the queue alone when nothing is overdue', async () => {
+      const { service, queue, events } = makeDeps();
+      await service.request(USER, REQUEST, 't');
       expect(queue.removeJob).not.toHaveBeenCalled();
+      expect(events.emit).not.toHaveBeenCalled();
     });
 
     it('still serves the request if removing an overdue job from the queue fails', async () => {
       const { service, queue } = makeDeps({ staleJobs: [{ id: 'old_1' }] });
       queue.removeJob.mockRejectedValueOnce(new Error('redis down'));
       expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+    });
+
+    it('still serves the request, and still dequeues, if a job.ended listener throws', async () => {
+      const { service, queue, events } = makeDeps({
+        staleJobs: [{ id: 'old_1' }, { id: 'old_2' }],
+      });
+      events.emit.mockImplementationOnce(() => {
+        throw new Error('listener blew up');
+      });
+      expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+      expect(events.emit).toHaveBeenCalledTimes(2);
+      expect(queue.removeJob).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not announce a job whose enqueue failed (the caller already saw that error)', async () => {
+      const { service, queue, events } = makeDeps();
+      queue.enqueue.mockRejectedValueOnce(new Error('redis down'));
+      await expect(service.request(USER, REQUEST, 't')).rejects.toThrow('redis down');
+      expect(events.emit).not.toHaveBeenCalled();
     });
 
     it('429s JOB_QUEUE_LIMIT at the per-user cap, counting only OTHER outfits', async () => {

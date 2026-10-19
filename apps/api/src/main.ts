@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
+import { SocketIoAdapter } from './modules/notification/realtime/socket-io.adapter';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
@@ -23,6 +24,8 @@ async function bootstrap(): Promise<void> {
 
   // Versioned API under /api/v1; /health stays at the root for probes.
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready', 'internal/jobs/(.*)'] });
+  // Socket.io (job:* events) lives at the server root, with the same CORS origins as HTTP.
+  app.useWebSocketAdapter(new SocketIoAdapter(app));
   app.use(cookieParser());
   app.enableShutdownHooks();
 

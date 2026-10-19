@@ -279,21 +279,43 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
 
 ## 5. WebSocket Contract (Socket.io)
 
-- **Auth:** JWT in the connection handshake (`auth.token`). Invalid/expired → refuse connection with `4401`.
-- **Rooms:** on connect the gateway joins the socket to `user:{userId}`. All user-scoped emits target that room. Admin dashboards join `admin:metrics` (role-guarded).
-- **Reconnect contract:** WS is a *hint*, not a source of truth. After (re)connect, clients must reconcile via `GET /jobs?status=active` — a missed `job:completed` while offline must not strand a spinner. TanStack Query refetch-on-reconnect handles this for free.
+Implemented in `apps/api/src/modules/notification/realtime/`. Payload schemas live in `@serendeva/types` (`realtime.ts`, platform-only — not part of the cross-repo job contract, so no `contractVersion` change).
 
-| Event | Payload | Emitted when |
-|---|---|---|
-| `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress |
-| `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) |
-| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED after final retry |
-| `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted |
-| `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications |
+### 5.1 Connecting
 
-The `result` / `error` carried by `job:completed` / `job:failed` must be the same client-safe projection `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys.
+- **Where:** the API server root, Socket.io path `/socket.io` (not under `/api/v1`). **WebSocket transport only** (`transports: ['websocket']`) — there is no polling fallback.
+- **Auth:** the **access** JWT goes in the handshake `auth.token` — never in the URL/query or a header. The server checks signature, expiry and `type === 'access'` (a refresh token is refused), with no database lookup (a deactivated account's token works until it expires, exactly as for REST).
+- **Refusal:** any missing/invalid/expired/wrong-type token refuses the connection with a `connect_error` whose `message` is `Unauthorized` and `data.code` is `4401`. The reason is never explained further.
+- **Origins:** the server sends the same `WEB_ORIGIN` / `MOBILE_ORIGIN` CORS headers as HTTP, but browsers do not enforce CORS on WebSocket upgrades and the server does not reject other `Origin`s. Access control is the bearer token in the handshake, not the origin (there is no cookie, so no cross-site hijack).
 
-Client → server events: none in MVP (all mutations go through REST). Don't add any without updating this table.
+### 5.2 Lifetime and limits
+
+- **Rooms:** on connect the gateway joins the socket to `user:{userId}`. All user-scoped emits target only that room. (`admin:metrics` for role-guarded dashboards is not built.)
+- **Token expiry:** the server **disconnects each socket at its token's expiry** (reason `io server disconnect`). Socket.io clients do **not** auto-reconnect after a server-initiated disconnect, so the client must reconnect itself, presenting a fresh access token via its `auth` callback.
+- **Connection cap:** at most **5 live sockets per user**. A 6th connection drops that user's *oldest* socket, after first sending it the `connection:evicted` event (§5.3). Both an eviction and a token expiry end in `io server disconnect`, so a client must use that event to tell them apart: **do not auto-reconnect after `connection:evicted`** (it would evict another of the user's sockets and the tabs would evict each other forever); after a plain expiry disconnect, reconnect with a fresh token.
+- **Client → server events: none.** Anything a client sends is ignored; messages over **1 KB** make the server drop that connection. Don't add inbound events without updating this section.
+- **Single instance:** rooms are in memory. Running more than one API instance requires the Socket.io Redis adapter (not built).
+
+### 5.3 Events (server → client)
+
+| Event | Payload | Emitted when | Status |
+|---|---|---|---|
+| `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) | **Live** |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED, including a try-on job failed by the stale-job reaper (`TIMED_OUT`) | **Live** |
+| `connection:evicted` | *(no payload)* | Sent only to the socket being dropped because its user opened a 6th; **do not auto-reconnect** | **Live** (connection-level signal, not a user event; not in `WS_EVENTS` or the versioned job contract) |
+| `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress | Schema only — worker progress is not persisted, nothing emits it |
+| `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted | Schema only — no producer yet |
+| `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications | Schema only — no producer yet |
+
+The `result` / `error` in `job:completed` / `job:failed` are the same **client-safe projection** `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys. Platform failures carry a generic message, not internal error text. API-side aborts that the caller already saw as an HTTP error (e.g. an enqueue failure) emit nothing.
+
+### 5.4 Reconnect contract
+
+WS is a *hint*, not a source of truth. **Missed events are never replayed** — an event for a job that ended while the client was offline is gone. After every (re)connect, clients must reconcile via `GET /jobs?status=active` (and fetch any job they were waiting on with `GET /jobs/:jobId`) so a missed `job:completed` cannot strand a spinner. TanStack Query refetch-on-reconnect handles this for free.
+
+### 5.5 How a push is produced (backend)
+
+`JobResultService.handle` (and the try-on reaper) announce a terminal job with the internal `job.ended` event `{ jobId, userId }` **after** the database commit, and only for the delivery that won the transition — a replayed callback or a lost race announces nothing. `JobEventsListener` loads the owner's job view and `RealtimeEmitterService` validates the payload against its schema and emits to the room. Emitting is best effort: a socket failure is logged and never affects job processing.
 
 ---
 

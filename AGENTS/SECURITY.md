@@ -267,6 +267,17 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
+### 5.5 WebSocket (Socket.io) Security
+
+The realtime gateway (`CONTRACTS_AND_EVENTS.md` §5) follows the same trust model as REST:
+
+- **Auth in the handshake only.** The access JWT is read from `handshake.auth.token`; a token in the URL, query or a header is never read (URLs end up in logs). Signature, expiry and `type === 'access'` are enforced; any failure is refused with a generic `Unauthorized` / `4401` that does not say why.
+- **No DB lookup**, matching `JwtStrategy`: a deactivated account's token works until it expires. The socket is disconnected at token expiry, so a stolen token cannot hold a live connection beyond its lifetime.
+- **Isolation by room.** A socket joins exactly `user:{userId}` (taken from the verified token, never from client input) and every user-scoped emit targets that room, so one user cannot receive another's events.
+- **No inbound surface.** The server registers no client-event handlers, so a client cannot trigger or forge pushes; `maxHttpBufferSize` is 1 KB.
+- **Bounded resources.** At most 5 live sockets per user (oldest told `connection:evicted`, then dropped); WebSocket transport only. Origin is not enforced on WebSocket upgrades (browsers don't apply CORS to them); the bearer token is the access control.
+- **Safe payloads.** Pushes carry the client-safe job projection, never raw worker results, storage keys, body metrics or internal error text. Payloads are validated against shared schemas before emit.
+
 ---
 
 ## 6. Infrastructure Security
