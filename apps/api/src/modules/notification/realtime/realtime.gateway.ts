@@ -1,9 +1,10 @@
 import { Logger } from '@nestjs/common';
 import { OnGatewayConnection, OnGatewayInit, WebSocketGateway } from '@nestjs/websockets';
+import { WS_CONNECTION_EVENTS } from '@serendeva/types';
 import type { Server, Socket } from 'socket.io';
 import { RealtimeAuthService, RealtimeUnauthorizedException } from './realtime-auth.service';
 
-/** Live sockets one user may hold; beyond it the oldest is dropped (reconnect storms self-heal). */
+/** Live sockets one user may hold; beyond it the oldest is told (`connection:evicted`) and dropped. */
 export const MAX_SOCKETS_PER_USER = 5;
 
 /** setTimeout stores its delay in a signed 32-bit int; anything larger fires immediately. */
@@ -82,6 +83,11 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     [...sockets]
       .sort((a, b) => a.handshake.issued - b.handshake.issued)
       .slice(0, excess)
-      .forEach((oldest) => oldest.disconnect(true));
+      .forEach((oldest) => {
+        // Say why first: eviction and token expiry both end in "io server disconnect", but only
+        // expiry should be answered by reconnecting (otherwise N tabs evict each other forever).
+        oldest.emit(WS_CONNECTION_EVENTS.EVICTED);
+        oldest.disconnect(true);
+      });
   }
 }

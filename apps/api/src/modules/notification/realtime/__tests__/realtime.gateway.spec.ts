@@ -1,4 +1,4 @@
-import { WS_AUTH_REFUSED_CODE } from '@serendeva/types';
+import { WS_AUTH_REFUSED_CODE, WS_CONNECTION_EVENTS } from '@serendeva/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RealtimeAuthService, RealtimeUnauthorizedException } from '../realtime-auth.service';
 import { MAX_SOCKETS_PER_USER, RealtimeGateway, userRoom } from '../realtime.gateway';
@@ -11,6 +11,7 @@ interface FakeSocket {
   handshake: { auth: unknown; issued: number };
   join: ReturnType<typeof vi.fn>;
   disconnect: ReturnType<typeof vi.fn>;
+  emit: ReturnType<typeof vi.fn>;
   once: (event: string, listener: () => void) => void;
   emitDisconnect: () => void;
 }
@@ -23,6 +24,7 @@ function makeSocket(id: string, overrides: Partial<FakeSocket> = {}): FakeSocket
     handshake: { auth: { token: 't' }, issued: Date.now() },
     join: vi.fn(),
     disconnect: vi.fn(),
+    emit: vi.fn(),
     once: (event, listener) => void listeners.set(event, listener),
     emitDisconnect: () => listeners.get('disconnect')?.(),
     ...overrides,
@@ -182,6 +184,22 @@ describe('RealtimeGateway connections', () => {
       expect(peers[0]?.disconnect).toHaveBeenCalledWith(true);
       expect(newest.disconnect).not.toHaveBeenCalled();
       expect(peers.filter((p) => p.disconnect.mock.calls.length > 0)).toHaveLength(1);
+    });
+
+    it('tells the evicted socket why BEFORE dropping it, so it does not reconnect into a loop', async () => {
+      const { gateway, peers } = makeGateway({ userId: 'u_1', expiresAtMs: 0 });
+      for (let i = 0; i <= MAX_SOCKETS_PER_USER; i++) {
+        const socket = connected(`s${i}`, 60_000);
+        socket.handshake.issued = NOW.getTime() + i;
+        peers.push(socket);
+      }
+      await gateway.handleConnection(peers[peers.length - 1] as never);
+      const [oldest, ...others] = peers as [FakeSocket, ...FakeSocket[]];
+      expect(oldest.emit).toHaveBeenCalledWith(WS_CONNECTION_EVENTS.EVICTED);
+      expect(oldest.emit.mock.invocationCallOrder[0]).toBeLessThan(
+        oldest.disconnect.mock.invocationCallOrder[0] ?? 0,
+      );
+      for (const other of others) expect(other.emit).not.toHaveBeenCalled();
     });
 
     it("counts only that user: it asks for the sockets in the connecting user's room", async () => {

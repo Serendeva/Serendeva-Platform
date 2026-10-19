@@ -6,7 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { S3Client } from '@aws-sdk/client-s3';
-import { WS_AUTH_REFUSED_CODE, WS_EVENTS } from '@serendeva/types';
+import { WS_AUTH_REFUSED_CODE, WS_CONNECTION_EVENTS, WS_EVENTS } from '@serendeva/types';
 import { io, type Socket } from 'socket.io-client';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -354,6 +354,8 @@ describe('Realtime gateway (e2e)', () => {
 
       await expect(Promise.race([reason, timeout(4000)])).resolves.toBe('io server disconnect');
       expect(client.socket.connected).toBe(false);
+      // An expiry is not an eviction: no signal, so the client knows to reconnect with a fresh token.
+      expect(client.inbox).toEqual([]);
 
       const again = await connect(user.token);
       expect(again.socket.connected).toBe(true);
@@ -372,6 +374,8 @@ describe('Realtime gateway (e2e)', () => {
       const sixth = await connect(user.token);
 
       await until('the oldest socket to be dropped', () => !oldest.socket.connected);
+      // It is told why, so a client that auto-reconnects can tell this from a token expiry.
+      expect(oldest.inbox.map((m) => m.event)).toEqual([WS_CONNECTION_EVENTS.EVICTED]);
       expect([...rest, sixth].map((c) => c.socket.connected)).toEqual([
         true,
         true,

@@ -247,7 +247,7 @@ Not an HTTP route. Full contract: `AGENTS/CONTRACTS_AND_EVENTS.md` §5.
 `job:progress`, `outfit:suggested` and `notification` payloads are defined but nothing emits them yet.
 
 **Constraints**
-- Events go only to the owning user's sockets; at most **5 sockets per user** (a 6th drops the oldest).
+- Events go only to the owning user's sockets; at most **5 sockets per user**. A 6th drops the oldest, which first receives `connection:evicted` (no payload) — **do not auto-reconnect** after that event, or the user's tabs will evict each other in a loop.
 - The server **disconnects a socket when its access token expires**; reconnect with a fresh token (clients do not auto-reconnect after a server-initiated disconnect).
 - **No replay.** After every (re)connect, call `GET /jobs?status=active`.
 - Messages sent by the client are ignored; over 1 KB the connection is dropped.

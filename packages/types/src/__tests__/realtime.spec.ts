@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WS_EVENTS } from '../contracts';
 import {
   WS_AUTH_REFUSED_CODE,
+  WS_CONNECTION_EVENTS,
   isRealtimeEventPayload,
   wsJobFailedSchema,
   wsJobProgressSchema,
@@ -74,6 +75,13 @@ describe('isRealtimeEventPayload', () => {
 
   it.each([null, undefined, 'x', 42, []])('rejects the non-object payload %j', (value) => {
     expect(isRealtimeEventPayload(WS_EVENTS.NOTIFICATION, value)).toBe(false);
+  });
+});
+
+describe('WS_CONNECTION_EVENTS', () => {
+  it('names the eviction signal, which is not a user event and not part of the versioned contract', () => {
+    expect(WS_CONNECTION_EVENTS.EVICTED).toBe('connection:evicted');
+    expect(Object.values(WS_EVENTS)).not.toContain(WS_CONNECTION_EVENTS.EVICTED);
   });
 });
 

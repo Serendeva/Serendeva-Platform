@@ -85,10 +85,6 @@ describe('RealtimeUnauthorizedException', () => {
   });
 
   it('never explains WHY a token was refused (no oracle for attackers)', () => {
-    try {
-      service.authenticate({ token: 'garbage' });
-    } catch (err) {
-      expect((err as Error).message).toBe('Unauthorized');
-    }
+    expect(() => service.authenticate({ token: 'garbage' })).toThrow('Unauthorized');
   });
 });

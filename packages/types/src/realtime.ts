@@ -8,6 +8,14 @@ import { WS_EVENTS, wsJobCompletedSchema, type WsEvent } from './contracts';
 /** Handshake refusal code clients look for in `error.data.code` ("Invalid/expired -> refuse with 4401"). */
 export const WS_AUTH_REFUSED_CODE = 4401;
 
+/**
+ * Connection-level signals the gateway sends to ONE socket (not user events, not in the versioned
+ * job contract). `EVICTED`: this socket is being dropped because its user opened a sixth; a client
+ * must NOT auto-reconnect on it (every reconnect would evict another of the user's sockets).
+ * Unlike a token-expiry disconnect, which the client answers by reconnecting with a fresh token.
+ */
+export const WS_CONNECTION_EVENTS = { EVICTED: 'connection:evicted' } as const;
+
 export const wsJobProgressSchema = z.object({
   jobId: z.string(),
   type: z.string(),
