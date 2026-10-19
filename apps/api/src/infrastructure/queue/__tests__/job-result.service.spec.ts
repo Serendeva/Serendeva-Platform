@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type { ResultEnvelope } from '@serendeva/types';
+import { JOB_ENDED_EVENT } from '../job-ended.event';
 import { JobResultService } from '../job-result.service';
 import type { JobResultHandler } from '../job-result-handler.interface';
 
@@ -21,9 +22,10 @@ function makeEnvelope(overrides: Partial<ResultEnvelope> = {}): ResultEnvelope {
 }
 
 function makePrisma() {
-  const jobs = new Map<string, { id: string; status: string }>([
-    ['job_1', { id: 'job_1', status: 'PROCESSING' }],
-    ['job_terminal', { id: 'job_terminal', status: 'COMPLETED' }],
+  const jobs = new Map<string, { id: string; status: string; userId?: string | null }>([
+    ['job_1', { id: 'job_1', status: 'PROCESSING', userId: 'usr_1' }],
+    ['job_terminal', { id: 'job_terminal', status: 'COMPLETED', userId: 'usr_1' }],
+    ['job_ownerless', { id: 'job_ownerless', status: 'PROCESSING', userId: null }],
   ]);
   const tx = {
     processingJob: {
@@ -141,7 +143,7 @@ describe('JobResultService', () => {
     await service.handle(makeEnvelope({ type: 'avatar:render-try-on' as never }));
     expect(events.emit).toHaveBeenCalledWith('avatar.try-on.processed', { entityId: 'out_1' });
 
-    prisma.jobs.set('job_2', { id: 'job_2', status: 'PROCESSING' });
+    prisma.jobs.set('job_2', { id: 'job_2', status: 'PROCESSING', userId: 'usr_1' });
     (events.emit as ReturnType<typeof vi.fn>).mockClear();
     await service.handle(
       makeEnvelope({
@@ -152,7 +154,62 @@ describe('JobResultService', () => {
         error: { code: 'RENDER_FAILED', message: 'x', retryable: false },
       }),
     );
-    expect(events.emit).not.toHaveBeenCalled();
+    expect(events.emit).not.toHaveBeenCalledWith('avatar.try-on.processed', expect.anything());
+  });
+
+  describe('job.ended announcement', () => {
+    const emitted = (bus: EventEmitter2): unknown[][] =>
+      (bus.emit as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([name]) => name === JOB_ENDED_EVENT,
+      );
+
+    it('announces a completed job once, to its owner, after the transaction', async () => {
+      service.register(makeHandler());
+
+      await service.handle(makeEnvelope());
+
+      expect(emitted(events)).toEqual([[JOB_ENDED_EVENT, { jobId: 'job_1', userId: 'usr_1' }]]);
+      const transactionDone = prisma.$transaction.mock.invocationCallOrder[0] ?? Infinity;
+      const announced = (events.emit as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0] ?? 0;
+      expect(announced).toBeGreaterThan(transactionDone);
+    });
+
+    it('announces a failed job too', async () => {
+      service.register(makeHandler());
+      const error = { code: 'BG_REMOVAL_FAILED', message: 'x', retryable: false };
+
+      await service.handle(makeEnvelope({ status: 'FAILED', result: null, error }));
+
+      expect(emitted(events)).toEqual([[JOB_ENDED_EVENT, { jobId: 'job_1', userId: 'usr_1' }]]);
+    });
+
+    it('stays silent for a duplicate delivery, an unknown job and a missing handler', async () => {
+      service.register(makeHandler());
+      await service.handle(makeEnvelope({ jobId: 'job_terminal' }));
+      await service.handle(makeEnvelope({ jobId: 'job_missing' }));
+      await service.handle(makeEnvelope({ type: 'avatar:generate' as never }));
+
+      expect(emitted(events)).toHaveLength(0);
+    });
+
+    it('stays silent for a job that has no owner, but still records the result', async () => {
+      const handler = makeHandler();
+      service.register(handler);
+
+      await service.handle(makeEnvelope({ jobId: 'job_ownerless' }));
+
+      expect(handler.onCompleted).toHaveBeenCalledTimes(1);
+      expect(emitted(events)).toHaveLength(0);
+    });
+
+    it('never fails a committed result when a listener throws', async () => {
+      service.register(makeHandler());
+      (events.emit as ReturnType<typeof vi.fn>).mockImplementation((name: string) => {
+        if (name === JOB_ENDED_EVENT) throw new Error('listener blew up');
+      });
+
+      await expect(service.handle(makeEnvelope())).resolves.toBeUndefined();
+    });
   });
 
   it('should throw when registering two handlers for the same job type', () => {
@@ -186,8 +243,13 @@ describe('JobResultService', () => {
     expect(racyPrisma.tx.processingJob.updateMany).toHaveBeenCalledTimes(2);
     expect(handler.onCompleted).toHaveBeenCalledTimes(1);
     expect(handler.onFailed).not.toHaveBeenCalled();
-    expect(racyEvents.emit).toHaveBeenCalledTimes(1);
+    // Exactly one of each: the domain event and the job.ended announcement.
+    expect(racyEvents.emit).toHaveBeenCalledTimes(2);
     expect(racyEvents.emit).toHaveBeenCalledWith('garment.processed', { entityId: 'gar_1' });
+    expect(racyEvents.emit).toHaveBeenCalledWith(JOB_ENDED_EVENT, {
+      jobId: 'job_1',
+      userId: 'usr_1',
+    });
   });
 
   describe('markProcessing', () => {
