@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
+import { RealtimeGateway } from '../src/modules/notification/realtime/realtime.gateway';
 import { SocketIoAdapter } from '../src/modules/notification/realtime/socket-io.adapter';
 
 const DOMAIN = '@e2e-realtime.test';
@@ -148,6 +149,9 @@ describe('Realtime gateway (e2e)', () => {
       await new Promise((r) => setTimeout(r, 20));
     }
   }
+
+  const timeout = (ms: number): Promise<string> =>
+    new Promise((resolve) => setTimeout(() => resolve('timed out'), ms));
 
   async function seedGarmentJob(user: User): Promise<{ jobId: string; garmentId: string }> {
     const garment = await prisma.garment.create({
@@ -329,6 +333,116 @@ describe('Realtime gateway (e2e)', () => {
       await new Promise((r) => setTimeout(r, 150)); // let any stray late duplicate land
 
       expect(completedIds(client)).toEqual([first.jobId, second.jobId]);
+    });
+  });
+
+  describe('connection lifecycle', () => {
+    /** Resolves with the reason the SERVER gave when it dropped this client. */
+    const disconnectReason = (client: Client): Promise<string> =>
+      new Promise((resolve) => client.socket.once('disconnect', resolve));
+
+    it('drops a socket when its token expires, and a fresh token reconnects', async () => {
+      const user = await newUser();
+      // Short-lived token minted here: the gateway reads `exp` from the token, not from server config.
+      const shortLived = jwt.sign(
+        { sub: user.id, type: 'access', exp: Math.floor(Date.now() / 1000) + 2 },
+        {},
+      );
+      const client = await connect(shortLived);
+      const reason = disconnectReason(client);
+      expect(client.socket.connected).toBe(true);
+
+      await expect(Promise.race([reason, timeout(4000)])).resolves.toBe('io server disconnect');
+      expect(client.socket.connected).toBe(false);
+
+      const again = await connect(user.token);
+      expect(again.socket.connected).toBe(true);
+    });
+
+    it('evicts the OLDEST socket when a user opens a sixth', async () => {
+      const user = await newUser();
+      const clients: Client[] = [];
+      for (let i = 0; i < 5; i++) {
+        clients.push(await connect(user.token));
+        await new Promise((r) => setTimeout(r, 10)); // distinct connection timestamps
+      }
+      const [oldest, ...rest] = clients;
+      if (!oldest) throw new Error('test setup failed');
+
+      const sixth = await connect(user.token);
+
+      await until('the oldest socket to be dropped', () => !oldest.socket.connected);
+      expect([...rest, sixth].map((c) => c.socket.connected)).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+      ]);
+    });
+
+    it('ignores events a client sends, so one user cannot push to another', async () => {
+      const [a, b] = [await newUser(), await newUser()];
+      const [clientA, clientB] = [await connect(a.token), await connect(b.token)];
+      const jobB = await seedGarmentJob(b);
+
+      clientA.socket.emit(WS_EVENTS.JOB_COMPLETED, {
+        jobId: 'forged',
+        type: 'garment:process',
+        entityId: null,
+        result: null,
+      });
+      await deliverResult(jobB.jobId, jobB.garmentId);
+      await until("B's real job:completed", () => completedIds(clientB).length >= 1);
+      await new Promise((r) => setTimeout(r, 150)); // let a forged event land if it were relayed
+
+      // Only the genuine server push, never the forgery.
+      expect(completedIds(clientB)).toEqual([jobB.jobId]);
+      expect(clientA.inbox).toEqual([]);
+    });
+
+    it('drops a client that sends a message over the 1 KB limit', async () => {
+      const user = await newUser();
+      const client = await connect(user.token);
+
+      client.socket.emit('flood', 'x'.repeat(5000));
+
+      await until('the oversized sender to be dropped', () => !client.socket.connected);
+    });
+
+    it('does not replay missed events, but GET /jobs still tells the truth', async () => {
+      const user = await newUser();
+      const finished = await seedGarmentJob(user);
+      const running = await seedGarmentJob(user);
+
+      await deliverResult(finished.jobId, finished.garmentId); // nobody is connected
+      const client = await connect(user.token);
+      await new Promise((r) => setTimeout(r, 300));
+
+      expect(client.inbox).toEqual([]);
+      const auth = { Authorization: `Bearer ${user.token}` };
+      const active = await http().get('/api/v1/jobs?status=active').set(auth).expect(200);
+      expect(active.body.data.map((j: { id: string }) => j.id)).toEqual([running.jobId]);
+      const done = await http().get(`/api/v1/jobs/${finished.jobId}`).set(auth).expect(200);
+      expect(done.body.data.status).toBe('COMPLETED');
+    });
+
+    it('never lets a broken realtime layer affect job completion', async () => {
+      const user = await newUser();
+      await connect(user.token);
+      const job = await seedGarmentJob(user);
+      const emit = vi.spyOn(app.get(RealtimeGateway), 'emitToUser').mockImplementation(() => {
+        throw new Error('socket layer down');
+      });
+      try {
+        await deliverResult(job.jobId, job.garmentId); // still answers 200
+
+        await until('the emit to be attempted', () => emit.mock.calls.length > 0);
+        const row = await prisma.processingJob.findUniqueOrThrow({ where: { id: job.jobId } });
+        expect(row.status).toBe('COMPLETED');
+      } finally {
+        emit.mockRestore();
+      }
     });
   });
 });
