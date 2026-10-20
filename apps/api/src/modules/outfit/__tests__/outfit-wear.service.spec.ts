@@ -135,9 +135,21 @@ describe('OutfitWearService.wear', () => {
     await expect(service.wear(USER, 'o_1', {}, NOW)).rejects.toBe(boom);
   });
 
-  it('rethrows the violation if the entry it clashed with cannot be found', async () => {
-    const dup = uniqueViolation();
-    const { service } = make({ createError: dup, existing: null });
-    await expect(service.wear(USER, 'o_1', {}, NOW)).rejects.toBe(dup);
+  it('404s if the entry it clashed with is gone by the time it is read back (the outfit was deleted)', async () => {
+    const { service } = make({ createError: uniqueViolation(), existing: null });
+    await expect(service.wear(USER, 'o_1', {}, NOW)).rejects.toBeInstanceOf(
+      OutfitNotFoundException,
+    );
+  });
+
+  it('404s, not 500s, when the outfit is deleted while the wear is being recorded', async () => {
+    const fk = new Prisma.PrismaClientKnownRequestError('fk', {
+      code: 'P2003',
+      clientVersion: 'test',
+    });
+    const { service } = make({ createError: fk });
+    await expect(service.wear(USER, 'o_1', {}, NOW)).rejects.toBeInstanceOf(
+      OutfitNotFoundException,
+    );
   });
 });

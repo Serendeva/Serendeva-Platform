@@ -221,7 +221,7 @@ describe('Outfit save and wear (e2e)', () => {
       await wear(other, outfitId).expect(404);
 
       expect(await counters(garmentIds)).toEqual([0, 0]);
-      expect(await prisma.outfitHistory.count()).toBe(0);
+      expect(await prisma.outfitHistory.count({ where: { outfitId } })).toBe(0);
     });
 
     it('rejects a rating outside 1-5 and records nothing', async () => {

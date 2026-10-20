@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import type { WearEntryResponse, WearOutfitInput } from '@serendeva/types';
-import { isUniqueViolation } from '../../infrastructure/database/prisma-errors';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { OutfitNotFoundException } from './exceptions/outfit.exceptions';
 import { utcDayStart } from './recommendation/recommendation.constants';
@@ -68,6 +71,8 @@ export class OutfitWearService {
       });
       return { entry: toEntry(row), created: true };
     } catch (err) {
+      // The outfit was deleted between the ownership check and the insert.
+      if (isForeignKeyViolation(err)) throw new OutfitNotFoundException();
       if (!isUniqueViolation(err)) throw err;
       // Already worn today: the failed transaction rolled back, so nothing was counted twice.
       const start = utcDayStart(now);
@@ -80,7 +85,8 @@ export class OutfitWearService {
         orderBy: { wornAt: 'asc' },
         select: ENTRY_SELECT,
       });
-      if (!existing) throw err;
+      // The clashing entry vanished before we could read it: only deleting the outfit does that.
+      if (!existing) throw new OutfitNotFoundException();
       return { entry: toEntry(existing), created: false };
     }
   }
