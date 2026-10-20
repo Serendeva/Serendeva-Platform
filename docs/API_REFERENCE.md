@@ -222,7 +222,7 @@ Query: `refresh=true|false` — skip today's finished run and start a new one (s
 One outfit. Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
 
 ### `POST /outfits/:id/save` 🔒
-Keep an outfit (typically an AI suggestion): sets `isSaved: true`. **Throttle: 20/min.** Idempotent — saving an already saved outfit changes nothing. Returns the `OutfitResponse` (`200`). Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
+Keep an outfit (typically an AI suggestion): sets `isSaved: true`. **Throttle: 20/min.** Idempotent — saving an already saved outfit changes nothing, and is answered even when you are over the allowance. Keeping a suggestion uses up the same ~500-outfit allowance as `POST /outfits` (unsaved suggestions do not count). Returns the `OutfitResponse` (`200`). Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id) · `400 OUTFIT_LIMIT_EXCEEDED` (the allowance is used up: delete an outfit first).
 
 ### `POST /outfits/:id/wear` 🔒
 Mark an outfit as worn today. **Throttle: 20/min.** Optional JSON body: `rating` (whole number 1–5) · `notes` (1–500 chars, trimmed); no other keys (`400 VALIDATION_ERROR`). Records one wear-history entry and adds one to `wearCount` (and sets `lastWornAt`) on each of the outfit's own garments — this is what the recommender uses to avoid repeating outfits.
