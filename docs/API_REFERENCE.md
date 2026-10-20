@@ -219,6 +219,15 @@ Query: `refresh=true|false` — skip today's finished run and start a new one (s
 ### `GET /outfits/:id` 🔒
 One outfit. Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
 
+### `POST /outfits/:id/save` 🔒
+Keep an outfit (typically an AI suggestion): sets `isSaved: true`. **Throttle: 20/min.** Idempotent — saving an already saved outfit changes nothing. Returns the `OutfitResponse` (`200`). Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
+
+### `POST /outfits/:id/wear` 🔒
+Mark an outfit as worn today. **Throttle: 20/min.** Optional JSON body: `rating` (whole number 1–5) · `notes` (1–500 chars, trimmed); no other keys (`400 VALIDATION_ERROR`). Records one wear-history entry and adds one to `wearCount` (and sets `lastWornAt`) on each of the outfit's own garments — this is what the recommender uses to avoid repeating outfits.
+- **`201`** with the new entry `{ id, outfitId, wornAt, rating, notes }`.
+- **`200`** with the **existing** entry when the outfit was already marked as worn on the same UTC day. Nothing is counted twice (a double tap, a retry or a second device is safe); a repeat's `rating`/`notes` are ignored, the first entry stands. Wearing a *different* outfit, or the same one on another day, is a separate wear.
+Errors: `404 OUTFIT_NOT_FOUND` (also for another user's id).
+
 ### `DELETE /outfits/:id` 🔒
 Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Also removes its scheduled/worn history. Errors: `404 OUTFIT_NOT_FOUND`.
 
@@ -381,4 +390,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · `POST /outfits/:id/save` and `POST /outfits/:id/wear` · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
