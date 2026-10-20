@@ -1,17 +1,24 @@
-import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
-import type { Request, Response } from 'express';
-import { catchError, from, mergeMap, Observable, of, throwError } from 'rxjs';
-import type { AuthUser } from '../decorators/current-user.decorator';
 import {
-  IdempotencyConflictException,
-  IdempotencyInProgressException,
-} from './idempotency.exceptions';
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  InternalServerErrorException,
+  NestInterceptor,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { catchError, from, last, mergeMap, Observable, of, throwError, throwIfEmpty } from 'rxjs';
+import type { AuthUser } from '../decorators/current-user.decorator';
+import { IdempotencyInProgressException } from './idempotency.exceptions';
 import {
   collectUploadedFiles,
   fingerprintRequest,
   parseIdempotencyKey,
 } from './idempotency.fingerprint';
-import { IdempotencyService, type BeginResult } from './idempotency.service';
+import {
+  IDEMPOTENCY_RETRY_AFTER_S,
+  IdempotencyService,
+  type BeginResult,
+} from './idempotency.service';
 
 /**
  * Makes a retried request safe (API_DESIGN.md §1): with an `Idempotency-Key` header, the first
@@ -26,8 +33,6 @@ import { IdempotencyService, type BeginResult } from './idempotency.service';
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
-  private readonly logger = new Logger(IdempotencyInterceptor.name);
-
   constructor(private readonly idempotency: IdempotencyService) {}
 
   async intercept(ctx: ExecutionContext, next: CallHandler): Promise<Observable<unknown>> {
@@ -50,18 +55,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
     try {
       begun = await this.idempotency.begin(userId, key, fingerprint);
     } catch (err) {
-      if (err instanceof IdempotencyInProgressException) res.setHeader('Retry-After', '1');
-      if (
-        err instanceof IdempotencyInProgressException ||
-        err instanceof IdempotencyConflictException
-      ) {
-        throw err;
+      if (err instanceof IdempotencyInProgressException) {
+        res.setHeader('Retry-After', String(IDEMPOTENCY_RETRY_AFTER_S));
       }
-      // Redis is unreachable: a rare duplicate beats refusing every write.
-      this.logger.warn(
-        `Idempotency store unavailable, continuing without it: ${err instanceof Error ? err.message : 'unknown error'}`,
-      );
-      return next.handle();
+      throw err;
     }
 
     if (begun.kind === 'replay') {
@@ -71,6 +68,11 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const { token } = begun;
 
     return next.handle().pipe(
+      // Nest turns a handler that finishes without a value into a 500; make that a failure here too,
+      // so the catchError below releases the key instead of leaving it in progress.
+      throwIfEmpty(() => new InternalServerErrorException('Handler produced no response')),
+      // Nest sends the last value an observable emits; store that one, so the replay matches.
+      last(),
       // Before the store step below, so a storage hiccup never releases a finished request's key.
       catchError((err: unknown) =>
         from(this.idempotency.abandon(userId, key, token)).pipe(
