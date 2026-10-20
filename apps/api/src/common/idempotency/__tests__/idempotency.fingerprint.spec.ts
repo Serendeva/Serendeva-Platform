@@ -2,16 +2,20 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import {
   canonicalJson,
-  collectUploadedBuffers,
+  collectUploadedFiles,
   fingerprintRequest,
   parseIdempotencyKey,
 } from '../idempotency.fingerprint';
 
+const up = (field: string, data: string): { field: string; buffer: Buffer } => ({
+  field,
+  buffer: Buffer.from(data),
+});
 const base = {
   method: 'POST',
   url: '/api/v1/outfits',
   body: { a: 1, b: 2 },
-  files: [] as Buffer[],
+  files: [] as { field: string; buffer: Buffer }[],
 };
 
 describe('canonicalJson', () => {
@@ -33,46 +37,53 @@ describe('fingerprintRequest', () => {
     ['body value', { ...base, body: { a: 1, b: 3 } }],
     ['url', { ...base, url: '/api/v1/outfits?x=1' }],
     ['method', { ...base, method: 'PUT' }],
-    ['file bytes', { ...base, files: [Buffer.from('photo')] }],
+    ['file bytes', { ...base, files: [up('image', 'photo')] }],
+    ['file field name', { ...base, files: [up('frontPhoto', 'photo')] }],
   ])('changes when the %s changes', (_name, other) => {
     expect(fingerprintRequest(other)).not.toBe(fingerprintRequest(base));
   });
 
   it('tells apart two files swapped in order', () => {
-    const one = fingerprintRequest({ ...base, files: [Buffer.from('a'), Buffer.from('b')] });
-    const two = fingerprintRequest({ ...base, files: [Buffer.from('b'), Buffer.from('a')] });
+    const one = fingerprintRequest({ ...base, files: [up('f', 'a'), up('f', 'b')] });
+    const two = fingerprintRequest({ ...base, files: [up('f', 'b'), up('f', 'a')] });
     expect(one).not.toBe(two);
   });
 
   it('does not let file bytes masquerade as a body value', () => {
-    const viaFile = fingerprintRequest({ ...base, body: {}, files: [Buffer.from('x')] });
+    const viaFile = fingerprintRequest({ ...base, body: {}, files: [up('files', 'x')] });
     const viaBody = fingerprintRequest({ ...base, body: { files: 'x' }, files: [] });
     expect(viaFile).not.toBe(viaBody);
   });
 });
 
-describe('collectUploadedBuffers', () => {
+describe('collectUploadedFiles', () => {
   it('returns nothing without uploads', () => {
-    expect(collectUploadedBuffers({})).toEqual([]);
+    expect(collectUploadedFiles({})).toEqual([]);
   });
 
   it('reads a single file', () => {
-    expect(collectUploadedBuffers({ file: { buffer: Buffer.from('a') } })).toEqual([
-      Buffer.from('a'),
-    ]);
+    expect(
+      collectUploadedFiles({ file: { fieldname: 'image', buffer: Buffer.from('a') } }),
+    ).toEqual([up('image', 'a')]);
   });
 
   it('reads an array of files', () => {
-    const files = [{ buffer: Buffer.from('a') }, { buffer: Buffer.from('b') }];
-    expect(collectUploadedBuffers({ files })).toEqual([Buffer.from('a'), Buffer.from('b')]);
+    const files = [
+      { fieldname: 'x', buffer: Buffer.from('a') },
+      { fieldname: 'y', buffer: Buffer.from('b') },
+    ];
+    expect(collectUploadedFiles({ files })).toEqual([up('x', 'a'), up('y', 'b')]);
   });
 
   it('reads a field map in a stable field order whatever the insertion order', () => {
     const files = {
-      sidePhoto: [{ buffer: Buffer.from('side') }],
-      frontPhoto: [{ buffer: Buffer.from('front') }],
+      sidePhoto: [{ fieldname: 'sidePhoto', buffer: Buffer.from('side') }],
+      frontPhoto: [{ fieldname: 'frontPhoto', buffer: Buffer.from('front') }],
     };
-    expect(collectUploadedBuffers({ files })).toEqual([Buffer.from('front'), Buffer.from('side')]);
+    expect(collectUploadedFiles({ files })).toEqual([
+      up('frontPhoto', 'front'),
+      up('sidePhoto', 'side'),
+    ]);
   });
 });
 

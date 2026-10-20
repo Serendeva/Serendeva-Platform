@@ -7,7 +7,7 @@ import {
   IdempotencyInProgressException,
 } from './idempotency.exceptions';
 import {
-  collectUploadedBuffers,
+  collectUploadedFiles,
   fingerprintRequest,
   parseIdempotencyKey,
 } from './idempotency.fingerprint';
@@ -20,8 +20,9 @@ import { IdempotencyService, type BeginResult } from './idempotency.service';
  * with `@Idempotent()`.
  *
  * It sits inside the global `TransformInterceptor`, so what it stores and replays is the controller's
- * raw return value, and a replay is wrapped in the normal envelope. Nest applies the route's fixed
- * status after interceptors run, which is why only the body is stored.
+ * raw return value, and a replay is wrapped in the normal envelope. Nest sets the route's fixed status
+ * (`@HttpCode`, or 201 for POST) before interceptors run and a replay does not change it, which is
+ * why only the body is stored.
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -42,7 +43,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
       method: req.method,
       url: req.originalUrl,
       body: req.body,
-      files: collectUploadedBuffers(req),
+      files: collectUploadedFiles(req),
     });
 
     let begun: BeginResult;
@@ -67,14 +68,17 @@ export class IdempotencyInterceptor implements NestInterceptor {
       res.setHeader('Idempotent-Replayed', 'true');
       return of(begun.body);
     }
+    const { token } = begun;
 
     return next.handle().pipe(
       // Before the store step below, so a storage hiccup never releases a finished request's key.
       catchError((err: unknown) =>
-        from(this.idempotency.abandon(userId, key)).pipe(mergeMap(() => throwError(() => err))),
+        from(this.idempotency.abandon(userId, key, token)).pipe(
+          mergeMap(() => throwError(() => err)),
+        ),
       ),
       mergeMap(async (body: unknown) => {
-        await this.idempotency.complete(userId, key, fingerprint, body);
+        await this.idempotency.complete(userId, key, token, fingerprint, body);
         return body;
       }),
     );

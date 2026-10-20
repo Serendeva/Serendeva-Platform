@@ -8,6 +8,7 @@ import request from 'supertest';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
+import { IdempotencyService } from '../src/common/idempotency/idempotency.service';
 import { CacheService } from '../src/infrastructure/cache/cache.service';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
@@ -29,6 +30,7 @@ describe('Idempotency-Key (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let cache: CacheService;
+  let store: IdempotencyService;
   let seq = 0;
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
   const queuedJobIds = new Set<string>();
@@ -108,6 +110,7 @@ describe('Idempotency-Key (e2e)', () => {
     await app.init();
     prisma = moduleRef.get(PrismaService);
     cache = moduleRef.get(CacheService);
+    store = moduleRef.get(IdempotencyService);
   });
 
   afterAll(async () => {
@@ -254,6 +257,51 @@ describe('Idempotency-Key (e2e)', () => {
       await upload(me, null, image).expect(202);
       await upload(me, null, image).expect(202);
       expect(await prisma.garment.count({ where: { userId: me.userId } })).toBe(2);
+    });
+  });
+
+  // The Lua compare-and-set / compare-and-delete only exist in real Redis, so they are proven here.
+  describe('ownership of a record (real Redis scripts)', () => {
+    const begin = async (userId: string, key: string): Promise<string> => {
+      const begun = await store.begin(userId, key, 'fp');
+      if (begun.kind !== 'proceed') throw new Error('expected to win the key');
+      return begun.token;
+    };
+
+    it('a slow request that lost its marker cannot overwrite or delete the retry that took over', async () => {
+      const me = await newUser();
+      const key = newKey();
+      const redisKey = `idem:${me.userId}:${key}`;
+      const slow = await begin(me.userId, key);
+      await cache.client.del(redisKey); // the 120 s marker expired
+      const fresh = await begin(me.userId, key);
+
+      await store.abandon(me.userId, key, slow);
+      expect(await cache.client.exists(redisKey)).toBe(1);
+
+      await store.complete(me.userId, key, fresh, 'fp', { id: 'second' });
+      await store.complete(me.userId, key, slow, 'fp', { id: 'first' });
+      await store.abandon(me.userId, key, slow);
+
+      await expect(store.begin(me.userId, key, 'fp')).resolves.toEqual({
+        kind: 'replay',
+        body: { id: 'second' },
+      });
+      expect(await cache.client.ttl(redisKey)).toBeGreaterThan(86_000);
+    });
+
+    it('the owner can still finish and release its own record', async () => {
+      const me = await newUser();
+      const [k1, k2] = [newKey(), newKey()];
+      const t1 = await begin(me.userId, k1);
+      await store.complete(me.userId, k1, t1, 'fp', { id: 'x' });
+      await expect(store.begin(me.userId, k1, 'fp')).resolves.toEqual({
+        kind: 'replay',
+        body: { id: 'x' },
+      });
+      const t2 = await begin(me.userId, k2);
+      await store.abandon(me.userId, k2, t2);
+      expect(await cache.client.exists(`idem:${me.userId}:${k2}`)).toBe(0);
     });
   });
 

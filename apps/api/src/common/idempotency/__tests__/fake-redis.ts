@@ -1,13 +1,17 @@
+import { COMPLETE_IF_OWNER_SCRIPT, RELEASE_IF_OWNER_SCRIPT } from '../idempotency.service';
+
 /** In-memory stand-in for the slice of ioredis the idempotency store uses (set NX EX / get / del). */
 export class FakeRedis {
   readonly store = new Map<string, { value: string; ttl: number }>();
   /** Set to make every call reject, simulating an outage. */
   failWith: Error | null = null;
+  /** When true, every call stays pending forever, like ioredis queueing commands for a dead server. */
+  hang = false;
   /** Runs once, right after the next failed `set ... NX`, to simulate a concurrent change. */
   afterFailedClaim: (() => void) | null = null;
 
   async set(key: string, value: string, mode: 'EX', ttl: number, nx?: 'NX'): Promise<'OK' | null> {
-    this.check();
+    await this.check();
     if (nx === 'NX' && this.store.has(key)) {
       const hook = this.afterFailedClaim;
       this.afterFailedClaim = null;
@@ -20,16 +24,36 @@ export class FakeRedis {
   }
 
   async get(key: string): Promise<string | null> {
-    this.check();
+    await this.check();
     return this.store.get(key)?.value ?? null;
   }
 
   async del(key: string): Promise<number> {
-    this.check();
+    await this.check();
     return this.store.delete(key) ? 1 : 0;
   }
 
-  private check(): void {
+  /** Mirrors the two Lua scripts: act only when the stored value carries the caller's token. */
+  async eval(script: string, _numKeys: number, key: string, ...args: string[]): Promise<number> {
+    await this.check();
+    const current = this.store.get(key)?.value;
+    if (script === COMPLETE_IF_OWNER_SCRIPT) {
+      const [needle = '', value = '', ttl = '0'] = args;
+      if (current !== undefined && !current.includes(needle)) return 0;
+      this.store.set(key, { value, ttl: Number(ttl) });
+      return 1;
+    }
+    if (script === RELEASE_IF_OWNER_SCRIPT) {
+      const [needle = ''] = args;
+      if (current === undefined || !current.includes(needle)) return 0;
+      this.store.delete(key);
+      return 1;
+    }
+    throw new Error('FakeRedis: unknown script');
+  }
+
+  private async check(): Promise<void> {
+    if (this.hang) await new Promise<never>(() => undefined);
     if (this.failWith) throw this.failWith;
   }
 }

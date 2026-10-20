@@ -39,15 +39,15 @@ replay is wrapped in the normal `{ success, data }` envelope exactly like a firs
 **Store.** One Redis key per attempt: `idem:{userId}:{key}` (per user, so keys never collide across
 accounts and a key can't be used to probe another user's request). The value is JSON:
 
-- `{ state: 'in_progress', fingerprint }` — written first with `SET NX EX 120` (above the 30 s request
-  timeout, so a crashed process cannot block a key for long).
+- `{ state: 'in_progress', fingerprint, token }` — written first with `SET NX EX 120`, so a crashed
+  process cannot block a key for long. `token` is a random per-request id.
 - `{ state: 'done', fingerprint, body }` — written when the handler succeeds, `EX 86400`. The status is not
   stored: Nest applies a route's fixed status (`@HttpCode`, or 201 for POST) after interceptors run, so a
   replay gets the same status for free. Routes whose status varies per call (`@Res({ passthrough })`) are
   not eligible for `@Idempotent()`.
 
 **Fingerprint.** sha256 over method + path (with query) + canonical JSON of the body (keys sorted) +
-sha256 of every uploaded file's bytes. The same key on another endpoint or with another photo is a
+the form field name and sha256 of every uploaded file's bytes. The same key on another endpoint or with another photo is a
 different request. Interceptor order matters: the multer interceptor must run first so files exist.
 
 **Flow.**
@@ -59,9 +59,12 @@ different request. Interceptor order matters: the multer interceptor must run fi
    - `done` → replay `body`, with response header `Idempotent-Replayed: true`
    - `in_progress` → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 1`
 4. Handler succeeds (2xx) → overwrite with `done`. Handler throws → `DEL` the marker, rethrow (the error
-   is not stored, the key is free again).
+   is not stored, the key is free again). Both writes are Lua compare-and-set / compare-and-delete on the
+   request's token: a slow request whose marker expired cannot overwrite or delete the retry that took over.
 
-**Redis down.** Fail open: log a warning and run the handler without deduplication. A closet app prefers
+**Redis down.** Fail open: every idempotency Redis call is raced against a 500 ms timeout (the shared
+ioredis client queues commands forever when Redis is unreachable, so an error alone would never come),
+then log a warning and run the handler without deduplication. A closet app prefers
 a rare duplicate to refusing every upload; the DB-level natural rules still apply where they exist.
 
 ## Routes opted in first
@@ -74,7 +77,10 @@ that exist today). Adding another is one decorator.
 - A replayed body is the stored original. Signed image URLs inside it (1 h expiry) may have expired on a
   late replay: the client should re-`GET` the resource.
 - If the in-progress marker expires while a slow first request is still running (> 120 s), a retry can
-  start a second run. Request timeout is 30 s, so this needs a hung process.
+  start a second run (uploads are exempt from the 30 s request timeout and the R2 client has none). The
+  per-request token keeps the two from corrupting each other's record, but the work still runs twice.
+- If storing the response fails after the work succeeded (Redis error or timeout), the marker lingers:
+  retries get `IDEMPOTENCY_IN_PROGRESS` for up to 120 s and then the work can run again.
 - Error responses are not replayed; a retried failure is simply re-executed.
 
 ## Contract / docs touched

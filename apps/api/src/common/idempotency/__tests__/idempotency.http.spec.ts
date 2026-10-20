@@ -199,6 +199,14 @@ describe('Idempotent routes (HTTP layer)', () => {
     expect(res.body.data).toEqual({ n: 1 });
   });
 
+  it('does not hang when redis never answers: gives up quickly and serves the request', async () => {
+    redis.hang = true;
+    const started = Date.now();
+    const res = await post('/api/v1/things').send({}).expect(201);
+    expect(res.body.data).toEqual({ n: 1 });
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
   it('leaves a route alone when there is no authenticated user', async () => {
     await post('/api/v1/open').send({}).expect(201);
     await post('/api/v1/open').send({}).expect(201);
