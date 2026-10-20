@@ -38,6 +38,8 @@
 
 **Async work:** heavy operations (garment processing, avatar generation, try-on rendering) return `202` with a handle, and finish later. Track them with `GET /jobs/:jobId` / `GET /jobs?status=active` (§7). Finished jobs are also pushed over Socket.io (§7, *Realtime push*), but that push is only a hint.
 
+**Retrying safely (`Idempotency-Key`):** `POST /wardrobe/garments`, `POST /avatar` and `POST /outfits` accept an optional `Idempotency-Key` header: a client-generated UUID (8–128 characters: letters, digits, `_ . : -`; anything else is `400 VALIDATION_ERROR`). Send the same key when you retry the same request after a timeout or a lost response. The first successful response is kept for **24 hours** and a retry gets it back with the same status and body, plus the header `Idempotent-Replayed: true`, and nothing is created twice. Rules: the same key with a different body, photo or endpoint → `409 IDEMPOTENCY_CONFLICT`; a retry while the first request is still running → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 1` (wait a moment and send it again); a request that failed is not remembered, so after fixing it you can reuse the key. Keys are per user. Without the header nothing changes. Limitation: a replayed body is the original one, so signed image URLs inside it may have expired — fetch the resource again (`GET`) for fresh ones.
+
 **Dates:** ISO-8601 UTC strings (`2026-10-18T08:00:00.000Z`); date-only filters are `YYYY-MM-DD`.
 
 ---
@@ -138,7 +140,7 @@ List the caller's garments. Query: `category` · `style` · `season` (one value)
 ### `POST /wardrobe/garments` 🔒
 Upload a garment photo for AI processing. **Throttle: 10/min.** `multipart/form-data`, status **202**.
 Fields: `image` (**required** file, max 10 MB; content-sniffed, re-encoded, EXIF stripped) · `name` (1–120) · `category` · `style` · `season` (one value, or the field repeated for several) · `isFavorite`.
-Returns the new `GarmentResponse` (`status` `PROCESSING`); processing finishes asynchronously (poll `GET /wardrobe/garments/:id` or the job).
+Returns the new `GarmentResponse` (`status` `PROCESSING`); processing finishes asynchronously (poll `GET /wardrobe/garments/:id` or the job). Accepts `Idempotency-Key` (§1).
 Errors: `400` (missing image) · `413 FILE_TOO_LARGE` · `400 FILE_INVALID_TYPE` (a rejected file leaves no garment behind and does not count toward the limit) · `400 GARMENT_LIMIT_EXCEEDED` · `429 JOB_QUEUE_LIMIT` (5 garments already processing).
 
 ### `GET /wardrobe/garments/:id` 🔒
@@ -165,7 +167,7 @@ Delete a garment (its stored images are removed first). `204`. Any outfit items 
 ### `POST /avatar` 🔒
 Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**.
 Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
-Returns `AvatarResponse` with `status: "GENERATING"`.
+Returns `AvatarResponse` with `status: "GENERATING"`. Accepts `Idempotency-Key` (§1).
 
 **A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. When the failure happens inside the API (rejected photo, queue error) the attempt's job is closed with `ATTEMPT_ABORTED` and removed from the queue, and the uploaded photos are deleted, so nothing lingers in `GET /jobs?status=active`; when the worker reports the failure, the job carries the worker's own error code. A restored avatar invalidates cached try-on renders (they are re-rendered once), because a failed worker run may have partly overwritten the shared model file.
 Errors: `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
@@ -202,7 +204,7 @@ Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no m
 
 ### `POST /outfits` 🔒
 Create an outfit from the caller's wardrobe garments. **Throttle: 20/min.** Status **201**.
-Body: `garmentIds` (**required**, 1–12 unique ids, order kept) · `name` (1–80 visible chars, trimmed) · `occasion`. No other keys (source/owner/score are server-set; the outfit is saved, `source: WARDROBE`). About 500 outfits per user.
+Body: `garmentIds` (**required**, 1–12 unique ids, order kept) · `name` (1–80 visible chars, trimmed) · `occasion`. No other keys (source/owner/score are server-set; the outfit is saved, `source: WARDROBE`). About 500 outfits per user. Accepts `Idempotency-Key` (§1).
 Errors: `404 GARMENT_NOT_FOUND` (any id missing **or not yours** — identical error) · `409 GARMENT_NOT_READY` · `400 OUTFIT_LIMIT_EXCEEDED` · `400 VALIDATION_ERROR`.
 
 ### `GET /outfits` 🔒
@@ -379,6 +381,8 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `OUTFIT_NOT_READY` | 409 | Outfit has nothing renderable |
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | ~500-outfit limit reached |
 | `RATE_LIMIT_EXCEEDED` | 429 | Daily outfit-suggestion runs used up |
+| `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` already used for a different request |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | First request with this `Idempotency-Key` is still running; retry shortly (`Retry-After: 1`) |
 | `JOB_NOT_FOUND` | 404 | Job missing or not the caller's |
 | `JOB_ALREADY_ACTIVE` | 409 | An equivalent job is already queued/running |
 | `JOB_QUEUE_LIMIT` | 429 | Too many jobs of that kind already active |
@@ -390,4 +394,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · the `Idempotency-Key` header · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
