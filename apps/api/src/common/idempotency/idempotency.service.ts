@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { CacheService } from '../../infrastructure/cache/cache.service';
+import { withTimeout as sharedWithTimeout } from '../../infrastructure/cache/with-timeout';
 import {
   IdempotencyConflictException,
   IdempotencyInProgressException,
@@ -78,17 +79,9 @@ function parseStored(raw: string): Stored | null {
   }
 }
 
-/** Rejects if `work` has not settled within the Redis timeout (the call itself may still finish later). */
-function withTimeout<T>(work: Promise<T>): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Redis did not answer within ${IDEMPOTENCY_REDIS_TIMEOUT_MS} ms`)),
-      IDEMPOTENCY_REDIS_TIMEOUT_MS,
-    );
-  });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
-}
+/** Races a Redis call against the idempotency deadline (see `withTimeout`). */
+const withTimeout = <T>(work: Promise<T>): Promise<T> =>
+  sharedWithTimeout(work, IDEMPOTENCY_REDIS_TIMEOUT_MS, 'Redis');
 
 /**
  * Remembers what happened to a client-supplied `Idempotency-Key` in Redis, so a retried request is

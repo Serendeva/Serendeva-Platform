@@ -15,6 +15,9 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
+    // Rate-limit counters stay per process in tests: parallel files and repeated runs must not share
+    // counters through the real Redis. `test/redis-throttler.e2e-spec.ts` opts in to Redis explicitly.
+    env: { THROTTLE_STORAGE: 'memory' },
     poolOptions: { forks: { maxForks: MAX_WORKERS, minForks: 1 } },
   },
   plugins: [swc.vite()],
