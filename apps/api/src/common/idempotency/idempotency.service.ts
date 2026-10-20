@@ -39,6 +39,13 @@ if current ~= false and string.find(current, ARGV[1], 1, true) then
 end
 return 0`;
 
+/** Deletes the key only while it still holds exactly `ARGV[1]` (cleanup of an unreadable value). */
+export const DELETE_IF_EQUALS_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0`;
+
 export const idempotencyRedisKey = (userId: string, key: string): string => `idem:${userId}:${key}`;
 
 export type BeginResult =
@@ -106,7 +113,9 @@ export class IdempotencyService {
       if (raw === null) continue;
       const stored = parseStored(raw);
       if (!stored) {
-        await withTimeout(this.cache.client.del(redisKey));
+        // Only remove the value we actually read: another request may have cleaned it and claimed
+        // the key in the meantime, and its fresh marker must survive.
+        await withTimeout(this.runScript(DELETE_IF_EQUALS_SCRIPT, redisKey, raw));
         continue;
       }
       if (stored.fingerprint !== fingerprint) throw new IdempotencyConflictException();

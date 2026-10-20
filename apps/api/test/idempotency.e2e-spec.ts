@@ -115,15 +115,17 @@ describe('Idempotency-Key (e2e)', () => {
 
   afterAll(async () => {
     const url = new URL(redisUrl);
-    const queue = new Queue('garment', {
-      connection: { host: url.hostname, port: Number(url.port) || 6379 },
-    });
-    await Promise.all(
-      [...queuedJobIds].map(async (id) =>
-        (await queue.getJob(id))?.remove().catch(() => undefined),
-      ),
-    );
-    await queue.close();
+    for (const name of ['garment', 'avatar']) {
+      const queue = new Queue(name, {
+        connection: { host: url.hostname, port: Number(url.port) || 6379 },
+      });
+      await Promise.all(
+        [...queuedJobIds].map(async (id) =>
+          (await queue.getJob(id))?.remove().catch(() => undefined),
+        ),
+      );
+      await queue.close();
+    }
     await app?.close();
   });
 
@@ -257,6 +259,42 @@ describe('Idempotency-Key (e2e)', () => {
       await upload(me, null, image).expect(202);
       await upload(me, null, image).expect(202);
       expect(await prisma.garment.count({ where: { userId: me.userId } })).toBe(2);
+    });
+  });
+
+  describe('POST /avatar', () => {
+    const createAvatar = (
+      ctx: Ctx,
+      key: string | null,
+      field: string,
+      image: Buffer,
+    ): request.Test => {
+      const req = http().post('/api/v1/avatar').set('Authorization', `Bearer ${ctx.token}`);
+      return (key === null ? req : req.set('Idempotency-Key', key)).attach(field, image, 'p.jpg');
+    };
+
+    it('answers a retry with the first avatar and queues only one generation job', async () => {
+      const me = await newUser();
+      const image = await jpeg(120, 60, 200);
+      const key = newKey();
+
+      const first = await createAvatar(me, key, 'frontPhoto', image).expect(202);
+      const retry = await createAvatar(me, key, 'frontPhoto', image).expect(202);
+
+      expect(retry.body.data.id).toBe(first.body.data.id);
+      expect(retry.headers['idempotent-replayed']).toBe('true');
+      expect(
+        await prisma.processingJob.count({ where: { userId: me.userId, type: 'avatar:generate' } }),
+      ).toBe(1);
+    });
+
+    it('treats the same photo sent under another form field as a different request', async () => {
+      const me = await newUser();
+      const image = await jpeg(120, 60, 200);
+      const key = newKey();
+      await createAvatar(me, key, 'frontPhoto', image).expect(202);
+      const res = await createAvatar(me, key, 'sidePhoto', image).expect(409);
+      expect(res.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
     });
   });
 

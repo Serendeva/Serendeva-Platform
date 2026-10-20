@@ -1,6 +1,13 @@
-import { CallHandler, ExecutionContext, Injectable, Logger, NestInterceptor } from '@nestjs/common';
+import {
+  CallHandler,
+  ExecutionContext,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  NestInterceptor,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { catchError, from, mergeMap, Observable, of, throwError } from 'rxjs';
+import { catchError, from, mergeMap, Observable, of, throwError, throwIfEmpty } from 'rxjs';
 import type { AuthUser } from '../decorators/current-user.decorator';
 import {
   IdempotencyConflictException,
@@ -71,6 +78,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const { token } = begun;
 
     return next.handle().pipe(
+      // Nest turns a handler that finishes without a value into a 500; make that a failure here too,
+      // so the catchError below releases the key instead of leaving it in progress.
+      throwIfEmpty(() => new InternalServerErrorException('Handler produced no response')),
       // Before the store step below, so a storage hiccup never releases a finished request's key.
       catchError((err: unknown) =>
         from(this.idempotency.abandon(userId, key, token)).pipe(

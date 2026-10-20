@@ -1,4 +1,8 @@
-import { COMPLETE_IF_OWNER_SCRIPT, RELEASE_IF_OWNER_SCRIPT } from '../idempotency.service';
+import {
+  COMPLETE_IF_OWNER_SCRIPT,
+  DELETE_IF_EQUALS_SCRIPT,
+  RELEASE_IF_OWNER_SCRIPT,
+} from '../idempotency.service';
 
 /** In-memory stand-in for the slice of ioredis the idempotency store uses (set NX EX / get / del). */
 export class FakeRedis {
@@ -9,6 +13,8 @@ export class FakeRedis {
   hang = false;
   /** Runs once, right after the next failed `set ... NX`, to simulate a concurrent change. */
   afterFailedClaim: (() => void) | null = null;
+  /** Runs once, right after the next `get`, to simulate a concurrent change between read and write. */
+  afterGet: (() => void) | null = null;
 
   async set(key: string, value: string, mode: 'EX', ttl: number, nx?: 'NX'): Promise<'OK' | null> {
     await this.check();
@@ -25,7 +31,11 @@ export class FakeRedis {
 
   async get(key: string): Promise<string | null> {
     await this.check();
-    return this.store.get(key)?.value ?? null;
+    const value = this.store.get(key)?.value ?? null;
+    const hook = this.afterGet;
+    this.afterGet = null;
+    hook?.();
+    return value;
   }
 
   async del(key: string): Promise<number> {
@@ -46,6 +56,12 @@ export class FakeRedis {
     if (script === RELEASE_IF_OWNER_SCRIPT) {
       const [needle = ''] = args;
       if (current === undefined || !current.includes(needle)) return 0;
+      this.store.delete(key);
+      return 1;
+    }
+    if (script === DELETE_IF_EQUALS_SCRIPT) {
+      const [expected = ''] = args;
+      if (current === undefined || current !== expected) return 0;
       this.store.delete(key);
       return 1;
     }

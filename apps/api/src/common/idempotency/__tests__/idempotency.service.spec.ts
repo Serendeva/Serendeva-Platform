@@ -120,6 +120,21 @@ describe('IdempotencyService', () => {
     });
   });
 
+  it('does not delete a marker another request claimed while it was cleaning up a corrupt value', async () => {
+    redis.store.set(key, { value: '{not json', ttl: 5 });
+    // Between our read of the corrupt value and our cleanup, another request cleans it and claims the key.
+    redis.afterGet = (): void => {
+      redis.store.set(key, {
+        value: JSON.stringify({ state: 'in_progress', fingerprint: 'fp1', token: 'other' }),
+        ttl: 120,
+      });
+    };
+    await expect(service.begin('usr_1', 'key-aaaaaaaa', 'fp1')).rejects.toBeInstanceOf(
+      IdempotencyInProgressException,
+    );
+    expect(redis.store.get(key)?.value).toContain('"token":"other"');
+  });
+
   describe('a slow first request whose marker expired and was taken over', () => {
     it('cannot overwrite the newer request’s stored response', async () => {
       const slow = await claim();

@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
+import { buildCorsOptions } from './config/cors.config';
 import { SocketIoAdapter } from './modules/notification/realtime/socket-io.adapter';
 
 async function bootstrap(): Promise<void> {
@@ -13,14 +14,7 @@ async function bootstrap(): Promise<void> {
   app.useLogger(app.get(Logger));
 
   app.use(helmet());
-  app.enableCors({
-    origin: [
-      process.env.WEB_ORIGIN ?? 'http://localhost:3000',
-      process.env.MOBILE_ORIGIN ?? 'http://localhost:8081',
-    ],
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
-  });
+  app.enableCors(buildCorsOptions(process.env));
 
   // Versioned API under /api/v1; /health stays at the root for probes.
   app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready', 'internal/jobs/(.*)'] });

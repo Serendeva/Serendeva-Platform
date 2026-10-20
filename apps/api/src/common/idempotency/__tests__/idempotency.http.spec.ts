@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { EMPTY, type Observable } from 'rxjs';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../../filters/all-exceptions.filter';
@@ -44,6 +45,13 @@ class ThingsController {
   @Idempotent()
   create(@Body() body: unknown): Promise<unknown> {
     return handler(body);
+  }
+
+  @Post('empty')
+  @Idempotent()
+  empty(): Observable<never> {
+    handler(null).catch(() => undefined);
+    return EMPTY;
   }
 
   @Post('accepted')
@@ -178,6 +186,14 @@ describe('Idempotent routes (HTTP layer)', () => {
     handler.mockRejectedValueOnce(new Error('boom'));
     await post('/api/v1/things').send({}).expect(500);
     await post('/api/v1/things').send({}).expect(201);
+  });
+
+  // Nest answers 500 for a handler that finishes without a value; the key must not stay locked.
+  it('frees the key when the handler completes without a value', async () => {
+    await post('/api/v1/things/empty').send({}).expect(500);
+    const retry = await post('/api/v1/things/empty').send({});
+    expect(retry.status).toBe(500);
+    expect(retry.body.error.code).not.toBe('IDEMPOTENCY_IN_PROGRESS');
   });
 
   it('rejects a malformed key before running anything', async () => {
