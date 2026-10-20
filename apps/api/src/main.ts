@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
@@ -7,12 +8,19 @@ import { Logger } from 'nestjs-pino';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
 import { buildCorsOptions } from './config/cors.config';
+import { configureProxyTrust } from './config/trust-proxy.config';
 import { SocketIoAdapter } from './modules/notification/realtime/socket-io.adapter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
   app.useLogger(app.get(Logger));
 
+  // Behind nginx every request arrives from the proxy; trust its X-Forwarded-For so per-IP rate limits
+  // see the real client (TRUST_PROXY_HOPS=1 in docker-compose.prod.yml).
+  configureProxyTrust(app, process.env);
   app.use(helmet());
   app.enableCors(buildCorsOptions(process.env));
 

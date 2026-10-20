@@ -1,24 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CacheService } from '../cache.service';
 import {
   RedisThrottlerStorage,
+  THROTTLE_COOLDOWN_MS,
   THROTTLE_REDIS_TIMEOUT_MS,
   throttleRedisKey,
+  type ThrottleRedis,
 } from '../redis-throttler.storage';
 
-interface FakeClient {
+interface FakeRedis extends ThrottleRedis {
   status: string;
-  eval: ReturnType<typeof vi.fn>;
+  hit: ReturnType<typeof vi.fn>;
+  close: ReturnType<typeof vi.fn>;
 }
 
 describe('RedisThrottlerStorage', () => {
-  let client: FakeClient;
+  let redis: FakeRedis;
   let storage: RedisThrottlerStorage;
-  const cache = (): CacheService => ({ client }) as unknown as CacheService;
 
   beforeEach(() => {
-    client = { status: 'ready', eval: vi.fn() };
-    storage = new RedisThrottlerStorage(cache());
+    redis = { status: 'ready', hit: vi.fn(), close: vi.fn() };
+    storage = new RedisThrottlerStorage(redis);
   });
 
   afterEach(() => {
@@ -27,11 +28,14 @@ describe('RedisThrottlerStorage', () => {
   });
 
   it('namespaces keys under rl:http with a hash tag, per throttler', () => {
-    expect(throttleRedisKey('abc123', 'default')).toBe('rl:http:{default:abc123}');
+    expect(throttleRedisKey('abc123', 'default')).toEqual({
+      counter: 'rl:http:{default:abc123}',
+      block: 'rl:http:{default:abc123}:block',
+    });
   });
 
   it('asks Redis atomically and maps the reply to a throttler record', async () => {
-    client.eval.mockResolvedValue([3, 41_200, 0, 0]);
+    redis.hit.mockResolvedValue([3, 41_200, 0, 0]);
     const record = await storage.increment('abc123', 60_000, 5, 60_000, 'default');
 
     expect(record).toEqual({
@@ -40,12 +44,17 @@ describe('RedisThrottlerStorage', () => {
       isBlocked: false,
       timeToBlockExpire: 0,
     });
-    const args = client.eval.mock.calls[0] as unknown[];
-    expect(args.slice(1)).toEqual([1, 'rl:http:{default:abc123}', '60000', '5', '60000']);
+    expect(redis.hit).toHaveBeenCalledWith(
+      'rl:http:{default:abc123}',
+      'rl:http:{default:abc123}:block',
+      '60000',
+      '5',
+      '60000',
+    );
   });
 
   it('reports a block with the time left on it', async () => {
-    client.eval.mockResolvedValue([6, 0, 1, 59_001]);
+    redis.hit.mockResolvedValue([6, 0, 1, 59_001]);
     await expect(storage.increment('k', 60_000, 5, 60_000, 'default')).resolves.toEqual({
       totalHits: 6,
       timeToExpire: 0,
@@ -54,10 +63,16 @@ describe('RedisThrottlerStorage', () => {
     });
   });
 
-  it('never sends a zero block duration to Redis', async () => {
-    client.eval.mockResolvedValue([1, 1000, 0, 0]);
-    await storage.increment('k', 1000, 5, 0, 'default');
-    expect((client.eval.mock.calls[0] as unknown[])[5]).toBe('1');
+  it('only ever sends whole, positive millisecond values (a fractional ttl would leave a key that never expires)', async () => {
+    redis.hit.mockResolvedValue([1, 1000, 0, 0]);
+    await storage.increment('k', 1500.4, 5.9, 0, 'default');
+    expect(redis.hit).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      '1501',
+      '5',
+      '1',
+    );
   });
 
   describe('when Redis is unhealthy it falls back to per-process limits instead of switching limits off', () => {
@@ -70,50 +85,96 @@ describe('RedisThrottlerStorage', () => {
     };
 
     it('on a Redis error', async () => {
-      client.eval.mockRejectedValue(new Error('ECONNRESET'));
+      redis.hit.mockRejectedValue(new Error('ECONNRESET'));
       expect(await hitUntilBlocked()).toEqual([false, false, false, true]);
     });
 
     it('on a reply of the wrong shape', async () => {
-      client.eval.mockResolvedValue('OK');
+      redis.hit.mockResolvedValue('OK');
       expect(await hitUntilBlocked()).toEqual([false, false, false, true]);
     });
 
-    it('after the timeout when Redis never answers', async () => {
+    it('after the deadline when Redis never answers', async () => {
       vi.useFakeTimers();
-      client.eval.mockReturnValue(new Promise(() => undefined));
+      redis.hit.mockReturnValue(new Promise(() => undefined));
       const outcome = storage.increment('login', 60_000, 3, 60_000, 'default');
       await vi.advanceTimersByTimeAsync(THROTTLE_REDIS_TIMEOUT_MS + 1);
       await expect(outcome).resolves.toMatchObject({ totalHits: 1, isBlocked: false });
-      expect(THROTTLE_REDIS_TIMEOUT_MS).toBeLessThanOrEqual(500);
     });
 
     it.each(['reconnecting', 'close', 'end'])(
       'without even calling Redis while the connection is %s',
       async (status) => {
-        client.status = status;
+        redis.status = status;
         expect(await hitUntilBlocked()).toEqual([false, false, false, true]);
-        expect(client.eval).not.toHaveBeenCalled();
+        expect(redis.hit).not.toHaveBeenCalled();
       },
     );
+  });
 
-    it('and goes back to Redis once it is healthy again', async () => {
-      client.status = 'reconnecting';
+  describe('circuit breaker: a failing Redis is not asked again on every request', () => {
+    it('skips Redis for the cooldown after a failure, so requests do not each wait for the deadline', async () => {
+      vi.useFakeTimers();
+      redis.hit.mockRejectedValue(new Error('down'));
       await storage.increment('k', 60_000, 3, 60_000, 'default');
-      client.status = 'ready';
-      client.eval.mockResolvedValue([1, 60_000, 0, 0]);
       await storage.increment('k', 60_000, 3, 60_000, 'default');
-      expect(client.eval).toHaveBeenCalledTimes(1);
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      expect(redis.hit).toHaveBeenCalledTimes(1);
+    });
+
+    it('tries Redis again after the cooldown and closes the breaker when it works', async () => {
+      vi.useFakeTimers();
+      redis.hit.mockRejectedValueOnce(new Error('down'));
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+
+      await vi.advanceTimersByTimeAsync(THROTTLE_COOLDOWN_MS + 1);
+      redis.hit.mockResolvedValue([1, 60_000, 0, 0]);
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      expect(redis.hit).toHaveBeenCalledTimes(3);
+    });
+
+    it('re-opens the breaker when the retry fails too', async () => {
+      vi.useFakeTimers();
+      redis.hit.mockRejectedValue(new Error('down'));
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      await vi.advanceTimersByTimeAsync(THROTTLE_COOLDOWN_MS + 1);
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      expect(redis.hit).toHaveBeenCalledTimes(2);
+    });
+
+    it('lets only one request probe a recovering Redis at a time', async () => {
+      vi.useFakeTimers();
+      redis.hit.mockRejectedValueOnce(new Error('down'));
+      await storage.increment('k', 60_000, 3, 60_000, 'default');
+      await vi.advanceTimersByTimeAsync(THROTTLE_COOLDOWN_MS + 1);
+
+      redis.hit.mockReturnValue(new Promise(() => undefined)); // the probe hangs
+      const probe = storage.increment('k', 60_000, 3, 60_000, 'default');
+      const others = await Promise.all([
+        storage.increment('k', 60_000, 3, 60_000, 'default'),
+        storage.increment('k', 60_000, 3, 60_000, 'default'),
+      ]);
+      expect(others.every((r) => r.totalHits > 0)).toBe(true);
+      expect(redis.hit).toHaveBeenCalledTimes(2); // the failed one + the single probe
+      await vi.advanceTimersByTimeAsync(THROTTLE_REDIS_TIMEOUT_MS + 1);
+      await probe;
     });
   });
 
   it.each(['wait', 'connecting', 'connect', 'ready'])(
-    'still uses Redis while the connection is %s (lazyConnect connects on the first command)',
+    'still uses Redis while the connection is %s',
     async (status) => {
-      client.status = status;
-      client.eval.mockResolvedValue([1, 60_000, 0, 0]);
+      redis.status = status;
+      redis.hit.mockResolvedValue([1, 60_000, 0, 0]);
       await storage.increment('k', 60_000, 3, 60_000, 'default');
-      expect(client.eval).toHaveBeenCalledTimes(1);
+      expect(redis.hit).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('closes its own connection on shutdown', () => {
+    storage.onApplicationShutdown();
+    expect(redis.close).toHaveBeenCalledTimes(1);
+  });
 });

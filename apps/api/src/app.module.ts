@@ -10,8 +10,10 @@ import { ConfigModule } from './config/config.module';
 import { getHttpLogRedactPaths } from './config/http-logger.config';
 import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
-import { CacheService } from './infrastructure/cache/cache.service';
-import { RedisThrottlerStorage } from './infrastructure/cache/redis-throttler.storage';
+import {
+  createThrottleRedis,
+  RedisThrottlerStorage,
+} from './infrastructure/cache/redis-throttler.storage';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -46,13 +48,15 @@ import { AdminModule } from './modules/admin/admin.module';
     // Default rate limit: 100 req / 60s (per-route overrides in modules). Counters live in Redis so all
     // API instances share them (THROTTLE_STORAGE=memory keeps them per process, for tests).
     ThrottlerModule.forRootAsync({
-      inject: [ConfigService, CacheService],
-      useFactory: (config: ConfigService, cache: CacheService) => ({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
         throttlers: [{ ttl: 60_000, limit: 100 }],
         storage:
           config.get<string>('throttle.storage') === 'memory'
             ? undefined
-            : new RedisThrottlerStorage(cache),
+            : new RedisThrottlerStorage(
+                createThrottleRedis(config.get<string>('redis.url') ?? 'redis://localhost:6379'),
+              ),
       }),
     }),
 
