@@ -61,11 +61,7 @@ export class OutfitService {
   ) {}
 
   async create(userId: string, input: CreateOutfitInput): Promise<OutfitResponse> {
-    // Unsaved AI suggestions are disposable: only outfits the user made or kept use up the allowance.
-    const outfitCount = await this.prisma.outfit.count({
-      where: { userId, OR: [{ isGenerated: false }, { isSaved: true }] },
-    });
-    if (outfitCount >= MAX_OUTFITS_PER_USER) throw new OutfitLimitExceededException();
+    await this.assertWithinAllowance(userId);
 
     const garments = await this.loadReadyGarments(userId, input.garmentIds);
 
@@ -102,7 +98,20 @@ export class OutfitService {
   }
 
   /** Keeps a suggestion. Idempotent: saving an already saved outfit changes nothing. */
+  /**
+   * Keeps an outfit (typically an AI suggestion). Keeping one uses up the same 500-outfit allowance as
+   * creating one, otherwise saving suggestions would walk around the cap. An outfit that is already kept,
+   * or that already counts (a hand-made one), is answered as is: saving twice is never an error.
+   */
   async save(userId: string, outfitId: string): Promise<OutfitResponse> {
+    const outfit = await this.prisma.outfit.findFirst({
+      where: { id: outfitId, userId },
+      select: { isSaved: true, isGenerated: true },
+    });
+    if (!outfit) throw new OutfitNotFoundException();
+    if (outfit.isSaved) return this.get(userId, outfitId);
+    if (outfit.isGenerated) await this.assertWithinAllowance(userId);
+
     const { count } = await this.prisma.outfit.updateMany({
       where: { id: outfitId, userId },
       data: { isSaved: true },
@@ -168,6 +177,18 @@ export class OutfitService {
   }
 
   /** Every id must be the caller's, READY and categorised; returned in the order requested. */
+  /**
+   * Unsaved AI suggestions are disposable: only outfits the user made or kept use up the allowance.
+   * Count-then-write like the rest of the cap: two requests racing at 499 can both pass, overshooting
+   * by a few outfits at worst, which is acceptable for a storage guard.
+   */
+  private async assertWithinAllowance(userId: string): Promise<void> {
+    const outfitCount = await this.prisma.outfit.count({
+      where: { userId, OR: [{ isGenerated: false }, { isSaved: true }] },
+    });
+    if (outfitCount >= MAX_OUTFITS_PER_USER) throw new OutfitLimitExceededException();
+  }
+
   private async loadReadyGarments(
     userId: string,
     garmentIds: readonly string[],

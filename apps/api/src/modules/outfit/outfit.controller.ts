@@ -104,7 +104,9 @@ export class OutfitController {
   @Post(':id/save')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Keep a suggested outfit (idempotent)' })
+  @ApiOperation({
+    summary: 'Keep a suggested outfit (idempotent; counts toward the 500-outfit allowance)',
+  })
   @ApiParam({ name: 'id', description: 'Outfit id' })
   save(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<OutfitResponse> {
     return this.outfits.save(user.id, id);

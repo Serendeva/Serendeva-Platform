@@ -135,6 +135,62 @@ describe('Outfit save and wear (e2e)', () => {
       expect(second.body.data.isSaved).toBe(true);
     });
 
+    describe('the 500-outfit allowance', () => {
+      // Hand-made outfits (isGenerated false) count; unsaved suggestions do not.
+      const fillAllowance = async (u: User, n: number): Promise<void> => {
+        await prisma.outfit.createMany({
+          data: Array.from({ length: n }, () => ({
+            userId: u.id,
+            isGenerated: false,
+            isSaved: true,
+          })),
+        });
+      };
+      const isSaved = async (outfitId: string): Promise<boolean> =>
+        (await prisma.outfit.findUniqueOrThrow({ where: { id: outfitId } })).isSaved;
+
+      it('refuses to keep a suggestion at 500 outfits, 400 OUTFIT_LIMIT_EXCEEDED, and keeps nothing', async () => {
+        const me = await newUser();
+        await fillAllowance(me, 500);
+        const { outfitId } = await seedOutfit(me);
+
+        const res = await http().post(`/api/v1/outfits/${outfitId}/save`).set(auth(me)).expect(400);
+
+        expect(res.body.error.code).toBe('OUTFIT_LIMIT_EXCEEDED');
+        expect(await isSaved(outfitId)).toBe(false);
+      });
+
+      it('keeps a suggestion at 499, which fills the allowance, and then refuses the next one', async () => {
+        const me = await newUser();
+        await fillAllowance(me, 499);
+        const first = await seedOutfit(me);
+        const second = await seedOutfit(me);
+
+        await http().post(`/api/v1/outfits/${first.outfitId}/save`).set(auth(me)).expect(200);
+        await http().post(`/api/v1/outfits/${second.outfitId}/save`).set(auth(me)).expect(400);
+
+        expect(await isSaved(first.outfitId)).toBe(true);
+        expect(await isSaved(second.outfitId)).toBe(false);
+      });
+
+      it('still answers 200 for an outfit that was already kept, even over the allowance', async () => {
+        const me = await newUser();
+        const { outfitId } = await seedOutfit(me);
+        await http().post(`/api/v1/outfits/${outfitId}/save`).set(auth(me)).expect(200);
+        await fillAllowance(me, 500);
+
+        await http().post(`/api/v1/outfits/${outfitId}/save`).set(auth(me)).expect(200);
+      });
+
+      it("does not count another user's outfits", async () => {
+        const [me, other] = [await newUser(), await newUser()];
+        await fillAllowance(other, 500);
+        const { outfitId } = await seedOutfit(me);
+
+        await http().post(`/api/v1/outfits/${outfitId}/save`).set(auth(me)).expect(200);
+      });
+    });
+
     it("404s, and changes nothing, for another user's or an unknown outfit", async () => {
       const [me, other] = [await newUser(), await newUser()];
       const { outfitId } = await seedOutfit(me);
