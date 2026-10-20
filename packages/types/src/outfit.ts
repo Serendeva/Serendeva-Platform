@@ -41,6 +41,24 @@ export const outfitListQuerySchema = paginationQuerySchema
   .strict();
 export type OutfitListQuery = z.infer<typeof outfitListQuerySchema>;
 
+/** Optional feedback when marking an outfit as worn (one entry per outfit per UTC day). */
+export const wearOutfitSchema = z
+  .object({
+    rating: z.number().int().min(1).max(5).optional(),
+    notes: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+export type WearOutfitInput = z.infer<typeof wearOutfitSchema>;
+
+/** One entry of the wear history. */
+export interface WearEntryResponse {
+  readonly id: string;
+  readonly outfitId: string;
+  readonly wornAt: string;
+  readonly rating: number | null;
+  readonly notes: string | null;
+}
+
 /** `GET /outfits/suggestions/daily`: `refresh` skips today's cached run and starts a new one. */
 export const dailySuggestionsQuerySchema = z.object({ refresh: booleanish.optional() }).strict();
 export type DailySuggestionsQuery = z.infer<typeof dailySuggestionsQuerySchema>;

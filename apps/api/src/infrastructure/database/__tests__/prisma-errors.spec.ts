@@ -1,6 +1,6 @@
 import { Prisma } from '@serendeva/database';
 import { describe, expect, it } from 'vitest';
-import { isForeignKeyViolation, isSerializationFailure } from '../prisma-errors';
+import { isForeignKeyViolation, isSerializationFailure, isUniqueViolation } from '../prisma-errors';
 
 function driverAdapterError(cause: Record<string, unknown>): Error {
   const err = new Error('driver adapter failure');
@@ -72,5 +72,35 @@ describe('isForeignKeyViolation', () => {
     ['null', null],
   ])('does not treat %s as a foreign-key violation', (_label, err) => {
     expect(isForeignKeyViolation(err)).toBe(false);
+  });
+});
+
+describe('isUniqueViolation', () => {
+  it("recognises Prisma's own unique-constraint code (P2002)", () => {
+    const err = new Prisma.PrismaClientKnownRequestError('dup', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+    expect(isUniqueViolation(err)).toBe(true);
+  });
+
+  it('recognises the pg driver adapter form (SQLSTATE 23505)', () => {
+    expect(isUniqueViolation(driverAdapterError({ kind: 'UniqueConstraintViolation' }))).toBe(true);
+    expect(isUniqueViolation(driverAdapterError({ originalCode: '23505' }))).toBe(true);
+  });
+
+  it.each([
+    [
+      'a foreign-key violation',
+      new Prisma.PrismaClientKnownRequestError('fk', { code: 'P2003', clientVersion: 'test' }),
+    ],
+    [
+      'an adapter error of another kind',
+      driverAdapterError({ kind: 'ForeignKeyConstraintViolation' }),
+    ],
+    ['a plain error', new Error('boom')],
+    ['a non-error', 'P2002'],
+  ])('does not mistake %s for one', (_label, err) => {
+    expect(isUniqueViolation(err)).toBe(false);
   });
 });

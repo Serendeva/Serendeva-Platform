@@ -27,6 +27,7 @@ function makeDeps(opts: { garments?: unknown[]; outfitCount?: number; found?: bo
       findFirst: vi.fn(async (_args: unknown) => (opts.found === false ? null : ROW)),
       findMany: vi.fn(async (_args: unknown) => [ROW]),
       deleteMany: vi.fn(async (_args: unknown) => ({ count: 1 })),
+      updateMany: vi.fn(async (_args: unknown) => ({ count: opts.found === false ? 0 : 1 })),
     },
     garment: {
       findMany: vi.fn(async (_args: unknown) => opts.garments ?? [garment('g_1'), garment('g_2')]),
@@ -273,5 +274,27 @@ describe('OutfitService.remove', () => {
     storage.deletePrefix.mockRejectedValueOnce(new Error('r2 down'));
     await expect(service.remove(USER, 'o_1')).rejects.toThrow('r2 down');
     expect(prisma.outfit.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('OutfitService.save', () => {
+  it("marks only the caller's own outfit as saved and returns it", async () => {
+    const { service, prisma } = makeDeps();
+    await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
+    expect(prisma.outfit.updateMany).toHaveBeenCalledWith({
+      where: { id: 'o_1', userId: USER },
+      data: { isSaved: true },
+    });
+  });
+
+  it('is the same answer however many times it is called', async () => {
+    const { service } = makeDeps();
+    await service.save(USER, 'o_1');
+    await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
+  });
+
+  it("404s OUTFIT_NOT_FOUND for another user's or an unknown outfit", async () => {
+    const { service } = makeDeps({ found: false });
+    await expect(service.save(USER, 'o_x')).rejects.toBeInstanceOf(OutfitNotFoundException);
   });
 });

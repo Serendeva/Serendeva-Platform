@@ -5,6 +5,7 @@ import {
   createOutfitSchema,
   dailySuggestionsQuerySchema,
   outfitListQuerySchema,
+  wearOutfitSchema,
 } from '../outfit';
 
 describe('createOutfitSchema', () => {
@@ -92,5 +93,29 @@ describe('dailySuggestionsQuerySchema', () => {
   it('rejects unknown keys and a non-boolean refresh', () => {
     expect(dailySuggestionsQuerySchema.safeParse({ bogus: '1' }).success).toBe(false);
     expect(dailySuggestionsQuerySchema.safeParse({ refresh: 'maybe' }).success).toBe(false);
+  });
+});
+
+describe('wearOutfitSchema', () => {
+  it('accepts an empty body (rating and notes are optional)', () => {
+    expect(wearOutfitSchema.parse({})).toEqual({});
+  });
+
+  it('accepts a whole-number rating from 1 to 5 and trims notes', () => {
+    expect(wearOutfitSchema.parse({ rating: 5, notes: '  loved it  ' })).toEqual({
+      rating: 5,
+      notes: 'loved it',
+    });
+  });
+
+  it.each([
+    { rating: 0 },
+    { rating: 6 },
+    { rating: 3.5 },
+    { rating: '4' },
+    { notes: 'x'.repeat(501) },
+    { wornAt: 'now' },
+  ])('rejects %j', (body) => {
+    expect(wearOutfitSchema.safeParse(body).success).toBe(false);
   });
 });

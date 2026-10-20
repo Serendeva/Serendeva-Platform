@@ -101,6 +101,16 @@ export class OutfitService {
     }
   }
 
+  /** Keeps a suggestion. Idempotent: saving an already saved outfit changes nothing. */
+  async save(userId: string, outfitId: string): Promise<OutfitResponse> {
+    const { count } = await this.prisma.outfit.updateMany({
+      where: { id: outfitId, userId },
+      data: { isSaved: true },
+    });
+    if (count === 0) throw new OutfitNotFoundException();
+    return this.get(userId, outfitId);
+  }
+
   async get(userId: string, outfitId: string): Promise<OutfitResponse> {
     const row = await this.prisma.outfit.findFirst({
       where: { id: outfitId, userId },

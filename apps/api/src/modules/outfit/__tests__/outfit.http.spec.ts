@@ -22,6 +22,7 @@ import {
 } from '../exceptions/outfit.exceptions';
 import { OutfitController } from '../outfit.controller';
 import { OutfitService } from '../outfit.service';
+import { OutfitWearService } from '../outfit-wear.service';
 import { RecommendationService } from '../recommendation/recommendation.service';
 
 /** Stands in for the real JWT strategy: `Bearer <userId>` authenticates as that user. */
@@ -53,7 +54,8 @@ const META = { page: 1, pageSize: 20, total: 1, totalPages: 1 };
 
 describe('Outfit HTTP layer', () => {
   let app: INestApplication;
-  const outfits = { create: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn() };
+  const outfits = { create: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn(), save: vi.fn() };
+  const wears = { wear: vi.fn() };
   const suggestions = { getDaily: vi.fn() };
   const auth = { Authorization: 'Bearer usr_1' };
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
@@ -63,6 +65,7 @@ describe('Outfit HTTP layer', () => {
       controllers: [OutfitController],
       providers: [
         { provide: OutfitService, useValue: outfits },
+        { provide: OutfitWearService, useValue: wears },
         { provide: RecommendationService, useValue: suggestions },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
@@ -90,6 +93,8 @@ describe('Outfit HTTP layer', () => {
     ['get', '/api/v1/outfits'],
     ['get', '/api/v1/outfits/o_1'],
     ['get', '/api/v1/outfits/suggestions/daily'],
+    ['post', '/api/v1/outfits/o_1/save'],
+    ['post', '/api/v1/outfits/o_1/wear'],
     ['delete', '/api/v1/outfits/o_1'],
   ] as const)('%s %s requires a bearer token', async (method, path) => {
     await http()[method](path).expect(401);
@@ -98,6 +103,8 @@ describe('Outfit HTTP layer', () => {
     expect(outfits.get).not.toHaveBeenCalled();
     expect(outfits.remove).not.toHaveBeenCalled();
     expect(suggestions.getDaily).not.toHaveBeenCalled();
+    expect(outfits.save).not.toHaveBeenCalled();
+    expect(wears.wear).not.toHaveBeenCalled();
   });
 
   describe('POST /outfits', () => {
@@ -204,6 +211,8 @@ describe('Outfit HTTP layer', () => {
       '/api/v1/outfits',
       '/api/v1/outfits/suggestions/daily',
       '/api/v1/outfits/{id}',
+      '/api/v1/outfits/{id}/save',
+      '/api/v1/outfits/{id}/wear',
     ]);
     for (const item of Object.values(doc.paths)) {
       for (const operation of Object.values(item ?? {})) {
@@ -258,6 +267,68 @@ describe('Outfit HTTP layer', () => {
       suggestions.getDaily.mockRejectedValueOnce(new RecommendationQuotaExceededException());
       const res = await http().get(daily).set(auth).expect(429);
       expect(res.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    });
+  });
+
+  describe('POST /outfits/:id/save', () => {
+    it('returns the saved outfit with 200', async () => {
+      outfits.save.mockResolvedValueOnce({ ...OUTFIT, isSaved: true });
+      const res = await http().post('/api/v1/outfits/o_1/save').set(auth).expect(200);
+      expect(res.body).toEqual({ success: true, data: { ...OUTFIT, isSaved: true } });
+      expect(outfits.save).toHaveBeenCalledWith('usr_1', 'o_1');
+    });
+
+    it("404s OUTFIT_NOT_FOUND for an outfit that is not the caller's", async () => {
+      outfits.save.mockRejectedValueOnce(new OutfitNotFoundException());
+      const res = await http().post('/api/v1/outfits/o_x/save').set(auth).expect(404);
+      expect(res.body.error.code).toBe('OUTFIT_NOT_FOUND');
+    });
+  });
+
+  describe('POST /outfits/:id/wear', () => {
+    const entry = {
+      id: 'h_1',
+      outfitId: 'o_1',
+      wornAt: '2026-10-20T15:30:00.000Z',
+      rating: 4,
+      notes: null,
+    };
+
+    it('answers 201 with the new history entry', async () => {
+      wears.wear.mockResolvedValueOnce({ created: true, entry });
+      const res = await http()
+        .post('/api/v1/outfits/o_1/wear')
+        .set(auth)
+        .send({ rating: 4 })
+        .expect(201);
+      expect(res.body).toEqual({ success: true, data: entry });
+      expect(wears.wear).toHaveBeenCalledWith('usr_1', 'o_1', { rating: 4 });
+    });
+
+    it('answers 200 with the existing entry when the outfit was already worn today', async () => {
+      wears.wear.mockResolvedValueOnce({ created: false, entry });
+      const res = await http().post('/api/v1/outfits/o_1/wear').set(auth).expect(200);
+      expect(res.body.data).toEqual(entry);
+    });
+
+    it('accepts no body at all', async () => {
+      wears.wear.mockResolvedValueOnce({ created: true, entry });
+      await http().post('/api/v1/outfits/o_1/wear').set(auth).expect(201);
+      expect(wears.wear).toHaveBeenCalledWith('usr_1', 'o_1', {});
+    });
+
+    it.each([{ rating: 6 }, { rating: 2.5 }, { notes: 'x'.repeat(501) }, { wornAt: '2020-01-01' }])(
+      'rejects %j with 400 and records nothing',
+      async (body) => {
+        await http().post('/api/v1/outfits/o_1/wear').set(auth).send(body).expect(400);
+        expect(wears.wear).not.toHaveBeenCalled();
+      },
+    );
+
+    it("404s OUTFIT_NOT_FOUND for an outfit that is not the caller's", async () => {
+      wears.wear.mockRejectedValueOnce(new OutfitNotFoundException());
+      const res = await http().post('/api/v1/outfits/o_x/wear').set(auth).expect(404);
+      expect(res.body.error.code).toBe('OUTFIT_NOT_FOUND');
     });
   });
 });
