@@ -28,6 +28,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { paginated } from '../../common/http/response.util';
 import { getTraceId } from '../../common/http/trace-id.util';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CreateOutfitDto } from './dto/create-outfit.dto';
 import { DailySuggestionsQueryDto } from './dto/daily-suggestions-query.dto';
 import { WearOutfitDto } from './dto/wear-outfit.dto';
@@ -50,6 +51,7 @@ export class OutfitController {
 
   @Post()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Idempotent()
   @ApiOperation({ summary: 'Create an outfit from your wardrobe garments (in the order given)' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateOutfitDto): Promise<OutfitResponse> {
     return this.outfits.create(user.id, dto);
