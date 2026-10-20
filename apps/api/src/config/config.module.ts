@@ -6,13 +6,22 @@ import { googleConfig } from './google.config';
 import { jwtConfig } from './jwt.config';
 import { redisConfig } from './redis.config';
 import { storageConfig } from './storage.config';
+import { throttleConfig } from './throttle.config';
 
 @Module({
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true,
       cache: true,
-      load: [appConfig, databaseConfig, redisConfig, storageConfig, jwtConfig, googleConfig],
+      load: [
+        appConfig,
+        databaseConfig,
+        redisConfig,
+        storageConfig,
+        jwtConfig,
+        googleConfig,
+        throttleConfig,
+      ],
     }),
   ],
 })

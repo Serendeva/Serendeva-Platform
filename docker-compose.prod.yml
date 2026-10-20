@@ -31,6 +31,8 @@ services:
       NODE_ENV: production
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL}
+      # nginx is the only thing in front of the API: trust exactly its X-Forwarded-For (per-IP rate limits)
+      TRUST_PROXY_HOPS: '1'
     expose:
       - '3001'
 
