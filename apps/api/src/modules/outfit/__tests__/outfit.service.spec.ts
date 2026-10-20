@@ -278,23 +278,71 @@ describe('OutfitService.remove', () => {
 });
 
 describe('OutfitService.save', () => {
-  it("marks only the caller's own outfit as saved and returns it", async () => {
-    const { service, prisma } = makeDeps();
+  /** What the service reads first: is this outfit mine, already kept, an AI suggestion? */
+  type State = { isSaved: boolean; isGenerated: boolean };
+  const SUGGESTION: State = { isSaved: false, isGenerated: true };
+
+  function deps(state: State | null = SUGGESTION, opts: { outfitCount?: number } = {}) {
+    const d = makeDeps(opts);
+    d.prisma.outfit.findFirst.mockResolvedValueOnce(state as never);
+    return d;
+  }
+
+  it("keeps only the caller's own suggestion and returns it", async () => {
+    const { service, prisma } = deps();
     await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
+    expect(prisma.outfit.findFirst).toHaveBeenNthCalledWith(1, {
+      where: { id: 'o_1', userId: USER },
+      select: { isSaved: true, isGenerated: true },
+    });
     expect(prisma.outfit.updateMany).toHaveBeenCalledWith({
       where: { id: 'o_1', userId: USER },
       data: { isSaved: true },
     });
   });
 
-  it('is the same answer however many times it is called', async () => {
-    const { service } = makeDeps();
+  it('counts the allowance exactly like create does (kept and hand-made outfits only)', async () => {
+    const { service, prisma } = deps();
     await service.save(USER, 'o_1');
+    expect(prisma.outfit.count).toHaveBeenCalledWith({
+      where: { userId: USER, OR: [{ isGenerated: false }, { isSaved: true }] },
+    });
+  });
+
+  it('keeps a suggestion while the user is one below the 500-outfit allowance', async () => {
+    const { service } = deps(SUGGESTION, { outfitCount: 499 });
     await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
   });
 
-  it("404s OUTFIT_NOT_FOUND for another user's or an unknown outfit", async () => {
-    const { service } = makeDeps({ found: false });
+  it('refuses OUTFIT_LIMIT_EXCEEDED at 500 outfits, and keeps nothing', async () => {
+    const { service, prisma } = deps(SUGGESTION, { outfitCount: 500 });
+    await expect(service.save(USER, 'o_1')).rejects.toBeInstanceOf(OutfitLimitExceededException);
+    expect(prisma.outfit.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('answers an already kept outfit even when the user is over the allowance (saving twice is never an error)', async () => {
+    const { service, prisma } = deps({ isSaved: true, isGenerated: true }, { outfitCount: 600 });
+    await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
+    expect(prisma.outfit.count).not.toHaveBeenCalled();
+    expect(prisma.outfit.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('never refuses an outfit that already counts toward the allowance (a hand-made one)', async () => {
+    const { service, prisma } = deps({ isSaved: false, isGenerated: false }, { outfitCount: 500 });
+    await expect(service.save(USER, 'o_1')).resolves.toEqual({ id: 'o_1' });
+    expect(prisma.outfit.count).not.toHaveBeenCalled();
+  });
+
+  it("404s OUTFIT_NOT_FOUND for another user's or an unknown outfit, before counting anything", async () => {
+    const { service, prisma } = deps(null);
     await expect(service.save(USER, 'o_x')).rejects.toBeInstanceOf(OutfitNotFoundException);
+    expect(prisma.outfit.count).not.toHaveBeenCalled();
+    expect(prisma.outfit.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('404s if the outfit was deleted between the check and the update', async () => {
+    const { service, prisma } = deps();
+    prisma.outfit.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(service.save(USER, 'o_1')).rejects.toBeInstanceOf(OutfitNotFoundException);
   });
 });
