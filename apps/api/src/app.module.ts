@@ -11,6 +11,7 @@ import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
+import { IdempotencyModule } from './common/idempotency/idempotency.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 
@@ -47,6 +48,7 @@ import { AdminModule } from './modules/admin/admin.module';
     CacheModule,
     QueueModule,
     StorageModule,
+    IdempotencyModule,
 
     // Feature modules
     HealthModule,

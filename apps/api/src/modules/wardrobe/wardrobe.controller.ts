@@ -21,6 +21,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import type { SuccessResponse } from '@serendeva/types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { getTraceId } from '../../common/http/trace-id.util';
 import { paginated } from '../../common/http/response.util';
@@ -62,6 +63,8 @@ export class WardrobeController {
   @Post('garments')
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  // Above the multer interceptor on purpose: it must run first so the fingerprint covers the photo.
+  @Idempotent()
   @UseInterceptors(FileInterceptor('image', { limits: { fileSize: MAX_UPLOAD_BYTES } }))
   @ApiOperation({ summary: 'Upload a new garment photo for processing' })
   async create(

@@ -25,6 +25,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { TryOnQueuedResponse, TryOnRenderResponse } from '@serendeva/types';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { getTraceId } from '../../common/http/trace-id.util';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -49,6 +50,8 @@ export class AvatarController {
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  // Above the multer interceptor on purpose: it must run first so the fingerprint covers the photos.
+  @Idempotent()
   @UseInterceptors(
     FileFieldsInterceptor(
       [
