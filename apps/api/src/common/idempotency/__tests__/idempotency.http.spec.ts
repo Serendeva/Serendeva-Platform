@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
+import { EMPTY, of, type Observable } from 'rxjs';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../../filters/all-exceptions.filter';
@@ -44,6 +45,19 @@ class ThingsController {
   @Idempotent()
   create(@Body() body: unknown): Promise<unknown> {
     return handler(body);
+  }
+
+  @Post('multi')
+  @Idempotent()
+  multi(): Observable<unknown> {
+    return of({ n: 1 }, { n: 2 });
+  }
+
+  @Post('empty')
+  @Idempotent()
+  empty(): Observable<never> {
+    handler(null).catch(() => undefined);
+    return EMPTY;
   }
 
   @Post('accepted')
@@ -101,6 +115,11 @@ describe('Idempotent routes (HTTP layer)', () => {
   beforeEach(() => {
     redis.store.clear();
     redis.failWith = null;
+    redis.hang = false;
+    redis.hangGet = false;
+    redis.failGetWith = null;
+    redis.afterGet = null;
+    redis.afterFailedClaim = null;
     runs = 0;
     handler.mockReset();
     handler.mockImplementation(async () => ({ n: ++runs }));
@@ -132,6 +151,15 @@ describe('Idempotent routes (HTTP layer)', () => {
     await post('/api/v1/things').send({ a: 1 }).expect(201);
     const res = await post('/api/v1/things').send({ a: 2 }).expect(409);
     expect(res.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
+    // A different request will not become valid by waiting, so no retry hint.
+    expect(res.headers['retry-after']).toBeUndefined();
+    expect(runs).toBe(1);
+  });
+
+  it('rejects the same key with a different query string as a conflict', async () => {
+    await post('/api/v1/things?x=1').send({ a: 1 }).expect(201);
+    const res = await post('/api/v1/things?x=2').send({ a: 1 }).expect(409);
+    expect(res.body.error.code).toBe('IDEMPOTENCY_CONFLICT');
     expect(runs).toBe(1);
   });
 
@@ -155,7 +183,7 @@ describe('Idempotent routes (HTTP layer)', () => {
     await vi.waitFor(() => expect(handler).toHaveBeenCalledTimes(1));
     const retry = await post('/api/v1/things').send({}).expect(409);
     expect(retry.body.error.code).toBe('IDEMPOTENCY_IN_PROGRESS');
-    expect(retry.headers['retry-after']).toBe('1');
+    expect(retry.headers['retry-after']).toBe('5');
 
     release();
     const done = await first;
@@ -178,6 +206,21 @@ describe('Idempotent routes (HTTP layer)', () => {
     handler.mockRejectedValueOnce(new Error('boom'));
     await post('/api/v1/things').send({}).expect(500);
     await post('/api/v1/things').send({}).expect(201);
+  });
+
+  // Nest answers 500 for a handler that finishes without a value; the key must not stay locked.
+  it('frees the key when the handler completes without a value', async () => {
+    await post('/api/v1/things/empty').send({}).expect(500);
+    const retry = await post('/api/v1/things/empty').send({});
+    expect(retry.status).toBe(500);
+    expect(retry.body.error.code).not.toBe('IDEMPOTENCY_IN_PROGRESS');
+  });
+
+  it('stores the value Nest sends when a handler emits several, so the replay matches', async () => {
+    const first = await post('/api/v1/things/multi').send({}).expect(201);
+    const retry = await post('/api/v1/things/multi').send({}).expect(201);
+    expect(first.body.data).toEqual({ n: 2 });
+    expect(retry.body.data).toEqual({ n: 2 });
   });
 
   it('rejects a malformed key before running anything', async () => {

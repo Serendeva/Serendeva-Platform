@@ -358,7 +358,7 @@ public/…                                                      # marketing/stat
 | `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
 | `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
 | `rl:{scope}:{id}` | `rl:auth:ip:1.2.3.4`; also `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Throttler |
-| `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 120 s while in progress, then 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1). JSON `{ state: 'in_progress' \| 'done', fingerprint, body? }`; the fingerprint is a sha256 of method + url + body + uploaded file bytes |
+| `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 120 s while in progress, then 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1). JSON `{ state: 'in_progress' \| 'done', fingerprint, token?, body? }` (`token` = the claiming request's random id, only on `in_progress`); the fingerprint is a sha256 of method + url + body + uploaded file bytes |
 | `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
 | `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
 | `auth:verify:{userId}` | `auth:verify:usr_1` | 24 h | Email verification token hash (`SECURITY.md` §2.4) |

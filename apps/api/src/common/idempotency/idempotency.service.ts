@@ -21,6 +21,13 @@ export const IDEMPOTENCY_DONE_TTL_S = 86_400;
  */
 export const IDEMPOTENCY_REDIS_TIMEOUT_MS = 500;
 
+/**
+ * What a client is told to wait before retrying while the first request is still running. Not 1 s:
+ * every retry also spends the route's rate-limit budget (5/min on avatar), so a client obeying a
+ * 1 s hint would hit 429 before the first request finished.
+ */
+export const IDEMPOTENCY_RETRY_AFTER_S = 5;
+
 /** Stores `ARGV[2]` for `ARGV[3]` seconds unless another request's record now holds the key. */
 export const COMPLETE_IF_OWNER_SCRIPT = `
 local current = redis.call('GET', KEYS[1])
@@ -36,6 +43,13 @@ local current = redis.call('GET', KEYS[1])
 if current ~= false and string.find(current, ARGV[1], 1, true) then
   redis.call('DEL', KEYS[1])
   return 1
+end
+return 0`;
+
+/** Deletes the key only while it still holds exactly `ARGV[1]` (cleanup of an unreadable value). */
+export const DELETE_IF_EQUALS_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
 end
 return 0`;
 
@@ -89,7 +103,11 @@ export class IdempotencyService {
 
   constructor(private readonly cache: CacheService) {}
 
-  /** Claims the key, or says what the earlier request with this key left behind. */
+  /**
+   * Claims the key, or says what the earlier request with this key left behind. Only throws the two
+   * idempotency exceptions; a Redis that cannot be reached for the claim itself means "proceed
+   * without protection" (a rare duplicate beats refusing every write).
+   */
   async begin(userId: string, key: string, fingerprint: string): Promise<BeginResult> {
     const redisKey = idempotencyRedisKey(userId, key);
     const token = randomUUID();
@@ -97,23 +115,48 @@ export class IdempotencyService {
     // Twice: the earlier record can expire (or be unreadable and removed) between the failed claim
     // and the read below, in which case the second claim wins.
     for (let attempt = 0; attempt < 2; attempt++) {
-      const claimed = await withTimeout(
-        this.cache.client.set(redisKey, marker, 'EX', IDEMPOTENCY_IN_PROGRESS_TTL_S, 'NX'),
-      );
+      let claimed: unknown;
+      try {
+        claimed = await withTimeout(
+          this.cache.client.set(redisKey, marker, 'EX', IDEMPOTENCY_IN_PROGRESS_TTL_S, 'NX'),
+        );
+      } catch (err) {
+        // Redis did not confirm. The command may still land later (ioredis queues it), so the request
+        // keeps its token: its `complete` / `abandon` run behind the claim on the same connection and
+        // turn the marker into the response or remove it, instead of leaving an orphan that blocks
+        // retries for 120 s and then lets a duplicate through.
+        this.logger.warn(`Idempotency store unavailable, continuing without it: ${describe(err)}`);
+        return { kind: 'proceed', token };
+      }
       if (claimed === 'OK') return { kind: 'proceed', token };
 
-      const raw = await withTimeout(this.cache.client.get(redisKey));
-      if (raw === null) continue;
-      const stored = parseStored(raw);
-      if (!stored) {
-        await withTimeout(this.cache.client.del(redisKey));
-        continue;
-      }
+      // Redis answered "taken": from here a problem must never turn into running a second copy.
+      const stored = await this.readTaken(redisKey);
+      if (stored === null) continue;
       if (stored.fingerprint !== fingerprint) throw new IdempotencyConflictException();
       if (stored.state === 'done') return { kind: 'replay', body: stored.body };
       throw new IdempotencyInProgressException();
     }
     throw new IdempotencyInProgressException();
+  }
+
+  /** Reads the record that blocked a claim; `null` when it vanished or was unreadable and removed. */
+  private async readTaken(redisKey: string): Promise<Stored | null> {
+    try {
+      const raw = await withTimeout(this.cache.client.get(redisKey));
+      if (raw === null) return null;
+      const stored = parseStored(raw);
+      if (stored) return stored;
+      // Only remove the value we actually read: another request may have cleaned it and claimed
+      // the key in the meantime, and its fresh marker must survive.
+      await withTimeout(this.runScript(DELETE_IF_EQUALS_SCRIPT, redisKey, raw));
+      return null;
+    } catch (err) {
+      this.logger.warn(
+        `Idempotency record could not be read, asking the client to retry: ${describe(err)}`,
+      );
+      throw new IdempotencyInProgressException();
+    }
   }
 
   /** Stores the successful response for replay. A Redis failure only costs the replay, never the response. */
