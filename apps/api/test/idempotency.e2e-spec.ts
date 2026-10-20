@@ -3,12 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { ThrottlerStorage } from '@nestjs/throttler';
 import { S3Client } from '@aws-sdk/client-s3';
-import { Queue } from 'bullmq';
 import request from 'supertest';
 import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
-import { IdempotencyService } from '../src/common/idempotency/idempotency.service';
+import {
+  DELETE_IF_EQUALS_SCRIPT,
+  IdempotencyService,
+} from '../src/common/idempotency/idempotency.service';
+import { QueueService } from '../src/infrastructure/queue/queue.service';
 import { CacheService } from '../src/infrastructure/cache/cache.service';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
@@ -32,8 +35,6 @@ describe('Idempotency-Key (e2e)', () => {
   let cache: CacheService;
   let store: IdempotencyService;
   let seq = 0;
-  const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
-  const queuedJobIds = new Set<string>();
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
   const newKey = (): string => `e2e-${Date.now()}-${++seq}-aaaa`;
 
@@ -111,21 +112,13 @@ describe('Idempotency-Key (e2e)', () => {
     prisma = moduleRef.get(PrismaService);
     cache = moduleRef.get(CacheService);
     store = moduleRef.get(IdempotencyService);
+    // Nothing here needs a worker, and a job left on the shared `garment` / `avatar` queues would be
+    // picked up by the stub workers of other e2e files running at the same time. The ProcessingJob rows
+    // are still created, which is what these tests count.
+    vi.spyOn(moduleRef.get(QueueService), 'enqueue').mockResolvedValue(undefined);
   });
 
   afterAll(async () => {
-    const url = new URL(redisUrl);
-    for (const name of ['garment', 'avatar']) {
-      const queue = new Queue(name, {
-        connection: { host: url.hostname, port: Number(url.port) || 6379 },
-      });
-      await Promise.all(
-        [...queuedJobIds].map(async (id) =>
-          (await queue.getJob(id))?.remove().catch(() => undefined),
-        ),
-      );
-      await queue.close();
-    }
     await app?.close();
   });
 
@@ -140,11 +133,6 @@ describe('Idempotency-Key (e2e)', () => {
       if (keys.length > 0) await cache.client.del(...keys);
     }
     if (ids.length > 0) {
-      const jobs = await prisma.processingJob.findMany({
-        where: { userId: { in: ids } },
-        select: { id: true },
-      });
-      jobs.forEach((j) => queuedJobIds.add(j.id));
       await prisma.processingJob.deleteMany({ where: { userId: { in: ids } } });
     }
     await prisma.user.deleteMany({ where: { email: { contains: DOMAIN } } });
@@ -326,6 +314,39 @@ describe('Idempotency-Key (e2e)', () => {
         body: { id: 'second' },
       });
       expect(await cache.client.ttl(redisKey)).toBeGreaterThan(86_000);
+    });
+
+    it('a request whose marker expired, with nobody taking over, still stores its response', async () => {
+      const me = await newUser();
+      const key = newKey();
+      const token = await begin(me.userId, key);
+      await cache.client.del(`idem:${me.userId}:${key}`); // the 120 s marker expired
+      await store.complete(me.userId, key, token, 'fp', { id: 'late' });
+      await expect(store.begin(me.userId, key, 'fp')).resolves.toEqual({
+        kind: 'replay',
+        body: { id: 'late' },
+      });
+    });
+
+    it('the cleanup of an unreadable value only deletes exactly that value', async () => {
+      const me = await newUser();
+      const redisKey = `idem:${me.userId}:${newKey()}`;
+      await cache.client.set(redisKey, 'newer-marker', 'EX', 60);
+
+      expect(await cache.client.eval(DELETE_IF_EQUALS_SCRIPT, 1, redisKey, 'older-garbage')).toBe(
+        0,
+      );
+      expect(await cache.client.get(redisKey)).toBe('newer-marker');
+
+      expect(await cache.client.eval(DELETE_IF_EQUALS_SCRIPT, 1, redisKey, 'newer-marker')).toBe(1);
+      expect(await cache.client.exists(redisKey)).toBe(0);
+    });
+
+    it('takes over a key that holds an unreadable value', async () => {
+      const me = await newUser();
+      const key = newKey();
+      await cache.client.set(`idem:${me.userId}:${key}`, '{not json', 'EX', 60);
+      await expect(store.begin(me.userId, key, 'fp')).resolves.toMatchObject({ kind: 'proceed' });
     });
 
     it('the owner can still finish and release its own record', async () => {

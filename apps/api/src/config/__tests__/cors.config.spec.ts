@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildCorsOptions } from '../cors.config';
 
 describe('buildCorsOptions', () => {
@@ -28,11 +31,45 @@ describe('buildCorsOptions', () => {
     );
   });
 
-  it('keeps the allowed methods and the Idempotency-Key request header', () => {
-    const cors = buildCorsOptions({});
-    expect(cors.methods).toEqual(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
-    expect(cors.allowedHeaders).toEqual(
-      expect.arrayContaining(['Authorization', 'Content-Type', 'Idempotency-Key']),
-    );
+  it('keeps the allowed methods', () => {
+    expect(buildCorsOptions({}).methods).toEqual(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
+  });
+
+  describe('as a real CORS middleware', () => {
+    let app: INestApplication;
+    beforeAll(async () => {
+      const moduleRef = await Test.createTestingModule({}).compile();
+      app = moduleRef.createNestApplication();
+      app.enableCors(buildCorsOptions({}));
+      await app.init();
+    });
+    afterAll(async () => {
+      await app?.close();
+    });
+
+    // No allowlist of request headers: whatever header a client sends keeps working (Idempotency-Key,
+    // tracing headers added later, ...), as it did before CORS was configured here.
+    it('lets a preflight ask for any request header', async () => {
+      const res = await request(app.getHttpServer())
+        .options('/anything')
+        .set('Origin', 'http://localhost:3000')
+        .set('Access-Control-Request-Method', 'POST')
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization, idempotency-key, x-brand-new-header',
+        );
+      expect(res.status).toBe(204);
+      expect(res.headers['access-control-allow-headers']).toBe(
+        'authorization, idempotency-key, x-brand-new-header',
+      );
+    });
+
+    it('exposes the idempotency and rate-limit headers on real responses', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/anything')
+        .set('Origin', 'http://localhost:3000');
+      expect(res.headers['access-control-expose-headers']).toContain('Idempotent-Replayed');
+      expect(res.headers['access-control-expose-headers']).toContain('Retry-After');
+    });
   });
 });

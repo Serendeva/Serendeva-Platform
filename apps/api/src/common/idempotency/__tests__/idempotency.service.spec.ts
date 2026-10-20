@@ -180,24 +180,82 @@ describe('IdempotencyService', () => {
   });
 
   describe('when redis is unhealthy', () => {
-    it('propagates a redis failure from begin so the caller can fail open', async () => {
+    it('fails open when the claim cannot be made: the request proceeds with a token', async () => {
       redis.failWith = new Error('redis down');
-      await expect(service.begin('usr_1', 'key-aaaaaaaa', 'fp1')).rejects.toThrow('redis down');
+      await expect(service.begin('usr_1', 'key-aaaaaaaa', 'fp1')).resolves.toMatchObject({
+        kind: 'proceed',
+      });
+    });
+
+    it('fails open after the timeout when redis never answers the claim', async () => {
+      vi.useFakeTimers();
+      redis.hang = true;
+      const outcome = service.begin('usr_1', 'key-aaaaaaaa', 'fp1');
+      await vi.advanceTimersByTimeAsync(IDEMPOTENCY_REDIS_TIMEOUT_MS + 1);
+      await expect(outcome).resolves.toMatchObject({ kind: 'proceed' });
+      expect(IDEMPOTENCY_REDIS_TIMEOUT_MS).toBeLessThanOrEqual(1000);
+    });
+
+    describe('a claim that timed out but reaches redis later', () => {
+      const lateMarker = (token: string): string =>
+        JSON.stringify({ state: 'in_progress', fingerprint: 'fp1', token });
+
+      it('still ends as a replayable response, because complete runs behind it', async () => {
+        vi.useFakeTimers();
+        redis.hang = true;
+        const outcome = service.begin('usr_1', 'key-aaaaaaaa', 'fp1');
+        await vi.advanceTimersByTimeAsync(IDEMPOTENCY_REDIS_TIMEOUT_MS + 1);
+        const begun = await outcome;
+        if (begun.kind !== 'proceed') throw new Error('expected to proceed');
+
+        // The queued SET finally lands, then the request finishes.
+        redis.hang = false;
+        redis.store.set(key, { value: lateMarker(begun.token), ttl: 120 });
+        await service.complete('usr_1', 'key-aaaaaaaa', begun.token, 'fp1', { id: 'g1' });
+
+        await expect(service.begin('usr_1', 'key-aaaaaaaa', 'fp1')).resolves.toEqual({
+          kind: 'replay',
+          body: { id: 'g1' },
+        });
+      });
+
+      it('is released by abandon when the request fails', async () => {
+        vi.useFakeTimers();
+        redis.hang = true;
+        const outcome = service.begin('usr_1', 'key-aaaaaaaa', 'fp1');
+        await vi.advanceTimersByTimeAsync(IDEMPOTENCY_REDIS_TIMEOUT_MS + 1);
+        const begun = await outcome;
+        if (begun.kind !== 'proceed') throw new Error('expected to proceed');
+
+        redis.hang = false;
+        redis.store.set(key, { value: lateMarker(begun.token), ttl: 120 });
+        await service.abandon('usr_1', 'key-aaaaaaaa', begun.token);
+
+        expect(redis.store.has(key)).toBe(false);
+      });
+    });
+
+    it('never runs a second copy when the key is taken but the read fails', async () => {
+      await claim();
+      redis.failGetWith = new Error('read failed');
+      await expect(service.begin('usr_1', 'key-aaaaaaaa', 'fp1')).rejects.toBeInstanceOf(
+        IdempotencyInProgressException,
+      );
+    });
+
+    it('never runs a second copy when the key is taken but the read times out', async () => {
+      await claim();
+      vi.useFakeTimers();
+      redis.hangGet = true;
+      const outcome = service.begin('usr_1', 'key-aaaaaaaa', 'fp1').catch((e: unknown) => e);
+      await vi.advanceTimersByTimeAsync(IDEMPOTENCY_REDIS_TIMEOUT_MS + 1);
+      await expect(outcome).resolves.toBeInstanceOf(IdempotencyInProgressException);
     });
 
     it('never throws from complete or abandon', async () => {
       redis.failWith = new Error('redis down');
       await expect(service.complete('usr_1', 'k', 't', 'fp1', {})).resolves.toBeUndefined();
       await expect(service.abandon('usr_1', 'k', 't')).resolves.toBeUndefined();
-    });
-
-    it('gives up on begin after the timeout instead of waiting for redis forever', async () => {
-      vi.useFakeTimers();
-      redis.hang = true;
-      const outcome = service.begin('usr_1', 'key-aaaaaaaa', 'fp1').catch((e: Error) => e);
-      await vi.advanceTimersByTimeAsync(IDEMPOTENCY_REDIS_TIMEOUT_MS + 1);
-      await expect(outcome).resolves.toBeInstanceOf(Error);
-      expect(IDEMPOTENCY_REDIS_TIMEOUT_MS).toBeLessThanOrEqual(1000);
     });
 
     it('gives up on complete and abandon after the timeout without throwing', async () => {

@@ -11,6 +11,9 @@ export class FakeRedis {
   failWith: Error | null = null;
   /** When true, every call stays pending forever, like ioredis queueing commands for a dead server. */
   hang = false;
+  /** Like `hang` / `failWith`, but only for `get` (a claim succeeds or is refused, then the read goes wrong). */
+  hangGet = false;
+  failGetWith: Error | null = null;
   /** Runs once, right after the next failed `set ... NX`, to simulate a concurrent change. */
   afterFailedClaim: (() => void) | null = null;
   /** Runs once, right after the next `get`, to simulate a concurrent change between read and write. */
@@ -31,6 +34,8 @@ export class FakeRedis {
 
   async get(key: string): Promise<string | null> {
     await this.check();
+    if (this.hangGet) await new Promise<never>(() => undefined);
+    if (this.failGetWith) throw this.failGetWith;
     const value = this.store.get(key)?.value ?? null;
     const hook = this.afterGet;
     this.afterGet = null;
