@@ -24,3 +24,14 @@ export function isForeignKeyViolation(err: unknown): boolean {
   const cause = (err as { cause?: { kind?: unknown; originalCode?: unknown } }).cause;
   return cause?.kind === 'ForeignKeyConstraintViolation' || cause?.originalCode === '23503';
 }
+
+/**
+ * True when an insert/update broke a unique constraint or unique index (SQLSTATE 23505). The pg
+ * driver adapter currently maps it to Prisma's `P2002`; the raw adapter form is accepted too.
+ */
+export function isUniqueViolation(err: unknown): boolean {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) return err.code === 'P2002';
+  if (!(err instanceof Error) || err.name !== 'DriverAdapterError') return false;
+  const cause = (err as { cause?: { kind?: unknown; originalCode?: unknown } }).cause;
+  return cause?.kind === 'UniqueConstraintViolation' || cause?.originalCode === '23505';
+}
