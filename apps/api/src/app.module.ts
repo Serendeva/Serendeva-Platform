@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { LoggerModule } from 'nestjs-pino';
@@ -9,6 +10,8 @@ import { ConfigModule } from './config/config.module';
 import { getHttpLogRedactPaths } from './config/http-logger.config';
 import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
+import { CacheService } from './infrastructure/cache/cache.service';
+import { RedisThrottlerStorage } from './infrastructure/cache/redis-throttler.storage';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -40,8 +43,18 @@ import { AdminModule } from './modules/admin/admin.module';
         redact: getHttpLogRedactPaths(),
       },
     }),
-    // Default rate limit: 100 req / 60s (per-route overrides in modules).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
+    // Default rate limit: 100 req / 60s (per-route overrides in modules). Counters live in Redis so all
+    // API instances share them (THROTTLE_STORAGE=memory keeps them per process, for tests).
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService, CacheService],
+      useFactory: (config: ConfigService, cache: CacheService) => ({
+        throttlers: [{ ttl: 60_000, limit: 100 }],
+        storage:
+          config.get<string>('throttle.storage') === 'memory'
+            ? undefined
+            : new RedisThrottlerStorage(cache),
+      }),
+    }),
 
     // Infrastructure (all @Global)
     PrismaModule,
