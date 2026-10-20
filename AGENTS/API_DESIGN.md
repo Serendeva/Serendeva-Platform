@@ -18,7 +18,7 @@
 ### 1.1 Cross-Cutting Request Rules
 
 - **Pagination:** every list endpoint takes `?page=1&limit=20`; `limit` default **20**, hard max **100** (values above are clamped, not rejected). Responses carry the `meta` block. No list endpoint may return unbounded results.
-- **Idempotency:** create-style POSTs that clients retry on flaky mobile networks (garment upload, body-metrics detect, avatar create, outfit create) accept an optional **`Idempotency-Key`** header (client-generated UUID). The API stores the first response for 24 h (`idem:*` Redis namespace) and replays it for retries with the same key; a reused key with a *different* body → `409 IDEMPOTENCY_CONFLICT`.
+- **Idempotency:** create-style POSTs that clients retry on flaky mobile networks (garment upload, body-metrics detect, avatar create, outfit create) accept an optional **`Idempotency-Key`** header (client-generated UUID). The API stores the first response for 24 h (`idem:*` Redis namespace) and replays it for retries with the same key; a reused key with a *different* body → `409 IDEMPOTENCY_CONFLICT`; a retry that arrives while the first request is still running → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 1`. Failed requests are not stored (the key is released). Design: `docs/superpowers/specs/2026-10-20-idempotency-key-design.md`.
 - **Correlation:** every response carries `X-Request-Id`. Include it in bug reports; it links logs, jobs (`traceId`), and Sentry events end-to-end.
 - **Asset URLs are ephemeral:** any `…Url` field in a response is a **signed R2 URL that expires in 1 hour**, minted from the stored object key at read time. Clients must re-fetch rather than persist URLs (`DATABASE_SCHEMA.md` §3.6).
 - **Dates/times:** ISO-8601 UTC everywhere; date-only fields (`YYYY-MM-DD`) are interpreted in the user's timezone.
@@ -773,6 +773,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `JOB_ALREADY_ACTIVE` | 409 | A job of this type is already queued/processing for this user |
 | `JOB_QUEUE_LIMIT` | 429 | Per-user active-job quota reached (`OPERATIONS_AND_RELIABILITY.md` §5) |
 | `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` reused with a different request body |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with this `Idempotency-Key` is still being processed; retry shortly |
 | `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |

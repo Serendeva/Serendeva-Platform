@@ -12,6 +12,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../../../../common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from '../../../../common/guards/jwt-auth.guard';
+import { IdempotencyService } from '../../../../common/idempotency/idempotency.service';
 import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
 import { TransformInterceptor } from '../../../../common/interceptors/transform.interceptor';
 import { StorageService } from '../../../../infrastructure/storage/storage.service';
@@ -60,6 +61,8 @@ describe('POST /avatar/try-on (HTTP layer)', () => {
         { provide: TryOnService, useValue: tryOn },
         { provide: AvatarService, useValue: {} },
         { provide: StorageService, useValue: {} },
+        // @Idempotent() routes resolve the interceptor here; no header is sent, so it is never called.
+        { provide: IdempotencyService, useValue: {} },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
