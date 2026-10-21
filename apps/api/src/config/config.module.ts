@@ -4,6 +4,7 @@ import { appConfig } from './app.config';
 import { databaseConfig } from './database.config';
 import { googleConfig } from './google.config';
 import { jwtConfig } from './jwt.config';
+import { platformConfig } from './platform.config';
 import { redisConfig } from './redis.config';
 import { storageConfig } from './storage.config';
 import { throttleConfig } from './throttle.config';
@@ -21,6 +22,7 @@ import { throttleConfig } from './throttle.config';
         jwtConfig,
         googleConfig,
         throttleConfig,
+        platformConfig,
       ],
     }),
   ],

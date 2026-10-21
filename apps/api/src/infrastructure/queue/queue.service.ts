@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { type JobsOptions, Queue } from 'bullmq';
+import { type JobSchedulerJson, type JobsOptions, Queue } from 'bullmq';
+import { toBullConnection } from './redis-connection';
 import {
   CONTRACT_VERSION,
   DEFAULT_JOB_OPTIONS,
@@ -8,6 +9,8 @@ import {
   type JobType,
   type QueueName,
 } from '@serendeva/types';
+
+const SCHEDULE_TZ = 'UTC';
 
 /**
  * Thin BullMQ producer. Queues are created lazily (no Redis connection at boot).
@@ -26,16 +29,8 @@ export class QueueService implements OnModuleDestroy {
   private getQueue(name: QueueName): Queue {
     let queue = this.queues.get(name);
     if (!queue) {
-      const url = new URL(this.url);
       queue = new Queue(name, {
-        // Plain options → BullMQ owns the connection (and sets maxRetriesPerRequest).
-        connection: {
-          host: url.hostname,
-          port: Number(url.port) || 6379,
-          username: url.username || undefined,
-          password: url.password || undefined,
-          maxRetriesPerRequest: null,
-        },
+        connection: toBullConnection(this.url),
         defaultJobOptions: structuredClone(DEFAULT_JOB_OPTIONS) as JobsOptions,
       });
       this.queues.set(name, queue);
@@ -62,6 +57,42 @@ export class QueueService implements OnModuleDestroy {
     };
     await this.getQueue(queue).add(jobType, envelope, { jobId });
     this.logger.debug(`Enqueued ${jobType} (${jobId}) on ${queue}`);
+  }
+
+  /**
+   * Makes the queue's recurring jobs exactly `schedules`. BullMQ stores each schedule in Redis under its
+   * `id`, so every API instance can call this at startup: a schedule exists once and fires once per
+   * tick however many instances run. Cron is evaluated in UTC.
+   *
+   * An unchanged schedule is left untouched (re-upserting recomputes the next run from "now", which
+   * would push an overdue run to tomorrow), a changed one is updated, and one that is no longer
+   * declared is removed (otherwise a renamed job keeps firing under its old id). Only call this for a
+   * queue the API owns entirely.
+   */
+  async syncSchedules(
+    queue: QueueName,
+    schedules: readonly { id: string; jobType: JobType; pattern: string }[],
+  ): Promise<void> {
+    const target = this.getQueue(queue);
+    // BullMQ lists keys, then loads each one: a schedule another instance removes in between comes back
+    // as undefined, despite the declared type.
+    const listed: ReadonlyArray<JobSchedulerJson | undefined> = await target.getJobSchedulers();
+    const existing = new Map(
+      listed.flatMap((entry) => (entry === undefined ? [] : [[entry.key, entry] as const])),
+    );
+    for (const schedule of schedules) {
+      const current = existing.get(schedule.id);
+      if (current?.pattern === schedule.pattern && current.tz === SCHEDULE_TZ) continue;
+      await target.upsertJobScheduler(
+        schedule.id,
+        { pattern: schedule.pattern, tz: SCHEDULE_TZ },
+        { name: schedule.jobType, data: {} },
+      );
+    }
+    const declared = new Set(schedules.map((schedule) => schedule.id));
+    for (const key of existing.keys()) {
+      if (!declared.has(key)) await target.removeJobScheduler(key);
+    }
   }
 
   /**

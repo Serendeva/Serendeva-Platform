@@ -33,6 +33,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SizeModule } from './modules/size/size.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { PlatformModule } from './modules/platform/platform.module';
 
 @Module({
   imports: [
@@ -81,6 +82,7 @@ import { AdminModule } from './modules/admin/admin.module';
     SizeModule,
     NotificationModule,
     AdminModule,
+    PlatformModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
