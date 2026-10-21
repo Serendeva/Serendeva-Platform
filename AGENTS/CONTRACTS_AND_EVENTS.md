@@ -264,7 +264,7 @@ A vendor catalog photo → cut-out + classification, and optionally a 3D asset. 
 
 - `vendorHints` are the brand's own labels. The worker may use them as evidence but **the platform keeps the vendor's values** for fields the vendor supplied; the classification is advisory for those.
 - **Growth rule (applies to every payload):** additions are optional or defaulted and ship as a minor bump; readers ignore keys they do not know (the Zod schemas strip them and the generated JSON Schema omits `additionalProperties`). `options` is where new switches land, `extra` carries output that has no typed field yet. Removing or retyping a field is a major bump.
-- `asset3d` mirrors `Catalog3DAsset`; `processedImageKey` mirrors `CatalogItem.imageKey`. The API accepts the result only if every returned key lies inside `vendors/{vendorId}/catalog/{catalogItemId}/`.
+- `asset3d` maps onto `Catalog3DAsset` (the contract is stricter than the nullable `fileSize`/`polyCount` columns: the worker always reports both); `processedImageKey` maps onto `CatalogItem.imageKey`. `CatalogItem` has no thumbnail column yet, so the vendor PR must add one (or derive the thumbnail from the folder) before `thumbnailUrl` can be signed. The API accepts the result only if every returned key lies inside `vendors/{vendorId}/catalog/{catalogItemId}/`.
 
 ---
 
@@ -371,6 +371,10 @@ users/{userId}/outfits/{outfitId}/try-on/{jobId}/scene.glb
 users/{userId}/outfits/{outfitId}/try-on/{jobId}/thumb.webp
 vendors/{vendorId}/catalog/{catalogItemId}/original.{ext}
 vendors/{vendorId}/catalog/{catalogItemId}/processed.png
+vendors/{vendorId}/catalog/{catalogItemId}/thumb.webp
+vendors/{vendorId}/catalog/{catalogItemId}/model.glb              # optional 3D (catalog:process, generate3d)
+vendors/{vendorId}/catalog/{catalogItemId}/texture.jpg
+vendors/{vendorId}/catalog/{catalogItemId}/model-thumb.webp
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
 tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
 tmp/exports/{userId}/{exportId}.json                          # GDPR export downloads — 7d lifecycle rule

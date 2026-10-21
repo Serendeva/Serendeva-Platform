@@ -1,7 +1,8 @@
 // B2B analytics types — HTTP shapes for the vendor dashboard and event ingest.
 // Aggregates are k-anonymized (k >= 20) before leaving the platform (DATA_LIFECYCLE.md §6): a bucket
-// below the floor is `suppressed` and carries no numbers at all, so a client cannot render, and a
-// serializer cannot leak, a count that could single someone out.
+// below the floor is `suppressed` and carries no numbers at all. The types cannot stop differencing
+// (a visible total minus the visible parts gives a lone hidden part): the analytics module must
+// also apply complementary suppression, see DATA_LIFECYCLE.md §6.
 import { z } from 'zod';
 import { CATALOG_EVENT_TYPE, GARMENT_CATEGORY, OCCASION } from './enums';
 
@@ -31,12 +32,9 @@ export const trackCatalogEventSchema = z
   .strict();
 export type TrackCatalogEventInput = z.infer<typeof trackCatalogEventSchema>;
 
-export const vendorAnalyticsQuerySchema = z.object({
-  period: z
-    .string()
-    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expected a month like 2026-07')
-    .optional(),
-});
+const periodSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Expected a month like 2026-07');
+
+export const vendorAnalyticsQuerySchema = z.object({ period: periodSchema.optional() });
 export type VendorAnalyticsQuery = z.infer<typeof vendorAnalyticsQuerySchema>;
 
 /**
@@ -51,7 +49,7 @@ const suppressible = <I extends z.ZodRawShape, C extends z.ZodRawShape>(identity
   ]);
 
 export const vendorAnalyticsResponseSchema = z.object({
-  period: z.string(),
+  period: periodSchema,
   totals: suppressible(
     {},
     {

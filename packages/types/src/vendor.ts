@@ -11,12 +11,29 @@ const moneySchema = z
   .string()
   .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Expected a decimal amount like 49.90');
 
-/** A link shown to shoppers or vendors: parsed, and only https (rejects javascript:, data:, http:). */
+/**
+ * A link shown to shoppers or vendors. Parsed, so scheme case and odd spellings cannot slip past a
+ * string-prefix check, and stored in its canonical form. Only https, and no embedded credentials
+ * (`https://good.com@evil.com` reads as good.com but goes to evil.com). Written without `.refine`
+ * after `.url()`: Zod keeps running refinements on a failed `.url()`, and `new URL` would throw.
+ */
 const httpsUrlSchema = z
   .string()
+  .trim()
   .max(2048)
-  .url()
-  .refine((value) => new URL(value).protocol === 'https:', 'Links must use https');
+  .transform((value, ctx) => {
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(value);
+    } catch {
+      // falls through to the issue below
+    }
+    if (parsed?.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Expected an https link' });
+      return z.NEVER;
+    }
+    return parsed.href;
+  });
 
 const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'Expected an ISO 4217 code like USD');
 
@@ -53,7 +70,16 @@ export const createCatalogItemSchema = z
     currency: currencySchema.default('USD'),
     productUrl: httpsUrlSchema,
     primaryColor: z.string().max(32).optional(),
-    availableSizes: z.array(z.string().min(1).max(16)).max(20).default([]),
+    // A multipart field sent once arrives as a bare string, not an array (same as garment `season`).
+    availableSizes: z
+      .preprocess(
+        (v) => (typeof v === 'string' ? [v] : v),
+        z
+          .array(z.string().trim().min(1).max(16))
+          .max(20)
+          .transform((sizes) => [...new Set(sizes)]),
+      )
+      .default([]),
     inStock: booleanish.default(true),
     estimatedDeliveryDays: z.coerce.number().int().min(1).max(365).optional(),
     // Opt in to the optional 3D step of `catalog:process`.
@@ -115,9 +141,12 @@ export const uploadSizeChartSchema = z
     sizeMap: z
       .record(
         z.string().min(1).max(16),
-        z.record(sizeChartMeasurementSchema, z.number().positive().max(400)),
+        z
+          .record(sizeChartMeasurementSchema, z.number().positive().max(400))
+          .refine((m) => Object.keys(m).length > 0, 'Each size needs at least one measurement'),
       )
-      .refine((map) => Object.keys(map).length > 0, 'Provide at least one size'),
+      .refine((map) => Object.keys(map).length > 0, 'Provide at least one size')
+      .refine((map) => Object.keys(map).length <= 20, 'At most 20 sizes per chart'),
   })
   .strict();
 export type UploadSizeChartInput = z.infer<typeof uploadSizeChartSchema>;

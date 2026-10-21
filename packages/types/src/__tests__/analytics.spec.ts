@@ -51,6 +51,12 @@ describe('vendorAnalyticsResponseSchema', () => {
     ).toThrow();
   });
 
+  it('checks the period shape in the response too', () => {
+    expect(vendorAnalyticsResponseSchema.safeParse({ ...response, period: 'July' }).success).toBe(
+      false,
+    );
+  });
+
   it('can suppress the totals when the whole period is under the floor', () => {
     const r = vendorAnalyticsResponseSchema.parse({ ...response, totals: { suppressed: true } });
     expect(r.totals).toEqual({ suppressed: true });

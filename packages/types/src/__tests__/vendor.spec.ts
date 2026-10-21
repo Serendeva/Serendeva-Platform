@@ -29,7 +29,7 @@ describe('registerVendorSchema', () => {
   it('only accepts an https website (it is rendered as a link)', () => {
     const base = { name: 'Acme', contactEmail: 'a@b.co' };
     expect(registerVendorSchema.parse({ ...base, websiteUrl: 'https://acme.com' }).websiteUrl).toBe(
-      'https://acme.com',
+      'https://acme.com/',
     );
     for (const websiteUrl of ['javascript:alert(1)', 'http://acme.com', 'data:text/html,x']) {
       expect(() => registerVendorSchema.parse({ ...base, websiteUrl }), websiteUrl).toThrow();
@@ -78,6 +78,52 @@ describe('createCatalogItemSchema', () => {
   });
 });
 
+describe('links', () => {
+  it('rejects a non-URL with a validation error instead of throwing', () => {
+    for (const productUrl of ['not a url', 'https://', 'acme.com']) {
+      const r = createCatalogItemSchema.safeParse({ ...item, productUrl });
+      expect(r.success, productUrl).toBe(false);
+    }
+    expect(
+      registerVendorSchema.safeParse({
+        name: 'Acme',
+        contactEmail: 'a@b.co',
+        websiteUrl: 'acme.com',
+      }).success,
+    ).toBe(false);
+    expect(patchCatalogItemSchema.safeParse({ productUrl: 'oops' }).success).toBe(false);
+  });
+
+  it('rejects links with embedded credentials (https://good.com@evil.com)', () => {
+    expect(
+      createCatalogItemSchema.safeParse({ ...item, productUrl: 'https://good.com@evil.com/' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('stores the normalised link (trimmed, canonical)', () => {
+    const r = createCatalogItemSchema.parse({
+      ...item,
+      productUrl: ' HTTPS://Shop.Example.com/a b ',
+    });
+    expect(r.productUrl).toBe('https://shop.example.com/a%20b');
+  });
+});
+
+describe('multipart list fields', () => {
+  it('accepts a single size sent once as a bare string', () => {
+    expect(createCatalogItemSchema.parse({ ...item, availableSizes: 'M' }).availableSizes).toEqual([
+      'M',
+    ]);
+  });
+
+  it('drops duplicate sizes', () => {
+    expect(
+      createCatalogItemSchema.parse({ ...item, availableSizes: ['M', 'M', 'L'] }).availableSizes,
+    ).toEqual(['M', 'L']);
+  });
+});
+
 describe('patchCatalogItemSchema', () => {
   it('allows a stock-only or price-only update', () => {
     expect(patchCatalogItemSchema.parse({ inStock: false })).toEqual({ inStock: false });
@@ -107,6 +153,16 @@ describe('uploadSizeChartSchema', () => {
       sizeMap: { S: { chestCm: 88, waistCm: 72 }, M: { chestCm: 96, waistCm: 80 } },
     });
     expect(Object.keys(r.sizeMap)).toEqual(['S', 'M']);
+  });
+
+  it('caps the number of sizes and requires a measurement per size', () => {
+    const many = Object.fromEntries(
+      Array.from({ length: 21 }, (_, i) => [`S${i}`, { chestCm: 90 }]),
+    );
+    expect(uploadSizeChartSchema.safeParse({ category: 'TOP', sizeMap: many }).success).toBe(false);
+    expect(uploadSizeChartSchema.safeParse({ category: 'TOP', sizeMap: { M: {} } }).success).toBe(
+      false,
+    );
   });
 
   it('rejects empty maps and non-positive measurements', () => {
