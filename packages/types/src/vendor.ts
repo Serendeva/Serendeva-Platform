@@ -11,13 +11,20 @@ const moneySchema = z
   .string()
   .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Expected a decimal amount like 49.90');
 
+/** A link shown to shoppers or vendors: parsed, and only https (rejects javascript:, data:, http:). */
+const httpsUrlSchema = z
+  .string()
+  .max(2048)
+  .url()
+  .refine((value) => new URL(value).protocol === 'https:', 'Links must use https');
+
 const currencySchema = z.string().regex(/^[A-Z]{3}$/, 'Expected an ISO 4217 code like USD');
 
 export const registerVendorSchema = z
   .object({
     name: z.string().trim().min(2).max(120),
     contactEmail: z.string().email().toLowerCase(),
-    websiteUrl: z.string().url().max(2048).optional(),
+    websiteUrl: httpsUrlSchema.optional(),
   })
   .strict();
 export type RegisterVendorInput = z.infer<typeof registerVendorSchema>;
@@ -44,11 +51,7 @@ export const createCatalogItemSchema = z
     style: z.nativeEnum(GARMENT_STYLE).optional(),
     price: moneySchema,
     currency: currencySchema.default('USD'),
-    productUrl: z
-      .string()
-      .url()
-      .max(2048)
-      .refine((url) => url.startsWith('https://'), 'Product links must use https'),
+    productUrl: httpsUrlSchema,
     primaryColor: z.string().max(32).optional(),
     availableSizes: z.array(z.string().min(1).max(16)).max(20).default([]),
     inStock: booleanish.default(true),

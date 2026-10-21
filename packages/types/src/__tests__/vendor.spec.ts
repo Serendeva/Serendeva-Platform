@@ -26,6 +26,16 @@ describe('registerVendorSchema', () => {
     expect(r.contactEmail).toBe('ops@acme.com');
   });
 
+  it('only accepts an https website (it is rendered as a link)', () => {
+    const base = { name: 'Acme', contactEmail: 'a@b.co' };
+    expect(registerVendorSchema.parse({ ...base, websiteUrl: 'https://acme.com' }).websiteUrl).toBe(
+      'https://acme.com',
+    );
+    for (const websiteUrl of ['javascript:alert(1)', 'http://acme.com', 'data:text/html,x']) {
+      expect(() => registerVendorSchema.parse({ ...base, websiteUrl }), websiteUrl).toThrow();
+    }
+  });
+
   it('rejects unknown fields so a client cannot set isVerified', () => {
     expect(() =>
       registerVendorSchema.parse({ name: 'Acme', contactEmail: 'a@b.co', isVerified: true }),
@@ -53,6 +63,10 @@ describe('createCatalogItemSchema', () => {
     expect(() =>
       createCatalogItemSchema.parse({ ...item, productUrl: 'javascript:alert(1)' }),
     ).toThrow();
+    // Scheme names are case-insensitive; the check is on the parsed protocol, not a string prefix.
+    expect(() =>
+      createCatalogItemSchema.parse({ ...item, productUrl: 'HTTPS://shop.example.com/x' }),
+    ).not.toThrow();
   });
 
   it('requires an ISO 4217-shaped currency', () => {
