@@ -90,23 +90,70 @@ describe('QueueService.removeJob', () => {
   });
 });
 
-describe('QueueService.upsertSchedule', () => {
+describe('QueueService.syncSchedules', () => {
   beforeEach(() => {
     queueInstances.length = 0;
   });
 
-  it('registers a UTC cron schedule under a fixed id, so repeated registration never duplicates it', async () => {
-    const upsertJobScheduler = vi.fn(async () => undefined);
+  const wanted = [
+    { id: 'jobs-prune-nightly', jobType: 'jobs:prune' as const, pattern: '0 3 * * *' },
+  ];
+
+  async function setup(existing: Array<{ key: string; pattern: string; tz: string } | undefined>) {
     const service = makeService();
     await service.enqueue('platform', 'jobs:prune', 'seed', 't', null, {});
-    Object.assign(queueInstances[0] ?? {}, { upsertJobScheduler });
+    const queue = queueInstances[0];
+    const stub = {
+      upsertJobScheduler: vi.fn(async () => undefined),
+      removeJobScheduler: vi.fn(async () => true),
+      getJobSchedulers: vi.fn(async () => existing),
+    };
+    Object.assign(queue ?? {}, stub);
+    return { service, stub };
+  }
 
-    await service.upsertSchedule('platform', 'jobs-prune-nightly', 'jobs:prune', '0 3 * * *');
-
-    expect(upsertJobScheduler).toHaveBeenCalledWith(
+  it('registers a missing schedule as UTC cron under its fixed id', async () => {
+    const { service, stub } = await setup([]);
+    await service.syncSchedules('platform', wanted);
+    expect(stub.upsertJobScheduler).toHaveBeenCalledWith(
       'jobs-prune-nightly',
       { pattern: '0 3 * * *', tz: 'UTC' },
       { name: 'jobs:prune', data: {} },
     );
+  });
+
+  it('leaves an unchanged schedule alone, so a restart cannot push an overdue run to tomorrow', async () => {
+    const { service, stub } = await setup([
+      { key: 'jobs-prune-nightly', pattern: '0 3 * * *', tz: 'UTC' },
+    ]);
+    await service.syncSchedules('platform', wanted);
+    expect(stub.upsertJobScheduler).not.toHaveBeenCalled();
+  });
+
+  it('updates a schedule whose cron pattern changed', async () => {
+    const { service, stub } = await setup([
+      { key: 'jobs-prune-nightly', pattern: '0 4 * * *', tz: 'UTC' },
+    ]);
+    await service.syncSchedules('platform', wanted);
+    expect(stub.upsertJobScheduler).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes schedules that are no longer declared, so a renamed or dropped job stops firing', async () => {
+    const { service, stub } = await setup([
+      { key: 'jobs-prune-nightly', pattern: '0 3 * * *', tz: 'UTC' },
+      { key: 'old-job', pattern: '0 1 * * *', tz: 'UTC' },
+    ]);
+    await service.syncSchedules('platform', wanted);
+    expect(stub.removeJobScheduler).toHaveBeenCalledTimes(1);
+    expect(stub.removeJobScheduler).toHaveBeenCalledWith('old-job');
+  });
+
+  it('copes with a schedule another instance removed while the list was being read (BullMQ yields undefined)', async () => {
+    const { service, stub } = await setup([
+      undefined,
+      { key: 'jobs-prune-nightly', pattern: '0 3 * * *', tz: 'UTC' },
+    ]);
+    await expect(service.syncSchedules('platform', wanted)).resolves.toBeUndefined();
+    expect(stub.upsertJobScheduler).not.toHaveBeenCalled();
   });
 });

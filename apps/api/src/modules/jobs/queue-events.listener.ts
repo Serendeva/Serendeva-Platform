@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Queue, QueueEvents } from 'bullmq';
 import { CONTRACT_VERSION, resultEnvelopeSchema, type QueueName } from '@serendeva/types';
+import { toBullConnection } from '../../infrastructure/queue/redis-connection';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
@@ -29,14 +30,7 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit(): void {
-    const url = new URL(this.connectionUrl);
-    const connection = {
-      host: url.hostname,
-      port: Number(url.port) || 6379,
-      username: url.username || undefined,
-      password: url.password || undefined,
-      maxRetriesPerRequest: null as null,
-    };
+    const connection = toBullConnection(this.connectionUrl);
 
     for (const queueName of LISTENED_QUEUES) {
       const queue = new Queue(queueName, { connection });

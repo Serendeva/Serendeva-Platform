@@ -46,7 +46,7 @@ Order matters — this sequence also fixes the DB↔R2 orphaning flaw in the old
 | Garment photos + records | upload | garment delete or account deletion | API deletes R2 objects then the row |
 | Outfits, schedules, history | user/AI action | account deletion (history is user-clearable in settings) | Cascade |
 | `ProcessingJob` rows | enqueue | **pruned after 30 days** (`jobs:prune`, nightly) — `payload`/`result` JSON can reference sensitive context; keep aggregate counts only | `platform` queue job |
-| Refresh-token rows | login | on expiry/revocation +7 d grace, then pruned | `jobs:prune` |
+| Refresh-token rows | login | **7 d after expiry**, then pruned (revoked rows too: a revoked row is the evidence that makes a replayed rotated token revoke its whole family, so it must live as long as the token could still be presented) | `jobs:prune` |
 | `tmp/jobs/*`, `tmp/exports/*` | job/export | 7 d | R2 lifecycle rule |
 | Google OAuth tokens (`CalendarConnection`) | consent | user disconnects or account deletion → **also revoke at Google** | API call + row delete |
 | `CatalogEvent` (impressions/clicks) | recommendation serving | raw events aggregated after 90 d, then deleted; aggregates keep no user id | nightly aggregation job |

@@ -52,15 +52,15 @@ describe('JobsPruneHandler', () => {
     );
   });
 
-  it('selects refresh tokens expired or revoked more than 7 days ago', async () => {
+  it('selects refresh tokens that expired more than 7 days ago, revoked or not', async () => {
     const { prisma, handler } = makePrisma();
     await handler.prune(NOW);
     expect(REFRESH_TOKEN_GRACE_DAYS).toBe(7);
     expect(prisma.refreshToken.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: {
-          OR: [{ expiresAt: { lt: daysBefore(7) } }, { revokedAt: { lt: daysBefore(7) } }],
-        },
+        // Not on `revokedAt`: a revoked row is the evidence that lets a replayed token revoke its whole
+        // family, so it has to live as long as the token itself could still be presented.
+        where: { expiresAt: { lt: daysBefore(7) } },
       }),
     );
   });

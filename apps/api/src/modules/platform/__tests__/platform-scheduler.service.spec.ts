@@ -9,34 +9,43 @@ const config = (workerEnabled: boolean): ConfigService =>
     get: (key: string) => (key === 'platform.workerEnabled' ? workerEnabled : undefined),
   }) as never;
 
+const scheduler = (
+  workerEnabled: boolean,
+  syncSchedules: () => Promise<void>,
+): { scheduler: PlatformScheduler; sync: ReturnType<typeof vi.fn> } => {
+  const sync = vi.fn(syncSchedules);
+  return {
+    sync,
+    scheduler: new PlatformScheduler(config(workerEnabled), {
+      syncSchedules: sync,
+    } as unknown as QueueService),
+  };
+};
+
 describe('PlatformScheduler', () => {
-  it('registers every nightly schedule on the platform queue at startup', async () => {
-    const queue = { upsertSchedule: vi.fn(async () => undefined) };
-    await new PlatformScheduler(config(true), queue as unknown as QueueService).onModuleInit();
-
-    expect(queue.upsertSchedule).toHaveBeenCalledTimes(PLATFORM_SCHEDULES.length);
-    expect(queue.upsertSchedule).toHaveBeenCalledWith(
-      'platform',
-      'jobs-prune-nightly',
-      'jobs:prune',
-      '0 3 * * *',
-    );
+  it('syncs the declared schedules onto the platform queue at startup', () => {
+    const { scheduler: s, sync } = scheduler(true, async () => undefined);
+    s.onModuleInit();
+    expect(sync).toHaveBeenCalledWith('platform', PLATFORM_SCHEDULES);
   });
 
-  it('registers nothing when the worker is switched off on this instance', async () => {
-    const queue = { upsertSchedule: vi.fn(async () => undefined) };
-    await new PlatformScheduler(config(false), queue as unknown as QueueService).onModuleInit();
-    expect(queue.upsertSchedule).not.toHaveBeenCalled();
+  it('registers nothing when the worker is switched off on this instance', () => {
+    const { scheduler: s, sync } = scheduler(false, async () => undefined);
+    s.onModuleInit();
+    expect(sync).not.toHaveBeenCalled();
   });
 
-  it('does not stop the API from starting when Redis cannot take the schedule', async () => {
-    const queue = {
-      upsertSchedule: vi.fn(async () => {
-        throw new Error('ECONNREFUSED');
-      }),
-    };
-    await expect(
-      new PlatformScheduler(config(true), queue as unknown as QueueService).onModuleInit(),
-    ).resolves.toBeUndefined();
+  it('does not wait for Redis: a Redis that never answers must not hold up API startup', () => {
+    const { scheduler: s } = scheduler(true, () => new Promise<void>(() => undefined));
+    // Returns synchronously; if it awaited the sync, Nest would wait on it forever.
+    expect(s.onModuleInit()).toBeUndefined();
+  });
+
+  it('logs and carries on when Redis refuses the schedule', async () => {
+    const { scheduler: s } = scheduler(true, async () => {
+      throw new Error('ECONNREFUSED');
+    });
+    expect(() => s.onModuleInit()).not.toThrow();
+    await new Promise((resolve) => setImmediate(resolve));
   });
 });

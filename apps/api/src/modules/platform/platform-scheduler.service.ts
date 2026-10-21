@@ -17,20 +17,13 @@ export class PlatformScheduler implements OnModuleInit {
     private readonly queues: QueueService,
   ) {}
 
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     if (this.config.get<boolean>('platform.workerEnabled') === false) return;
-    for (const schedule of PLATFORM_SCHEDULES) {
-      try {
-        await this.queues.upsertSchedule(
-          QUEUE_NAMES.PLATFORM,
-          schedule.id,
-          schedule.jobType,
-          schedule.pattern,
-        );
-      } catch (err) {
-        // Redis being down at boot must not keep the API from serving requests; the next start retries.
-        this.logger.error(`Could not register schedule ${schedule.id}: ${String(err)}`);
-      }
-    }
+    // Deliberately not awaited. BullMQ commands wait for Redis forever when it is unreachable, so
+    // awaiting here would hold the whole API's startup (and its health endpoint) hostage to Redis.
+    // Once Redis is back the queued command completes; a failure is logged and the next start retries.
+    this.queues.syncSchedules(QUEUE_NAMES.PLATFORM, PLATFORM_SCHEDULES).catch((err: unknown) => {
+      this.logger.error(`Could not register the platform schedules: ${String(err)}`);
+    });
   }
 }

@@ -18,7 +18,7 @@ export interface JobsPruneResult {
 /**
  * `jobs:prune` (nightly): enforces the retention table in DATA_LIFECYCLE.md §3. A finished
  * `ProcessingJob` keeps its payload and result JSON, which can reference sensitive context, so it does
- * not outlive 30 days; refresh-token rows go 7 days after they expired or were revoked. Jobs that
+ * not outlive 30 days; refresh-token rows go 7 days after they expired (a revoked row is kept until then, because it is the evidence that revokes a whole family when a rotated token is replayed). Jobs that
  * never finished are left alone: `assets:sweep-orphans` fails them first, and only then do they age out.
  * Re-running is harmless (it only deletes rows that match), so a retry after a crash is safe.
  */
@@ -53,7 +53,9 @@ export class JobsPruneHandler implements PlatformJobHandler {
     const refreshTokens = await deleteInBatches(
       () =>
         this.prisma.refreshToken.findMany({
-          where: { OR: [{ expiresAt: { lt: tokenCutoff } }, { revokedAt: { lt: tokenCutoff } }] },
+          // By expiry only, revoked or not. A revoked row is what lets a replayed token revoke its whole
+          // family, so it must outlive the moment the token itself stops being accepted.
+          where: { expiresAt: { lt: tokenCutoff } },
           select: { id: true },
           take: JOBS_PRUNE_BATCH_SIZE,
         }),
