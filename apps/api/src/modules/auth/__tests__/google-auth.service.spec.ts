@@ -129,6 +129,7 @@ describe('GoogleAuthService', () => {
     verifyIdToken.mockResolvedValue({
       getPayload: () => ({
         sub: 'google-sub-1',
+        iat: Math.floor(Date.now() / 1000),
         email: 'new@gmail.com',
         email_verified: true,
         given_name: 'Dimath',
@@ -433,6 +434,18 @@ describe('GoogleAuthService', () => {
     it('does not confirm a Google account linked to another user', async () => {
       seedLinkedUser({ id: 'usr_other' });
       payload();
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm a token issued more than 5 minutes ago (an old or leaked token is not proof)', async () => {
+      seedLinkedUser();
+      payload({ iat: Math.floor(Date.now() / 1000) - 6 * 60 });
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm a token with no issue time', async () => {
+      seedLinkedUser();
+      payload({ iat: undefined });
       await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
     });
 

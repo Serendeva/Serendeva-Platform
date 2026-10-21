@@ -13,8 +13,13 @@ function isUniqueConstraintViolation(err: unknown): boolean {
 
 const GOOGLE_PROVIDER = 'google';
 
+/** How recent a Google ID token must be to count as proof of presence for an irreversible action. */
+export const GOOGLE_REAUTH_MAX_AGE_S = 300;
+
 interface GooglePayload {
   readonly sub: string;
+  /** Seconds since epoch when Google issued the token (undefined if the token carries none). */
+  readonly issuedAt: number | undefined;
   readonly email: string;
   readonly givenName: string;
   readonly familyName: string;
@@ -71,7 +76,7 @@ export class GoogleAuthService {
   }
 
   /**
-   * True only when `idToken` is a valid Google token for the Google account linked to `userId`.
+   * True only when `idToken` is a valid, freshly issued Google token for the Google account linked to `userId`.
    * Read-only: used to re-confirm identity before an irreversible action, never to sign anyone in.
    */
   async confirmLinkedAccount(userId: string, idToken: string): Promise<boolean> {
@@ -82,6 +87,12 @@ export class GoogleAuthService {
       if (err instanceof InvalidGoogleTokenException) return false;
       throw err;
     }
+    // A Google ID token stays valid for about an hour and may have been logged or leaked: only a token
+    // minted a moment ago shows the holder just signed in with Google. (A single-use nonce would be
+    // stricter; deletion is idempotent and the 30-day grace period is reversible, so freshness suffices.)
+    const age = Math.floor(Date.now() / 1000) - (payload.issuedAt ?? 0);
+    if (payload.issuedAt === undefined || age > GOOGLE_REAUTH_MAX_AGE_S) return false;
+
     const link = await this.prisma.oAuthAccount.findUnique({
       where: {
         provider_providerAccountId: { provider: GOOGLE_PROVIDER, providerAccountId: payload.sub },
@@ -106,6 +117,7 @@ export class GoogleAuthService {
 
     return {
       sub: payload.sub,
+      issuedAt: payload.iat,
       email: payload.email.toLowerCase(),
       givenName: payload.given_name ?? '',
       familyName: payload.family_name ?? '',

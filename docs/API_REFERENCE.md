@@ -106,7 +106,7 @@ Errors: `404 USER_NOT_FOUND`.
 Update the profile. **Throttle: 20/min.** Body (all optional): `firstName` (1–80) · `lastName` (1–80) · `skinTone` (`#RRGGBB`, or `null` to clear). Unknown keys (`role`, `email`, `isVerified`…) are **ignored**. Returns the updated profile. Errors: `404 USER_NOT_FOUND`.
 
 ### `DELETE /users/me` 🔒
-Delete the account. **Throttle: 3 per 10 min.** Status **202**. Body: `{ "password": "…" }` for accounts with a password, or `{ "googleIdToken": "…" }` (a fresh Google ID token for the linked Google account) for Google-only accounts; at least one, no other keys. A wrong password counts toward the same per-account login backoff as `POST /auth/login`.
+Delete the account. **Throttle: 3 per 10 min.** Status **202**. Body: `{ "password": "…" }` for accounts with a password, or `{ "googleIdToken": "…" }` (a Google ID token for the linked Google account, issued within the last 5 minutes, so sign in with Google again right before calling) for Google-only accounts; at least one, no other keys. A wrong password counts toward the same per-account login backoff as `POST /auth/login`.
 The account is **deactivated immediately**: every access token stops working (`401`), every refresh token is revoked, and the account disappears from queries. Nothing is erased yet: the data is purged **30 days later** by the nightly `user:purge` job. **Logging in again (password or Google) before `purgeAt` cancels the deletion** and reactivates the account. Repeating the request keeps the original dates.
 ```json
 { "status": "PENDING_DELETION", "requestedAt": "2026-10-21T10:00:00.000Z", "purgeAt": "2026-11-20T10:00:00.000Z" }
