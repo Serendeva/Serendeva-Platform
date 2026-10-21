@@ -22,12 +22,16 @@ export const userPurgePrefixes = (userId: string): string[] => [
   `tmp/exports/${userId}/`,
 ];
 
-/** Redis keys that belong to one account (CONTRACTS_AND_EVENTS.md §7), as glob patterns. */
-export const PURGE_REDIS_PATTERNS: ReadonlyArray<(userId: string) => string> = [
-  (userId) => `idem:${userId}:*`,
-  (userId) => `cache:wardrobe:${userId}:*`,
-  (userId) => `cache:suggestions:${userId}:*`,
+/**
+ * Redis keys that belong to one account (CONTRACTS_AND_EVENTS.md §7) and can outlive it. The other
+ * per-user namespaces (`idem:`, `cache:wardrobe:`, `cache:suggestions:`) expire within 24 hours and an
+ * account that has been inactive for 30 days cannot create new ones, so nothing is left to scan for.
+ */
+export const PURGE_REDIS_KEYS: ReadonlyArray<(userId: string) => string> = [
   (userId) => `rl:login-fail:${userId}`,
   (userId) => `auth:verify:${userId}`,
   (userId) => `auth:pwreset:${userId}`,
 ];
+
+/** Shortest tombstone secret accepted: a placeholder such as `change-me` must never be a key. */
+export const PURGE_MIN_SECRET_LENGTH = 32;

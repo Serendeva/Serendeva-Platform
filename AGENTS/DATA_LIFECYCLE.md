@@ -66,8 +66,8 @@ Deleting a user touches hundreds of R2 objects and every table — it cannot be 
    b. Delete R2 prefix `users/{userId}/` (paginated batch delete).
    c. Delete DB rows — the `onDelete: Cascade` graph from `User` handles domain tables.
    d. Anonymize what must survive: `CatalogEvent` rows lose their user reference (vendor aggregates stay truthful without identity).
-   e. Clear Redis namespaces (`SCAN` + `UNLINK`: `idem:`, `cache:wardrobe:`, `cache:suggestions:`, `rl:login-fail:`, `auth:verify:`, `auth:pwreset:`; done *before* the database step so a crash leaves nothing a re-run cannot repeat).
-   f. Write a minimal tombstone (`DeletedAccount`: HMAC-SHA256 of the lowercased email under `TOMBSTONE_HMAC_SECRET`, plus the deletion time) for legal/abuse defense — no other PII. A bare hash of an email can be guessed from a list of emails, so the hash is keyed; without the secret the job refuses to run.
+   e. Clear Redis: `UNLINK` the account's exact keys (`rl:login-fail:`, `auth:verify:`, `auth:pwreset:`); done *before* the database step so a crash leaves nothing a re-run cannot repeat. No keyspace scan: the other per-user namespaces (`idem:`, `cache:*`) expire within 24 h and an account inactive for 30 days cannot create new ones.
+   f. Write a minimal tombstone (`DeletedAccount`: HMAC-SHA256 of the lowercased email under `TOMBSTONE_HMAC_SECRET`, plus the deletion time) for legal/abuse defense — no other PII. A bare hash of an email can be guessed from a list of emails, so the hash is keyed; the job refuses to run with no secret or one shorter than 32 characters. Re-registering and being erased again keeps the date of the first erasure; rotating the secret means old tombstones no longer match the same email.
    Steps c, d and f run in **one database transaction** together with `ProcessingJob` row deletion (those rows have no foreign key to the user), and the user row is deleted last. Order differs from the list above in one place: R2 (b) is deleted before the rows, as §5 requires, and Redis before the transaction.
 4. Purge failures alert (Sentry) and retry; a half-purged account is a compliance incident, not a warning.
 

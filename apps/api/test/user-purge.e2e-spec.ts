@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { S3Client } from '@aws-sdk/client-s3';
@@ -12,6 +13,9 @@ import { UserPurgeHandler } from '../src/modules/platform/handlers/user-purge.ha
 const DOMAIN = '@e2e-purge.test';
 const DAY = 86_400_000;
 const PASSWORD = 'SecureP@ss123';
+const TOMBSTONE_SECRET = 'e2e-tombstone-secret-0123456789abcdef';
+const tombstoneHash = (email: string): string =>
+  createHmac('sha256', TOMBSTONE_SECRET).update(email.toLowerCase()).digest('hex');
 
 // Requires local Postgres + Redis (docker compose up -d postgres redis). R2 is stubbed.
 describe('user:purge (e2e)', () => {
@@ -21,10 +25,11 @@ describe('user:purge (e2e)', () => {
   let handler: UserPurgeHandler;
   let deletePrefix: ReturnType<typeof vi.fn>;
   let seq = 0;
+  const hashes: string[] = [];
   const previousSecret = process.env.TOMBSTONE_HMAC_SECRET;
 
   beforeAll(async () => {
-    process.env.TOMBSTONE_HMAC_SECRET = 'e2e-tombstone-secret';
+    process.env.TOMBSTONE_HMAC_SECRET = TOMBSTONE_SECRET;
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(S3_CLIENT)
       .useValue(new S3Client({ region: 'auto', endpoint: 'http://localhost:1' }))
@@ -49,7 +54,8 @@ describe('user:purge (e2e)', () => {
     await prisma.user.deleteMany({ where: { email: { endsWith: DOMAIN } } });
     await prisma.catalogEvent.deleteMany({ where: { vendorId: { startsWith: 'e2e-purge' } } });
     await prisma.vendor.deleteMany({ where: { slug: { startsWith: 'e2e-purge' } } });
-    await prisma.deletedAccount.deleteMany({});
+    // Only this file's own tombstones: the table may hold real ones in a shared database.
+    await prisma.deletedAccount.deleteMany({ where: { emailHash: { in: hashes.splice(0) } } });
   });
 
   afterAll(async () => {
@@ -63,6 +69,7 @@ describe('user:purge (e2e)', () => {
     active?: boolean;
   }): Promise<{ id: string; email: string }> {
     const email = `Purge${Date.now()}-${++seq}${DOMAIN}`;
+    hashes.push(tombstoneHash(email));
     return prisma.user.create({
       data: {
         email: email.toLowerCase(),
@@ -97,10 +104,10 @@ describe('user:purge (e2e)', () => {
     await prisma.processingJob.create({
       data: { type: 'garment:process', contractVersion: '1.2.0', payload: {}, userId: user.id },
     });
-    await redis.set(`idem:${user.id}:abc`, 'x', 'EX', 60);
-    await redis.set(`cache:wardrobe:${user.id}:list:p1`, 'x', 'EX', 60);
     await redis.set(`rl:login-fail:${user.id}`, '3', 'EX', 60);
-    await redis.set('idem:someone-else:abc', 'keep', 'EX', 60);
+    await redis.set(`auth:pwreset:${user.id}`, 'h', 'EX', 60);
+    await redis.set(`auth:verify:${user.id}`, 'h', 'EX', 60);
+    await redis.set('rl:login-fail:someone-else', 'keep', 'EX', 60);
 
     const vendor = await prisma.vendor.create({
       data: { name: 'V', slug: `e2e-purge-${Date.now()}`, contactEmail: 'v@e2e-purge.test' },
@@ -125,10 +132,10 @@ describe('user:purge (e2e)', () => {
       },
     });
 
-    const result = await handler.purgeDue(new Date());
+    // Scoped to this file's own account: a full scan would also erase whatever else the shared
+    // database holds that happens to be due.
+    await expect(handler.purgeUser(user.id, new Date())).resolves.toBe(true);
 
-    expect(result.purged).toBeGreaterThanOrEqual(1);
-    expect(result.failed).toBe(0);
     expect(await exists(user.id)).toBe(false);
     expect(await prisma.garment.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.refreshToken.count({ where: { userId: user.id } })).toBe(0);
@@ -142,17 +149,18 @@ describe('user:purge (e2e)', () => {
     expect(deletePrefix).toHaveBeenCalledWith(`tmp/body-photos/${user.id}/`);
     expect(deletePrefix).toHaveBeenCalledWith(`tmp/exports/${user.id}/`);
 
-    expect(await redis.exists(`idem:${user.id}:abc`)).toBe(0);
-    expect(await redis.exists(`cache:wardrobe:${user.id}:list:p1`)).toBe(0);
     expect(await redis.exists(`rl:login-fail:${user.id}`)).toBe(0);
-    expect(await redis.exists('idem:someone-else:abc')).toBe(1);
-    await redis.del('idem:someone-else:abc');
+    expect(await redis.exists(`auth:pwreset:${user.id}`)).toBe(0);
+    expect(await redis.exists(`auth:verify:${user.id}`)).toBe(0);
+    expect(await redis.exists('rl:login-fail:someone-else')).toBe(1);
+    await redis.del('rl:login-fail:someone-else');
 
     // The tombstone holds a keyed hash and a date, and no email.
-    const tombstones = await prisma.deletedAccount.findMany({});
-    expect(tombstones).toHaveLength(1);
-    expect(JSON.stringify(tombstones)).not.toContain(user.email);
-    expect(tombstones[0]?.emailHash).toMatch(/^[0-9a-f]{64}$/);
+    const tombstone = await prisma.deletedAccount.findUniqueOrThrow({
+      where: { emailHash: tombstoneHash(user.email) },
+    });
+    expect(JSON.stringify(tombstone)).not.toContain(user.email);
+    expect(tombstone.emailHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('leaves alone an account still inside its 30 days, an active account, and one never deleted', async () => {
@@ -160,7 +168,9 @@ describe('user:purge (e2e)', () => {
     const active = await makeUser({ active: true });
     const reactivated = await makeUser({ active: true, daysSinceRequest: 40 });
 
-    await handler.purgeDue(new Date());
+    for (const account of [waiting, active, reactivated]) {
+      await expect(handler.purgeUser(account.id, new Date())).resolves.toBe(false);
+    }
 
     expect(await exists(waiting.id)).toBe(true);
     expect(await exists(active.id)).toBe(true);
@@ -174,14 +184,14 @@ describe('user:purge (e2e)', () => {
       where: { id: user.id },
       data: { purgeStartedAt: new Date(Date.now() - 2 * 3_600_000) },
     });
-    await handler.purgeDue(new Date());
+    await expect(handler.purgeUser(user.id, new Date())).resolves.toBe(true);
     expect(await exists(user.id)).toBe(false);
   });
 
   it('does not touch an account another run claimed a moment ago', async () => {
     const user = await makeUser({ daysSinceRequest: 35 });
     await prisma.user.update({ where: { id: user.id }, data: { purgeStartedAt: new Date() } });
-    await handler.purgeDue(new Date());
+    await expect(handler.purgeUser(user.id, new Date())).resolves.toBe(false);
     expect(await exists(user.id)).toBe(true);
     expect(deletePrefix).not.toHaveBeenCalledWith(`users/${user.id}/`);
   });

@@ -4,13 +4,13 @@ import { UserPurgeHandler } from '../handlers/user-purge.handler';
 import {
   PURGE_BATCH_SIZE,
   PURGE_CLAIM_STALE_MS,
-  PURGE_REDIS_PATTERNS,
+  PURGE_REDIS_KEYS,
   userPurgePrefixes,
 } from '../platform.constants';
 
 const NOW = new Date('2026-12-01T03:30:00.000Z');
 const DAY = 86_400_000;
-const SECRET = 'tombstone-secret';
+const SECRET = 'tombstone-secret-of-at-least-32-bytes!!';
 
 interface Opts {
   claimed?: boolean | ((id: string) => boolean);
@@ -18,6 +18,7 @@ interface Opts {
   r2Fails?: string;
   email?: string | null;
   secret?: string;
+  pending?: number;
 }
 
 function setup(opts: Opts = {}) {
@@ -54,13 +55,20 @@ function setup(opts: Opts = {}) {
   };
   const prisma = {
     user: {
-      findMany: vi.fn(async () => (batches.shift() ?? []).map((id) => ({ id }))),
-      updateMany: vi.fn(async (args: { where: { id: string } }) => {
-        calls.push('claim');
-        const ok =
-          typeof opts.claimed === 'function' ? opts.claimed(args.where.id) : (opts.claimed ?? true);
-        return { count: ok ? 1 : 0 };
-      }),
+      findMany: vi.fn(async (_args?: { where: { id?: { notIn: string[] } } }) =>
+        (batches.shift() ?? []).map((id) => ({ id })),
+      ),
+      count: vi.fn(async () => opts.pending ?? 0),
+      updateMany: vi.fn(
+        async (args: { where: { id: string }; data?: { purgeStartedAt?: Date } }) => {
+          calls.push('claim');
+          const ok =
+            typeof opts.claimed === 'function'
+              ? opts.claimed(args.where.id)
+              : (opts.claimed ?? true);
+          return { count: ok ? 1 : 0 };
+        },
+      ),
     },
     $transaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => {
       calls.push('db:begin');
@@ -70,7 +78,7 @@ function setup(opts: Opts = {}) {
     }),
   };
   const calendar = {
-    disconnect: vi.fn(async () => {
+    disconnectForErasure: vi.fn(async () => {
       calls.push('google');
     }),
   };
@@ -81,10 +89,9 @@ function setup(opts: Opts = {}) {
     }),
   };
   const redis = {
-    scan: vi.fn(async () => ['0', ['k1', 'k2']] as [string, string[]]),
-    unlink: vi.fn(async () => {
+    unlink: vi.fn(async (..._keys: string[]) => {
       calls.push('redis');
-      return 2;
+      return 3;
     }),
   };
   const cache = { client: redis };
@@ -108,7 +115,7 @@ describe('UserPurgeHandler.purgeUser', () => {
     await expect(handler.purgeUser('usr_1', NOW)).resolves.toBe(false);
     expect(calls).toEqual(['claim']);
     expect(storage.deletePrefix).not.toHaveBeenCalled();
-    expect(calendar.disconnect).not.toHaveBeenCalled();
+    expect(calendar.disconnectForErasure).not.toHaveBeenCalled();
   });
 
   it('claims only a deactivated account whose 30-day grace has passed, and a stale or absent claim', async () => {
@@ -124,8 +131,21 @@ describe('UserPurgeHandler.purgeUser', () => {
           { purgeStartedAt: { lt: new Date(NOW.getTime() - PURGE_CLAIM_STALE_MS) } },
         ],
       },
-      data: { purgeStartedAt: NOW },
+      data: { purgeStartedAt: expect.any(Date) },
     });
+  });
+
+  it('stamps the claim with the time it is made, so a long run does not leave its later claims already stale', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-01T05:00:00.000Z'));
+      const { handler, prisma } = setup();
+      await handler.purgeUser('usr_1', NOW); // NOW is the run's start, two hours earlier
+      const call = prisma.user.updateMany.mock.calls[0]?.[0];
+      expect(call?.data?.purgeStartedAt?.toISOString()).toBe('2026-12-01T05:00:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('erases in the documented order: Google grant, R2, Redis, then one database transaction', async () => {
@@ -172,12 +192,19 @@ describe('UserPurgeHandler.purgeUser', () => {
     const expected = createHmac('sha256', SECRET).update('ada@example.com').digest('hex');
     expect(tx.deletedAccount.upsert).toHaveBeenCalledWith({
       where: { emailHash: expected },
-      create: { emailHash: expected, deletedAt: NOW },
-      update: { deletedAt: NOW },
+      create: { emailHash: expected, deletedAt: expect.any(Date) },
+      // Re-registered and erased again: keep the date of the first erasure.
+      update: {},
     });
     // Not a plain hash anyone could brute-force from a list of emails.
     const plain = createHash('sha256').update('ada@example.com').digest('hex');
     expect(expected).not.toBe(plain);
+  });
+
+  it('refuses a secret too short to be a key (a copied placeholder), before claiming anything', async () => {
+    const { handler, calls } = setup({ secret: 'change-me-dev-tombstone-secret' });
+    await expect(handler.purgeUser('usr_1', NOW)).rejects.toThrow(/TOMBSTONE/);
+    expect(calls).toEqual([]);
   });
 
   it('refuses to write a tombstone without the secret, before claiming anything', async () => {
@@ -186,19 +213,19 @@ describe('UserPurgeHandler.purgeUser', () => {
     expect(calls).toEqual([]);
   });
 
-  it("only scans Redis for this user's own keys", async () => {
+  it("deletes exactly this user's own Redis keys, with no scan over the keyspace", async () => {
     const { handler, redis } = setup();
     await handler.purgeUser('usr_1', NOW);
-    const patterns = redis.scan.mock.calls.map((c) => (c as unknown[])[2]);
-    expect(patterns).toEqual(PURGE_REDIS_PATTERNS.map((p) => p('usr_1')));
-    expect(patterns).toContain('idem:usr_1:*');
-    expect(patterns).toContain('rl:login-fail:usr_1');
+    expect(redis.unlink).toHaveBeenCalledTimes(1);
+    expect(redis.unlink.mock.calls[0]).toEqual(PURGE_REDIS_KEYS.map((key) => key('usr_1')));
+    expect(redis.unlink.mock.calls[0]).toContain('rl:login-fail:usr_1');
+    expect(redis.unlink.mock.calls[0]).toContain('auth:pwreset:usr_1');
   });
 
-  it('never builds a Redis pattern from an id that could match other users', async () => {
+  it('never builds a key from an id that is not a plain id', async () => {
     const { handler, redis, calls } = setup();
     await expect(handler.purgeUser('usr_*', NOW)).rejects.toThrow(/id/i);
-    expect(redis.scan).not.toHaveBeenCalled();
+    expect(redis.unlink).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
   });
 
@@ -212,7 +239,12 @@ describe('UserPurgeHandler.purgeUser', () => {
 describe('UserPurgeHandler.purgeDue', () => {
   it('purges every account that is due and reports the counts', async () => {
     const { handler } = setup({ dueBatches: [['a', 'b']] });
-    await expect(handler.purgeDue(NOW)).resolves.toEqual({ purged: 2, skipped: 0, failed: 0 });
+    await expect(handler.purgeDue(NOW)).resolves.toEqual({
+      purged: 2,
+      skipped: 0,
+      failed: 0,
+      pending: 0,
+    });
   });
 
   it('looks only at deactivated accounts past the 30-day grace, oldest request first', async () => {
@@ -239,18 +271,39 @@ describe('UserPurgeHandler.purgeDue', () => {
       r2Fails: 'users/a/',
     });
     const result = await handler.purgeDue(NOW);
-    expect(result).toEqual({ purged: 1, skipped: 0, failed: 1 });
+    expect(result).toEqual({ purged: 1, skipped: 0, failed: 1, pending: 0 });
     expect(storage.deletePrefix.mock.calls.filter((c) => c[0] === 'users/a/')).toHaveLength(1);
+  });
+
+  it('does not let accounts that failed before their claim fill the whole batch and starve the rest', async () => {
+    const { handler, prisma } = setup({ dueBatches: [['a'], ['a', 'b'], []], r2Fails: 'users/a/' });
+    await handler.purgeDue(NOW);
+    const wheres = prisma.user.findMany.mock.calls.map((c) => c[0]?.where.id);
+    expect(wheres[0]).toBeUndefined();
+    expect(wheres[1]).toEqual({ notIn: ['a'] });
   });
 
   it('counts accounts another run already holds as skipped', async () => {
     const { handler } = setup({ dueBatches: [['a', 'b']], claimed: (id) => id === 'a' });
-    await expect(handler.purgeDue(NOW)).resolves.toEqual({ purged: 1, skipped: 1, failed: 0 });
+    await expect(handler.purgeDue(NOW)).resolves.toEqual({
+      purged: 1,
+      skipped: 1,
+      failed: 0,
+      pending: 0,
+    });
   });
 
   it('fails the job when any account failed, so BullMQ retries it and the error is logged', async () => {
     const { handler } = setup({ dueBatches: [['a']], r2Fails: 'users/' });
-    await expect(handler.handle({} as never)).rejects.toThrow(/1 of 1/);
+    await expect(handler.handle({} as never)).rejects.toThrow(/failed for 1 accounts/);
+  });
+
+  it('reports accounts that are claimed but not erased, and fails the job for them so the alert fires', async () => {
+    // A failure after the claim leaves the claim fresh, so BullMQ's retry five seconds later skips the
+    // account and would finish "successfully" without this check.
+    const { handler } = setup({ pending: 2 });
+    await expect(handler.purgeDue(NOW)).resolves.toMatchObject({ pending: 2 });
+    await expect(handler.handle({} as never)).rejects.toThrow(/2 .*not .*erased/i);
   });
 
   it('does not fail the job when nothing is due', async () => {
@@ -259,6 +312,7 @@ describe('UserPurgeHandler.purgeDue', () => {
       purged: 0,
       skipped: 0,
       failed: 0,
+      pending: 0,
     });
   });
 });

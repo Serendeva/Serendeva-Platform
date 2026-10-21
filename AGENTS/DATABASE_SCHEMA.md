@@ -181,6 +181,16 @@ model User {
   @@map("users")
 }
 
+/// Minimal record that an account existed and was erased (DATA_LIFECYCLE.md §4 step f): a keyed hash of
+/// the email (HMAC under TOMBSTONE_HMAC_SECRET) and the deletion time, nothing else.
+model DeletedAccount {
+  id        String   @id @default(cuid())
+  emailHash String   @unique
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_accounts")
+}
+
 model RefreshToken {
   id        String   @id @default(cuid())
   tokenHash String   @unique   // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
@@ -612,16 +622,6 @@ model CalendarConnection {
 // ============================================
 // USER PREFERENCES
 // ============================================
-
-/// Minimal record that an account existed and was erased (DATA_LIFECYCLE.md §4 step f): a keyed hash of
-/// the email (HMAC under TOMBSTONE_HMAC_SECRET) and the deletion time, nothing else.
-model DeletedAccount {
-  id        String   @id @default(cuid())
-  emailHash String   @unique
-  deletedAt DateTime @default(now())
-
-  @@map("deleted_accounts")
-}
 
 model UserPreference {
   id        String   @id @default(cuid())

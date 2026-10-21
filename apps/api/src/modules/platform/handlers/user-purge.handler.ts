@@ -12,7 +12,8 @@ import {
   MS_PER_DAY,
   PURGE_BATCH_SIZE,
   PURGE_CLAIM_STALE_MS,
-  PURGE_REDIS_PATTERNS,
+  PURGE_MIN_SECRET_LENGTH,
+  PURGE_REDIS_KEYS,
   userPurgePrefixes,
 } from '../platform.constants';
 
@@ -20,11 +21,12 @@ export interface UserPurgeResult {
   readonly purged: number;
   readonly skipped: number;
   readonly failed: number;
+  /** Accounts claimed but still not erased when the run ended (a failure after the claim, or a run in flight). */
+  readonly pending: number;
 }
 
-/** Ids are cuids; anything else could turn a Redis pattern into a wildcard over other users' keys. */
+/** Ids are cuids; anything else could change which Redis keys or R2 folders a path names. */
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
-const REDIS_SCAN_COUNT = 200;
 
 /**
  * `user:purge` (nightly): the second half of account deletion (DATA_LIFECYCLE.md §4). It finds every
@@ -56,11 +58,12 @@ export class UserPurgeHandler implements PlatformJobHandler {
     this.logger.log(
       `user:purge purged ${result.purged}, skipped ${result.skipped}, failed ${result.failed}`,
     );
-    if (result.failed > 0) {
-      // A half-purged account is a compliance incident (DATA_LIFECYCLE.md §4): fail loudly so the job
-      // is retried and the final failure reaches the alert line.
+    // A half-purged account is a compliance incident (DATA_LIFECYCLE.md §4): fail loudly so the final
+    // failure reaches the alert line. `pending` matters because a failure after the claim leaves the
+    // claim fresh, so BullMQ's retry seconds later skips the account and would otherwise end "green".
+    if (result.failed > 0 || result.pending > 0) {
       throw new Error(
-        `user:purge failed for ${result.failed} of ${result.purged + result.skipped + result.failed} accounts`,
+        `user:purge failed for ${result.failed} accounts and left ${result.pending} accounts claimed but not erased`,
       );
     }
     return result;
@@ -72,7 +75,12 @@ export class UserPurgeHandler implements PlatformJobHandler {
     const failedIds = new Set<string>();
     for (;;) {
       const due = await this.prisma.user.findMany({
-        where: this.dueWhere(now),
+        // Failed accounts are left out of the query itself: otherwise 50 broken ones would fill the
+        // batch every time and starve everyone behind them.
+        where: {
+          ...this.dueWhere(now),
+          ...(failedIds.size > 0 ? { id: { notIn: [...failedIds] } } : {}),
+        },
         select: { id: true },
         orderBy: { deletionRequestedAt: 'asc' },
         take: PURGE_BATCH_SIZE,
@@ -89,25 +97,38 @@ export class UserPurgeHandler implements PlatformJobHandler {
         }
       }
     }
-    return { purged, skipped, failed: failedIds.size };
+    const pending = await this.prisma.user.count({
+      where: {
+        isActive: false,
+        deletionRequestedAt: { lte: this.graceEnd(now) },
+        purgeStartedAt: { not: null },
+      },
+    });
+    return { purged, skipped, failed: failedIds.size, pending };
   }
 
   /** `false` when another run holds the account; `true` once nothing of it is left. */
   async purgeUser(userId: string, now: Date): Promise<boolean> {
     if (!SAFE_ID.test(userId)) throw new Error(`Refusing to purge an account with an odd id`);
     const secret = this.config.get<string>('platform.tombstoneSecret') ?? '';
-    // Without the secret the tombstone would be an unkeyed hash of an email: refuse before erasing.
-    if (secret === '') throw new Error('TOMBSTONE_HMAC_SECRET is not set; not purging accounts');
+    // Without a real secret the tombstone would be a guessable hash of an email: refuse before erasing.
+    if (secret.length < PURGE_MIN_SECRET_LENGTH) {
+      throw new Error(
+        `TOMBSTONE_HMAC_SECRET is missing or shorter than ${PURGE_MIN_SECRET_LENGTH} characters; not purging accounts`,
+      );
+    }
 
     const { count } = await this.prisma.user.updateMany({
       where: { id: userId, ...this.dueWhere(now) },
-      data: { purgeStartedAt: now },
+      // Stamped when the claim is made, not with the run's start: in a long run a late claim would
+      // otherwise look stale at once and another run could take the account over.
+      data: { purgeStartedAt: new Date() },
     });
     if (count === 0) return false;
 
-    await this.calendar.disconnect(userId);
+    await this.calendar.disconnectForErasure(userId);
     for (const prefix of userPurgePrefixes(userId)) await this.storage.deletePrefix(prefix);
-    for (const pattern of PURGE_REDIS_PATTERNS) await this.deleteRedisKeys(pattern(userId));
+    await this.cache.client.unlink(...PURGE_REDIS_KEYS.map((key) => key(userId)));
 
     await this.prisma.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId }, select: { email: true } });
@@ -115,8 +136,9 @@ export class UserPurgeHandler implements PlatformJobHandler {
       const emailHash = createHmac('sha256', secret).update(user.email.toLowerCase()).digest('hex');
       await tx.deletedAccount.upsert({
         where: { emailHash },
-        create: { emailHash, deletedAt: now },
-        update: { deletedAt: now },
+        create: { emailHash, deletedAt: new Date() },
+        // Erased twice (re-registered, deleted again): keep the date of the first erasure.
+        update: {},
       });
       // Vendor-side aggregates stay truthful without identity: the events lose their user reference.
       await tx.catalogEvent.updateMany({ where: { userId }, data: { userId: null } });
@@ -126,31 +148,18 @@ export class UserPurgeHandler implements PlatformJobHandler {
     return true;
   }
 
+  private graceEnd(now: Date): Date {
+    return new Date(now.getTime() - ACCOUNT_DELETION_GRACE_DAYS * MS_PER_DAY);
+  }
+
   private dueWhere(now: Date) {
-    const graceEnd = new Date(now.getTime() - ACCOUNT_DELETION_GRACE_DAYS * MS_PER_DAY);
     return {
       isActive: false,
-      deletionRequestedAt: { lte: graceEnd },
+      deletionRequestedAt: { lte: this.graceEnd(now) },
       OR: [
         { purgeStartedAt: null },
         { purgeStartedAt: { lt: new Date(now.getTime() - PURGE_CLAIM_STALE_MS) } },
       ],
     };
-  }
-
-  /** SCAN (never KEYS, which blocks Redis) and UNLINK every key matching `pattern`. */
-  private async deleteRedisKeys(pattern: string): Promise<void> {
-    let cursor = '0';
-    do {
-      const [next, keys] = await this.cache.client.scan(
-        cursor,
-        'MATCH',
-        pattern,
-        'COUNT',
-        REDIS_SCAN_COUNT,
-      );
-      cursor = next;
-      if (keys.length > 0) await this.cache.client.unlink(...keys);
-    } while (cursor !== '0');
   }
 }

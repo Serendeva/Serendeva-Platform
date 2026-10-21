@@ -158,6 +158,8 @@ export class GoogleAuthService {
   }
 
   private async linkExistingUser(existingUser: UserRow, payload: GooglePayload): Promise<UserRow> {
+    // Before anything is changed: an account being erased gets no password wipe or session revocation.
+    if (existingUser.purgeStartedAt) throw new InvalidGoogleTokenException();
     let user = existingUser;
 
     if (!existingUser.isVerified) {

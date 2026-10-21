@@ -432,6 +432,26 @@ describe('GoogleAuthService', () => {
       expect(prisma.user.update).not.toHaveBeenCalled();
     });
 
+    it('refuses a claimed account before changing anything about it (no password wipe, no session revocation)', async () => {
+      // First-link path: the Google identity is not linked yet, the email matches an unverified account.
+      prisma.__users.set('usr_unlinked', {
+        id: 'usr_unlinked',
+        email: 'new@gmail.com',
+        passwordHash: 'hash',
+        firstName: 'A',
+        lastName: 'B',
+        role: 'CONSUMER',
+        isVerified: false,
+        isActive: false,
+        deletionRequestedAt: new Date('2026-09-01T00:00:00Z'),
+        purgeStartedAt: new Date(),
+      });
+      payload();
+      await expect(service.signIn('id-token')).rejects.toBeInstanceOf(InvalidGoogleTokenException);
+      expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
+      expect(prisma.__users.get('usr_unlinked')?.passwordHash).toBe('hash');
+    });
+
     it('reactivates with a conditional write, so a purge claim landing in between wins', async () => {
       seedLinkedUser({ isActive: false, deletionRequestedAt: new Date('2026-10-01T00:00:00Z') });
       payload();
