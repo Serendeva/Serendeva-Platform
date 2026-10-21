@@ -7,4 +7,6 @@ import { registerAs } from '@nestjs/config';
  */
 export const platformConfig = registerAs('platform', () => ({
   workerEnabled: process.env.PLATFORM_WORKER_ENABLED !== 'false',
+  // Key for the HMAC that turns an erased account's email into its tombstone. Empty = purge refuses to run.
+  tombstoneSecret: process.env.TOMBSTONE_HMAC_SECRET ?? '',
 }));

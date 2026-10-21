@@ -113,6 +113,7 @@ model User {
   isVerified    Boolean   @default(false)
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
+  purgeStartedAt      DateTime?  // set when the nightly user:purge claims the account; from then on sign-in cannot reactivate it (DATA_LIFECYCLE.md §4)
   bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; see user module
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -136,6 +137,17 @@ model User {
   vendorMembership VendorMember?
 
   @@map("users")
+}
+
+/// Minimal record that an account existed and was erased (DATA_LIFECYCLE.md §4 step f): a keyed hash
+/// of the email plus the deletion time, nothing else. Kept for legal/abuse defence, so it must not
+/// allow a dictionary attack on emails: the hash is an HMAC under a server secret, not a bare SHA.
+model DeletedAccount {
+  id        String   @id @default(cuid())
+  emailHash String   @unique
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_accounts")
 }
 
 model RefreshToken {

@@ -35,6 +35,7 @@ interface UserRow {
   isVerified: boolean;
   isActive: boolean;
   deletionRequestedAt: Date | null;
+  purgeStartedAt?: Date | null;
 }
 
 function makePrismaMock() {
@@ -417,6 +418,59 @@ describe('GoogleAuthService', () => {
       const stored = prisma.__users.get('usr_linked');
       expect(stored?.isActive).toBe(true);
       expect(stored?.deletionRequestedAt).toBeNull();
+    });
+
+    it('refuses a Google sign-in for an account the purge has started erasing', async () => {
+      seedLinkedUser({
+        isActive: false,
+        deletionRequestedAt: new Date('2026-09-01T00:00:00Z'),
+        purgeStartedAt: new Date(),
+      });
+      payload();
+      await expect(service.signIn('id-token')).rejects.toBeInstanceOf(InvalidGoogleTokenException);
+      expect(prisma.__users.get('usr_linked')?.isActive).toBe(false);
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('refuses a claimed account before changing anything about it (no password wipe, no session revocation)', async () => {
+      // First-link path: the Google identity is not linked yet, the email matches an unverified account.
+      prisma.__users.set('usr_unlinked', {
+        id: 'usr_unlinked',
+        email: 'new@gmail.com',
+        passwordHash: 'hash',
+        firstName: 'A',
+        lastName: 'B',
+        role: 'CONSUMER',
+        isVerified: false,
+        isActive: false,
+        deletionRequestedAt: new Date('2026-09-01T00:00:00Z'),
+        purgeStartedAt: new Date(),
+      });
+      payload();
+      await expect(service.signIn('id-token')).rejects.toBeInstanceOf(InvalidGoogleTokenException);
+      expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
+      expect(prisma.__users.get('usr_unlinked')?.passwordHash).toBe('hash');
+    });
+
+    it('reactivates with a conditional write, so a purge claim landing in between wins', async () => {
+      seedLinkedUser({ isActive: false, deletionRequestedAt: new Date('2026-10-01T00:00:00Z') });
+      payload();
+      await service.signIn('id-token');
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'usr_linked', purgeStartedAt: null } }),
+      );
+    });
+
+    it('maps a lost reactivation race to a refused sign-in', async () => {
+      seedLinkedUser({ isActive: false, deletionRequestedAt: new Date('2026-10-01T00:00:00Z') });
+      payload();
+      prisma.user.update.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('not found', {
+          code: 'P2025',
+          clientVersion: 'x',
+        }),
+      );
+      await expect(service.signIn('id-token')).rejects.toBeInstanceOf(InvalidGoogleTokenException);
     });
 
     it('confirms an ID token that belongs to the given account', async () => {

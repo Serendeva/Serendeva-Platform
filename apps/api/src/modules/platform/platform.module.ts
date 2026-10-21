@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
+import { CalendarModule } from '../calendar/calendar.module';
 import { JobsPruneHandler } from './handlers/jobs-prune.handler';
-import { PLATFORM_JOB_HANDLERS } from './platform-job-handler.interface';
+import { UserPurgeHandler } from './handlers/user-purge.handler';
+import { PLATFORM_JOB_HANDLERS, type PlatformJobHandler } from './platform-job-handler.interface';
 import { PlatformScheduler } from './platform-scheduler.service';
 import { PlatformWorker } from './platform-worker.service';
 
@@ -9,12 +11,14 @@ import { PlatformWorker } from './platform-worker.service';
  * orphan sweeps next). Add a job type by writing a `PlatformJobHandler` and listing it here.
  */
 @Module({
+  imports: [CalendarModule],
   providers: [
     JobsPruneHandler,
+    UserPurgeHandler,
     {
       provide: PLATFORM_JOB_HANDLERS,
-      useFactory: (...handlers: JobsPruneHandler[]) => handlers,
-      inject: [JobsPruneHandler],
+      useFactory: (...handlers: PlatformJobHandler[]) => handlers,
+      inject: [JobsPruneHandler, UserPurgeHandler],
     },
     PlatformWorker,
     PlatformScheduler,

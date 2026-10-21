@@ -22,4 +22,17 @@ describe('platformConfig', () => {
     process.env.PLATFORM_WORKER_ENABLED = 'off';
     expect(platformConfig().workerEnabled).toBe(true);
   });
+
+  it('has no tombstone secret unless one is set (the purge refuses to run without it)', () => {
+    const original = process.env.TOMBSTONE_HMAC_SECRET;
+    try {
+      delete process.env.TOMBSTONE_HMAC_SECRET;
+      expect(platformConfig().tombstoneSecret).toBe('');
+      process.env.TOMBSTONE_HMAC_SECRET = 'abc';
+      expect(platformConfig().tombstoneSecret).toBe('abc');
+    } finally {
+      if (original === undefined) delete process.env.TOMBSTONE_HMAC_SECRET;
+      else process.env.TOMBSTONE_HMAC_SECRET = original;
+    }
+  });
 });
