@@ -198,4 +198,78 @@ describe('StorageService', () => {
       );
     });
   });
+
+  describe('deleteOlderThan', () => {
+    const CUTOFF = new Date('2026-10-20T00:00:00.000Z');
+    const old = new Date('2026-10-19T00:00:00.000Z');
+    const fresh = new Date('2026-10-20T12:00:00.000Z');
+
+    it('rejects a blank prefix before touching S3', async () => {
+      await expect(service.deleteOlderThan('  ', CUTOFF)).rejects.toThrow();
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
+    it('deletes only objects last modified before the cutoff, and reports how many', async () => {
+      s3.send.mockImplementation(async (command: unknown) => {
+        if (command instanceof ListObjectsV2Command) {
+          return {
+            Contents: [
+              { Key: 'tmp/body-photos/u1/j1/front.jpg', LastModified: old },
+              { Key: 'tmp/body-photos/u1/j2/front.jpg', LastModified: fresh },
+              { Key: 'tmp/body-photos/u2/j3/side.jpg', LastModified: old },
+            ],
+            IsTruncated: false,
+          };
+        }
+        return {};
+      });
+
+      await expect(service.deleteOlderThan('tmp/body-photos/', CUTOFF)).resolves.toBe(2);
+
+      const deletes = s3.send.mock.calls
+        .map((c) => c[0])
+        .filter((c): c is DeleteObjectsCommand => c instanceof DeleteObjectsCommand);
+      expect(deletes).toHaveLength(1);
+      expect(deletes[0]?.input.Delete?.Objects?.map((o) => o.Key)).toEqual([
+        'tmp/body-photos/u1/j1/front.jpg',
+        'tmp/body-photos/u2/j3/side.jpg',
+      ]);
+    });
+
+    it('keeps an object whose age is unknown rather than guessing', async () => {
+      s3.send.mockImplementation(async (command: unknown) =>
+        command instanceof ListObjectsV2Command
+          ? { Contents: [{ Key: 'tmp/body-photos/u1/j1/front.jpg' }], IsTruncated: false }
+          : {},
+      );
+      await expect(service.deleteOlderThan('tmp/body-photos/', CUTOFF)).resolves.toBe(0);
+      expect(s3.send.mock.calls.some((c) => c[0] instanceof DeleteObjectsCommand)).toBe(false);
+    });
+
+    it('walks every page of the listing', async () => {
+      s3.send.mockImplementation(async (command: unknown) => {
+        if (command instanceof ListObjectsV2Command) {
+          return command.input.ContinuationToken
+            ? { Contents: [{ Key: 'tmp/b/2', LastModified: old }], IsTruncated: false }
+            : {
+                Contents: [{ Key: 'tmp/b/1', LastModified: old }],
+                IsTruncated: true,
+                NextContinuationToken: 'next',
+              };
+        }
+        return {};
+      });
+      await expect(service.deleteOlderThan('tmp/b/', CUTOFF)).resolves.toBe(2);
+    });
+
+    it('fails loudly when S3 reports objects it could not delete', async () => {
+      s3.send.mockImplementation(async (command: unknown) => {
+        if (command instanceof ListObjectsV2Command) {
+          return { Contents: [{ Key: 'tmp/b/1', LastModified: old }], IsTruncated: false };
+        }
+        return { Errors: [{ Key: 'tmp/b/1', Code: 'AccessDenied' }] };
+      });
+      await expect(service.deleteOlderThan('tmp/b/', CUTOFF)).rejects.toThrow(/tmp\/b\/1/);
+    });
+  });
 });

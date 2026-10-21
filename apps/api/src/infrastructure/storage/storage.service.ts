@@ -85,6 +85,24 @@ export class StorageService {
   }
 
   async deletePrefix(prefix: string): Promise<void> {
+    await this.deleteMatching(prefix, () => true);
+  }
+
+  /**
+   * Deletes the objects under `prefix` that were last modified before `cutoff` and returns how many.
+   * An object with no modification time is kept: its age is unknown, and deleting on a guess is the
+   * one mistake that cannot be undone. Same blank-prefix guard and error reporting as `deletePrefix`.
+   */
+  async deleteOlderThan(prefix: string, cutoff: Date): Promise<number> {
+    return this.deleteMatching(prefix, (object) => {
+      return object.LastModified !== undefined && object.LastModified.getTime() < cutoff.getTime();
+    });
+  }
+
+  private async deleteMatching(
+    prefix: string,
+    shouldDelete: (object: { Key?: string; LastModified?: Date }) => boolean,
+  ): Promise<number> {
     if (prefix.trim() === '') {
       // S3/R2 treats Prefix: '' as "match everything" -- an empty/blank prefix here
       // would silently enumerate and hard-delete the entire bucket.
@@ -92,6 +110,7 @@ export class StorageService {
     }
 
     let continuationToken: string | undefined;
+    let deleted = 0;
 
     do {
       const listed = await this.s3.send(
@@ -103,7 +122,9 @@ export class StorageService {
         }),
       );
 
-      const keys = (listed.Contents ?? []).flatMap((obj) => (obj.Key ? [obj.Key] : []));
+      const keys = (listed.Contents ?? []).flatMap((obj) =>
+        obj.Key && shouldDelete(obj) ? [obj.Key] : [],
+      );
       for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
         const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
         const result = await this.s3.send(
@@ -121,9 +142,11 @@ export class StorageService {
             `Failed to delete ${result.Errors.length} object(s) under prefix "${prefix}": ${details}`,
           );
         }
+        deleted += batch.length;
       }
 
       continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
     } while (continuationToken);
+    return deleted;
   }
 }
