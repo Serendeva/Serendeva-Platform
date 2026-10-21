@@ -29,12 +29,25 @@ async function makeValidJpegBuffer(): Promise<Buffer> {
     .toBuffer();
 }
 
-async function registerAndLogin(app: INestApplication, email: string): Promise<string> {
+async function registerAndLogin(
+  app: INestApplication,
+  email: string,
+  { consent = true }: { consent?: boolean } = {},
+): Promise<string> {
   const res = await request(app.getHttpServer())
     .post('/api/v1/auth/register')
     .send({ email, password: 'SecureP@ss123', firstName: 'A', lastName: 'B' })
     .expect(201);
-  return res.body.data.accessToken as string;
+  const token = res.body.data.accessToken as string;
+  // Avatars are built from body photos or metrics, so POST /avatar needs body-data consent.
+  if (consent) {
+    await request(app.getHttpServer())
+      .put('/api/v1/users/me/consents/body-data')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ granted: true })
+      .expect(200);
+  }
+  return token;
 }
 
 function makeAvatarResult(overrides: Partial<Record<string, unknown>> = {}) {
@@ -53,6 +66,8 @@ describe('Avatar (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  // Every call the storage layer makes to R2 (the client is stubbed; nothing leaves the process).
+  let s3SendMock: ReturnType<typeof vi.fn>;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -69,10 +84,11 @@ describe('Avatar (e2e)', () => {
             },
             forcePathStyle: true,
           });
-          client.send = vi.fn(async () => ({
+          s3SendMock = vi.fn(async () => ({
             Contents: [],
             IsTruncated: false,
-          })) as unknown as typeof client.send;
+          }));
+          client.send = s3SendMock as unknown as typeof client.send;
           return client;
         },
       })
@@ -236,6 +252,93 @@ describe('Avatar (e2e)', () => {
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(400);
+  });
+
+  describe('body-data consent', () => {
+    const putConsent = (token: string, granted: boolean): request.Test =>
+      request(app.getHttpServer())
+        .put('/api/v1/users/me/consents/body-data')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ granted });
+    const avatarRows = async (email: string): Promise<number> =>
+      prisma.avatar.count({ where: { user: { email } } });
+    const jobRows = async (email: string): Promise<number> =>
+      prisma.processingJob.count({
+        where: { userId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id },
+      });
+
+    it('refuses a photo upload without consent: 403 CONSENT_REQUIRED, and nothing is stored, uploaded or queued', async () => {
+      const email = 'no-consent-photo@e2e-avatar.test';
+      const token = await registerAndLogin(app, email, { consent: false });
+      s3SendMock.mockClear();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(403);
+
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(await avatarRows(email)).toBe(0);
+      expect(await jobRows(email)).toBe(0);
+      expect(s3SendMock).not.toHaveBeenCalled();
+    });
+
+    it('checks consent before it looks at the upload (an invalid file is a 403, not a 400)', async () => {
+      const token = await registerAndLogin(app, 'no-consent-badfile@e2e-avatar.test', {
+        consent: false,
+      });
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('frontPhoto', Buffer.from('not an image'), 'front.jpg')
+        .expect(403);
+    });
+
+    it('refuses the no-photo path too: saved body metrics are body data', async () => {
+      const email = 'no-consent-metrics@e2e-avatar.test';
+      const token = await registerAndLogin(app, email, { consent: false });
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.bodyMetrics.create({
+        data: { userId: user.id, height: 175, weight: 70, chest: 95, waist: 80, hips: 98 },
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(await avatarRows(email)).toBe(0);
+    });
+
+    it('stops working again once consent is revoked, while viewing and deleting the avatar still work', async () => {
+      const email = 'revoked@e2e-avatar.test';
+      const token = await registerAndLogin(app, email);
+      const image = await makeValidJpegBuffer();
+      const create = (): request.Test =>
+        request(app.getHttpServer())
+          .post('/api/v1/avatar')
+          .set('Authorization', `Bearer ${token}`)
+          .attach('frontPhoto', image, 'front.jpg');
+
+      await create().expect(202);
+      await putConsent(token, false).expect(200);
+
+      await create().expect(403);
+      await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      await prisma.avatar.updateMany({
+        where: { user: { email } },
+        data: { status: 'READY' },
+      });
+      await request(app.getHttpServer())
+        .delete('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+    });
   });
 
   it('applies a result via the signed HTTP callback', async () => {
