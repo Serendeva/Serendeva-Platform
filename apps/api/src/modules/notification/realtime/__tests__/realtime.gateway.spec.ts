@@ -150,6 +150,26 @@ describe('RealtimeGateway connections', () => {
     expect(socket.join).toHaveBeenCalledWith('user:u_1');
   });
 
+  it('re-checks the account after joining the room, so a deactivation that fired between the handshake check and the join cannot leave the socket open', async () => {
+    const { gateway, auth, peers } = makeGateway({ userId: 'u_1', expiresAtMs: 0 });
+    const socket = connected('s1', 60_000);
+    peers.push(socket);
+    auth.assertActive.mockRejectedValueOnce(new RealtimeUnauthorizedException());
+    await gateway.handleConnection(socket as never);
+
+    expect(socket.join).toHaveBeenCalledWith('user:u_1');
+    expect(auth.assertActive).toHaveBeenCalledWith('u_1');
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the socket when the account is still active after the join', async () => {
+    const { gateway, peers } = makeGateway({ userId: 'u_1', expiresAtMs: 0 });
+    const socket = connected('s1', 60_000);
+    peers.push(socket);
+    await gateway.handleConnection(socket as never);
+    expect(socket.disconnect).not.toHaveBeenCalled();
+  });
+
   it('disconnects the socket the moment its token expires, so it must re-authenticate', async () => {
     const { gateway, peers } = makeGateway({ userId: 'u_1', expiresAtMs: 0 });
     const socket = connected('s1', 60_000);

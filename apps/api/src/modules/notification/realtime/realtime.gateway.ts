@@ -47,6 +47,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       return;
     }
     await socket.join(userRoom(userId));
+    // The handshake already checked, but a deactivation event that fired before the join above reached
+    // no one; checking again now that the socket is in the room closes that gap. Fail closed.
+    try {
+      await this.auth.assertActive(userId);
+    } catch {
+      socket.disconnect(true);
+      return;
+    }
     this.disconnectAtExpiry(socket, expiresAtMs);
     await this.evictBeyondCap(userId);
   }
