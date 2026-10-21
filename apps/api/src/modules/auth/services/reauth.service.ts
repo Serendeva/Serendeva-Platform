@@ -4,6 +4,7 @@ import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { DUMMY_PASSWORD_HASH } from '../auth.constants';
 import {
   InvalidCredentialsException,
+  ReauthBackoffException,
   ReauthenticationFailedException,
 } from '../exceptions/auth.exceptions';
 import { GoogleAuthService } from './google-auth.service';
@@ -31,7 +32,7 @@ export class ReauthService {
     try {
       await this.attempts.enforceBackoff(userId);
     } catch (err) {
-      if (err instanceof InvalidCredentialsException) throw new ReauthenticationFailedException();
+      if (err instanceof InvalidCredentialsException) throw new ReauthBackoffException();
       throw err;
     }
 

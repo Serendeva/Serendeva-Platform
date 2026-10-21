@@ -35,9 +35,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.type !== 'access') throw new UnauthorizedException('Invalid token type.');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { isActive: true },
+      select: { isActive: true, role: true },
     });
     if (!user?.isActive) throw new UnauthorizedException('Account is not active.');
-    return { id: payload.sub, role: payload.role };
+    // The role comes from the row, not the token: a role change applies at once, not at token expiry.
+    return { id: payload.sub, role: user.role as Role };
   }
 }

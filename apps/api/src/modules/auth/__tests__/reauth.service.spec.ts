@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ReauthenticationFailedException } from '../exceptions/auth.exceptions';
-import { InvalidCredentialsException } from '../exceptions/auth.exceptions';
+import {
+  InvalidCredentialsException,
+  ReauthBackoffException,
+  ReauthenticationFailedException,
+} from '../exceptions/auth.exceptions';
 import { DUMMY_PASSWORD_HASH } from '../auth.constants';
 import { ReauthService } from '../services/reauth.service';
 
@@ -53,11 +56,11 @@ describe('ReauthService.confirm', () => {
     expect(attempts.recordFailure).toHaveBeenCalledWith('u1');
   });
 
-  it('does not even check the password while the account is backing off', async () => {
+  it('does not even check the password while the account is backing off, and says so with a 429 (not a misleading 403)', async () => {
     const { service, passwords } = setup({ backoff: true });
-    await expect(service.confirm('u1', { password: 'right' })).rejects.toBeInstanceOf(
-      ReauthenticationFailedException,
-    );
+    const err = await service.confirm('u1', { password: 'right' }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ReauthBackoffException);
+    expect((err as ReauthBackoffException).getStatus()).toBe(429);
     expect(passwords.verify).not.toHaveBeenCalled();
   });
 

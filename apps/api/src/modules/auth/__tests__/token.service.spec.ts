@@ -147,4 +147,14 @@ describe('TokenService', () => {
     );
     expect(prisma.refreshToken.create).toHaveBeenCalledTimes(createCallsBefore);
   });
+
+  it('revokeAllForUser writes through a given transaction handle instead of its own client', async () => {
+    const tx = { refreshToken: { updateMany: vi.fn(async () => ({ count: 2 })) } };
+    await service.revokeAllForUser('usr_1', tx as never);
+    expect(tx.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'usr_1', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+  });
 });

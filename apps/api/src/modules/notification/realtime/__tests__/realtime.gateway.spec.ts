@@ -37,16 +37,18 @@ function makeGateway(identity: { userId: string; expiresAtMs: number } | 'refuse
       if (identity === 'refuse') throw new RealtimeUnauthorizedException();
       return identity;
     }),
+    assertActive: vi.fn(async (_userId: string): Promise<void> => undefined),
   };
   const peers: FakeSocket[] = [];
+  const disconnectSockets = vi.fn();
   const server = {
     use: vi.fn(),
-    in: vi.fn(() => ({ fetchSockets: vi.fn(async () => peers) })),
+    in: vi.fn(() => ({ fetchSockets: vi.fn(async () => peers), disconnectSockets })),
   };
   const gateway = new RealtimeGateway(auth as unknown as RealtimeAuthService);
   gateway.afterInit(server as never);
   const middleware = server.use.mock.calls[0]?.[0] as Middleware;
-  return { gateway, auth, server, peers, middleware };
+  return { gateway, auth, server, peers, middleware, disconnectSockets };
 }
 
 const NOW = new Date('2026-10-18T12:00:00.000Z');
@@ -63,24 +65,24 @@ describe('RealtimeGateway handshake middleware', () => {
     expect(server.use).toHaveBeenCalledTimes(1);
   });
 
-  it('accepts a valid token: records who it is and lets the connection through', () => {
+  it('accepts a valid token: records who it is and lets the connection through', async () => {
     const { middleware, auth } = makeGateway({
       userId: 'u_1',
       expiresAtMs: NOW.getTime() + 60_000,
     });
     const socket = makeSocket('s1');
     const next = vi.fn();
-    middleware(socket, next);
+    await middleware(socket, next);
     expect(auth.authenticate).toHaveBeenCalledWith({ token: 't' });
     expect(socket.data).toMatchObject({ userId: 'u_1', expiresAtMs: NOW.getTime() + 60_000 });
     expect(next).toHaveBeenCalledWith();
   });
 
-  it('refuses a bad token with the 4401 error and joins no room', () => {
+  it('refuses a bad token with the 4401 error and joins no room', async () => {
     const { middleware } = makeGateway('refuse');
     const socket = makeSocket('s1');
     const next = vi.fn();
-    middleware(socket, next);
+    await middleware(socket, next);
     const err = next.mock.calls[0]?.[0] as Error & { data: { code: number } };
     expect(err.message).toBe('Unauthorized');
     expect(err.data.code).toBe(WS_AUTH_REFUSED_CODE);
@@ -88,16 +90,42 @@ describe('RealtimeGateway handshake middleware', () => {
     expect(socket.data.userId).toBeUndefined();
   });
 
-  it('turns an unexpected failure into the same generic refusal (never leaks internals)', () => {
+  it('turns an unexpected failure into the same generic refusal (never leaks internals)', async () => {
     const { middleware, auth } = makeGateway('refuse');
     auth.authenticate.mockImplementationOnce(() => {
       throw new Error('secret config detail');
     });
     const next = vi.fn();
-    middleware(makeSocket('s1'), next);
+    await middleware(makeSocket('s1'), next);
     const err = next.mock.calls[0]?.[0] as Error & { data: { code: number } };
     expect(err.message).toBe('Unauthorized');
     expect(err.data.code).toBe(WS_AUTH_REFUSED_CODE);
+  });
+});
+
+describe('RealtimeGateway deactivated accounts', () => {
+  it('refuses a handshake whose account is pending deletion, even with a valid token', async () => {
+    const { middleware, auth } = makeGateway({
+      userId: 'u_1',
+      expiresAtMs: NOW.getTime() + 60_000,
+    });
+    auth.assertActive.mockRejectedValueOnce(new RealtimeUnauthorizedException());
+    const next = vi.fn();
+    const socket = makeSocket('s1');
+    await middleware(socket, next);
+    const err = next.mock.calls[0]?.[0] as Error & { data: { code: number } };
+    expect(err.data.code).toBe(WS_AUTH_REFUSED_CODE);
+    expect(socket.data.userId).toBeUndefined();
+  });
+
+  it('drops every live socket of a user when their account is deactivated', () => {
+    const { gateway, server, disconnectSockets } = makeGateway({
+      userId: 'u_1',
+      expiresAtMs: NOW.getTime() + 60_000,
+    });
+    gateway.onUserDeactivated({ userId: 'u_1' });
+    expect(server.in).toHaveBeenCalledWith('user:u_1');
+    expect(disconnectSockets).toHaveBeenCalledWith(true);
   });
 });
 

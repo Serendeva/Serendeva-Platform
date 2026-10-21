@@ -59,7 +59,7 @@ Order matters — this sequence also fixes the DB↔R2 orphaning flaw in the old
 
 Deleting a user touches hundreds of R2 objects and every table — it cannot be a synchronous request (the old spec implied it was). Flow:
 
-1. `DELETE /users/me` (re-auth with current password required) → **soft-deactivate now**: `isActive = false`, all refresh-token families revoked, access tokens refused (as built: `JwtStrategy` checks `isActive` on every request, one primary-key lookup, instead of a Redis blacklist, so there is no marker to expire or to clear on reactivation), user disappears from every query (global `isActive` scoping). Respond `202` with the grace-period end date.
+1. `DELETE /users/me` (re-auth with current password required) → **soft-deactivate now**: `isActive = false`, all refresh-token families revoked, access tokens refused (as built: `JwtStrategy` checks `isActive` on every request, one primary-key lookup, instead of a Redis blacklist, so there is no marker to expire or to clear on reactivation), the account stops working everywhere (every authenticated route and the Socket.io handshake refuse it; there is no global query scoping, so code that reads a user by id directly must check `isActive` itself). Respond `202` with the grace-period end date.
 2. **30-day grace period** (industry standard; protects against account-takeover deletions and remorse). Logging in again within the window cancels deletion and reactivates. Re-auth is the password, or a fresh Google ID token for the linked account when the user has no password (`403 REAUTH_FAILED` otherwise; wrong guesses share the login backoff).
 3. On expiry, `user:purge` job (in the `platform` queue) runs, in order:
    a. Revoke Google OAuth grant (if connected).

@@ -256,6 +256,13 @@ describe('User HTTP layer', () => {
     it('rejects a request that proves nothing, before any work is done', async () => {
       const res = await http().delete('/api/v1/users/me').set(auth).send({}).expect(400);
       expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(deletion.request).not.toHaveBeenCalled();
+    });
+
+    it('answers 400, not 500, when the request has no body at all', async () => {
+      const res = await http().delete('/api/v1/users/me').set(auth).expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
       expect(deletion.request).not.toHaveBeenCalled();
     });
 

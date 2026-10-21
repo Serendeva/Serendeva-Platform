@@ -1,4 +1,10 @@
-import { ForbiddenException, ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  ForbiddenException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
 
 export class EmailAlreadyRegisteredException extends ConflictException implements HasErrorCode {
@@ -64,5 +70,20 @@ export class ReauthenticationFailedException extends ForbiddenException implemen
 
   constructor() {
     super('Could not confirm your identity.');
+  }
+}
+
+/**
+ * Too many wrong confirmations: wait before trying again. Unlike login, the caller is already signed
+ * in, so saying so reveals nothing and spares them from reading a wrong-password error for a correct one.
+ */
+export class ReauthBackoffException extends HttpException implements HasErrorCode {
+  readonly code = 'REAUTH_RATE_LIMITED';
+
+  constructor() {
+    super(
+      'Too many failed confirmations. Wait a moment and try again.',
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 }

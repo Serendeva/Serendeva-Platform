@@ -10,17 +10,23 @@ function setup(
     updated?: number;
     existing?: { deletionRequestedAt: Date | null } | null;
     reauthFails?: boolean;
+    datedRows?: number;
   } = {},
 ) {
   const prisma = {
     user: {
-      updateMany: vi.fn(async () => ({ count: opts.updated ?? 1 })),
+      updateMany: vi
+        .fn()
+        // First call: deactivate while active. Any later call: write a missing request date.
+        .mockResolvedValueOnce({ count: opts.updated ?? 1 })
+        .mockResolvedValue({ count: opts.datedRows ?? 1 }),
       findUnique: vi.fn(async () =>
         opts.existing === undefined
           ? { deletionRequestedAt: new Date('2026-10-01T00:00:00Z') }
           : opts.existing,
       ),
     },
+    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   };
   const reauth = {
     confirm: vi.fn(async () => {
@@ -28,8 +34,14 @@ function setup(
     }),
   };
   const tokens = { revokeAllForUser: vi.fn(async () => undefined) };
-  const service = new AccountDeletionService(prisma as never, reauth as never, tokens as never);
-  return { service, prisma, reauth, tokens };
+  const events = { emit: vi.fn() };
+  const service = new AccountDeletionService(
+    prisma as never,
+    reauth as never,
+    tokens as never,
+    events as never,
+  );
+  return { service, prisma, reauth, tokens, events };
 }
 
 describe('AccountDeletionService.request', () => {
@@ -51,10 +63,25 @@ describe('AccountDeletionService.request', () => {
     });
   });
 
-  it('ends every session by revoking all refresh tokens', async () => {
-    const { service, tokens } = setup();
+  it('ends every session by revoking all refresh tokens, in the same transaction as the deactivation', async () => {
+    const { service, tokens, prisma } = setup();
     await service.request('u1', { password: 'right' });
-    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('u1');
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    // The transaction handle is passed on, so a login racing the request cannot slip between the two
+    // writes and a crash cannot leave the account inactive with live refresh tokens.
+    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('u1', prisma);
+  });
+
+  it('tells live connections to close once the deactivation is committed', async () => {
+    const { service, events } = setup();
+    await service.request('u1', { password: 'right' });
+    expect(events.emit).toHaveBeenCalledWith('user.deactivated', { userId: 'u1' });
+  });
+
+  it('does not announce a deactivation that failed', async () => {
+    const { service, events } = setup({ reauthFails: true });
+    await service.request('u1', { password: 'bad' }).catch(() => undefined);
+    expect(events.emit).not.toHaveBeenCalled();
   });
 
   it('tells the client when the data will be purged: 30 days after the request', async () => {
@@ -72,7 +99,17 @@ describe('AccountDeletionService.request', () => {
     const res = await service.request('u1', { password: 'right' });
     expect(res.requestedAt).toBe('2026-10-01T00:00:00.000Z');
     expect(res.purgeAt).toBe('2026-10-31T00:00:00.000Z');
-    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('u1');
+    expect(tokens.revokeAllForUser).toHaveBeenCalledWith('u1', expect.anything());
+  });
+
+  it('repairs an inactive account that has no request date, so the nightly purge can find it', async () => {
+    const { service, prisma } = setup({ updated: 0, existing: { deletionRequestedAt: null } });
+    const res = await service.request('u1', { password: 'right' });
+    expect(prisma.user.updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'u1', isActive: false, deletionRequestedAt: null },
+      data: { deletionRequestedAt: expect.any(Date) },
+    });
+    expect(res.status).toBe('PENDING_DELETION');
   });
 
   it('reports an account that is gone', async () => {

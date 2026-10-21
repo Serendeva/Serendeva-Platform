@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it } from 'vitest';
+import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JobsModule } from '../../jobs/jobs.module';
 import { JobsService } from '../../jobs/jobs.service';
 import { NotificationModule } from '../notification.module';
@@ -10,13 +11,14 @@ import { JobEventsListener } from '../realtime/job-events.listener';
 import { RealtimeEmitterService } from '../realtime/realtime-emitter.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 
-/** Stands in for the global ConfigModule: the auth service only needs the access secret. */
+/** Stands in for the global ConfigModule and PrismaModule: the auth service needs the access secret and a database handle. */
 @Global()
 @Module({
   providers: [
     { provide: ConfigService, useValue: { getOrThrow: (): string => 'test-access-secret' } },
+    { provide: PrismaService, useValue: {} },
   ],
-  exports: [ConfigService],
+  exports: [ConfigService, PrismaService],
 })
 class FakeConfigModule {}
 

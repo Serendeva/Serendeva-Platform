@@ -89,4 +89,23 @@ describe('createApiClient', () => {
       expect.objectContaining({ method: 'GET' }),
     );
   });
+
+  it('can send a JSON body with DELETE (account deletion confirms with the password)', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { status: 'PENDING_DELETION' } }, { status: 202 }),
+      );
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    await api.delete('/users/me', { password: 'SecureP@ss123' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'http://localhost:3001/api/v1/users/me',
+      expect.objectContaining({
+        method: 'DELETE',
+        body: JSON.stringify({ password: 'SecureP@ss123' }),
+      }),
+    );
+  });
 });
