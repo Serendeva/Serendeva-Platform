@@ -12,5 +12,6 @@ export * from './garment';
 export * from './outfit';
 export * from './avatar';
 export * from './vendor';
+export * from './size';
 export * from './calendar';
 export * from './analytics';
