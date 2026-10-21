@@ -17,7 +17,9 @@ export default defineConfig({
     include: ['src/**/*.spec.ts', 'test/**/*.e2e-spec.ts'],
     // Rate-limit counters stay per process in tests: parallel files and repeated runs must not share
     // counters through the real Redis. `test/redis-throttler.e2e-spec.ts` opts in to Redis explicitly.
-    env: { THROTTLE_STORAGE: 'memory' },
+    // The platform worker (and its nightly schedules) would consume the shared `platform` queue from every
+    // e2e file; `test/platform-jobs.e2e-spec.ts` switches it on for itself.
+    env: { THROTTLE_STORAGE: 'memory', PLATFORM_WORKER_ENABLED: 'false' },
     poolOptions: { forks: { maxForks: MAX_WORKERS, minForks: 1 } },
   },
   plugins: [swc.vite()],

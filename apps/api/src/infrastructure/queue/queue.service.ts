@@ -65,6 +65,24 @@ export class QueueService implements OnModuleDestroy {
   }
 
   /**
+   * Registers (or updates) a recurring job. BullMQ stores the schedule in Redis under `schedulerId`, so
+   * every API instance can call this at startup: the schedule exists once and fires once per tick, no
+   * matter how many instances run. Cron is evaluated in UTC.
+   */
+  async upsertSchedule(
+    queue: QueueName,
+    schedulerId: string,
+    jobType: JobType,
+    pattern: string,
+  ): Promise<void> {
+    await this.getQueue(queue).upsertJobScheduler(
+      schedulerId,
+      { pattern, tz: 'UTC' },
+      { name: jobType, data: {} },
+    );
+  }
+
+  /**
    * Best-effort removal of a not-yet-running job, so work that was already given up on (e.g. a
    * job failed as timed out) is not rendered for nothing. Never throws: a job that is running
    * (locked), already gone, or a Redis blip must not fail the caller -- a late result for a

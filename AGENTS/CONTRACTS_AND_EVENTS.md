@@ -36,6 +36,8 @@
 
 > The AI repo consumes only the first five queues. The `platform` queue never leaves the platform — it exists so the API's own heavy/deferrable work (account purges, nightly sweeps, email) also obeys the "never block a request" rule.
 
+**Platform queue as built** (`apps/api/src/modules/platform/`): `PlatformWorker` consumes the queue (concurrency 4) and routes a job to the `PlatformJobHandler` whose `jobType` equals the BullMQ job name; an unknown name fails at once (`UnrecoverableError`, no retries). Platform jobs do **not** create `ProcessingJob` rows (that table is the user-visible job record, and `QueueEventsListener` does not listen to this queue); their record is BullMQ's own (failed jobs kept 7 days) plus the log. Recurring jobs are BullMQ job schedulers keyed by a fixed id (`PLATFORM_SCHEDULES`, cron in UTC), registered by every API instance at startup: N instances still produce one job per tick. Handlers must be safe to re-run (delivery is at-least-once) and return only counts, because BullMQ keeps the return value in Redis. `PLATFORM_WORKER_ENABLED=false` turns the worker and the schedule registration off for an instance. Implemented: `jobs:prune` (nightly 03:00 UTC).
+
 ### 2.2 Default job options (set once in `QueueService`, override per job type only with a reason)
 
 ```ts

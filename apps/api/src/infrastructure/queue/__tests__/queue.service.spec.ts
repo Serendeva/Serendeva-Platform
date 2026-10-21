@@ -89,3 +89,24 @@ describe('QueueService.removeJob', () => {
     await expect(service.removeJob('avatar', 'job_1')).resolves.toBeUndefined();
   });
 });
+
+describe('QueueService.upsertSchedule', () => {
+  beforeEach(() => {
+    queueInstances.length = 0;
+  });
+
+  it('registers a UTC cron schedule under a fixed id, so repeated registration never duplicates it', async () => {
+    const upsertJobScheduler = vi.fn(async () => undefined);
+    const service = makeService();
+    await service.enqueue('platform', 'jobs:prune', 'seed', 't', null, {});
+    Object.assign(queueInstances[0] ?? {}, { upsertJobScheduler });
+
+    await service.upsertSchedule('platform', 'jobs-prune-nightly', 'jobs:prune', '0 3 * * *');
+
+    expect(upsertJobScheduler).toHaveBeenCalledWith(
+      'jobs-prune-nightly',
+      { pattern: '0 3 * * *', tz: 'UTC' },
+      { name: 'jobs:prune', data: {} },
+    );
+  });
+});
