@@ -129,6 +129,7 @@ describe('GoogleAuthService', () => {
     verifyIdToken.mockResolvedValue({
       getPayload: () => ({
         sub: 'google-sub-1',
+        iat: Math.floor(Date.now() / 1000),
         email: 'new@gmail.com',
         email_verified: true,
         given_name: 'Dimath',
@@ -384,5 +385,82 @@ describe('GoogleAuthService', () => {
   it('rejects a token that fails verification', async () => {
     verifyIdToken.mockRejectedValue(new Error('bad signature'));
     await expect(service.signIn('garbage')).rejects.toThrow(InvalidGoogleTokenException);
+  });
+
+  describe('reactivation and re-confirmation', () => {
+    function seedLinkedUser(overrides: Partial<UserRow> = {}): UserRow {
+      const user: UserRow = {
+        id: 'usr_linked',
+        email: 'new@gmail.com',
+        passwordHash: null,
+        firstName: 'Dimath',
+        lastName: 'J',
+        role: 'CONSUMER',
+        isVerified: true,
+        isActive: true,
+        deletionRequestedAt: null,
+        ...overrides,
+      };
+      prisma.__users.set(user.id, user);
+      prisma.__links.set('google:google-sub-1', {
+        provider: 'google',
+        providerAccountId: 'google-sub-1',
+        userId: user.id,
+      });
+      return user;
+    }
+
+    it('cancels a pending deletion when an already-linked Google user signs in again', async () => {
+      seedLinkedUser({ isActive: false, deletionRequestedAt: new Date('2026-10-01T00:00:00Z') });
+      payload();
+      await service.signIn('id-token');
+      const stored = prisma.__users.get('usr_linked');
+      expect(stored?.isActive).toBe(true);
+      expect(stored?.deletionRequestedAt).toBeNull();
+    });
+
+    it('confirms an ID token that belongs to the given account', async () => {
+      seedLinkedUser();
+      payload();
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(true);
+    });
+
+    it('does not confirm a token for a different Google account', async () => {
+      seedLinkedUser();
+      payload({ sub: 'someone-else' });
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm a Google account linked to another user', async () => {
+      seedLinkedUser({ id: 'usr_other' });
+      payload();
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm a token issued more than 5 minutes ago (an old or leaked token is not proof)', async () => {
+      seedLinkedUser();
+      payload({ iat: Math.floor(Date.now() / 1000) - 6 * 60 });
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm a token with no issue time', async () => {
+      seedLinkedUser();
+      payload({ iat: undefined });
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not confirm an invalid token', async () => {
+      seedLinkedUser();
+      verifyIdToken.mockRejectedValue(new Error('bad token'));
+      await expect(service.confirmLinkedAccount('usr_linked', 'id-token')).resolves.toBe(false);
+    });
+
+    it('does not create or modify anything while confirming', async () => {
+      seedLinkedUser();
+      payload();
+      await service.confirmLinkedAccount('usr_linked', 'id-token');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+      expect(prisma.user.create).not.toHaveBeenCalled();
+    });
   });
 });

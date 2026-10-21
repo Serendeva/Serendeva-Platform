@@ -1,7 +1,12 @@
 import { Logger } from '@nestjs/common';
+import { OnEvent } from '@nestjs/event-emitter';
 import { OnGatewayConnection, OnGatewayInit, WebSocketGateway } from '@nestjs/websockets';
 import { WS_CONNECTION_EVENTS } from '@serendeva/types';
 import type { Server, Socket } from 'socket.io';
+import {
+  USER_DEACTIVATED_EVENT,
+  type UserDeactivatedEvent,
+} from '../../../common/events/user-deactivated.event';
 import { RealtimeAuthService, RealtimeUnauthorizedException } from './realtime-auth.service';
 
 /** Live sockets one user may hold; beyond it the oldest is told (`connection:evicted`) and dropped. */
@@ -42,6 +47,14 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
       return;
     }
     await socket.join(userRoom(userId));
+    // The handshake already checked, but a deactivation event that fired before the join above reached
+    // no one; checking again now that the socket is in the room closes that gap. Fail closed.
+    try {
+      await this.auth.assertActive(userId);
+    } catch {
+      socket.disconnect(true);
+      return;
+    }
     this.disconnectAtExpiry(socket, expiresAtMs);
     await this.evictBeyondCap(userId);
   }
@@ -51,9 +64,16 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection {
     this.server?.to(userRoom(userId)).emit(event, payload);
   }
 
-  private authenticate(socket: Socket, next: (err?: Error) => void): void {
+  /** An account pending deletion keeps no live connection (its token would otherwise last 15 minutes). */
+  @OnEvent(USER_DEACTIVATED_EVENT)
+  onUserDeactivated({ userId }: UserDeactivatedEvent): void {
+    this.server?.in(userRoom(userId)).disconnectSockets(true);
+  }
+
+  private async authenticate(socket: Socket, next: (err?: Error) => void): Promise<void> {
     try {
       const identity = this.auth.authenticate(socket.handshake.auth);
+      await this.auth.assertActive(identity.userId);
       Object.assign(socket.data as AuthenticatedSocketData, identity);
       next();
     } catch (err) {

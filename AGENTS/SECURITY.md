@@ -53,7 +53,7 @@
 | **Storage (Web)** | Memory (NOT localStorage) | HttpOnly Secure Cookie (`SameSite=Strict`, path-scoped to `/api/v1/auth`) |
 | **Storage (Server)** | not stored | **SHA-256 hash only** in `refresh_tokens` — a DB leak must never yield usable sessions |
 | **Rotation** | New on each refresh | Rotated on each use, linked by `familyId` |
-| **Revocation** | Redis blacklist by `jti` (logout-all / compromise) | `revokedAt` in DB + family revocation |
+| **Revocation** | Account deactivation: `isActive` checked on every request (no blacklist built yet; a Redis `jti` blacklist stays the plan for logout-all / compromise) | `revokedAt` in DB + family revocation |
 
 **Rotation reuse detection (mandatory):** every login creates a token *family* (`familyId`). Each refresh revokes the presented token and issues a child in the same family. If a client ever presents an **already-revoked** token from a family, that is a stolen-token replay → **revoke the entire family**, force re-login, and log a security event. Without this, rotation is cosmetic.
 
@@ -272,7 +272,7 @@ Referrer-Policy: strict-origin-when-cross-origin
 The realtime gateway (`CONTRACTS_AND_EVENTS.md` §5) follows the same trust model as REST:
 
 - **Auth in the handshake only.** The access JWT is read from `handshake.auth.token`; a token in the URL, query or a header is never read (URLs end up in logs). Signature, expiry and `type === 'access'` are enforced; any failure is refused with a generic `Unauthorized` / `4401` that does not say why.
-- **No DB lookup**, matching `JwtStrategy`: a deactivated account's token works until it expires. The socket is disconnected at token expiry, so a stolen token cannot hold a live connection beyond its lifetime.
+- The handshake does the same single `isActive` lookup as `JwtStrategy` (a deactivated account's token is refused), and deleting an account drops its live sockets. The socket is also disconnected at token expiry, so a stolen token cannot hold a live connection beyond its lifetime.
 - **Isolation by room.** A socket joins exactly `user:{userId}` (taken from the verified token, never from client input) and every user-scoped emit targets that room, so one user cannot receive another's events.
 - **No inbound surface.** The server registers no client-event handlers, so a client cannot trigger or forge pushes; `maxHttpBufferSize` is 1 KB.
 - **Bounded resources.** At most 5 live sockets per user (oldest told `connection:evicted`, then dropped); WebSocket transport only. Origin is not enforced on WebSocket upgrades (browsers don't apply CORS to them); the bearer token is the access control.

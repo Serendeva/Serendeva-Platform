@@ -1,13 +1,18 @@
 import { JwtService } from '@nestjs/jwt';
 import { WS_AUTH_REFUSED_CODE } from '@serendeva/types';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RealtimeAuthService, RealtimeUnauthorizedException } from '../realtime-auth.service';
 
 const ACCESS_SECRET = 'test-access-secret';
 const jwt = new JwtService({ secret: ACCESS_SECRET });
 const other = new JwtService({ secret: 'some-other-secret' });
 
-const service = new RealtimeAuthService({ getOrThrow: () => ACCESS_SECRET } as never);
+const lookup = vi.fn(async (): Promise<{ isActive: boolean } | null> => ({ isActive: true }));
+const prisma = { user: { findUnique: lookup } };
+const service = new RealtimeAuthService(
+  { getOrThrow: () => ACCESS_SECRET } as never,
+  prisma as never,
+);
 
 const access = (claims: Record<string, unknown> = {}, expiresIn: number | string = 900) =>
   jwt.sign(
@@ -86,5 +91,23 @@ describe('RealtimeUnauthorizedException', () => {
 
   it('never explains WHY a token was refused (no oracle for attackers)', () => {
     expect(() => service.authenticate({ token: 'garbage' })).toThrow('Unauthorized');
+  });
+});
+
+describe('RealtimeAuthService.assertActive', () => {
+  it('lets an active account connect', async () => {
+    lookup.mockResolvedValueOnce({ isActive: true });
+    await expect(service.assertActive('u_1')).resolves.toBeUndefined();
+    expect(lookup).toHaveBeenCalledWith({ where: { id: 'u_1' }, select: { isActive: true } });
+  });
+
+  it('refuses an account pending deletion, as the REST API does', async () => {
+    lookup.mockResolvedValueOnce({ isActive: false });
+    await expect(service.assertActive('u_1')).rejects.toBeInstanceOf(RealtimeUnauthorizedException);
+  });
+
+  it('refuses an account that no longer exists', async () => {
+    lookup.mockResolvedValueOnce(null);
+    await expect(service.assertActive('u_1')).rejects.toBeInstanceOf(RealtimeUnauthorizedException);
   });
 });

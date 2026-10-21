@@ -1,4 +1,5 @@
 import * as crypto from 'node:crypto';
+import { Prisma } from '@serendeva/database';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -104,8 +105,12 @@ export class TokenService {
     });
   }
 
-  async revokeAllForUser(userId: string): Promise<void> {
-    await this.prisma.refreshToken.updateMany({
+  /** `db` lets a caller revoke inside its own transaction (account deletion does). */
+  async revokeAllForUser(
+    userId: string,
+    db: Pick<Prisma.TransactionClient, 'refreshToken'> = this.prisma,
+  ): Promise<void> {
+    await db.refreshToken.updateMany({
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });

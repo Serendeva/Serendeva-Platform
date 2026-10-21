@@ -97,3 +97,29 @@ export interface UserProfileResponse {
   readonly bodyDataConsent: boolean;
   readonly createdAt: string;
 }
+
+/** How long a deleted account waits before its data is purged (DATA_LIFECYCLE.md §4). */
+export const ACCOUNT_DELETION_GRACE_DAYS = 30;
+
+/**
+ * `DELETE /users/me` body: proof it is the account holder, not just whoever holds an access token.
+ * A password for accounts that have one, a fresh Google ID token for Google-only accounts.
+ */
+export const deleteAccountSchema = z
+  .object({
+    password: z.string().min(1).max(128).optional(),
+    googleIdToken: z.string().min(1).max(4096).optional(),
+  })
+  .strict()
+  .refine((value) => value.password !== undefined || value.googleIdToken !== undefined, {
+    message: 'Send a password or a Google ID token to confirm.',
+  });
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;
+
+/** `202` body of `DELETE /users/me`: logging in again before `purgeAt` cancels the deletion. */
+export const deleteAccountResponseSchema = z.object({
+  status: z.literal('PENDING_DELETION'),
+  requestedAt: z.string().datetime(),
+  purgeAt: z.string().datetime(),
+});
+export type DeleteAccountResponse = z.infer<typeof deleteAccountResponseSchema>;

@@ -1,4 +1,10 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  ForbiddenException,
+  ConflictException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
 
 export class EmailAlreadyRegisteredException extends ConflictException implements HasErrorCode {
@@ -52,5 +58,32 @@ export class InvalidPasswordResetTokenException
 
   constructor() {
     super('Password reset token is invalid or expired.');
+  }
+}
+
+/**
+ * A sensitive action asked for the password (or Google sign-in) again and it did not check out. A 403,
+ * not a 401: the access token is fine, and a 401 makes the app try to refresh or log the user out.
+ */
+export class ReauthenticationFailedException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'REAUTH_FAILED';
+
+  constructor() {
+    super('Could not confirm your identity.');
+  }
+}
+
+/**
+ * Too many wrong confirmations: wait before trying again. Unlike login, the caller is already signed
+ * in, so saying so reveals nothing and spares them from reading a wrong-password error for a correct one.
+ */
+export class ReauthBackoffException extends HttpException implements HasErrorCode {
+  readonly code = 'REAUTH_RATE_LIMITED';
+
+  constructor() {
+    super(
+      'Too many failed confirmations. Wait a moment and try again.',
+      HttpStatus.TOO_MANY_REQUESTS,
+    );
   }
 }

@@ -101,7 +101,8 @@ export function createApiClient({ baseUrl, getToken }: ApiClientOptions) {
     request<T>(path, { method: 'POST', body: data });
   const patch = <T>(path: string, data?: unknown): Promise<T> =>
     request<T>(path, { method: 'PATCH', body: data });
-  const remove = <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' });
+  const remove = <T>(path: string, data?: unknown): Promise<T> =>
+    request<T>(path, { method: 'DELETE', body: data });
   const form = <T>(path: string, data: FormData): Promise<T> =>
     request<T>(path, { method: 'POST', body: data });
 
