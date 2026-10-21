@@ -61,13 +61,14 @@ Deleting a user touches hundreds of R2 objects and every table — it cannot be 
 
 1. `DELETE /users/me` (re-auth with current password required) → **soft-deactivate now**: `isActive = false`, all refresh-token families revoked, access tokens refused (as built: `JwtStrategy` checks `isActive` on every request, one primary-key lookup, instead of a Redis blacklist, so there is no marker to expire or to clear on reactivation), the account stops working everywhere (every authenticated route and the Socket.io handshake refuse it; there is no global query scoping, so code that reads a user by id directly must check `isActive` itself). Respond `202` with the grace-period end date.
 2. **30-day grace period** (industry standard; protects against account-takeover deletions and remorse). Logging in again within the window cancels deletion and reactivates. Re-auth is the password, or a fresh Google ID token for the linked account when the user has no password (`403 REAUTH_FAILED` otherwise; wrong guesses share the login backoff).
-3. On expiry, `user:purge` job (in the `platform` queue) runs, in order:
+3. On expiry, the nightly `user:purge` job (in the `platform` queue; a scan of every account past its 30 days, not one job per user) runs per account. **As built:** it first *claims* the account (`purgeStartedAt`, an atomic conditional update; from then on signing in can no longer reactivate it, and a claim older than an hour is treated as abandoned so a crashed run is finished by the next one), then, in order:
    a. Revoke Google OAuth grant (if connected).
    b. Delete R2 prefix `users/{userId}/` (paginated batch delete).
    c. Delete DB rows — the `onDelete: Cascade` graph from `User` handles domain tables.
    d. Anonymize what must survive: `CatalogEvent` rows lose their user reference (vendor aggregates stay truthful without identity).
-   e. Clear Redis namespaces (`cache:*:{userId}*`, quotas, idempotency keys).
-   f. Write a minimal tombstone (hashed email + deletion timestamp) for legal/abuse defense — no other PII.
+   e. Clear Redis namespaces (`SCAN` + `UNLINK`: `idem:`, `cache:wardrobe:`, `cache:suggestions:`, `rl:login-fail:`, `auth:verify:`, `auth:pwreset:`; done *before* the database step so a crash leaves nothing a re-run cannot repeat).
+   f. Write a minimal tombstone (`DeletedAccount`: HMAC-SHA256 of the lowercased email under `TOMBSTONE_HMAC_SECRET`, plus the deletion time) for legal/abuse defense — no other PII. A bare hash of an email can be guessed from a list of emails, so the hash is keyed; without the secret the job refuses to run.
+   Steps c, d and f run in **one database transaction** together with `ProcessingJob` row deletion (those rows have no foreign key to the user), and the user row is deleted last. Order differs from the list above in one place: R2 (b) is deleted before the rows, as §5 requires, and Redis before the transaction.
 4. Purge failures alert (Sentry) and retry; a half-purged account is a compliance incident, not a warning.
 
 **Data export** (`GET /users/me/data-export`): assembled async into `tmp/exports/{userId}/{exportId}.json` (profile, metrics values, garment metadata + signed originals, outfits, history, events), delivered as a signed URL, auto-deleted after 7 days.

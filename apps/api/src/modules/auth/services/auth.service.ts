@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import type { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '@serendeva/types';
+import { isRecordNotFound } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { DUMMY_PASSWORD_HASH } from '../auth.constants';
 import { LoginAttemptService } from './login-attempt.service';
@@ -60,15 +61,25 @@ export class AuthService {
     }
 
     await this.attempts.clear(user.id);
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastLoginAt: new Date(),
-        // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace
-        // period cancels the pending deletion and reactivates the account.
-        ...(user.isActive ? {} : { isActive: true, deletionRequestedAt: null }),
-      },
-    });
+    // An account the nightly purge has started erasing can no longer be brought back.
+    if (!user.isActive && user.purgeStartedAt) throw new InvalidCredentialsException();
+    let updated;
+    try {
+      updated = await this.prisma.user.update({
+        // The condition is part of the write: a purge claiming the account between the read above and
+        // this update makes it match nothing instead of resurrecting an account being erased.
+        where: { id: user.id, ...(user.isActive ? {} : { purgeStartedAt: null }) },
+        data: {
+          lastLoginAt: new Date(),
+          // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace
+          // period cancels the pending deletion and reactivates the account.
+          ...(user.isActive ? {} : { isActive: true, deletionRequestedAt: null }),
+        },
+      });
+    } catch (err) {
+      if (isRecordNotFound(err)) throw new InvalidCredentialsException();
+      throw err;
+    }
 
     const pair = await this.tokens.issueTokenPair({ id: updated.id, role: updated.role as Role });
     return { user: this.toPublicUser(updated), ...pair };

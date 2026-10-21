@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { Prisma } from '@serendeva/database';
 import type { AuthResponse, PublicUser, Role } from '@serendeva/types';
+import { isRecordNotFound } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
 import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
@@ -34,6 +35,7 @@ interface UserRow {
   readonly isVerified: boolean;
   readonly isActive: boolean;
   readonly deletionRequestedAt: Date | null;
+  readonly purgeStartedAt: Date | null;
 }
 
 /** Verifies a Google ID token, finds-or-creates the user, issues our own token pair (SECURITY.md §2.3). */
@@ -65,10 +67,7 @@ export class GoogleAuthService {
     if (!user.isActive) {
       // DATA_LIFECYCLE.md §4: signing in again during the 30-day grace period cancels the deletion.
       // The first-link path reactivates inside `linkExistingUser`; this covers every later sign-in.
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { isActive: true, deletionRequestedAt: null },
-      });
+      user = await this.reactivate(user);
     }
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
@@ -198,10 +197,7 @@ export class GoogleAuthService {
       // pre-mitigation snapshot. Independent of the verification-mitigation branch above: a
       // deletion-pending-and-unverified account (unusual but possible) gets both fixes
       // applied, each correct regardless of the other's outcome.
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { isActive: true, deletionRequestedAt: null },
-      });
+      user = await this.reactivate(user);
     }
 
     try {
@@ -220,6 +216,23 @@ export class GoogleAuthService {
       if (!isUniqueConstraintViolation(err)) throw err;
     }
     return user;
+  }
+
+  /**
+   * Cancels a pending deletion. Refused once the nightly purge has claimed the account, and the write
+   * carries that condition itself, so a claim landing after the caller's read still wins.
+   */
+  private async reactivate(user: UserRow): Promise<UserRow> {
+    if (user.purgeStartedAt) throw new InvalidGoogleTokenException();
+    try {
+      return await this.prisma.user.update({
+        where: { id: user.id, purgeStartedAt: null },
+        data: { isActive: true, deletionRequestedAt: null },
+      });
+    } catch (err) {
+      if (isRecordNotFound(err)) throw new InvalidGoogleTokenException();
+      throw err;
+    }
   }
 
   private toPublicUser(user: UserRow): PublicUser {
