@@ -56,10 +56,39 @@ export class GoogleAuthService {
       include: { user: true },
     });
 
-    const user = existingLink?.user ?? (await this.linkOrCreateUser(payload));
+    let user = existingLink?.user ?? (await this.linkOrCreateUser(payload));
+    if (!user.isActive) {
+      // DATA_LIFECYCLE.md §4: signing in again during the 30-day grace period cancels the deletion.
+      // The first-link path reactivates inside `linkExistingUser`; this covers every later sign-in.
+      user = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { isActive: true, deletionRequestedAt: null },
+      });
+    }
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
     return { ...pair, user: this.toPublicUser(user) };
+  }
+
+  /**
+   * True only when `idToken` is a valid Google token for the Google account linked to `userId`.
+   * Read-only: used to re-confirm identity before an irreversible action, never to sign anyone in.
+   */
+  async confirmLinkedAccount(userId: string, idToken: string): Promise<boolean> {
+    let payload: GooglePayload;
+    try {
+      payload = await this.verify(idToken);
+    } catch (err) {
+      if (err instanceof InvalidGoogleTokenException) return false;
+      throw err;
+    }
+    const link = await this.prisma.oAuthAccount.findUnique({
+      where: {
+        provider_providerAccountId: { provider: GOOGLE_PROVIDER, providerAccountId: payload.sub },
+      },
+      select: { userId: true },
+    });
+    return link?.userId === userId;
   }
 
   private async verify(idToken: string): Promise<GooglePayload> {

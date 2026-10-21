@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@serendeva/database';
 import { AuthService } from '../services/auth.service';
+import { LoginAttemptService } from '../services/login-attempt.service';
 import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
@@ -114,7 +115,7 @@ describe('AuthService', () => {
       deps.prisma as never,
       deps.password as never,
       deps.tokens as never,
-      deps.cache as never,
+      new LoginAttemptService(deps.cache as never),
       deps.verification as never,
     );
   });

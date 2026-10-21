@@ -1,4 +1,4 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
 
 export class EmailAlreadyRegisteredException extends ConflictException implements HasErrorCode {
@@ -52,5 +52,17 @@ export class InvalidPasswordResetTokenException
 
   constructor() {
     super('Password reset token is invalid or expired.');
+  }
+}
+
+/**
+ * A sensitive action asked for the password (or Google sign-in) again and it did not check out. A 403,
+ * not a 401: the access token is fine, and a 401 makes the app try to refresh or log the user out.
+ */
+export class ReauthenticationFailedException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'REAUTH_FAILED';
+
+  constructor() {
+    super('Could not confirm your identity.');
   }
 }

@@ -105,6 +105,14 @@ Errors: `404 USER_NOT_FOUND`.
 ### `PATCH /users/me` 🔒
 Update the profile. **Throttle: 20/min.** Body (all optional): `firstName` (1–80) · `lastName` (1–80) · `skinTone` (`#RRGGBB`, or `null` to clear). Unknown keys (`role`, `email`, `isVerified`…) are **ignored**. Returns the updated profile. Errors: `404 USER_NOT_FOUND`.
 
+### `DELETE /users/me` 🔒
+Delete the account. **Throttle: 3 per 10 min.** Status **202**. Body: `{ "password": "…" }` for accounts with a password, or `{ "googleIdToken": "…" }` (a fresh Google ID token for the linked Google account) for Google-only accounts; at least one, no other keys. A wrong password counts toward the same per-account login backoff as `POST /auth/login`.
+The account is **deactivated immediately**: every access token stops working (`401`), every refresh token is revoked, and the account disappears from queries. Nothing is erased yet: the data is purged **30 days later** by the nightly `user:purge` job. **Logging in again (password or Google) before `purgeAt` cancels the deletion** and reactivates the account. Repeating the request keeps the original dates.
+```json
+{ "status": "PENDING_DELETION", "requestedAt": "2026-10-21T10:00:00.000Z", "purgeAt": "2026-11-20T10:00:00.000Z" }
+```
+After a `202` the client must drop its stored tokens and show the signed-out state. Errors: `403 REAUTH_FAILED` (wrong password / Google token, or backing off; a `403`, not `401`, so the app does not treat it as an expired session), `400 VALIDATION_ERROR`, `404 USER_NOT_FOUND`.
+
 ### `PUT /users/me/consents/body-data` 🔒
 Grant or revoke consent to collect body metrics/photos. **Throttle: 20/min.** Status 200. Body: `{ "granted": true | false }`. Returns `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes but does not delete existing metrics.
 Errors: `403 ACCOUNT_DEACTIVATED` when granting on an account pending deletion, `404 USER_NOT_FOUND`.
@@ -368,6 +376,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |
 | `USER_NOT_FOUND` | 404 | Account no longer exists |
 | `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion |
+| `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion) |
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file |
 | `FILE_TOO_LARGE` | 413 | Upload over the 10 MB limit |
@@ -394,4 +403,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · `DELETE /users/me` (account deletion) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push notifications · `POST /users/me/body-metrics/detect` · the purge itself (`user:purge`: data stays for 30 days after `DELETE /users/me`) · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

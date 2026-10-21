@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './auth.controller';
 import { AuthService } from './services/auth.service';
+import { LoginAttemptService } from './services/login-attempt.service';
+import { ReauthService } from './services/reauth.service';
 import { PasswordService } from './services/password.service';
 import { TokenService } from './services/token.service';
 import { GoogleAuthService } from './services/google-auth.service';
@@ -15,6 +17,8 @@ import { JwtStrategy } from './strategies/jwt.strategy';
   controllers: [AuthController],
   providers: [
     AuthService,
+    LoginAttemptService,
+    ReauthService,
     PasswordService,
     TokenService,
     GoogleAuthService,
@@ -22,6 +26,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     { provide: EMAIL_SERVICE, useClass: LoggerEmailService },
     JwtStrategy,
   ],
-  exports: [TokenService],
+  exports: [TokenService, ReauthService],
 })
 export class AuthModule {}
