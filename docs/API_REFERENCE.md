@@ -165,12 +165,12 @@ Delete a garment (its stored images are removed first). `204`. Any outfit items 
 `AvatarResponse`: `{ "id", "status": "PENDING|GENERATING|READY|FAILED", "meshUrl": "https://…" | null, "thumbnailUrl": "https://…" | null, "polyCount": 15000 | null, "processedAt": "<ISO>" | null }`. One avatar per user.
 
 ### `POST /avatar` 🔒
-Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**.
+Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**. **Requires body-data consent** (`PUT /users/me/consents/body-data`), with or without photos, because the no-photo path builds the avatar from your saved body metrics. The consent check runs before the upload is read: without it nothing is parsed, stored or queued.
 Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
 Returns `AvatarResponse` with `status: "GENERATING"`. Accepts `Idempotency-Key` (§1).
 
 **A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. When the failure happens inside the API (rejected photo, queue error) the attempt's job is closed with `ATTEMPT_ABORTED` and removed from the queue, and the uploaded photos are deleted, so nothing lingers in `GET /jobs?status=active`; when the worker reports the failure, the job carries the worker's own error code. A restored avatar invalidates cached try-on renders (they are re-rendered once), because a failed worker run may have partly overwritten the shared model file.
-Errors: `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
+Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `403 ACCOUNT_DEACTIVATED` · `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
 
 ### `GET /avatar` 🔒
 Current avatar (status + signed URLs). Errors: `404 AVATAR_NOT_FOUND`.
