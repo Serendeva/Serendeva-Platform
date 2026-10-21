@@ -576,7 +576,9 @@ Remove a catalog item.
 Upload size chart for a category.
 
 ### `GET /vendors/me/analytics`
-Get vendor analytics dashboard data.
+Get vendor analytics dashboard data. Query: `period` = `YYYY-MM` (default: current month). Types: `vendorAnalyticsResponseSchema` in `@serendeva/types`.
+
+Every aggregate is a bucket that is either **visible** (`suppressed: false` plus its counts) or **suppressed** (`suppressed: true` and *no numbers*): a bucket derived from fewer than `ANALYTICS_K_ANONYMITY_MIN` (20) distinct users never carries a count (`DATA_LIFECYCLE.md` §6). Totals can be suppressed too.
 
 ```json
 // Response (200)
@@ -584,21 +586,23 @@ Get vendor analytics dashboard data.
   "success": true,
   "data": {
     "period": "2026-07",
-    "totalImpressions": 15420,
-    "totalClicks": 892,
-    "clickThroughRate": 5.78,
+    "totals": { "suppressed": false, "impressions": 15420, "clicks": 892, "clickThroughRate": 5.78 },
     "topCategories": [
-      { "category": "TOP", "impressions": 6200, "clicks": 412 }
+      { "category": "TOP", "suppressed": false, "impressions": 6200, "clicks": 412 },
+      { "category": "BOTTOM", "suppressed": true }
     ],
-    "sizeDistribution": {
-      "S": 15, "M": 35, "L": 30, "XL": 15, "XXL": 5
-    }
+    "sizeDistribution": [
+      { "size": "M", "suppressed": false, "share": 35 },
+      { "size": "XXL", "suppressed": true }
+    ]
   }
 }
 ```
 
 ### `POST /vendors/me/api-keys`
-Generate API key for FIM access.
+Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored.
+
+> **Request/response types for this section** live in `@serendeva/types` (`vendor.ts`, `size.ts`, `analytics.ts`) and are authored ahead of the endpoints: money is a decimal string (`"49.90"`), `productUrl` must be `https`, create bodies are `.strict()` (a client cannot set `vendorId` or `isVerified`), and no vendor-facing shape contains a user id or body measurement (a test walks every schema for forbidden field names). Catalog photo processing is the `catalog:process` job (`CONTRACTS_AND_EVENTS.md` §3.8).
 
 ---
 
