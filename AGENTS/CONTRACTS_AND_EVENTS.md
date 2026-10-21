@@ -322,7 +322,7 @@ Implemented in `apps/api/src/modules/notification/realtime/`. Payload schemas li
 ### 5.1 Connecting
 
 - **Where:** the API server root, Socket.io path `/socket.io` (not under `/api/v1`). **WebSocket transport only** (`transports: ['websocket']`) — there is no polling fallback.
-- **Auth:** the **access** JWT goes in the handshake `auth.token` — never in the URL/query or a header. The server checks signature, expiry and `type === 'access'` (a refresh token is refused), with no database lookup (a deactivated account's token works until it expires, exactly as for REST).
+- **Auth:** the **access** JWT goes in the handshake `auth.token` — never in the URL/query or a header. The server checks signature, expiry and `type === 'access'` (a refresh token is refused), then looks the account up (one primary-key query per handshake) and refuses one that is pending deletion or gone, exactly as `JwtStrategy` does for REST. Deleting an account (`DELETE /users/me`) also drops that user's live sockets at once (`user.deactivated` domain event).
 - **Refusal:** any missing/invalid/expired/wrong-type token refuses the connection with a `connect_error` whose `message` is `Unauthorized` and `data.code` is `4401`. The reason is never explained further.
 - **Origins:** the server sends the same `WEB_ORIGIN` / `MOBILE_ORIGIN` CORS headers as HTTP, but browsers do not enforce CORS on WebSocket upgrades and the server does not reject other `Origin`s. Access control is the bearer token in the handshake, not the origin (there is no cookie, so no cross-site hijack).
 
@@ -403,7 +403,7 @@ public/…                                                      # marketing/stat
 | `rl:{scope}:{id}` | `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Reserved for non-HTTP limiters |
 | `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 120 s while in progress, then 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1). JSON `{ state: 'in_progress' \| 'done', fingerprint, token?, body? }` (`token` = the claiming request's random id, only on `in_progress`); the fingerprint is a sha256 of method + url + body + uploaded file bytes |
 | `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
-| `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
+| `auth:blacklist:{jti}` | — | = remaining token TTL | **Not used (deferred).** Access-token revocation for account deletion is a database `isActive` check in `JwtStrategy`; a jti blacklist is only needed if single-token revocation (logout-all, compromise) is built |
 | `auth:verify:{userId}` | `auth:verify:usr_1` | 24 h | Email verification token hash (`SECURITY.md` §2.4) |
 | `auth:pwreset:{userId}` | `auth:pwreset:usr_1` | 30 min | Password reset token hash (`SECURITY.md` §2.4) |
 

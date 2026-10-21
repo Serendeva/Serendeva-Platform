@@ -269,6 +269,12 @@ describe('Realtime gateway (e2e)', () => {
       const client = await connect(user.token);
       expect(client.socket.connected).toBe(true);
     });
+
+    it('refuses a still-valid token once the account is pending deletion', async () => {
+      const user = await newUser();
+      await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
+      refusedWith4401(await refusal({ token: user.token }));
+    });
   });
 
   describe('job results', () => {
@@ -359,6 +365,20 @@ describe('Realtime gateway (e2e)', () => {
 
       const again = await connect(user.token);
       expect(again.socket.connected).toBe(true);
+    });
+
+    it('drops every live socket the moment the account is deleted', async () => {
+      const user = await newUser();
+      const client = await connect(user.token);
+      const reason = disconnectReason(client);
+
+      await http()
+        .delete('/api/v1/users/me')
+        .set('Authorization', `Bearer ${user.token}`)
+        .send({ password: 'SecureP@ss123' })
+        .expect(202);
+
+      await expect(Promise.race([reason, timeout(3000)])).resolves.toBe('io server disconnect');
     });
 
     it('evicts the OLDEST socket when a user opens a sixth', async () => {
