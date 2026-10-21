@@ -220,6 +220,31 @@ export class GoogleCalendarSyncService {
     await this.purge(userId);
   }
 
+  /**
+   * Disconnect for account erasure (DATA_LIFECYCLE.md §4a). Unlike `disconnect`, a failed revoke is an
+   * error and our stored token is kept: that token is the only way to revoke the grant later, so
+   * dropping it after a Google outage would make the revocation permanently impossible. A token that
+   * cannot be decrypted is the one exception (nothing could ever revoke it), and Google answering
+   * "invalid grant" already counts as revoked.
+   */
+  async disconnectForErasure(userId: string): Promise<void> {
+    const connection = await this.prisma.calendarConnection.findUnique({ where: { userId } });
+    if (!connection) return;
+
+    const secrets = this.requireSecrets();
+    let refreshToken: string | null = null;
+    try {
+      refreshToken = secrets.cipher.decrypt(
+        connection.refreshTokenEnc,
+        this.aad(userId, 'refresh'),
+      );
+    } catch {
+      this.logger.error(`Stored Google Calendar token of account ${userId} cannot be decrypted`);
+    }
+    if (refreshToken !== null) await this.google.revokeToken(refreshToken);
+    await this.purge(userId);
+  }
+
   private async runSync(connection: CalendarConnection): Promise<GoogleCalendarSyncResult> {
     const { userId } = connection;
     const now = Date.now();

@@ -156,6 +156,7 @@ model User {
   isVerified    Boolean   @default(false)
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
+  purgeStartedAt      DateTime?  // set when the nightly user:purge claims the account; sign-in can no longer reactivate it (DATA_LIFECYCLE.md §4)
   bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; set via PUT /users/me/consents/body-data
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -178,6 +179,16 @@ model User {
   vendorMembership VendorMember?
 
   @@map("users")
+}
+
+/// Minimal record that an account existed and was erased (DATA_LIFECYCLE.md §4 step f): a keyed hash of
+/// the email (HMAC under TOMBSTONE_HMAC_SECRET) and the deletion time, nothing else.
+model DeletedAccount {
+  id        String   @id @default(cuid())
+  emailHash String   @unique
+  deletedAt DateTime @default(now())
+
+  @@map("deleted_accounts")
 }
 
 model RefreshToken {

@@ -35,3 +35,8 @@ export function isUniqueViolation(err: unknown): boolean {
   const cause = (err as { cause?: { kind?: unknown; originalCode?: unknown } }).cause;
   return cause?.kind === 'UniqueConstraintViolation' || cause?.originalCode === '23505';
 }
+
+/** P2025: an update/delete matched no row (here: a conditional write whose condition no longer holds). */
+export function isRecordNotFound(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025';
+}

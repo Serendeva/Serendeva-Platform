@@ -698,4 +698,53 @@ describe('GoogleCalendarSyncService', () => {
       expect(deps.google.revokeToken).not.toHaveBeenCalled();
     });
   });
+
+  describe('disconnectForErasure', () => {
+    it('revokes the grant at Google, then deletes the tokens and imported events', async () => {
+      connect();
+      const synced = seedEvent({ googleEventId: 'g_1' });
+
+      await service.disconnectForErasure('usr_1');
+
+      expect(deps.google.revokeToken).toHaveBeenCalledWith('refresh-live');
+      expect(deps.connections.has('usr_1')).toBe(false);
+      expect(deps.events.has(synced.id)).toBe(false);
+    });
+
+    it('keeps the stored token and fails when Google cannot be reached, so a later run can still revoke the grant', async () => {
+      connect();
+      deps.google.revokeToken.mockRejectedValue(new GoogleCalendarUnavailableError('timed out'));
+
+      await expect(service.disconnectForErasure('usr_1')).rejects.toBeInstanceOf(
+        GoogleCalendarUnavailableError,
+      );
+      expect(deps.connections.has('usr_1')).toBe(true);
+    });
+
+    it('keeps the stored token and fails when the encryption key is not configured', async () => {
+      connect();
+      const unconfigured = new GoogleCalendarSyncService(
+        deps.prisma as never,
+        deps.google as never,
+        {
+          ...CONFIG,
+          fieldEncryptionKey: '',
+        },
+      );
+      await expect(unconfigured.disconnectForErasure('usr_1')).rejects.toThrow();
+      expect(deps.connections.has('usr_1')).toBe(true);
+      expect(deps.google.revokeToken).not.toHaveBeenCalled();
+    });
+
+    it('still erases our copy when the stored token cannot be decrypted (nothing could ever revoke it)', async () => {
+      connect('usr_1', { refreshTokenEnc: 'garbage-not-ciphertext' });
+      await expect(service.disconnectForErasure('usr_1')).resolves.toBeUndefined();
+      expect(deps.connections.has('usr_1')).toBe(false);
+    });
+
+    it('is a no-op when nothing is connected', async () => {
+      await expect(service.disconnectForErasure('usr_1')).resolves.toBeUndefined();
+      expect(deps.google.revokeToken).not.toHaveBeenCalled();
+    });
+  });
 });
