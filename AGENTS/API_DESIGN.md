@@ -672,7 +672,7 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
     "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.1.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.2.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)

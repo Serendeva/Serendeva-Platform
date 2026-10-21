@@ -57,7 +57,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.1.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "contractVersion": "1.2.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
   "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
   "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
   "userId": "usr_cm3x…",            // owner; null only for system jobs
@@ -230,6 +230,42 @@ const DEFAULT_JOB_OPTIONS = {
 
 > `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
 
+### 3.8 `catalog:process` *(Stage 2 — contract 1.2.0)*
+
+A vendor catalog photo → cut-out + classification, and optionally a 3D asset. Same pipeline as `garment:process` (and, with `generate3d`, `garment:generate-3d`) but for vendor-owned images under `vendors/{vendorId}/catalog/{catalogItemId}/`.
+
+```jsonc
+// data
+{
+  "catalogItemId": "cat_1",
+  "vendorId": "ven_1",
+  "originalImageKey": "vendors/ven_1/catalog/cat_1/original.jpg",
+  "options": { "generate3d": false },         // default false; the switch for the optional 3D step
+  "vendorHints": {                            // everything optional; default {}
+    "category": "TOP", "style": "SMART_CASUAL", "primaryColor": "#4A90D9", "tags": ["oxford"]
+  }
+}
+
+// result
+{
+  "processedImageKey": "vendors/ven_1/catalog/cat_1/processed.png",
+  "thumbnailKey": "vendors/ven_1/catalog/cat_1/thumb.webp",
+  "classification": { /* identical to garment:process (§3.2) */ },
+  "detectedMeasurements": null,               // same nullable block as §3.2
+  "asset3d": {                                // null unless options.generate3d and it succeeded
+    "meshKey": "vendors/ven_1/catalog/cat_1/model.glb",
+    "textureKey": "vendors/ven_1/catalog/cat_1/texture.jpg",       // nullable
+    "thumbnailKey": "vendors/ven_1/catalog/cat_1/model-thumb.webp", // nullable
+    "polyCount": 12000, "fileSizeBytes": 1848000
+  },
+  "extra": {}                                 // vendor-specific output with no typed field yet
+}
+```
+
+- `vendorHints` are the brand's own labels. The worker may use them as evidence but **the platform keeps the vendor's values** for fields the vendor supplied; the classification is advisory for those.
+- **Growth rule (applies to every payload):** additions are optional or defaulted and ship as a minor bump; readers ignore keys they do not know (the Zod schemas strip them and the generated JSON Schema omits `additionalProperties`). `options` is where new switches land, `extra` carries output that has no typed field yet. Removing or retyping a field is a major bump.
+- `asset3d` mirrors `Catalog3DAsset`; `processedImageKey` mirrors `CatalogItem.imageKey`. The API accepts the result only if every returned key lies inside `vendors/{vendorId}/catalog/{catalogItemId}/`.
+
 ---
 
 ## 4. Result Delivery (worker → platform)
@@ -242,7 +278,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "jobId": "job_cm3x…",
   "type": "garment:process",
   "status": "COMPLETED",                      // "COMPLETED" | "FAILED"

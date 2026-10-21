@@ -1,5 +1,5 @@
 {
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "schemas": {
     "jobEnvelope": {
       "type": "object",
@@ -930,6 +930,261 @@
       "required": [
         "outfits",
         "modelVersion"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "catalogProcessData": {
+      "type": "object",
+      "properties": {
+        "catalogItemId": {
+          "type": "string"
+        },
+        "vendorId": {
+          "type": "string"
+        },
+        "originalImageKey": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object",
+          "properties": {
+            "generate3d": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "default": {
+            "generate3d": false
+          }
+        },
+        "vendorHints": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "TOP",
+                "BOTTOM",
+                "DRESS",
+                "OUTERWEAR",
+                "FOOTWEAR",
+                "ACCESSORY",
+                "INNERWEAR",
+                "ACTIVEWEAR"
+              ]
+            },
+            "style": {
+              "type": "string",
+              "enum": [
+                "CASUAL",
+                "FORMAL",
+                "SMART_CASUAL",
+                "SPORTY",
+                "TRADITIONAL",
+                "STREETWEAR",
+                "BOHEMIAN",
+                "VINTAGE"
+              ]
+            },
+            "primaryColor": {
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "default": {}
+        }
+      },
+      "required": [
+        "catalogItemId",
+        "vendorId",
+        "originalImageKey"
+      ],
+      "$schema": "http://json-schema.org/draft-07/schema#"
+    },
+    "catalogProcessResult": {
+      "type": "object",
+      "properties": {
+        "processedImageKey": {
+          "type": "string"
+        },
+        "thumbnailKey": {
+          "type": "string"
+        },
+        "classification": {
+          "type": "object",
+          "properties": {
+            "category": {
+              "type": "string",
+              "enum": [
+                "TOP",
+                "BOTTOM",
+                "DRESS",
+                "OUTERWEAR",
+                "FOOTWEAR",
+                "ACCESSORY",
+                "INNERWEAR",
+                "ACTIVEWEAR"
+              ]
+            },
+            "style": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "CASUAL",
+                    "FORMAL",
+                    "SMART_CASUAL",
+                    "SPORTY",
+                    "TRADITIONAL",
+                    "STREETWEAR",
+                    "BOHEMIAN",
+                    "VINTAGE"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "primaryColor": {
+              "type": "string"
+            },
+            "secondaryColor": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "colorPalette": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fabric": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "category",
+            "style",
+            "primaryColor",
+            "secondaryColor",
+            "colorPalette",
+            "fabric",
+            "tags",
+            "confidence"
+          ]
+        },
+        "detectedMeasurements": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "lengthCm": {
+                  "type": "number"
+                },
+                "widthCm": {
+                  "type": "number"
+                },
+                "sleeveLenCm": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "sizeLabel": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "lengthCm",
+                "widthCm",
+                "sleeveLenCm",
+                "sizeLabel"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asset3d": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "meshKey": {
+                  "type": "string"
+                },
+                "textureKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "thumbnailKey": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "polyCount": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                "fileSizeBytes": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                }
+              },
+              "required": [
+                "meshKey",
+                "textureKey",
+                "thumbnailKey",
+                "polyCount",
+                "fileSizeBytes"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "extra": {
+          "type": "object",
+          "additionalProperties": {},
+          "default": {}
+        }
+      },
+      "required": [
+        "processedImageKey",
+        "thumbnailKey",
+        "classification",
+        "detectedMeasurements"
       ],
       "$schema": "http://json-schema.org/draft-07/schema#"
     },

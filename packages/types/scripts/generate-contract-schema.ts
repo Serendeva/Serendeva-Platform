@@ -22,6 +22,8 @@ import {
   avatarRenderTryOnResultSchema,
   outfitRecommendDataSchema,
   outfitRecommendResultSchema,
+  catalogProcessDataSchema,
+  catalogProcessResultSchema,
 } from '../src/contracts';
 
 export interface ContractSchemaDocument {
@@ -62,6 +64,8 @@ export function buildContractSchemaDocument(): ContractSchemaDocument {
       avatarRenderTryOnResult: zodToJsonSchema(avatarRenderTryOnResultSchema, JSON_SCHEMA_OPTIONS),
       outfitRecommendData: zodToJsonSchema(outfitRecommendDataSchema, JSON_SCHEMA_OPTIONS),
       outfitRecommendResult: zodToJsonSchema(outfitRecommendResultSchema, JSON_SCHEMA_OPTIONS),
+      catalogProcessData: zodToJsonSchema(catalogProcessDataSchema, JSON_SCHEMA_OPTIONS),
+      catalogProcessResult: zodToJsonSchema(catalogProcessResultSchema, JSON_SCHEMA_OPTIONS),
       jobTypes: stringEnumSchema(Object.values(JOB_TYPES)),
       queueNames: stringEnumSchema(Object.values(QUEUE_NAMES)),
       wsEvents: stringEnumSchema(Object.values(WS_EVENTS)),

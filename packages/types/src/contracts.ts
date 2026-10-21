@@ -10,7 +10,7 @@ import { TRY_ON_OUTPUT, TRY_ON_POSE } from './try-on';
  * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
  * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
  */
-export const CONTRACT_VERSION = '1.1.0' as const;
+export const CONTRACT_VERSION = '1.2.0' as const;
 
 // ── Queues & job types (registry §2) ────────────────────────────────────────
 export const QUEUE_NAMES = {
@@ -161,28 +161,55 @@ export const outfitRecommendDataSchema = z.object({
 });
 export type OutfitRecommendData = z.infer<typeof outfitRecommendDataSchema>;
 
+/**
+ * `catalog:process` (Stage 2): a vendor catalog photo → cut-out + classification, optionally a 3D asset.
+ * Growth rule: new fields are added as optional/defaulted (minor bump) and readers ignore keys they
+ * do not know — `options` is where new switches land, `vendorHints` is what the brand already knows.
+ */
+export const catalogProcessDataSchema = z.object({
+  catalogItemId: z.string(),
+  vendorId: z.string(),
+  originalImageKey: z.string(),
+  options: z.object({ generate3d: z.boolean().default(false) }).default({ generate3d: false }),
+  // The brand's own labels. The worker may use them as evidence but never overrides them.
+  vendorHints: z
+    .object({
+      category: z.nativeEnum(GARMENT_CATEGORY).optional(),
+      style: z.nativeEnum(GARMENT_STYLE).optional(),
+      primaryColor: z.string().optional(),
+      tags: z.array(z.string()).optional(),
+    })
+    .default({}),
+});
+export type CatalogProcessData = z.infer<typeof catalogProcessDataSchema>;
+
 // ── Per-job RESULT schemas (worker → platform) ──────────────────────────────
+// Shared by `garment:process` and `catalog:process` so both workers emit one classification shape.
+const classificationSchema = z.object({
+  category: z.nativeEnum(GARMENT_CATEGORY),
+  style: z.nativeEnum(GARMENT_STYLE).nullable(),
+  primaryColor: z.string(),
+  secondaryColor: z.string().nullable(),
+  colorPalette: z.array(z.string()),
+  fabric: z.string().nullable(),
+  tags: z.array(z.string()),
+  confidence: z.number().min(0).max(1),
+});
+
+const detectedMeasurementsSchema = z
+  .object({
+    lengthCm: z.number(),
+    widthCm: z.number(),
+    sleeveLenCm: z.number().nullable(),
+    sizeLabel: z.string().nullable(),
+  })
+  .nullable();
+
 export const garmentProcessResultSchema = z.object({
   processedImageKey: z.string(),
   thumbnailKey: z.string(),
-  classification: z.object({
-    category: z.nativeEnum(GARMENT_CATEGORY),
-    style: z.nativeEnum(GARMENT_STYLE).nullable(),
-    primaryColor: z.string(),
-    secondaryColor: z.string().nullable(),
-    colorPalette: z.array(z.string()),
-    fabric: z.string().nullable(),
-    tags: z.array(z.string()),
-    confidence: z.number().min(0).max(1),
-  }),
-  detectedMeasurements: z
-    .object({
-      lengthCm: z.number(),
-      widthCm: z.number(),
-      sleeveLenCm: z.number().nullable(),
-      sizeLabel: z.string().nullable(),
-    })
-    .nullable(),
+  classification: classificationSchema,
+  detectedMeasurements: detectedMeasurementsSchema,
 });
 export type GarmentProcessResult = z.infer<typeof garmentProcessResultSchema>;
 
@@ -252,6 +279,28 @@ export const outfitRecommendResultSchema = z.object({
   modelVersion: z.string(),
 });
 export type OutfitRecommendResult = z.infer<typeof outfitRecommendResultSchema>;
+
+export const catalogProcessResultSchema = z.object({
+  processedImageKey: z.string(),
+  thumbnailKey: z.string(),
+  classification: classificationSchema,
+  detectedMeasurements: detectedMeasurementsSchema,
+  // Mirrors Catalog3DAsset; null unless `options.generate3d` was true and generation succeeded.
+  asset3d: z
+    .object({
+      meshKey: z.string(),
+      textureKey: z.string().nullable(),
+      thumbnailKey: z.string().nullable(),
+      polyCount: z.number().int().positive(),
+      fileSizeBytes: z.number().int().positive(),
+    })
+    .nullable()
+    .default(null),
+  // Vendor-specific output that has no typed field yet. The platform stores nothing from it until a
+  // later contract version types it.
+  extra: z.record(z.string(), z.unknown()).default({}),
+});
+export type CatalogProcessResult = z.infer<typeof catalogProcessResultSchema>;
 
 // ── Result envelope (registry §4.2) ─────────────────────────────────────────
 export const resultEnvelopeSchema = z.object({
