@@ -261,8 +261,19 @@ describe('Idempotency-Key (e2e)', () => {
       return (key === null ? req : req.set('Idempotency-Key', key)).attach(field, image, 'p.jpg');
     };
 
-    it('answers a retry with the first avatar and queues only one generation job', async () => {
+    // POST /avatar needs body-data consent.
+    const consentedUser = async (): Promise<Ctx> => {
       const me = await newUser();
+      await http()
+        .put('/api/v1/users/me/consents/body-data')
+        .set('Authorization', `Bearer ${me.token}`)
+        .send({ granted: true })
+        .expect(200);
+      return me;
+    };
+
+    it('answers a retry with the first avatar and queues only one generation job', async () => {
+      const me = await consentedUser();
       const image = await jpeg(120, 60, 200);
       const key = newKey();
 
@@ -277,7 +288,7 @@ describe('Idempotency-Key (e2e)', () => {
     });
 
     it('treats the same photo sent under another form field as a different request', async () => {
-      const me = await newUser();
+      const me = await consentedUser();
       const image = await jpeg(120, 60, 200);
       const key = newKey();
       await createAvatar(me, key, 'frontPhoto', image).expect(202);

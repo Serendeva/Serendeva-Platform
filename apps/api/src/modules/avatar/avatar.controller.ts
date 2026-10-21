@@ -33,6 +33,7 @@ import { AvatarService } from './avatar.service';
 import { AvatarResponseDto } from './dto/avatar-response.dto';
 import { AvatarTryOnRequestDto } from './dto/avatar-try-on-request.dto';
 import { TryOnService } from './try-on/try-on.service';
+import { BodyDataConsentGuard } from '../user/guards/body-data-consent.guard';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // matches StorageService's own cap (defense in depth)
 
@@ -50,6 +51,9 @@ export class AvatarController {
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  // Photos and saved body metrics are body data (GDPR biometric): no consent, no processing. Guards run
+  // before interceptors, so without consent the upload is never even parsed.
+  @UseGuards(BodyDataConsentGuard)
   // Above the multer interceptor on purpose: it must run first so the fingerprint covers the photos.
   @Idempotent()
   @UseInterceptors(
