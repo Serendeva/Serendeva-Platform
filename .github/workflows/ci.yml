@@ -144,8 +144,59 @@ jobs:
           echo "static asset: $asset"
           test -n "$asset"
           curl --fail --silent --output /dev/null "http://localhost:3000$asset"
+      - name: Prod compose file is valid (required variables enforced)
+        run: |
+          cat > .env.ci <<'ENV'
+          DOMAIN=ci.example.test
+          POSTGRES_USER=u
+          POSTGRES_PASSWORD=p
+          POSTGRES_DB=d
+          DATABASE_URL=postgresql://u:p@postgres:5432/d
+          REDIS_URL=redis://redis:6379
+          JWT_ACCESS_SECRET=ci-access-secret-ci-access-secret-0000
+          JWT_REFRESH_SECRET=ci-refresh-secret-ci-refresh-secret-000
+          TOMBSTONE_HMAC_SECRET=ci-tombstone-secret-ci-tombstone-000
+          INTERNAL_SERVICE_SECRET=ci-internal-secret-ci-internal-00
+          R2_ENDPOINT=http://localhost:9000
+          R2_ACCESS_KEY_ID=test
+          R2_SECRET_ACCESS_KEY=test
+          R2_BUCKET_NAME=test-bucket
+          WEB_ORIGIN=https://ci.example.test
+          ENV
+          docker compose --env-file .env.ci -f docker-compose.prod.yml config --quiet
+          # a forgotten secret must stop the deploy
+          if docker compose --env-file /dev/null -f docker-compose.prod.yml config --quiet 2>/dev/null; then
+            echo "compose accepted an empty environment"; exit 1
+          fi
+      - name: nginx serves the stack over TLS (self-signed certificate)
+        run: |
+          mkdir -p ci-certs/live/ci.example.test
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=ci.example.test \
+            -keyout ci-certs/live/ci.example.test/privkey.pem -out ci-certs/live/ci.example.test/fullchain.pem
+          docker run -d --name nginx --network ci -p 8080:80 -p 8443:443 \
+            -e DOMAIN=ci.example.test -e 'NGINX_ENVSUBST_FILTER=^DOMAIN$' \
+            -v "$PWD/docker/nginx/templates:/etc/nginx/templates:ro" \
+            -v "$PWD/ci-certs:/etc/letsencrypt:ro" nginx:1.27-alpine
+          sleep 3
+          docker exec nginx nginx -t
+          curl -ksS -o /dev/null -w "http -> %{http_code} %{redirect_url}\n" http://localhost:8080/
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)" = 301
+          curl -ksSf https://localhost:8443/health
+          test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200
+          test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/docs)" = 404
+          test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/health/ready)" != 200
+          # exactly one HSTS header (the API's own is hidden by nginx)
+          test "$(curl -ksI https://localhost:8443/health | grep -ci '^strict-transport-security')" = 1
+          test "$(curl -ksI https://localhost:8443/login | grep -ci '^strict-transport-security')" = 1
+          # A real WebSocket upgrade must pass through nginx to the API (101 Switching Protocols)
+          ws=$(curl -ks -i --http1.1 -m 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            'https://localhost:8443/socket.io/?EIO=4&transport=websocket' | head -1 || true)
+          echo "websocket: $ws"
+          echo "$ws" | grep -q 101
       - name: Container logs
         if: failure()
         run: |
           docker logs api 2>&1 | tail -50
           docker logs web 2>&1 | tail -50
+          docker logs nginx 2>&1 | tail -50

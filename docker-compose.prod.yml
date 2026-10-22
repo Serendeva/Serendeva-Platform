@@ -1,63 +1,154 @@
-# Production stack (Droplet A) — STARTING POINT, refine before first deploy.
+# Production stack for Droplet A: nginx (TLS) -> api + web, self-hosted Postgres. Redis is Upstash (external).
 #
-# Postgres is self-hosted here for MVP; Redis is Upstash (external, not in this file).
-# Secrets come from the environment / GitHub Environments — never hard-coded.
+#   docker compose --env-file /opt/serendeva/.env.prod -f docker-compose.prod.yml up -d
+#
+# Every variable below that is written ${NAME:?} must be set: compose refuses to start without it, so a
+# forgotten secret fails the deploy instead of booting on a default. Template: .env.prod.example.
+# First-time TLS and the deploy steps: docs/DEPLOYMENT.md.
+name: serendeva
+
+x-hardened: &hardened
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '5'
+
 services:
   postgres:
+    <<: *hardened
     image: postgres:17-alpine
-    restart: always
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # Postgres needs a few capabilities to start as root and drop to its own user.
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - FOWNER
+      - DAC_OVERRIDE
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER}']
+      # -h 127.0.0.1: during first-boot init the server answers on the unix socket only.
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U ${POSTGRES_USER}']
       interval: 10s
       timeout: 5s
       retries: 10
+    # Not published: only the api and migrate containers reach it, over the compose network.
 
-  api:
-    image: ${API_IMAGE:-serendeva/api:latest}
+  # One-shot: applies pending migrations, then exits. The api starts only after it succeeded.
+  migrate:
+    image: ${MIGRATE_IMAGE:-ghcr.io/serendeva/serendeva-migrate:latest}
     build:
       context: .
       dockerfile: docker/api.Dockerfile
-    restart: always
+      target: migrate
+    restart: 'no'
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      DATABASE_URL: ${DATABASE_URL:?}
+
+  api:
+    <<: *hardened
+    image: ${API_IMAGE:-ghcr.io/serendeva/serendeva-api:latest}
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+      target: runtime
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
       NODE_ENV: production
-      DATABASE_URL: ${DATABASE_URL}
-      REDIS_URL: ${REDIS_URL}
+      DATABASE_URL: ${DATABASE_URL:?}
+      REDIS_URL: ${REDIS_URL:?}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?}
+      TOMBSTONE_HMAC_SECRET: ${TOMBSTONE_HMAC_SECRET:?}
+      # dry-run until the nightly log counts have been read; only the exact word `delete` deletes files.
+      ORPHAN_SWEEP_MODE: ${ORPHAN_SWEEP_MODE:-dry-run}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
+      R2_ENDPOINT: ${R2_ENDPOINT:?}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:?}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:?}
+      R2_BUCKET_NAME: ${R2_BUCKET_NAME:?}
+      WEB_ORIGIN: ${WEB_ORIGIN:?}
+      MOBILE_ORIGIN: ${MOBILE_ORIGIN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      THROTTLE_STORAGE: redis
       # nginx is the only thing in front of the API: trust exactly its X-Forwarded-For (per-IP rate limits)
       TRUST_PROXY_HOPS: '1'
     expose:
       - '3001'
 
   web:
-    image: ${WEB_IMAGE:-serendeva/web:latest}
+    <<: *hardened
+    image: ${WEB_IMAGE:-ghcr.io/serendeva/serendeva-web:latest}
     build:
       context: .
       dockerfile: docker/web.Dockerfile
-    restart: always
+    read_only: true
+    tmpfs:
+      - /tmp
+      # Next's image-optimizer cache.
+      - /app/apps/web/.next/cache:uid=1000,gid=1000
     environment:
       NODE_ENV: production
     expose:
       - '3000'
 
   nginx:
+    <<: *hardened
     image: nginx:1.27-alpine
-    restart: always
     depends_on:
-      - api
-      - web
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    # nginx binds 80/443 and starts as root, then its workers drop to the nginx user.
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - NET_BIND_SERVICE
     ports:
       - '80:80'
       - '443:443'
+    environment:
+      # Substituted into docker/nginx/templates/*.template at start (only these variables).
+      DOMAIN: ${DOMAIN:?}
+      NGINX_ENVSUBST_FILTER: '^DOMAIN$$'
     volumes:
-      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/templates:/etc/nginx/templates:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme_webroot:/var/www/certbot:ro
+    # reload so renewed certificates are picked up without a restart
+    command: >-
+      /bin/sh -c "while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g 'daemon off;'"
+
+  # Certificates: `docker compose run --rm certbot certonly ...` (see docs/DEPLOYMENT.md); not started by `up`.
+  certbot:
+    image: certbot/certbot:v3.0.1
+    profiles: ['tools']
+    entrypoint: ''
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme_webroot:/var/www/certbot
 
 volumes:
   postgres_data:
+  letsencrypt:
+  acme_webroot:
