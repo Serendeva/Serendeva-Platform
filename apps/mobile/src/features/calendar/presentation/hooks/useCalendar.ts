@@ -1,9 +1,17 @@
 import { queryKeys } from '@serendeva/api-client';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { CalendarRemoteDataSource } from '../../data/datasources/CalendarRemoteDataSource';
 import { CalendarRepositoryImpl } from '../../data/repositories/CalendarRepositoryImpl';
 import type {
   CalendarEvent,
+  GoogleConnection,
+  GoogleSyncOutcome,
   PlannedOutfit,
 } from '../../domain/entities/CalendarEvent';
 import { DAYS_SHOWN, addDays, dayKey, deviceTimeZone } from '../utils/dates';
@@ -32,5 +40,45 @@ export function usePlannedOutfits(
   return useQuery({
     queryKey: queryKeys.calendar.plannedOutfits(eventId),
     queryFn: ({ signal }) => repository.listPlannedOutfits(eventId, signal),
+  });
+}
+
+/** Whether Google Calendar is linked, and when it last synced. */
+export function useGoogleConnection(): UseQueryResult<GoogleConnection> {
+  return useQuery({
+    queryKey: queryKeys.calendar.google(),
+    queryFn: ({ signal }) => repository.getGoogleConnection(signal),
+  });
+}
+
+/**
+ * Syncs Google Calendar. When the person has not allowed it yet, the answer is the Google page to
+ * open for that; otherwise the events are fresh, so the list and the connection are asked for again.
+ */
+export function useSyncGoogle(): UseMutationResult<
+  GoogleSyncOutcome,
+  Error,
+  void
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => repository.syncGoogle(),
+    onSuccess: outcome => {
+      if (outcome.kind === 'synced') {
+        return queryClient.invalidateQueries({
+          queryKey: queryKeys.calendar.all(),
+        });
+      }
+    },
+  });
+}
+
+/** Unlinks Google Calendar; the events it brought in go too. */
+export function useDisconnectGoogle(): UseMutationResult<void, Error, void> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => repository.disconnectGoogle(),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() }),
   });
 }
