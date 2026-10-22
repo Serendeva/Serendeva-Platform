@@ -198,6 +198,66 @@ describe('StorageService', () => {
       // Object keys are not repeated into the error (and from there into logs): under tmp/body-photos/
       // they are a record of who took a body photo and when.
       expect((err as Error).message).not.toContain('gar_2');
+      // Nor the prefix: under tmp/body-photos/{userId}/ it names who took a body photo.
+      expect((err as Error).message).not.toContain('users/usr_1');
+    });
+  });
+
+  describe('listObjects', () => {
+    it('rejects a blank prefix before touching S3', async () => {
+      const walk = async (): Promise<void> => {
+        for await (const _page of service.listObjects('  ')) void _page;
+      };
+      await expect(walk()).rejects.toThrow();
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
+    it('yields one page per listing call with key and last-modified time, following the continuation token', async () => {
+      const when = new Date('2026-10-19T00:00:00.000Z');
+      s3.send.mockImplementation(async (command: unknown) => {
+        if (!(command instanceof ListObjectsV2Command)) return {};
+        return command.input.ContinuationToken
+          ? { Contents: [{ Key: 'users/u/b', LastModified: when }], IsTruncated: false }
+          : {
+              Contents: [{ Key: 'users/u/a', LastModified: when }, { Key: 'users/u/nodate' }],
+              IsTruncated: true,
+              NextContinuationToken: 'next',
+            };
+      });
+
+      const pages: unknown[] = [];
+      for await (const page of service.listObjects('users/')) pages.push(page);
+
+      expect(pages).toEqual([
+        [
+          { key: 'users/u/a', lastModified: when },
+          { key: 'users/u/nodate', lastModified: undefined },
+        ],
+        [{ key: 'users/u/b', lastModified: when }],
+      ]);
+    });
+  });
+
+  describe('deleteObjects', () => {
+    it('deletes the given keys in batches of at most 1000 and returns how many', async () => {
+      const keys = Array.from({ length: 1200 }, (_, i) => `users/u/k${i}`);
+      await expect(service.deleteObjects(keys)).resolves.toBe(1200);
+      const deletes = s3.send.mock.calls
+        .map((c) => c[0])
+        .filter((c): c is DeleteObjectsCommand => c instanceof DeleteObjectsCommand);
+      expect(deletes.map((d) => d.input.Delete?.Objects?.length)).toEqual([1000, 200]);
+    });
+
+    it('does nothing for an empty list', async () => {
+      await expect(service.deleteObjects([])).resolves.toBe(0);
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
+    it('fails with error codes only, never the keys', async () => {
+      s3.send.mockResolvedValue({ Errors: [{ Key: 'users/secret-user/x', Code: 'AccessDenied' }] });
+      const err = await service.deleteObjects(['users/secret-user/x']).catch((e: unknown) => e);
+      expect((err as Error).message).toMatch(/AccessDenied/);
+      expect((err as Error).message).not.toContain('secret-user');
     });
   });
 

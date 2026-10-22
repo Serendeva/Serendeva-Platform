@@ -20,6 +20,8 @@
 
 ### 2.1 JWT Token Strategy
 
+**Signing secrets (implemented):** `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` fall back to throwaway dev values only outside production. With `NODE_ENV=production` the API refuses to start unless both are set, differ, are at least 32 characters and are not the development defaults (a public fallback would let anyone forge a token for any account). Errors name the variable, never the value.
+
 ```
 ┌─────────────┐     ┌──────────────┐     ┌──────────────┐
 │   Client    │────▶│  /auth/login │────▶│   JWT Pair   │
