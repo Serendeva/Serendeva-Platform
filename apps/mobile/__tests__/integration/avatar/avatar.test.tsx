@@ -26,7 +26,7 @@ async function startScan(): Promise<void> {
 
 async function openTryOn(): Promise<void> {
   await fireEvent.press(screen.getByRole('tab', { name: 'Avatar' }));
-  await screen.findByRole('header', { name: 'Try on' });
+  await screen.findByRole('header', { name: 'Today’s outfit' });
 }
 
 /** Stands in for the 5 s poll: ask for the avatar again now. */
@@ -250,6 +250,97 @@ describe('avatar and try-on', () => {
     });
   });
 
+  describe('Today’s outfit', () => {
+    it('shows the best match with its pieces, and is honest that Try on is not available yet', async () => {
+      await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+
+      expect(await screen.findByText('Smart casual')).toBeOnTheScreen();
+      expect(
+        screen.getByLabelText('Pieces: Blue Oxford Shirt, Camel Chinos'),
+      ).toBeOnTheScreen();
+      // The design has a weather line; there is no weather source, so it says so.
+      expect(screen.getByText('Weather isn’t connected yet')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Try on' })).toBeDisabled();
+      expect(screen.getByText(/Try on is coming soon/)).toBeOnTheScreen();
+      // The avatar stage says where the avatar is.
+      expect(screen.getByText('Ready')).toBeOnTheScreen();
+    });
+
+    it('says the outfit is being chosen while the AI works', async () => {
+      await renderSignedInApp({
+        avatar: READY_AVATAR,
+        prepare: b => {
+          b.state.suggestions.mode = 'generating';
+        },
+      });
+      await openTryOn();
+
+      expect(
+        await screen.findByText(
+          'Choosing from your wardrobe. This can take a minute.',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Try on' })).toBeNull();
+    });
+
+    it('sends a person with no outfit to their wardrobe', async () => {
+      await renderSignedInApp({
+        avatar: READY_AVATAR,
+        prepare: b => {
+          b.state.suggestions.mode = 'empty';
+        },
+      });
+      await openTryOn();
+
+      expect(
+        await screen.findByText('No outfit for today yet'),
+      ).toBeOnTheScreen();
+      await press('Open wardrobe');
+      expect(
+        await screen.findByRole('header', { name: 'Wardrobe' }),
+      ).toBeOnTheScreen();
+    });
+
+    it('explains a failure to load it, and recovers on retry', async () => {
+      const backend = await renderSignedInApp({
+        avatar: READY_AVATAR,
+        prepare: b => b.fail('GET /outfits/suggestions/daily', 'network'),
+      });
+      await openTryOn();
+
+      expect(
+        await screen.findByText('Couldn’t load today’s outfit'),
+      ).toBeOnTheScreen();
+      // The avatar is still there: one failure does not blank the screen.
+      expect(
+        await screen.findByLabelText(
+          'Your avatar in 3D. Drag sideways to turn it.',
+        ),
+      ).toBeOnTheScreen();
+      await press('Try again');
+
+      expect(await screen.findByText('Smart casual')).toBeOnTheScreen();
+      expect(
+        backend.requests('GET', '/outfits/suggestions/daily'),
+      ).toHaveLength(2);
+    });
+
+    it('refreshes from the header', async () => {
+      const backend = await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+      await screen.findByText('Smart casual');
+
+      await press('Refresh today’s outfit');
+
+      await waitFor(() =>
+        expect(
+          backend.requests('GET', '/outfits/suggestions/daily'),
+        ).toHaveLength(2),
+      );
+    });
+  });
+
   describe('managing the avatar', () => {
     it('deletes the avatar after confirmation, along with its downloaded model', async () => {
       const alert = jest
@@ -279,6 +370,18 @@ describe('avatar and try-on', () => {
       );
     });
 
+    it('goes back to the tab with Looks right', async () => {
+      await renderSignedInApp({ avatar: READY_AVATAR });
+      await openTryOn();
+      await press('Your avatar');
+
+      await press('Looks right');
+
+      expect(
+        await screen.findByRole('header', { name: 'Today’s outfit' }),
+      ).toBeOnTheScreen();
+    });
+
     it('cannot start a second generation while one is running', async () => {
       await renderSignedInApp({
         avatar: { ...READY_AVATAR, status: 'GENERATING', meshUrl: null },
@@ -288,6 +391,9 @@ describe('avatar and try-on', () => {
 
       expect(
         await screen.findByRole('button', { name: 'Retake photos' }),
+      ).toBeDisabled();
+      expect(
+        screen.getByRole('button', { name: 'Looks right' }),
       ).toBeDisabled();
     });
   });
