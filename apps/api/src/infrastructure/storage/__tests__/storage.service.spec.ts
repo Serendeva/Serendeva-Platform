@@ -198,6 +198,8 @@ describe('StorageService', () => {
       // Object keys are not repeated into the error (and from there into logs): under tmp/body-photos/
       // they are a record of who took a body photo and when.
       expect((err as Error).message).not.toContain('gar_2');
+      // Nor the prefix: under tmp/body-photos/{userId}/ it names who took a body photo.
+      expect((err as Error).message).not.toContain('users/usr_1');
     });
   });
 

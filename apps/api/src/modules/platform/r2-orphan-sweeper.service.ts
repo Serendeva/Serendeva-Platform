@@ -1,4 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { parseOrphanSweepMode, type OrphanSweepMode } from '../../config/platform.config';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import {
@@ -24,6 +26,9 @@ export interface OrphanSweepLimits {
 export interface OrphanSweepResult {
   /** Old, recognised objects whose owner was checked. */
   readonly scanned: number;
+  readonly mode: OrphanSweepMode;
+  /** Unowned objects found (in `dry-run`: what `delete` would remove). */
+  readonly orphansFound: number;
   readonly orphansDeleted: number;
   /** Old objects under `users/` whose key matches no known shape; never deleted. */
   readonly unrecognised: number;
@@ -62,6 +67,7 @@ export class R2OrphanSweeper {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly config: ConfigService,
   ) {}
 
   async sweep(
@@ -75,6 +81,17 @@ export class R2OrphanSweeper {
       breakerMaxRatio: ORPHAN_BREAKER_MAX_RATIO,
       ...limits,
     };
+    const mode = parseOrphanSweepMode(this.config.get<string>('platform.orphanSweepMode'));
+    if (mode === 'off') {
+      return {
+        scanned: 0,
+        mode,
+        orphansFound: 0,
+        orphansDeleted: 0,
+        unrecognised: 0,
+        capped: false,
+      };
+    }
     const cutoff = now.getTime() - ORPHAN_OBJECT_MIN_AGE_MS;
 
     let scanned = 0;
@@ -95,7 +112,7 @@ export class R2OrphanSweeper {
         }
         scanned += judged.length;
         orphans.push(...(await this.findOrphans(judged)));
-        if (orphans.length >= maxDeletes) {
+        if (orphans.length > maxDeletes) {
           capped = true;
           orphans.length = maxDeletes;
           break walk;
@@ -115,6 +132,15 @@ export class R2OrphanSweeper {
       );
     }
 
+    const orphansFound = orphans.length;
+    if (mode === 'dry-run') {
+      this.logger.log(
+        `R2 orphan sweep (dry-run) judged ${scanned} object(s), would delete ${orphansFound}; ` +
+          'set ORPHAN_SWEEP_MODE=delete to enable deletion',
+      );
+      return { scanned, mode, orphansFound, orphansDeleted: 0, unrecognised, capped };
+    }
+
     let orphansDeleted = 0;
     for (let i = 0; i < orphans.length; i += ORPHAN_DELETE_CHUNK) {
       // Rows may have changed since the first look; whatever gained an owner is kept.
@@ -126,7 +152,10 @@ export class R2OrphanSweeper {
         `R2 orphan sweep hit its cap of ${maxDeletes}; the rest waits for the next run`,
       );
     }
-    return { scanned, orphansDeleted, unrecognised, capped };
+    this.logger.log(
+      `R2 orphan sweep judged ${scanned} object(s), found ${orphansFound}, deleted ${orphansDeleted}`,
+    );
+    return { scanned, mode, orphansFound, orphansDeleted, unrecognised, capped };
   }
 
   /** The subset of `objects` that no row owns. One primary-key query per table per call. */

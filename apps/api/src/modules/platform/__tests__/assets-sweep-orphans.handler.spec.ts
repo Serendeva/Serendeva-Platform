@@ -1,3 +1,4 @@
+import { UnrecoverableError } from 'bullmq';
 import { describe, expect, it, vi } from 'vitest';
 import { AssetsSweepOrphansHandler } from '../handlers/assets-sweep-orphans.handler';
 import {
@@ -379,6 +380,11 @@ describe('AssetsSweepOrphansHandler.handle', () => {
     });
     await expect(handler.handle({} as never)).rejects.toThrow(/1 failure/);
     expect(orphans.sweep).toHaveBeenCalled();
+  });
+
+  it('fails without retries: a retry would run the whole sweep, deletes included, again', async () => {
+    const { handler } = setup({ orphanSweepFails: true });
+    await expect(handler.handle({} as never)).rejects.toBeInstanceOf(UnrecoverableError);
   });
 
   it('one sweep failing does not stop the others, and the job fails at the end so the alert fires', async () => {

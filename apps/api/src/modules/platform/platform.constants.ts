@@ -64,7 +64,7 @@ export const ORPHAN_MAX_DELETES_PER_RUN = 5_000;
  * no owner, the sweep deletes nothing and fails. Routine leftovers are a handful of files; a majority means
  * the API is pointed at the wrong database or a code path is leaking, and a human should look first.
  */
-export const ORPHAN_BREAKER_MIN_SAMPLE = 200;
+export const ORPHAN_BREAKER_MIN_SAMPLE = 20;
 export const ORPHAN_BREAKER_MAX_RATIO = 0.5;
 /** Orphans re-verified and deleted per round, so the re-check queries stay small. */
 export const ORPHAN_DELETE_CHUNK = 500;

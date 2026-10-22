@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import { UnrecoverableError, type Job } from 'bullmq';
 import { CONTRACT_VERSION, JOB_TYPES, type JobType, type ResultEnvelope } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import {
@@ -105,7 +105,11 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
         `${result.orphanObjectsDeleted} unowned R2 objects, ${result.failed} failures`,
     );
     if (result.failed > 0) {
-      throw new Error(`assets:sweep-orphans finished with ${result.failed} failure(s)`);
+      // Not retried: a retry would run every sweep again (the R2 one deletes files), and the next night
+      // repeats it anyway. UnrecoverableError still raises the alert line (platform-worker).
+      throw new UnrecoverableError(
+        `assets:sweep-orphans finished with ${result.failed} failure(s)`,
+      );
     }
     return result;
   }

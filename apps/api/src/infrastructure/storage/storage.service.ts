@@ -142,7 +142,7 @@ export class StorageService {
    * the keys: under `tmp/body-photos/` a key says who took a body photo and when, and the message
    * ends up in logs (OPERATIONS_AND_RELIABILITY.md §3.2).
    */
-  async deleteObjects(keys: readonly string[], where = ''): Promise<number> {
+  async deleteObjects(keys: readonly string[]): Promise<number> {
     for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
       const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
       const result = await this.s3.send(
@@ -155,7 +155,7 @@ export class StorageService {
         const codes = [...new Set(result.Errors.map((err) => err.Code ?? 'UnknownError'))].join(
           ', ',
         );
-        throw new Error(`Failed to delete ${result.Errors.length} object(s)${where}: ${codes}`);
+        throw new Error(`Failed to delete ${result.Errors.length} object(s): ${codes}`);
       }
     }
     return keys.length;
@@ -168,7 +168,7 @@ export class StorageService {
     let deleted = 0;
     for await (const page of this.listObjects(prefix)) {
       const keys = page.filter(shouldDelete).map((object) => object.key);
-      deleted += await this.deleteObjects(keys, ` under prefix "${prefix}"`);
+      deleted += await this.deleteObjects(keys);
     }
     return deleted;
   }

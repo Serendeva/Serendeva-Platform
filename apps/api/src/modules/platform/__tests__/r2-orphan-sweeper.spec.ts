@@ -96,9 +96,10 @@ describe('R2OrphanSweeper', () => {
   let storage: ReturnType<typeof makeStorage>;
   let h: ReturnType<typeof makeDb>;
   let sweeper: R2OrphanSweeper;
-  const setup = (objects: Array<{ key: string; lastModified?: Date }>): void => {
+  const setup = (objects: Array<{ key: string; lastModified?: Date }>, mode = 'delete'): void => {
     storage = makeStorage(objects);
-    sweeper = new R2OrphanSweeper(h.prisma as never, storage as never);
+    const config = { get: vi.fn(() => mode) };
+    sweeper = new R2OrphanSweeper(h.prisma as never, storage as never, config as never);
   };
   const remaining = (): string[] => [...storage.store.keys()].sort();
 
@@ -307,5 +308,84 @@ describe('R2OrphanSweeper', () => {
     expect(storage.listObjects).toHaveBeenCalledWith('users/u1/');
     expect(remaining()).toEqual(['users/u2/garments/gone/a.png']);
     await expect(sweeper.sweep(NOW, { userIds: ['../x'] })).rejects.toThrow();
+  });
+
+  it('counts an exact hit of the cap as complete, not as stopped early', async () => {
+    setup(
+      Array.from({ length: 3 }, (_, i) => ({
+        key: `users/u1/garments/gone/f${i}.png`,
+        lastModified: OLD,
+      })),
+    );
+    const result = await sweeper.sweep(NOW, {}, { maxDeletes: 3, breakerMinSample: 100 });
+    expect(result).toMatchObject({ orphansDeleted: 3, capped: false });
+  });
+
+  it('still applies the breaker when the cap cut the walk short', async () => {
+    setup(
+      Array.from({ length: 30 }, (_, i) => ({
+        key: `users/u1/garments/gone${i}/original.jpg`,
+        lastModified: OLD,
+      })),
+    );
+    await expect(
+      sweeper.sweep(NOW, {}, { maxDeletes: 4, breakerMinSample: 5, breakerMaxRatio: 0.5 }),
+    ).rejects.toThrow(/refused/);
+    expect(storage.deleteObjects).not.toHaveBeenCalled();
+  });
+
+  it('trips the breaker at exactly the minimum sample, not only above it', async () => {
+    setup(
+      Array.from({ length: 10 }, (_, i) => ({
+        key: `users/u1/garments/gone${i}/original.jpg`,
+        lastModified: OLD,
+      })),
+    );
+    await expect(sweeper.sweep(NOW, {}, { breakerMinSample: 10 })).rejects.toThrow(/refused/);
+  });
+
+  it('only treats a try-on job as active while it is queued or running', async () => {
+    h.db.outfits.push({ id: 'o1', previewKey: null });
+    setup([{ key: 'users/u1/outfits/o1/try-on/j1/preview.webp', lastModified: OLD }]);
+    await sweeper.sweep(NOW);
+    expect(h.prisma.processingJob.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: { in: ['j1'] }, status: { in: ['QUEUED', 'PROCESSING'] } },
+      }),
+    );
+  });
+
+  describe('mode', () => {
+    const orphanKeys = [
+      { key: 'users/u1/garments/gone/a.png', lastModified: OLD },
+      { key: 'users/u1/garments/gone/b.png', lastModified: OLD },
+    ];
+
+    it('dry-run walks and judges everything but deletes nothing, and says how many it would delete', async () => {
+      setup(orphanKeys, 'dry-run');
+      const result = await sweeper.sweep(NOW, {}, { breakerMinSample: 100 });
+      expect(result).toMatchObject({ mode: 'dry-run', orphansFound: 2, orphansDeleted: 0 });
+      expect(storage.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it('off does not even list the bucket', async () => {
+      setup(orphanKeys, 'off');
+      const result = await sweeper.sweep(NOW);
+      expect(result).toMatchObject({ mode: 'off', scanned: 0, orphansDeleted: 0 });
+      expect(storage.listObjects).not.toHaveBeenCalled();
+    });
+
+    it('anything unrecognised falls back to dry-run, the mode that cannot lose data', async () => {
+      setup(orphanKeys, 'yes please');
+      const result = await sweeper.sweep(NOW, {}, { breakerMinSample: 100 });
+      expect(result.mode).toBe('dry-run');
+      expect(storage.deleteObjects).not.toHaveBeenCalled();
+    });
+
+    it('delete removes them', async () => {
+      setup(orphanKeys, 'delete');
+      const result = await sweeper.sweep(NOW, {}, { breakerMinSample: 100 });
+      expect(result).toMatchObject({ mode: 'delete', orphansFound: 2, orphansDeleted: 2 });
+    });
   });
 });

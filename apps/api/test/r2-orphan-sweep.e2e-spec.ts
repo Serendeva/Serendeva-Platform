@@ -21,6 +21,8 @@ describe('assets:sweep-orphans, R2 objects (e2e)', () => {
   let seq = 0;
 
   beforeAll(async () => {
+    // The sweep only deletes when told to; the default is a dry run.
+    process.env.ORPHAN_SWEEP_MODE = 'delete';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(S3_CLIENT)
       .useValue(new S3Client({ region: 'auto', endpoint: 'http://localhost:1' }))
@@ -48,6 +50,7 @@ describe('assets:sweep-orphans, R2 objects (e2e)', () => {
   });
 
   afterAll(async () => {
+    delete process.env.ORPHAN_SWEEP_MODE;
     await app?.close();
   });
 
