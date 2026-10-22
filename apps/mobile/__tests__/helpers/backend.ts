@@ -1,4 +1,4 @@
-import type { AvatarResponse } from '@serendeva/types';
+import type { AvatarResponse, UserProfileResponse } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
@@ -147,9 +147,12 @@ export function fakeBackend(
     garments: Garment[];
     nextId: number;
     avatar: AvatarResponse | null;
-  } = { garments: [...garments], nextId: 1, avatar };
+    /** Whether the person has allowed body data; defaults to true so avatar tests start unblocked. */
+    bodyDataConsent: boolean;
+  } = { garments: [...garments], nextId: 1, avatar, bodyDataConsent: true };
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
+  const holds = new Map<string, Promise<void>>();
 
   function find(id: string): Garment | undefined {
     return state.garments.find(g => g.id === id);
@@ -164,6 +167,28 @@ export function fakeBackend(
     if (method === 'POST' && path === '/auth/refresh') {
       return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
     }
+    if (method === 'GET' && path === '/users/me') {
+      const profile: UserProfileResponse = {
+        id: 'usr_1',
+        email: 'ada@example.com',
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        role: 'CONSUMER',
+        isVerified: true,
+        skinTone: null,
+        bodyDataConsent: state.bodyDataConsent,
+        createdAt: '2026-10-18T08:00:00.000Z',
+      };
+      return ok(profile);
+    }
+    if (method === 'PUT' && path === '/users/me/consents/body-data') {
+      const { granted } = body as { granted: boolean };
+      state.bodyDataConsent = granted;
+      return ok({
+        bodyDataConsent: granted,
+        grantedAt: granted ? '2026-10-22T08:00:00.000Z' : null,
+      });
+    }
     if (path === '/avatar') {
       if (method === 'GET') {
         return state.avatar
@@ -171,6 +196,10 @@ export function fakeBackend(
           : fail(404, 'AVATAR_NOT_FOUND', "Avatar doesn't exist.");
       }
       if (method === 'POST') {
+        // Like the API, the consent check runs before the upload is read.
+        if (!state.bodyDataConsent) {
+          return fail(403, 'CONSENT_REQUIRED', 'Body-data consent required.');
+        }
         const form = body as { get(name: string): unknown };
         if (!form.get('frontPhoto')) {
           return fail(400, 'VALIDATION_ERROR', 'frontPhoto is required');
@@ -283,6 +312,11 @@ export function fakeBackend(
     requests.push({ method, path, query: parsed.searchParams, body });
 
     const key = `${method} ${path}`;
+    const held = holds.get(key);
+    if (held) {
+      holds.delete(key);
+      await held;
+    }
     const planned = failures.get(key);
     if (planned) {
       if (planned.times <= 1) failures.delete(key);
@@ -313,6 +347,20 @@ export function fakeBackend(
     /** Make the next `times` calls to `METHOD /path` fail (or stall) instead of answering. */
     fail(key: string, failure: Failure, times = 1): void {
       failures.set(key, { failure, times });
+    },
+    /**
+     * Makes the next call to `METHOD /path` wait, then answer normally once the returned
+     * function is called: a request that is in flight while the test does something else.
+     */
+    hold(key: string): () => void {
+      let release: () => void = () => undefined;
+      holds.set(
+        key,
+        new Promise<void>(resolve => {
+          release = resolve;
+        }),
+      );
+      return release;
     },
   };
 }
