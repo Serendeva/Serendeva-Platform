@@ -1,10 +1,21 @@
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef } from 'react';
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { describeApiError } from '../../../core/api/errors';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
+  Card,
+  MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
   colours,
@@ -18,9 +29,16 @@ import {
   useLogout,
   useResendVerification,
 } from '../../auth';
-import { useAvatar } from '../../body-scan';
+import {
+  useAvatar,
+  useBodyDataConsent,
+  useWithdrawBodyDataConsent,
+} from '../../body-scan';
 import { useWardrobeStats } from '../../wardrobe';
 import { StatsRow, type Stat } from '../components/StatsRow';
+
+const WITHDRAW_MESSAGE =
+  'Your existing measurements are kept. You won’t be able to make a new avatar until you allow it again. Your avatar stays viewable and deletable.';
 
 const AVATAR_LABELS = {
   READY: 'Ready',
@@ -37,6 +55,10 @@ export function ProfileScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const wardrobeStats = useWardrobeStats();
   const avatar = useAvatar();
+  const consent = useBodyDataConsent();
+  const withdraw = useWithdrawBodyDataConsent();
+  // A second tap before the first re-renders the row as busy must not send a second request.
+  const withdrawing = useRef(false);
 
   const categories = wardrobeStats.data
     ? Object.keys(wardrobeStats.data.byCategory).filter(
@@ -67,6 +89,40 @@ export function ProfileScreen() {
   ];
   const version = Constants.expoConfig?.version;
 
+  const consentState = withdraw.isPending
+    ? 'Updating…'
+    : consent.isPending
+      ? 'Checking…'
+      : consent.data === undefined
+        ? null
+        : consent.data
+          ? 'Allowed'
+          : 'Not allowed';
+
+  const openConsent = () => {
+    if (consent.isPending || withdraw.isPending) return;
+    if (consent.data !== true) {
+      navigation.navigate('BodyDataConsent', { resume: 'Profile' });
+      return;
+    }
+    Alert.alert('Withdraw consent?', WITHDRAW_MESSAGE, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Withdraw',
+        style: 'destructive',
+        onPress: () => {
+          if (withdrawing.current || withdraw.isPending) return;
+          withdrawing.current = true;
+          withdraw.mutate(undefined, {
+            onSettled: () => {
+              withdrawing.current = false;
+            },
+          });
+        },
+      },
+    ]);
+  };
+
   const confirmSignOut = () => {
     Alert.alert(
       'Sign out?',
@@ -94,6 +150,30 @@ export function ProfileScreen() {
         </View>
 
         <StatsRow stats={stats} />
+
+        <Card style={styles.settings}>
+          <Pressable
+            onPress={openConsent}
+            accessibilityRole="button"
+            accessibilityLabel={
+              consentState
+                ? `Body data & consent, ${consentState}`
+                : 'Body data & consent'
+            }
+            accessibilityState={{ busy: withdraw.isPending }}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Text style={styles.rowLabel}>Body data & consent</Text>
+            {consentState ? (
+              <Text style={styles.rowValue}>{consentState}</Text>
+            ) : null}
+          </Pressable>
+          {withdraw.isError ? (
+            <Text style={styles.noticeError} accessibilityRole="alert">
+              {describeApiError(withdraw.error)}
+            </Text>
+          ) : null}
+        </Card>
 
         {user && !user.isVerified ? (
           <View style={styles.notice}>
@@ -153,6 +233,28 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colours.textSecondary,
     marginTop: spacing.xs,
+  },
+  settings: {
+    gap: spacing.sm,
+  },
+  row: {
+    minHeight: MIN_TOUCH_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+  rowLabel: {
+    ...typography.body,
+    color: colours.text,
+  },
+  rowValue: {
+    ...typography.bodySmall,
+    color: colours.textSecondary,
   },
   notice: {
     gap: spacing.sm,
