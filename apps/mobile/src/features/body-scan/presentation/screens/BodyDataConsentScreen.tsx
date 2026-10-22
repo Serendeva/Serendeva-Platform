@@ -29,32 +29,32 @@ type Props = NativeStackScreenProps<RootStackParamList, 'BodyDataConsent'>;
 const COPY = {
   eyebrow: 'Your avatar',
   title: 'Before we build your avatar',
+  // Copy is the Figma frame's, except "two" photos: the API takes a front and a side photo.
   intro:
-    'To make an avatar with your proportions, Séréndeva needs to use photos and measurements of your body. This is what that means.',
+    'To size clothes on you, Séréndeva needs your measurements or a few photos. Here is exactly how that data is handled.',
   points: [
     {
       icon: Camera,
-      title: 'Photos of you',
-      description:
-        'You take one or two full-length photos. We use them only to work out your proportions.',
+      title: 'What we collect',
+      description: 'Up to two full-body photos, or measurements you type in.',
     },
     {
       icon: Trash,
-      title: 'Deleted straight after',
-      description:
-        'Photos are deleted from your phone as soon as they are sent, and from our servers once your avatar is made, within 24 hours at most.',
+      title: 'Photos are temporary',
+      description: 'Used once to build the avatar, then deleted automatically.',
     },
     {
       icon: ShieldCheck,
       title: 'Only you can see it',
-      description:
-        'Your measurements stay in your account. They are never shown to brands or shared.',
+      description: 'Brands never receive your photos or measurements.',
     },
   ],
-  privacy: 'We ask so clothes can be tried on at your real proportions.',
+  privacy:
+    'Your photos are used once to build your avatar, then deleted. Vendors never see your measurements.',
   allow: 'Allow and continue',
   notNow: 'Not now',
-  revoke: 'You can withdraw this any time in Profile.',
+  revoke:
+    'You can withdraw consent any time in Profile. Your wardrobe works without an avatar.',
 } as const;
 
 /** From this text scale up, the buttons scroll with the text so none of it is out of reach. */
