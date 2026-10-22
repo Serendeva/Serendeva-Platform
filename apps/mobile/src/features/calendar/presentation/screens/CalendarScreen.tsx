@@ -18,6 +18,7 @@ import {
 } from '../../../../design-system';
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
+import { GoogleCalendarCard } from '../components/GoogleCalendarCard';
 import { useUpcomingEvents } from '../hooks/useCalendar';
 import {
   dayHeading,
@@ -85,10 +86,15 @@ export function CalendarScreen(): ReactElement {
 
     if (events.data.length === 0) {
       return (
-        <EmptyState
-          title="Nothing coming up"
-          message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
-        />
+        <View style={styles.body}>
+          <EmptyState
+            title="Nothing coming up"
+            message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
+          />
+          <View style={styles.footer}>
+            <GoogleCalendarCard />
+          </View>
+        </View>
       );
     }
 
@@ -118,6 +124,7 @@ export function CalendarScreen(): ReactElement {
             Choosing an outfit for an event is coming soon.
           </Text>
         ) : null}
+        <GoogleCalendarCard />
       </ScrollView>
     );
   };
@@ -149,6 +156,9 @@ const useStyles = makeStyles(colours =>
     },
     strip: {
       paddingVertical: spacing.sm,
+    },
+    footer: {
+      padding: spacing.lg,
     },
     skeletons: {
       padding: spacing.lg,

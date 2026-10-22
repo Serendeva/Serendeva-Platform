@@ -22,6 +22,23 @@ export interface PlannedOutfit {
   readonly previewUrl: string | null;
 }
 
+/** Whether the person's Google Calendar is linked. Never carries tokens. */
+export interface GoogleConnection {
+  readonly isConnected: boolean;
+  /** Null when never synced. */
+  readonly lastSyncedAt: Date | null;
+}
+
+/** Asking to sync either needs the person to allow it in the browser first, or has synced. */
+export type GoogleSyncOutcome =
+  | { readonly kind: 'authorize'; readonly authorizationUrl: string }
+  | {
+      readonly kind: 'synced';
+      readonly imported: number;
+      readonly updated: number;
+      readonly removed: number;
+    };
+
 /** The days to ask for, `YYYY-MM-DD`, read in `timezone` (an IANA name). */
 export interface EventRange {
   readonly from: string;

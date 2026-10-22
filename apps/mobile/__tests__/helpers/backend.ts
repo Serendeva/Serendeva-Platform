@@ -307,6 +307,15 @@ export function fakeBackend(
     /** `GET /calendar/events`, and the outfits planned for each event by id. */
     events: CalendarEvent[];
     plans: Record<string, CalendarEventOutfit[]>;
+    /**
+     * Google Calendar: `connected` once a sync has gone through; `allowed` is whether the person
+     * has said yes on Google's page (until then a sync answers with the page to open).
+     */
+    google: {
+      connected: boolean;
+      allowed: boolean;
+      lastSyncedAt: string | null;
+    };
   } = {
     garments: [...garments],
     nextId: 1,
@@ -315,6 +324,7 @@ export function fakeBackend(
     suggestions: { mode: 'ready', outfits: seedOutfits() },
     events: seedEvents(),
     plans: seedPlans(),
+    google: { connected: false, allowed: false, lastSyncedAt: null },
   };
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
@@ -458,6 +468,36 @@ export function fakeBackend(
           totalPages: 1,
         },
       });
+    }
+    if (path === '/calendar/sync/google') {
+      if (method === 'GET') {
+        return ok({
+          connected: state.google.connected,
+          provider: state.google.connected ? 'GOOGLE' : null,
+          lastSyncedAt: state.google.lastSyncedAt,
+        });
+      }
+      if (method === 'POST') {
+        if (!state.google.allowed) {
+          return ok({
+            status: 'AUTHORIZATION_REQUIRED',
+            authorizationUrl: 'https://accounts.google.test/consent',
+          });
+        }
+        state.google.connected = true;
+        state.google.lastSyncedAt = '2026-10-22T10:30:00.000Z';
+        return ok({
+          status: 'SYNCED',
+          imported: 2,
+          updated: 1,
+          removed: 0,
+          lastSyncedAt: state.google.lastSyncedAt,
+        });
+      }
+      if (method === 'DELETE') {
+        state.google = { connected: false, allowed: false, lastSyncedAt: null };
+        return respond(204);
+      }
     }
     const plannedMatch = /^\/calendar\/events\/([^/]+)\/outfits$/.exec(path);
     if (method === 'GET' && plannedMatch) {
