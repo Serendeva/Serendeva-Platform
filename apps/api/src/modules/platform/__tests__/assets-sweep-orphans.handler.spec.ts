@@ -23,6 +23,8 @@ interface Opts {
   stillUploading?: boolean;
   bodyPhotosDeleted?: number;
   bodyPhotosFail?: boolean;
+  orphanObjectsDeleted?: number;
+  orphanSweepFails?: boolean;
 }
 
 function setup(opts: Opts = {}) {
@@ -68,13 +70,26 @@ function setup(opts: Opts = {}) {
       return opts.bodyPhotosDeleted ?? 0;
     }),
   };
+  const orphans = {
+    sweep: vi.fn(async (_now: Date) => {
+      calls.push('orphans:sweep');
+      if (opts.orphanSweepFails) throw new Error('refused');
+      return {
+        scanned: 10,
+        orphansDeleted: opts.orphanObjectsDeleted ?? 0,
+        unrecognised: 0,
+        capped: false,
+      };
+    }),
+  };
   const handler = new AssetsSweepOrphansHandler(
     prisma as never,
     storage as never,
     jobResults as never,
     queue as never,
+    orphans as never,
   );
-  return { handler, prisma, jobResults, queue, storage, calls };
+  return { handler, prisma, jobResults, queue, storage, orphans, calls };
 }
 
 const job = (id: string, type = 'garment:process') => ({ id, type, contractVersion: '1.2.0' });
@@ -335,8 +350,35 @@ describe('AssetsSweepOrphansHandler.handle', () => {
       recovered: 0,
       failedUploads: 1,
       bodyPhotosDeleted: 3,
+      orphanObjectsDeleted: 0,
       failed: 0,
     });
+  });
+
+  it('also removes R2 objects that no row owns, after the upload sweep has settled the rows', async () => {
+    const { handler, orphans, calls } = setup({
+      garmentBatches: [[{ id: 'g1', userId: 'u1' }], []],
+      orphanObjectsDeleted: 7,
+    });
+    await expect(handler.handle({} as never)).resolves.toMatchObject({ orphanObjectsDeleted: 7 });
+    expect(orphans.sweep).toHaveBeenCalledTimes(1);
+    expect(calls.indexOf('garment:fail')).toBeGreaterThanOrEqual(0);
+    expect(calls.indexOf('garment:fail')).toBeLessThan(calls.indexOf('orphans:sweep'));
+  });
+
+  it('a refused or failed R2 orphan sweep does not stop the others, and fails the job so the alert fires', async () => {
+    const { handler, storage } = setup({ orphanSweepFails: true, bodyPhotosDeleted: 2 });
+    await expect(handler.handle({} as never)).rejects.toThrow(/1 failure/);
+    expect(storage.deleteOlderThan).toHaveBeenCalled();
+  });
+
+  it('a failing earlier sweep does not stop the R2 orphan sweep either', async () => {
+    const { handler, orphans } = setup({
+      jobBatches: [[job('bad')], []],
+      handleFails: 'bad',
+    });
+    await expect(handler.handle({} as never)).rejects.toThrow(/1 failure/);
+    expect(orphans.sweep).toHaveBeenCalled();
   });
 
   it('one sweep failing does not stop the others, and the job fails at the end so the alert fires', async () => {

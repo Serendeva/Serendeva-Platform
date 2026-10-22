@@ -4,6 +4,7 @@ import { AssetsSweepOrphansHandler } from './handlers/assets-sweep-orphans.handl
 import { JobsPruneHandler } from './handlers/jobs-prune.handler';
 import { UserPurgeHandler } from './handlers/user-purge.handler';
 import { PLATFORM_JOB_HANDLERS, type PlatformJobHandler } from './platform-job-handler.interface';
+import { R2OrphanSweeper } from './r2-orphan-sweeper.service';
 import { PlatformScheduler } from './platform-scheduler.service';
 import { PlatformWorker } from './platform-worker.service';
 
@@ -16,6 +17,7 @@ import { PlatformWorker } from './platform-worker.service';
   providers: [
     JobsPruneHandler,
     UserPurgeHandler,
+    R2OrphanSweeper,
     AssetsSweepOrphansHandler,
     {
       provide: PLATFORM_JOB_HANDLERS,

@@ -52,6 +52,23 @@ export const STUCK_UPLOAD_MAX_AGE_MS = MS_PER_DAY;
 /** Body photos are transient: the worker deletes them in minutes, the R2 lifecycle rule within 24 h. */
 export const BODY_PHOTO_MAX_AGE_MS = MS_PER_DAY;
 
+/**
+ * An R2 object under `users/` is only judged after this long: the row is written before the upload and
+ * the worker's result lands within minutes, so a day is far past any in-flight window (DATA_LIFECYCLE.md §5).
+ */
+export const ORPHAN_OBJECT_MIN_AGE_MS = MS_PER_DAY;
+/** Most orphaned objects one run deletes; the rest wait for the next night. Bounds the damage of a bug. */
+export const ORPHAN_MAX_DELETES_PER_RUN = 5_000;
+/**
+ * Circuit breaker: when at least this many old objects were judged and more than this share of them have
+ * no owner, the sweep deletes nothing and fails. Routine leftovers are a handful of files; a majority means
+ * the API is pointed at the wrong database or a code path is leaking, and a human should look first.
+ */
+export const ORPHAN_BREAKER_MIN_SAMPLE = 200;
+export const ORPHAN_BREAKER_MAX_RATIO = 0.5;
+/** Orphans re-verified and deleted per round, so the re-check queries stay small. */
+export const ORPHAN_DELETE_CHUNK = 500;
+
 /** The BullMQ queue each job type travels on (CONTRACTS_AND_EVENTS.md §2.1). */
 export const QUEUE_BY_JOB_TYPE: Readonly<Partial<Record<JobType, QueueName>>> = {
   'garment:process': 'garment',
