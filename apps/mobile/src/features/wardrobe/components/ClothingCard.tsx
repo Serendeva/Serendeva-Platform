@@ -65,7 +65,12 @@ export function ClothingCard({
     >
       <Card style={isList ? styles.row : styles.tile}>
         <View style={isList ? styles.rowImage : undefined}>
-          <GarmentImage garment={garment} shape="portrait" />
+          {/* The status badge says it; a caption on the picture would say it twice. */}
+          <GarmentImage
+            garment={garment}
+            shape="portrait"
+            showStatusText={false}
+          />
           {isList || !statusBadge ? null : (
             <View style={styles.status}>{statusBadge}</View>
           )}

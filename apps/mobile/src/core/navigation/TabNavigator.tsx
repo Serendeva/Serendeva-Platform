@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import {
   createBottomTabNavigator,
   type BottomTabBarProps,
@@ -34,8 +35,15 @@ const TAB_ITEMS: Record<keyof TabParamList, Omit<TabBarItem, 'key'>> = {
   Profile: { label: 'Profile', icon: User },
 };
 
-/** Hands the navigator's state to the kit `TabBar`, and turns a tap into a tab press. */
-function renderTabBar({ state, navigation }: BottomTabBarProps) {
+/**
+ * Hands the navigator's state to the kit `TabBar`, and turns a tap into a tab press and a
+ * long press into a tab long press, as the default tab bar does. This bar draws only `TAB_ITEMS`:
+ * per-screen `tabBarLabel` / `tabBarBadge` options are ignored.
+ */
+export function renderTabBar({
+  state,
+  navigation,
+}: BottomTabBarProps): ReactElement {
   const items = state.routes.map(route => ({
     key: route.key,
     ...TAB_ITEMS[route.name as keyof TabParamList],
@@ -60,11 +68,14 @@ function renderTabBar({ state, navigation }: BottomTabBarProps) {
           navigation.navigate(route.name, route.params);
         }
       }}
+      onLongPress={key =>
+        navigation.emit({ type: 'tabLongPress', target: key })
+      }
     />
   );
 }
 
-export function TabNavigator() {
+export function TabNavigator(): ReactElement {
   return (
     <Tab.Navigator tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
       <Tab.Screen name="Wardrobe" component={WardrobeScreen} />

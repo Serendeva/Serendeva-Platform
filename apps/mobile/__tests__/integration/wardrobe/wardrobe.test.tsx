@@ -74,9 +74,9 @@ describe('wardrobe', () => {
       expect(
         await card('Untitled item, Uncategorised, Analysing'),
       ).toBeOnTheScreen();
-      expect(screen.getByText('Analysing photo…')).toBeOnTheScreen();
       expect(await card('Striped Polo, Tops, Failed')).toBeOnTheScreen();
-      // Each flagged card carries its status as a badge beside the picture's own message.
+      // Each flagged card says its status once, as a badge (the picture adds no caption).
+      expect(screen.queryByText('Analysing photo…')).toBeNull();
       expect(screen.getByText('Analysing')).toBeOnTheScreen();
       expect(screen.getByText('Failed')).toBeOnTheScreen();
     });
@@ -240,6 +240,18 @@ describe('wardrobe', () => {
       expect(
         await card('Blue Oxford Shirt, Tops, favourite'),
       ).toBeOnTheScreen();
+    });
+
+    it('offers only Try again, not a second primary, when the wardrobe cannot load', async () => {
+      await renderSignedInApp({
+        prepare: backend => backend.fail('GET /wardrobe/garments', 'network'),
+      });
+      await screen.findByText('Couldn’t load your wardrobe');
+
+      expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(
+        1,
+      );
+      expect(screen.queryByRole('button', { name: 'Add garment' })).toBeNull();
     });
 
     it('says "1 piece" for a wardrobe of one', async () => {
