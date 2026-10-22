@@ -219,7 +219,9 @@ describe('avatar and try-on', () => {
       expect(screen.getByText('Tops · Blue Oxford Shirt')).toBeOnTheScreen();
       expect(screen.getByText('Bottoms · Indigo Slim Jeans')).toBeOnTheScreen();
       expect(
-        screen.getByText(/Seeing it on your avatar is coming soon/),
+        screen.getByText(
+          /Seeing a look you build here on your avatar is coming soon/,
+        ),
       ).toBeOnTheScreen();
 
       await press('Black Crew Tee');
@@ -251,7 +253,7 @@ describe('avatar and try-on', () => {
   });
 
   describe('Today’s outfit', () => {
-    it('shows the best match with its pieces, and is honest that Try on is not available yet', async () => {
+    it('shows the best match with its pieces and a Try on button', async () => {
       await renderSignedInApp({ avatar: READY_AVATAR });
       await openTryOn();
 
@@ -261,8 +263,7 @@ describe('avatar and try-on', () => {
       ).toBeOnTheScreen();
       // The design has a weather line; there is no weather source, so it says so.
       expect(screen.getByText('Weather isn’t connected yet')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Try on' })).toBeDisabled();
-      expect(screen.getByText(/Try on is coming soon/)).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Try on' })).toBeEnabled();
       // The avatar stage says where the avatar is.
       expect(screen.getByText('Ready')).toBeOnTheScreen();
     });
