@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   JobStatus,
@@ -44,7 +45,10 @@ function describeStatus(garment: Garment): {
  * The "Adding now" list under the capture card: one job row per garment added on this screen,
  * so uploads can be left to finish while the next one is photographed.
  */
-export function AddingNow({ ids, onView }: AddingNowProps) {
+export function AddingNow({
+  ids,
+  onView,
+}: AddingNowProps): ReactElement | null {
   if (ids.length === 0) return null;
   return (
     <View style={styles.group}>
@@ -64,14 +68,14 @@ function AddingRow({
 }: {
   readonly garmentId: string;
   readonly onView: (garmentId: string) => void;
-}) {
+}): ReactElement | null {
   // Seeded from the upload's own response, so the row has data from the start; a failed refresh
   // keeps the last state rather than flashing an error for something still being made.
   const garment = useGarment(garmentId).data;
   if (!garment) return null;
 
   const { state, message } = describeStatus(garment);
-  const finished = state === 'completed' || state === 'failed';
+  const isFinished = state === 'completed' || state === 'failed';
   return (
     <JobStatus
       state={state}
@@ -79,7 +83,7 @@ function AddingRow({
       message={message}
       thumbnail={<GarmentImage garment={garment} showStatusText={false} />}
       action={
-        finished
+        isFinished
           ? { label: 'View', onPress: () => onView(garmentId) }
           : undefined
       }
