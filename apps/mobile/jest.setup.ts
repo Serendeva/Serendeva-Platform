@@ -25,6 +25,27 @@ jest.mock('@expo-google-fonts/playfair-display', () => ({
   PlayfairDisplay_700Bold: 5,
 }));
 
+// Reanimated needs its native worklets runtime, which Jest has none of (importing it throws).
+// This stand-in runs animated styles once and never animates, which is all the components
+// need; `useReducedMotion` is a jest.fn so a test can switch the setting. (Gesture Handler
+// detects Reanimated and wraps its components, hence `createAnimatedComponent`.)
+jest.mock('react-native-reanimated', () => {
+  const { View } = jest.requireActual('react-native');
+  const identity = <T>(value: T): T => value;
+  const Easing = { linear: identity, inOut: identity, ease: identity };
+  return {
+    __esModule: true,
+    default: { View, createAnimatedComponent: identity },
+    Easing,
+    useReducedMotion: jest.fn(() => false),
+    useSharedValue: <T>(initial: T) => ({ value: initial }),
+    useAnimatedStyle: (factory: () => object) => factory(),
+    withRepeat: identity,
+    withTiming: identity,
+    cancelAnimation: jest.fn(),
+  };
+});
+
 // In-memory stand-in for the device keychain. Tests reach it through `expo-secure-store`
 // exactly as the app does; the store is emptied before every test.
 const mockSecureItems = new Map<string, string>();

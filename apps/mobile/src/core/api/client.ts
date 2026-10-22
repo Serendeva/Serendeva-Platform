@@ -210,6 +210,13 @@ export const api = {
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'POST', body })).data,
 
+  put: async <T>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<T> =>
+    (await request<T>(path, { ...options, method: 'PUT', body })).data,
+
   patch: async <T>(
     path: string,
     body?: unknown,
