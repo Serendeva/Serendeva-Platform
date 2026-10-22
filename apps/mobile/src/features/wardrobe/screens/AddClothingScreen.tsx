@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  AccessibilityInfo,
   Image,
   KeyboardAvoidingView,
   Linking,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Camera from 'lucide-react-native/icons/camera';
 import {
   createGarmentSchema,
   type GarmentCategory,
@@ -24,14 +26,17 @@ import {
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
+  Card,
   Chip,
   Input,
   Screen,
+  ScreenHeader,
   colours,
   radii,
   spacing,
   typography,
 } from '../../../design-system';
+import { AddingNow } from '../components/AddingNow';
 import { useAddGarment } from '../hooks/useWardrobe';
 import { describeWardrobeError } from '../utils/errors';
 import {
@@ -44,6 +49,9 @@ import {
 type Props = NativeStackScreenProps<RootStackParamList, 'AddClothing'>;
 
 const NAME_MAX = 120;
+const CAMERA_ICON_SIZE = 24;
+const CAMERA_ICON_STROKE = 1.5;
+const ICON_DISC = 56;
 
 export function AddClothingScreen({ navigation }: Props) {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
@@ -54,6 +62,8 @@ export function AddClothingScreen({ navigation }: Props) {
   // null = leave it to be detected from the photo.
   const [category, setCategory] = useState<GarmentCategory | null>(null);
   const [style, setStyle] = useState<GarmentStyle | null>(null);
+  // Garments added on this screen, newest first: each gets an "Adding now" row.
+  const [added, setAdded] = useState<readonly string[]>([]);
   const addGarment = useAddGarment();
 
   const choosePhoto = async (source: PhotoSource) => {
@@ -70,11 +80,7 @@ export function AddClothingScreen({ navigation }: Props) {
   };
 
   const submit = () => {
-    if (addGarment.isPending) return;
-    if (!photo) {
-      setPhotoProblem(new Error('photo required'));
-      return;
-    }
+    if (addGarment.isPending || !photo) return;
     // The same rules the API applies to these fields.
     const trimmed = name.trim();
     const parsed = createGarmentSchema.safeParse({
@@ -93,7 +99,20 @@ export function AddClothingScreen({ navigation }: Props) {
         category: parsed.data.category,
         style: parsed.data.style,
       },
-      { onSuccess: () => navigation.goBack() },
+      {
+        onSuccess: garment => {
+          // Stay here: the new garment shows up under "Adding now" while it is processed,
+          // and the form is ready for the next one.
+          setAdded(current => [garment.id, ...current]);
+          setPhoto(null);
+          setName('');
+          setCategory(null);
+          setStyle(null);
+          void AccessibilityInfo.announceForAccessibility(
+            'Added. We are analysing the photo.',
+          );
+        },
+      },
     );
   };
 
@@ -101,23 +120,23 @@ export function AddClothingScreen({ navigation }: Props) {
     photoProblem instanceof PhotoError &&
     photoProblem.reason === 'permission_denied';
   const photoMessage =
-    photoProblem === null
-      ? null
-      : photoProblem instanceof PhotoError
-        ? describeWardrobeError(photoProblem)
-        : 'Add a photo of the item first.';
+    photoProblem === null ? null : describeWardrobeError(photoProblem);
+  const busy = preparing || addGarment.isPending;
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
+        <ScreenHeader title="Add garment" onBack={navigation.goBack} />
         <ScrollView
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={[styles.photo, photoMessage ? styles.photoError : null]}>
+          <Card
+            style={[styles.capture, photoMessage ? styles.captureError : null]}
+          >
             {photo ? (
               <Image
                 source={{ uri: photo.uri }}
@@ -126,31 +145,25 @@ export function AddClothingScreen({ navigation }: Props) {
                 accessibilityLabel="Selected photo"
               />
             ) : (
-              <Text style={styles.photoHint}>
-                Photograph the item flat or on a hanger, in good light.
-              </Text>
+              <>
+                <View style={styles.iconDisc}>
+                  <Camera
+                    color={colours.text}
+                    size={CAMERA_ICON_SIZE}
+                    strokeWidth={CAMERA_ICON_STROKE}
+                  />
+                </View>
+                <Text style={styles.captureHeading}>
+                  Lay it flat on a plain surface
+                </Text>
+                <Text style={styles.captureTip}>
+                  Good light, one garment, no shadows. We remove the background
+                  and fill in the details.
+                </Text>
+              </>
             )}
-            <View style={styles.photoActions}>
-              <View style={styles.flex}>
-                <Button
-                  title={photo ? 'Retake' : 'Take photo'}
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => void choosePhoto('camera')}
-                  disabled={preparing || addGarment.isPending}
-                />
-              </View>
-              <View style={styles.flex}>
-                <Button
-                  title={photo ? 'Choose another' : 'Choose photo'}
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => void choosePhoto('library')}
-                  disabled={preparing || addGarment.isPending}
-                />
-              </View>
-            </View>
-          </View>
+          </Card>
+
           {photoMessage ? (
             <View style={styles.photoMessage}>
               <Text style={styles.error} accessibilityRole="alert">
@@ -160,71 +173,116 @@ export function AddClothingScreen({ navigation }: Props) {
                 <Button
                   title="Open Settings"
                   variant="secondary"
-                  size="sm"
                   onPress={() => void Linking.openSettings()}
                 />
               ) : null}
             </View>
           ) : null}
 
-          <Input
-            label="Name (optional)"
-            value={name}
-            onChangeText={text => {
-              setName(text);
-              if (nameError) setNameError(undefined);
-            }}
-            error={nameError}
-            placeholder="e.g. Blue Oxford Shirt"
-            autoCapitalize="words"
-            maxLength={NAME_MAX + 1}
-            returnKeyType="done"
-          />
-
-          <View style={styles.group}>
-            <Text style={styles.groupLabel}>Category</Text>
-            <View style={styles.choices}>
-              <Chip
-                label="Detect for me"
-                selected={category === null}
-                onPress={() => setCategory(null)}
+          {photo ? (
+            <View style={styles.photoActions}>
+              <View style={styles.flex}>
+                <Button
+                  title="Retake"
+                  variant="secondary"
+                  onPress={() => void choosePhoto('camera')}
+                  disabled={busy}
+                />
+              </View>
+              <View style={styles.flex}>
+                <Button
+                  title="Choose another"
+                  variant="secondary"
+                  onPress={() => void choosePhoto('library')}
+                  disabled={busy}
+                />
+              </View>
+            </View>
+          ) : (
+            <View style={styles.stack}>
+              <Button
+                title="Take photo"
+                onPress={() => void choosePhoto('camera')}
+                loading={preparing}
               />
-              {CATEGORIES.map(option => (
-                <Chip
-                  key={option}
-                  label={CATEGORY_LABELS[option]}
-                  selected={category === option}
-                  onPress={() => setCategory(option)}
-                />
-              ))}
+              <Button
+                title="Choose from gallery"
+                variant="secondary"
+                onPress={() => void choosePhoto('library')}
+                disabled={preparing}
+              />
             </View>
-          </View>
+          )}
 
-          <View style={styles.group}>
-            <Text style={styles.groupLabel}>Style (optional)</Text>
-            <View style={styles.choices}>
-              {STYLES.map(option => (
-                <Chip
-                  key={option}
-                  label={STYLE_LABELS[option]}
-                  selected={style === option}
-                  // Tapping the chosen style again clears it.
-                  onPress={() => setStyle(style === option ? null : option)}
-                />
-              ))}
-            </View>
-          </View>
+          {photo ? (
+            <>
+              <Input
+                label="Name (optional)"
+                value={name}
+                onChangeText={text => {
+                  setName(text);
+                  if (nameError) setNameError(undefined);
+                }}
+                error={nameError}
+                placeholder="e.g. Blue Oxford Shirt"
+                autoCapitalize="words"
+                maxLength={NAME_MAX + 1}
+                returnKeyType="done"
+              />
 
-          {addGarment.isError ? (
-            <Text style={styles.error} accessibilityRole="alert">
-              {describeWardrobeError(addGarment.error)}
-            </Text>
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>Category</Text>
+                <View style={styles.choices}>
+                  <Chip
+                    label="Detect for me"
+                    selected={category === null}
+                    onPress={() => setCategory(null)}
+                  />
+                  {CATEGORIES.map(option => (
+                    <Chip
+                      key={option}
+                      label={CATEGORY_LABELS[option]}
+                      selected={category === option}
+                      onPress={() => setCategory(option)}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.group}>
+                <Text style={styles.groupLabel}>Style (optional)</Text>
+                <View style={styles.choices}>
+                  {STYLES.map(option => (
+                    <Chip
+                      key={option}
+                      label={STYLE_LABELS[option]}
+                      selected={style === option}
+                      // Tapping the chosen style again clears it.
+                      onPress={() => setStyle(style === option ? null : option)}
+                    />
+                  ))}
+                </View>
+              </View>
+
+              {addGarment.isError ? (
+                <Text style={styles.error} accessibilityRole="alert">
+                  {describeWardrobeError(addGarment.error)}
+                </Text>
+              ) : null}
+
+              <Button
+                title="Add garment"
+                onPress={submit}
+                loading={addGarment.isPending}
+              />
+            </>
           ) : null}
 
-          <Button
-            title="Add to wardrobe"
-            onPress={submit}
-            loading={addGarment.isPending || preparing}
+          <AddingNow
+            ids={added}
+            onView={garmentId =>
+              navigation.navigate('GarmentDetail', { garmentId })
+            }
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -238,29 +296,45 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: spacing.lg,
+    paddingTop: spacing.sm,
     gap: spacing.lg,
   },
-  photo: {
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
+  capture: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    padding: spacing.lg,
     borderStyle: 'dashed',
-    borderColor: colours.border,
+    borderColor: colours.borderStrong,
   },
-  photoError: {
+  captureError: {
     borderColor: colours.error,
+  },
+  iconDisc: {
+    width: ICON_DISC,
+    height: ICON_DISC,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colours.surfaceMuted,
+  },
+  captureHeading: {
+    ...typography.heading,
+    color: colours.text,
+    textAlign: 'center',
+  },
+  captureTip: {
+    ...typography.bodySmall,
+    color: colours.textSecondary,
+    textAlign: 'center',
   },
   preview: {
     width: '100%',
-    aspectRatio: 1,
-    borderRadius: radii.md,
+    aspectRatio: 4 / 5,
+    borderRadius: radii.lg,
+    backgroundColor: colours.surfaceMuted,
   },
-  photoHint: {
-    ...typography.body,
-    color: colours.textSecondary,
-    textAlign: 'center',
-    paddingVertical: spacing.xl,
+  stack: {
+    gap: spacing.sm,
   },
   photoActions: {
     flexDirection: 'row',

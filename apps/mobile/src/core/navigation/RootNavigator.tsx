@@ -56,11 +56,6 @@ export function RootNavigator() {
             <Stack.Screen
               name="GarmentDetail"
               component={GarmentDetailScreen}
-              options={{
-                headerShown: true,
-                title: 'Item',
-                headerBackTitle: 'Wardrobe',
-              }}
             />
             <Stack.Screen
               name="BodyScanIntro"
@@ -81,15 +76,7 @@ export function RootNavigator() {
               name="BodyDataConsent"
               component={BodyDataConsentScreen}
             />
-            <Stack.Screen
-              name="AddClothing"
-              component={AddClothingScreen}
-              options={{
-                headerShown: true,
-                title: 'Add clothing',
-                presentation: 'modal',
-              }}
-            />
+            <Stack.Screen name="AddClothing" component={AddClothingScreen} />
           </>
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />

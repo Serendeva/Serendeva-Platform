@@ -116,7 +116,9 @@ describe('wardrobe', () => {
 
       expect(await screen.findByText('No innerwear yet')).toBeOnTheScreen();
       await press('Add garment');
-      expect(await screen.findByText('Add to wardrobe')).toBeOnTheScreen();
+      expect(
+        await screen.findByText('Lay it flat on a plain surface'),
+      ).toBeOnTheScreen();
     });
 
     it('filters to favourites through the API, combined with the category', async () => {
@@ -293,6 +295,31 @@ describe('wardrobe', () => {
       ).toBeSelected();
     });
 
+    it('says what the API cannot tell yet, instead of inventing it', async () => {
+      await renderSignedInApp();
+
+      await fireEvent.press(await card('Blue Oxford Shirt, Tops, favourite'));
+      await screen.findByRole('header', { name: 'Blue Oxford Shirt' });
+
+      expect(screen.getByText('Season not set')).toBeOnTheScreen();
+      // Fabric and Added: no field for either yet.
+      expect(screen.getAllByText('Not recorded yet')).toHaveLength(2);
+    });
+
+    it('holds the item’s place while it loads, with a way back', async () => {
+      const backend = await renderSignedInApp();
+      const release = backend.hold('GET /wardrobe/garments/gar_blazer');
+
+      await fireEvent.press(await card('Navy Blazer, Outerwear'));
+
+      expect(await screen.findByLabelText('Loading item')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Back' })).toBeOnTheScreen();
+      release();
+      expect(
+        await screen.findByRole('header', { name: 'Navy Blazer' }),
+      ).toBeOnTheScreen();
+    });
+
     it('saves a favourite to the API and refreshes the wardrobe behind it', async () => {
       const backend = await renderSignedInApp();
       await fireEvent.press(await card('White Linen Shirt, Tops'));
@@ -327,7 +354,7 @@ describe('wardrobe', () => {
       await fireEvent.press(await card('Navy Blazer, Outerwear'));
       await screen.findByRole('header', { name: 'Navy Blazer' });
 
-      await press('Remove from wardrobe');
+      await press('Delete garment');
       expect(backend.requests('DELETE')).toEqual([]);
       await confirmAlert(alert);
 
@@ -347,7 +374,7 @@ describe('wardrobe', () => {
       await screen.findByRole('header', { name: 'Navy Blazer' });
       backend.fail('DELETE /wardrobe/garments/gar_blazer', 'network');
 
-      await press('Remove from wardrobe');
+      await press('Delete garment');
       await confirmAlert(alert);
 
       expect(
@@ -388,18 +415,20 @@ describe('wardrobe', () => {
       const backend = await renderSignedInApp();
       await card('Blue Oxford Shirt, Tops, favourite');
       await press('Add garment');
-      await screen.findByText('Add to wardrobe');
+      await screen.findByText('Lay it flat on a plain surface');
       return backend;
     }
 
-    it('needs a photo before it can upload', async () => {
+    it('offers only the photo actions until there is a photo, so nothing can upload without one', async () => {
       const backend = await openAddClothing();
 
-      await press('Add to wardrobe');
-
       expect(
-        screen.getByText('Add a photo of the item first.'),
+        screen.getByRole('button', { name: 'Take photo' }),
       ).toBeOnTheScreen();
+      expect(
+        screen.getByRole('button', { name: 'Choose from gallery' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Name (optional)')).toBeNull();
       expect(backend.requests('POST', '/wardrobe/garments')).toEqual([]);
     });
 
@@ -408,15 +437,21 @@ describe('wardrobe', () => {
       fakeManipulator(4032, 3024);
       const backend = await openAddClothing();
 
-      await press('Choose photo');
+      await press('Choose from gallery');
       expect(await screen.findByLabelText('Selected photo')).toBeOnTheScreen();
       await fireEvent.changeText(
         screen.getByLabelText('Name (optional)'),
         '  Grey Hoodie ',
       );
       await press('Tops');
-      await press('Add to wardrobe');
+      await press('Add garment');
 
+      // Stays on the screen: the upload is listed under "Adding now" and the form is ready for the next.
+      expect(
+        await screen.findByLabelText('Grey Hoodie, Removing the background…'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Selected photo')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
       expect(await card('Grey Hoodie, Tops, Analysing')).toBeOnTheScreen();
       expect(await screen.findByText('15 pieces')).toBeOnTheScreen();
       const upload = backend.requests('POST', '/wardrobe/garments')[0]
@@ -438,10 +473,14 @@ describe('wardrobe', () => {
       fakeManipulator(1200, 900);
       const backend = await openAddClothing();
 
-      await press('Choose photo');
+      await press('Choose from gallery');
       await screen.findByLabelText('Selected photo');
-      await press('Add to wardrobe');
+      await press('Add garment');
 
+      expect(
+        await screen.findByLabelText('Untitled item, Removing the background…'),
+      ).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
       // The seed already holds one untitled upload; this adds a second.
       expect(
         await screen.findAllByRole('button', {
@@ -459,7 +498,7 @@ describe('wardrobe', () => {
       pickerCancels();
       await openAddClothing();
 
-      await press('Choose photo');
+      await press('Choose from gallery');
 
       expect(screen.queryByLabelText('Selected photo')).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
@@ -483,7 +522,7 @@ describe('wardrobe', () => {
       pickerReturns(200, 150);
       const backend = await openAddClothing();
 
-      await press('Choose photo');
+      await press('Choose from gallery');
 
       expect(
         await screen.findByText(/That photo is too small/),
@@ -500,13 +539,13 @@ describe('wardrobe', () => {
         fail(429, 'JOB_QUEUE_LIMIT', 'quota'),
       );
 
-      await press('Choose photo');
+      await press('Choose from gallery');
       await screen.findByLabelText('Selected photo');
       await fireEvent.changeText(
         screen.getByLabelText('Name (optional)'),
         'Grey Hoodie',
       );
-      await press('Add to wardrobe');
+      await press('Add garment');
 
       expect(
         await screen.findByText(/A few photos are still being analysed/),
@@ -515,6 +554,82 @@ describe('wardrobe', () => {
         'Grey Hoodie',
       );
       expect(screen.getByLabelText('Selected photo')).toBeOnTheScreen();
+    });
+
+    /** Adds "Grey Hoodie" (a top) and returns the backend once its row is showing. */
+    async function addGreyHoodie() {
+      pickerReturns(1200, 900);
+      fakeManipulator(1200, 900);
+      const backend = await openAddClothing();
+      await press('Choose from gallery');
+      await screen.findByLabelText('Selected photo');
+      await fireEvent.changeText(
+        screen.getByLabelText('Name (optional)'),
+        'Grey Hoodie',
+      );
+      await press('Tops');
+      await press('Add garment');
+      await screen.findByLabelText('Grey Hoodie, Removing the background…');
+      return backend;
+    }
+
+    /** The backend moves the new garment on, and the app is told to look again. */
+    async function setStatus(
+      backend: Awaited<ReturnType<typeof addGreyHoodie>>,
+      status: 'READY' | 'FAILED',
+    ): Promise<void> {
+      backend.state.garments = backend.state.garments.map(g =>
+        g.name === 'Grey Hoodie' ? { ...g, status } : g,
+      );
+      await act(() =>
+        queryClient.invalidateQueries({ queryKey: queryKeys.wardrobe.all() }),
+      );
+    }
+
+    it('shows a finished upload as ready, and View opens it', async () => {
+      const backend = await addGreyHoodie();
+
+      await setStatus(backend, 'READY');
+
+      expect(
+        await screen.findByLabelText('Grey Hoodie, Your top is ready.'),
+      ).toBeOnTheScreen();
+      await press('View');
+      expect(
+        await screen.findByRole('header', { name: 'Grey Hoodie' }),
+      ).toBeOnTheScreen();
+    });
+
+    it('says plainly when a photo could not be processed, and View opens it', async () => {
+      const backend = await addGreyHoodie();
+
+      await setStatus(backend, 'FAILED');
+
+      expect(
+        await screen.findByLabelText(
+          'Grey Hoodie, We couldn’t process this photo. Try a clearer, well-lit one.',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'View' })).toBeOnTheScreen();
+    });
+
+    it('lists every upload from this visit, newest first', async () => {
+      await addGreyHoodie();
+      pickerReturns(1200, 900);
+      fakeManipulator(1200, 900);
+      await press('Choose from gallery');
+      await screen.findByLabelText('Selected photo');
+      await fireEvent.changeText(
+        screen.getByLabelText('Name (optional)'),
+        'Black Tee',
+      );
+      await press('Add garment');
+
+      const rows = await screen.findAllByTestId('job-status');
+      expect(rows.map(row => row.props.accessibilityLabel)).toEqual([
+        'Black Tee, Removing the background…',
+        'Grey Hoodie, Removing the background…',
+      ]);
     });
   });
 });

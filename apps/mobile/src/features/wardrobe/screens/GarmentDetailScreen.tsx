@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -9,13 +8,17 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import Heart from 'lucide-react-native/icons/heart';
 import { isApiError } from '../../../core/api/errors';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Badge,
   Button,
+  Card,
   EmptyState,
   Screen,
+  ScreenHeader,
+  Skeleton,
   colours,
   radii,
   spacing,
@@ -27,6 +30,7 @@ import {
   useGarment,
   useToggleFavorite,
 } from '../hooks/useWardrobe';
+import { GARMENT_PLACEHOLDERS } from '../placeholders';
 import type { Garment } from '../types';
 import { describeWardrobeError } from '../utils/errors';
 import {
@@ -39,6 +43,15 @@ import {
 } from '../utils/labels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'GarmentDetail'>;
+
+const HEART_SIZE = 24;
+const HEART_STROKE = 1.5;
+const SWATCH_SIZE = 20;
+/** The image frame's shape, the same 4:5 `GarmentImage` uses for `portrait`. */
+const IMAGE_ASPECT = 4 / 5;
+const NAME_SKELETON_HEIGHT = 32;
+const BADGE_SKELETON = { width: 72, height: 24 } as const;
+const FACTS_SKELETON_HEIGHT = 192;
 
 /** What the user should know about a garment that is not ready, in a sentence. */
 function statusNotice(garment: Garment): string | null {
@@ -68,6 +81,26 @@ function Fact({
   );
 }
 
+/** The detail screen's shape while the item loads: the same blocks, so nothing jumps when it arrives. */
+function DetailSkeleton() {
+  return (
+    <View
+      accessible
+      accessibilityLabel="Loading item"
+      accessibilityLiveRegion="polite"
+      style={styles.content}
+    >
+      <Skeleton aspectRatio={IMAGE_ASPECT} radius="lg" />
+      <Skeleton width="60%" height={NAME_SKELETON_HEIGHT} radius="sm" />
+      <View style={styles.badges}>
+        <Skeleton {...BADGE_SKELETON} radius="md" />
+        <Skeleton {...BADGE_SKELETON} radius="md" />
+      </View>
+      <Skeleton height={FACTS_SKELETON_HEIGHT} radius="lg" />
+    </View>
+  );
+}
+
 export function GarmentDetailScreen({ route, navigation }: Props) {
   const garment = useGarment(route.params.garmentId);
   const toggleFavorite = useToggleFavorite();
@@ -75,13 +108,9 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
 
   if (garment.isPending) {
     return (
-      <Screen edges={['bottom']}>
-        <View style={styles.centred}>
-          <ActivityIndicator
-            color={colours.primary}
-            accessibilityLabel="Loading item"
-          />
-        </View>
+      <Screen>
+        <ScreenHeader title="Garment" onBack={navigation.goBack} />
+        <DetailSkeleton />
       </Screen>
     );
   }
@@ -91,7 +120,8 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
   if (!garment.data) {
     const gone = isApiError(garment.error, 'GARMENT_NOT_FOUND');
     return (
-      <Screen edges={['bottom']}>
+      <Screen>
+        <ScreenHeader title="Garment" onBack={navigation.goBack} />
         <EmptyState
           title={gone ? 'This item is gone' : 'Couldn’t load this item'}
           message={
@@ -109,14 +139,14 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
   const item = garment.data;
   const notice = statusNotice(item);
 
-  const confirmRemove = () => {
+  const confirmDelete = () => {
     Alert.alert(
-      `Remove ${garmentName(item)}?`,
+      `Delete ${garmentName(item)}?`,
       'It will be deleted from your wardrobe, together with its photo.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Remove',
+          text: 'Delete',
           style: 'destructive',
           onPress: () =>
             deleteGarment.mutate(item.id, {
@@ -129,9 +159,10 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
   const statusLabel = STATUS_LABELS[item.status];
 
   return (
-    <Screen edges={['bottom']}>
+    <Screen>
+      <ScreenHeader title="Garment" onBack={navigation.goBack} />
       <ScrollView contentContainerStyle={styles.content}>
-        <GarmentImage garment={item} size="full" />
+        <GarmentImage garment={item} size="full" shape="portrait" />
 
         <View style={styles.heading}>
           <Text style={styles.name} accessibilityRole="header">
@@ -148,11 +179,12 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
             hitSlop={spacing.sm}
             style={styles.favourite}
           >
-            <Text
-              style={[styles.heart, item.isFavorite && styles.heartSelected]}
-            >
-              {item.isFavorite ? '♥' : '♡'}
-            </Text>
+            <Heart
+              color={colours.text}
+              fill={item.isFavorite ? colours.text : 'none'}
+              size={HEART_SIZE}
+              strokeWidth={HEART_STROKE}
+            />
           </Pressable>
         </View>
 
@@ -161,6 +193,7 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
           {item.style ? (
             <Badge label={STYLE_LABELS[item.style]} tone="neutral" />
           ) : null}
+          <Badge label={GARMENT_PLACEHOLDERS.season} tone="neutral" />
           {statusLabel ? (
             <Badge
               label={statusLabel}
@@ -176,7 +209,7 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
           </Text>
         ) : null}
 
-        <View style={styles.facts}>
+        <Card style={styles.facts}>
           <Fact label="Colour">
             {item.primaryColor ? (
               <>
@@ -194,18 +227,24 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
               <Text style={styles.factText}>Not detected yet</Text>
             )}
           </Fact>
+          <Fact label="Fabric">
+            <Text style={styles.factText}>{GARMENT_PLACEHOLDERS.fabric}</Text>
+          </Fact>
           <Fact label="Worn">
             <Text style={styles.factText}>{wearSummary(item.wearCount)}</Text>
           </Fact>
           <Fact label="Last worn">
             <Text style={styles.factText}>{formatDate(item.lastWornAt)}</Text>
           </Fact>
-        </View>
+          <Fact label="Added">
+            <Text style={styles.factText}>{GARMENT_PLACEHOLDERS.added}</Text>
+          </Fact>
+        </Card>
 
         <Button
-          title="Remove from wardrobe"
-          variant="secondary"
-          onPress={confirmRemove}
+          title="Delete garment"
+          variant="danger"
+          onPress={confirmDelete}
           loading={deleteGarment.isPending}
         />
       </ScrollView>
@@ -214,13 +253,9 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  centred: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   content: {
     padding: spacing.lg,
+    paddingTop: spacing.sm,
     gap: spacing.md,
   },
   heading: {
@@ -240,13 +275,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heart: {
-    fontSize: 28,
-    color: colours.textSecondary,
-  },
-  heartSelected: {
-    color: colours.primary,
-  },
   badges: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -261,11 +289,7 @@ const styles = StyleSheet.create({
     color: colours.error,
   },
   facts: {
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
   },
   fact: {
     flexDirection: 'row',
@@ -282,14 +306,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    flexShrink: 1,
   },
   factText: {
     ...typography.body,
     color: colours.text,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   swatch: {
-    width: 20,
-    height: 20,
+    width: SWATCH_SIZE,
+    height: SWATCH_SIZE,
     borderRadius: radii.full,
     borderWidth: 1,
     borderColor: colours.border,
