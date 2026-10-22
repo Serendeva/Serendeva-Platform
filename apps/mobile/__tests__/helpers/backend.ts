@@ -1,5 +1,7 @@
 import type {
   AvatarResponse,
+  CalendarEvent,
+  CalendarEventOutfit,
   OutfitResponse,
   UserProfileResponse,
 } from '@serendeva/types';
@@ -197,6 +199,93 @@ export function seedOutfits(): OutfitResponse[] {
   ];
 }
 
+/** A local time `days` days from now, as the ISO string the API sends. */
+function localTime(days: number, hour: number, minute = 0): string {
+  const now = new Date();
+  return new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() + days,
+    hour,
+    minute,
+  ).toISOString();
+}
+
+function calendarEvent(
+  fields: Pick<CalendarEvent, 'id' | 'title' | 'startAt'> &
+    Partial<CalendarEvent>,
+): CalendarEvent {
+  return {
+    description: null,
+    endAt: null,
+    isAllDay: false,
+    location: null,
+    latitude: null,
+    longitude: null,
+    isIndoor: null,
+    occasion: null,
+    dressCode: null,
+    timezone: null,
+    source: 'APP',
+    createdAt: '2026-10-20T08:00:00.000Z',
+    updatedAt: '2026-10-20T08:00:00.000Z',
+    ...fields,
+  };
+}
+
+/** What the person has coming up: a full day with a planned outfit, an evening with none, a Google all-day event. */
+function seedEvents(): CalendarEvent[] {
+  return [
+    calendarEvent({
+      id: 'evt_offsite',
+      title: 'Team offsite',
+      startAt: localTime(0, 9),
+      endAt: localTime(0, 17),
+      location: 'Colombo',
+      occasion: 'WORK',
+      dressCode: 'Smart casual',
+    }),
+    calendarEvent({
+      id: 'evt_dinner',
+      title: 'Dinner with Maya',
+      startAt: localTime(1, 19, 30),
+      occasion: 'CASUAL_OUTING',
+    }),
+    calendarEvent({
+      id: 'evt_wedding',
+      title: 'Nimali’s wedding',
+      startAt: localTime(3, 0),
+      endAt: localTime(4, 0),
+      isAllDay: true,
+      occasion: 'WEDDING',
+      source: 'GOOGLE',
+    }),
+  ];
+}
+
+function seedPlans(): Record<string, CalendarEventOutfit[]> {
+  const today = new Date(localTime(0, 12));
+  const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
+    .join('-');
+  return {
+    evt_offsite: [
+      {
+        scheduleId: 'sch_1',
+        date,
+        notes: null,
+        outfit: {
+          id: 'out_smart',
+          name: 'Smart casual',
+          occasion: 'WORK',
+          matchScore: 96,
+          previewUrl: null,
+        },
+      },
+    ],
+  };
+}
+
 export function fakeBackend(
   fetchMock: FetchMock,
   garments: Garment[] = seedGarments(),
@@ -213,12 +302,17 @@ export function fakeBackend(
       mode: 'ready' | 'generating' | 'empty';
       outfits: OutfitResponse[];
     };
+    /** `GET /calendar/events`, and the outfits planned for each event by id. */
+    events: CalendarEvent[];
+    plans: Record<string, CalendarEventOutfit[]>;
   } = {
     garments: [...garments],
     nextId: 1,
     avatar,
     bodyDataConsent: true,
     suggestions: { mode: 'ready', outfits: seedOutfits() },
+    events: seedEvents(),
+    plans: seedPlans(),
   };
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
@@ -338,6 +432,32 @@ export function fakeBackend(
         o.id === id ? saved : o,
       );
       return ok(saved);
+    }
+    if (method === 'GET' && path === '/calendar/events') {
+      return ok(state.events, {
+        pagination: {
+          page: 1,
+          pageSize: 100,
+          total: state.events.length,
+          totalPages: 1,
+        },
+      });
+    }
+    const plannedMatch = /^\/calendar\/events\/([^/]+)\/outfits$/.exec(path);
+    if (method === 'GET' && plannedMatch) {
+      const id = decodeURIComponent(plannedMatch[1] ?? '');
+      if (!state.events.some(event => event.id === id)) {
+        return fail(404, 'CALENDAR_EVENT_NOT_FOUND', 'No such event.');
+      }
+      const rows = state.plans[id] ?? [];
+      return ok(rows, {
+        pagination: {
+          page: 1,
+          pageSize: 100,
+          total: rows.length,
+          totalPages: 1,
+        },
+      });
     }
     if (method === 'GET' && path === '/wardrobe/stats') {
       const byCategory: Record<string, number> = {};

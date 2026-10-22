@@ -13,7 +13,7 @@ import { TabBar, type TabBarItem } from '../../design-system';
 import { WardrobeScreen } from '../../features/wardrobe/screens/WardrobeScreen';
 import { OutfitsScreen } from '../../features/outfits/presentation/screens/OutfitsScreen';
 import { TryOnScreen } from '../../features/try-on/presentation/screens/TryOnScreen';
-import { CalendarScreen } from '../../features/calendar/screens/CalendarScreen';
+import { CalendarScreen } from '../../features/calendar/presentation/screens/CalendarScreen';
 import { ProfileScreen } from '../../features/profile/screens/ProfileScreen';
 
 export type TabParamList = {
