@@ -224,9 +224,10 @@ export const api = {
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'PATCH', body })).data,
 
+  /** `body` is for the few deletes that must prove who is asking, e.g. closing an account. */
   delete: async <T = void>(
     path: string,
-    options?: RequestOptions,
+    options?: RequestOptions & { readonly body?: unknown },
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'DELETE' })).data,
 };

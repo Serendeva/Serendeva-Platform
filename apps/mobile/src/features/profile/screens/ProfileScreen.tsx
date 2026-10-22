@@ -184,6 +184,11 @@ export function ProfileScreen(): ReactElement {
           onPress={confirmSignOut}
           loading={logout.isPending}
         />
+        <Button
+          title="Delete account"
+          variant="danger"
+          onPress={() => navigation.navigate('DeleteAccount')}
+        />
         {version ? (
           <Text style={styles.version}>Séréndeva {version}</Text>
         ) : null}

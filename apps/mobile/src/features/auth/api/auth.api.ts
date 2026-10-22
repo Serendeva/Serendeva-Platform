@@ -1,4 +1,9 @@
-import type { AuthResponse, LoginInput, RegisterInput } from '@serendeva/types';
+import type {
+  AuthResponse,
+  DeleteAccountResponse,
+  LoginInput,
+  RegisterInput,
+} from '@serendeva/types';
 import { api } from '../../../core/api/client';
 
 export interface TokenPair {
@@ -25,4 +30,8 @@ export const authApi = {
 
   resendVerification: (): Promise<void> =>
     api.post<void>('/auth/resend-verification'),
+
+  /** Closes the account after 30 days; the password proves it is the account holder asking. */
+  deleteAccount: (password: string): Promise<DeleteAccountResponse> =>
+    api.delete<DeleteAccountResponse>('/users/me', { body: { password } }),
 };
