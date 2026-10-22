@@ -6,7 +6,7 @@ import { typography } from '../tokens/typography';
 
 interface ScreenHeaderProps {
   readonly title: string;
-  /** A short line under the title, e.g. "14 items". */
+  /** A short line under the title, e.g. "14 pieces". */
   readonly subtitle?: string;
   /** One control on the right, e.g. an "Add" button. */
   readonly action?: ReactNode;
@@ -45,7 +45,7 @@ const styles = StyleSheet.create({
     color: colours.text,
   },
   subtitle: {
-    ...typography.caption,
+    ...typography.bodySmall,
     color: colours.textSecondary,
   },
 });

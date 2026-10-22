@@ -1,6 +1,7 @@
-import { StyleSheet, View } from 'react-native';
-import { colours, radii, spacing } from '../../../design-system';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Card, colours, radii, spacing } from '../../../design-system';
 import type { WardrobeLayout } from '../types';
+import { GRID_GAP, SIDE_PADDING, gridTileWidth } from '../utils/layout';
 
 interface WardrobeSkeletonProps {
   readonly layout: WardrobeLayout;
@@ -8,29 +9,37 @@ interface WardrobeSkeletonProps {
 
 const PLACEHOLDERS = [0, 1, 2, 3, 4, 5];
 
-/** Grey stand-ins in the shape of the content, shown while the wardrobe is first loading. */
+/** Stand-ins in the shape of the cards, shown while the wardrobe is first loading. */
 export function WardrobeSkeleton({ layout }: WardrobeSkeletonProps) {
+  const { width } = useWindowDimensions();
+  const isGrid = layout === 'grid';
+
   return (
     <View
-      style={layout === 'grid' ? styles.grid : styles.list}
+      style={isGrid ? styles.grid : styles.list}
       accessibilityLabel="Loading your wardrobe"
       accessibilityRole="progressbar"
     >
       {PLACEHOLDERS.map(index =>
-        layout === 'grid' ? (
-          <View key={index} style={styles.tile}>
+        isGrid ? (
+          <Card
+            key={index}
+            style={[styles.tile, { width: gridTileWidth(width) }]}
+          >
             <View style={styles.tileImage} />
-            <View style={[styles.line, styles.lineWide]} />
-            <View style={[styles.line, styles.lineNarrow]} />
-          </View>
+            <View style={styles.tileText}>
+              <View style={[styles.line, styles.lineWide]} />
+              <View style={[styles.line, styles.lineNarrow]} />
+            </View>
+          </Card>
         ) : (
-          <View key={index} style={styles.row}>
+          <Card key={index} style={styles.row}>
             <View style={styles.rowImage} />
             <View style={styles.rowText}>
               <View style={[styles.line, styles.lineWide]} />
               <View style={[styles.line, styles.lineNarrow]} />
             </View>
-          </View>
+          </Card>
         ),
       )}
     </View>
@@ -41,34 +50,39 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
+    paddingHorizontal: SIDE_PADDING,
+    gap: GRID_GAP,
   },
   list: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.md,
+    paddingHorizontal: SIDE_PADDING,
+    gap: GRID_GAP,
   },
   tile: {
-    // Two per row, allowing for the gap between them.
-    width: '47%',
+    padding: spacing.sm,
     gap: spacing.sm,
   },
   tileImage: {
     width: '100%',
-    aspectRatio: 1,
+    aspectRatio: 4 / 5,
     borderRadius: radii.md,
-    backgroundColor: colours.surface,
+    backgroundColor: colours.surfaceMuted,
+  },
+  tileText: {
+    gap: spacing.sm,
+    paddingHorizontal: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    padding: spacing.sm,
     gap: spacing.md,
   },
   rowImage: {
     width: 72,
-    height: 72,
+    aspectRatio: 4 / 5,
     borderRadius: radii.md,
-    backgroundColor: colours.surface,
+    backgroundColor: colours.surfaceMuted,
   },
   rowText: {
     flex: 1,
@@ -77,7 +91,7 @@ const styles = StyleSheet.create({
   line: {
     height: 12,
     borderRadius: radii.sm,
-    backgroundColor: colours.surface,
+    backgroundColor: colours.surfaceMuted,
   },
   lineWide: {
     width: '80%',

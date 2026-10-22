@@ -67,7 +67,7 @@ describe('tabs', () => {
       await openTab('Profile');
 
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
-      // The seed wardrobe: 14 items across 7 categories (one still uncategorised).
+      // The seed wardrobe: 14 pieces across 7 categories (one still uncategorised).
       expect(await screen.findByLabelText('Items: 14')).toBeOnTheScreen();
       expect(screen.getByLabelText('Categories: 7')).toBeOnTheScreen();
       expect(await screen.findByLabelText('Avatar: None')).toBeOnTheScreen();

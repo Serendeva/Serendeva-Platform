@@ -1,5 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colours, spacing, typography } from '../../../design-system';
+// Per-icon import: the package root would bundle every icon, not just this one.
+import Heart from 'lucide-react-native/icons/heart';
+import {
+  Badge,
+  Card,
+  colours,
+  fonts,
+  radii,
+  spacing,
+  typography,
+} from '../../../design-system';
 import type { Garment } from '../types';
 import {
   categoryLabel,
@@ -15,6 +25,9 @@ interface ClothingCardProps {
   /** `grid`: picture above the text, for two-up tiles. `list`: picture beside it, one per row. */
   readonly layout?: 'grid' | 'list';
 }
+
+const HEART_SIZE = 18;
+const HEART_STROKE = 1.5;
 
 /** Everything a screen reader needs about the garment in one phrase, since the card is one button. */
 function describe(garment: Garment): string {
@@ -34,52 +47,74 @@ export function ClothingCard({
   layout = 'grid',
 }: ClothingCardProps) {
   const isList = layout === 'list';
+  const status = STATUS_LABELS[garment.status];
+  // Anything not ready is flagged: failed in the error tone, the rest as work in progress.
+  const statusBadge = status ? (
+    <Badge
+      label={status}
+      tone={garment.status === 'FAILED' ? 'error' : 'neutral'}
+    />
+  ) : null;
 
   return (
     <Pressable
       onPress={() => onPress(garment)}
       accessibilityRole="button"
       accessibilityLabel={describe(garment)}
-      style={({ pressed }) => [
-        isList ? styles.row : styles.tile,
-        pressed && styles.pressed,
-      ]}
+      style={({ pressed }) => pressed && styles.pressed}
     >
-      <View style={isList ? styles.rowImage : undefined}>
-        <GarmentImage garment={garment} />
-        {garment.isFavorite ? (
-          <Text style={[styles.heart, isList && styles.heartSmall]}>♥</Text>
-        ) : null}
-      </View>
+      <Card style={isList ? styles.row : styles.tile}>
+        <View style={isList ? styles.rowImage : undefined}>
+          <GarmentImage garment={garment} shape="portrait" />
+          {isList || !statusBadge ? null : (
+            <View style={styles.status}>{statusBadge}</View>
+          )}
+          {garment.isFavorite ? (
+            <View style={styles.heart}>
+              <Heart
+                color={colours.text}
+                size={HEART_SIZE}
+                strokeWidth={HEART_STROKE}
+              />
+            </View>
+          ) : null}
+        </View>
 
-      <View style={isList ? styles.rowText : styles.tileText}>
-        <Text style={styles.name} numberOfLines={1}>
-          {garmentName(garment)}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {categoryLabel(garment.category)}
-        </Text>
-        {isList ? (
-          <Text style={styles.meta} numberOfLines={1}>
-            {STATUS_LABELS[garment.status] ?? wearSummary(garment.wearCount)}
+        <View style={isList ? styles.rowText : styles.tileText}>
+          <Text style={styles.name} numberOfLines={1}>
+            {garmentName(garment)}
           </Text>
-        ) : null}
-      </View>
+          <Text style={styles.meta} numberOfLines={1}>
+            {categoryLabel(garment.category)}
+          </Text>
+          {isList
+            ? // Rows have no room over the picture, so the status sits with the text.
+              (statusBadge ?? (
+                <Text style={styles.meta} numberOfLines={1}>
+                  {wearSummary(garment.wearCount)}
+                </Text>
+              ))
+            : null}
+        </View>
+      </Card>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   tile: {
-    flex: 1,
+    padding: spacing.sm,
+    gap: spacing.sm,
   },
   tileText: {
-    paddingTop: spacing.sm,
     gap: 2,
+    paddingHorizontal: spacing.xs,
+    paddingBottom: spacing.xs,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    padding: spacing.sm,
     gap: spacing.md,
   },
   rowImage: {
@@ -94,23 +129,25 @@ const styles = StyleSheet.create({
   },
   name: {
     ...typography.body,
-    fontWeight: '600',
+    fontFamily: fonts.semiBold,
     color: colours.text,
   },
   meta: {
-    ...typography.caption,
+    ...typography.bodySmall,
     color: colours.textSecondary,
+  },
+  status: {
+    position: 'absolute',
+    top: spacing.sm,
+    left: spacing.sm,
   },
   heart: {
     position: 'absolute',
     top: spacing.sm,
     right: spacing.sm,
-    fontSize: 18,
-    color: colours.primary,
-  },
-  heartSmall: {
-    top: spacing.xs,
-    right: spacing.xs,
-    fontSize: 14,
+    padding: spacing.xs,
+    borderRadius: radii.full,
+    // The picture can be any colour, so the heart gets its own ground.
+    backgroundColor: colours.surface,
   },
 });

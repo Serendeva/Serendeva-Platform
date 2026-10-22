@@ -54,10 +54,10 @@ describe('wardrobe', () => {
   });
 
   describe('browsing', () => {
-    it('shows the wardrobe with its item count and a count on every category tab', async () => {
+    it('shows the wardrobe with its piece count and a count on every category tab', async () => {
       await renderSignedInApp();
 
-      expect(await screen.findByText('14 items')).toBeOnTheScreen();
+      expect(await screen.findByText('14 pieces')).toBeOnTheScreen();
       expect(
         await card('Blue Oxford Shirt, Tops, favourite'),
       ).toBeOnTheScreen();
@@ -76,6 +76,25 @@ describe('wardrobe', () => {
       ).toBeOnTheScreen();
       expect(screen.getByText('Analysing photo…')).toBeOnTheScreen();
       expect(await card('Striped Polo, Tops, Failed')).toBeOnTheScreen();
+      // Each flagged card carries its status as a badge beside the picture's own message.
+      expect(screen.getByText('Analysing')).toBeOnTheScreen();
+      expect(screen.getByText('Failed')).toBeOnTheScreen();
+    });
+
+    it('keeps one Add garment button within reach while browsing', async () => {
+      await renderSignedInApp();
+      await card('Blue Oxford Shirt, Tops, favourite');
+
+      expect(
+        screen.getAllByRole('button', { name: 'Add garment' }),
+      ).toHaveLength(1);
+      // It stays when a filter leaves nothing to show but favourites.
+      await press('Favourites');
+      await selectTab('Outerwear, 2');
+      await screen.findByText('No favourites here yet');
+      expect(
+        screen.getByRole('button', { name: 'Add garment' }),
+      ).toBeOnTheScreen();
     });
 
     it('asks the API for one category from its tab', async () => {
@@ -96,7 +115,7 @@ describe('wardrobe', () => {
       await selectTab('Innerwear, 0');
 
       expect(await screen.findByText('No innerwear yet')).toBeOnTheScreen();
-      await press('Add clothing');
+      await press('Add garment');
       expect(await screen.findByText('Add to wardrobe')).toBeOnTheScreen();
     });
 
@@ -104,7 +123,7 @@ describe('wardrobe', () => {
       const backend = await renderSignedInApp();
       await card('Black Crew Tee, Tops');
 
-      await press('♥ Favourites');
+      await press('Favourites');
 
       expect(
         await card('Emerald Wrap Dress, Dresses, favourite'),
@@ -223,13 +242,25 @@ describe('wardrobe', () => {
       ).toBeOnTheScreen();
     });
 
+    it('says "1 piece" for a wardrobe of one', async () => {
+      const [first] = seedGarments().slice(1);
+      if (!first) throw new Error('seed is empty');
+      await renderSignedInApp({ garments: [first] });
+
+      expect(await screen.findByText('1 piece')).toBeOnTheScreen();
+    });
+
     it('invites a first item when the wardrobe is empty', async () => {
       await renderSignedInApp({ garments: [] });
 
       expect(
         await screen.findByText('Your wardrobe is empty'),
       ).toBeOnTheScreen();
-      expect(await screen.findByText('0 items')).toBeOnTheScreen();
+      expect(await screen.findByText('0 pieces')).toBeOnTheScreen();
+      // The empty state's own action is the only one; a footer button would be a second.
+      expect(
+        screen.getAllByRole('button', { name: 'Add garment' }),
+      ).toHaveLength(1);
     });
   });
 
@@ -288,7 +319,7 @@ describe('wardrobe', () => {
       expect(backend.requests('DELETE')).toEqual([]);
       await confirmAlert(alert);
 
-      expect(await screen.findByText('13 items')).toBeOnTheScreen();
+      expect(await screen.findByText('13 pieces')).toBeOnTheScreen();
       expect(
         backend.requests('DELETE', '/wardrobe/garments/gar_blazer'),
       ).toHaveLength(1);
@@ -344,7 +375,7 @@ describe('wardrobe', () => {
     async function openAddClothing() {
       const backend = await renderSignedInApp();
       await card('Blue Oxford Shirt, Tops, favourite');
-      await press('Add');
+      await press('Add garment');
       await screen.findByText('Add to wardrobe');
       return backend;
     }
@@ -375,7 +406,7 @@ describe('wardrobe', () => {
       await press('Add to wardrobe');
 
       expect(await card('Grey Hoodie, Tops, Analysing')).toBeOnTheScreen();
-      expect(await screen.findByText('15 items')).toBeOnTheScreen();
+      expect(await screen.findByText('15 pieces')).toBeOnTheScreen();
       const upload = backend.requests('POST', '/wardrobe/garments')[0]
         ?.body as {
         parts: [string, unknown][];
