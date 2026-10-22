@@ -59,5 +59,5 @@ These depend on backend work that has not landed:
 
 - **Try-on rendering:** the avatar cannot be shown wearing a look until `POST /avatar/try-on` is defined.
 - **Push notifications:** there is no endpoint to register a device's push token. In-app notifications work over the WebSocket.
-- **Outfit suggestions** need the outfit module.
+- **Outfits tab:** shows today's AI suggestions (`GET /outfits/suggestions/daily`) once the `serendeva-ai` worker produces them; until that worker exists the tab shows "Choosing from your wardrobe" and stops polling after three minutes. Event and weather suggestions need the API's next outfit PR.
 - **Calendar:** the tab is a placeholder until the calendar API is merged.

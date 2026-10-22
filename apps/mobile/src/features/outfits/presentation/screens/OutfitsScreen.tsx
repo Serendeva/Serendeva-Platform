@@ -1,28 +1,202 @@
-import { View } from 'react-native';
+import { useMemo, useState, type ReactElement } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import type { TabParamList } from '../../../../core/navigation/TabNavigator';
-import { EmptyState, Screen, ScreenHeader } from '../../../../design-system';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
+import {
+  Chip,
+  EmptyState,
+  JobStatus,
+  Screen,
+  ScreenHeader,
+  colours,
+  spacing,
+  typography,
+} from '../../../../design-system';
+import { OutfitCard, OutfitCardSkeleton } from '../components/OutfitCard';
+import { useDailyOutfits, useSaveOutfit } from '../hooks/useOutfits';
+import { describeOutfitError, isDailyLimit } from '../utils/errors';
+import { occasionLabel } from '../utils/labels';
 
-/**
- * Outfit suggestions need the outfit module (recommendations for the day, the weather and
- * events), which the API does not have yet. Until then the tab says so, and points to the
- * one place a look can already be put together.
- */
-export function OutfitsScreen() {
-  const navigation = useNavigation<BottomTabNavigationProp<TabParamList>>();
+const SKELETON_CARDS = 2;
+
+export function OutfitsScreen(): ReactElement {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const daily = useDailyOutfits();
+  const save = useSaveOutfit();
+  // null = every occasion.
+  const [occasion, setOccasion] = useState<string | null>(null);
+  const [isPulling, setIsPulling] = useState(false);
+
+  const data = daily.data;
+  const outfits = useMemo(
+    () => (data?.status === 'ready' ? data.outfits : []),
+    [data],
+  );
+  // The chips come from what is there, so none of them can lead to an empty list.
+  const occasions = useMemo(
+    () => [
+      ...new Set(
+        outfits.flatMap(outfit => (outfit.occasion ? [outfit.occasion] : [])),
+      ),
+    ],
+    [outfits],
+  );
+  const visible = occasion
+    ? outfits.filter(outfit => outfit.occasion === occasion)
+    : outfits;
+
+  const handleRefresh = async () => {
+    setIsPulling(true);
+    await daily.refetch();
+    setIsPulling(false);
+  };
+
+  const renderBody = () => {
+    if (daily.isPending) {
+      return (
+        <View
+          accessible
+          accessibilityLabel="Loading outfits"
+          accessibilityLiveRegion="polite"
+          style={styles.skeletons}
+        >
+          {Array.from({ length: SKELETON_CARDS }, (_, index) => (
+            <OutfitCardSkeleton key={index} />
+          ))}
+        </View>
+      );
+    }
+
+    // Only when there is nothing to show: a failed refresh keeps the suggestions already loaded.
+    if (!data) {
+      return (
+        <EmptyState
+          title="Couldn’t load your outfits"
+          message={describeOutfitError(daily.error)}
+          actionLabel={isDailyLimit(daily.error) ? undefined : 'Try again'}
+          onAction={
+            isDailyLimit(daily.error) ? undefined : () => void handleRefresh()
+          }
+        />
+      );
+    }
+
+    if (data.status === 'generating') {
+      return (
+        <View style={styles.generating}>
+          <JobStatus
+            state="processing"
+            title="Today’s looks"
+            message="Choosing from your wardrobe. This can take a minute."
+            action={{
+              label: 'Check again',
+              onPress: () => void handleRefresh(),
+            }}
+          />
+        </View>
+      );
+    }
+
+    if (outfits.length === 0) {
+      return (
+        <EmptyState
+          title="No suggestions yet"
+          message="Add a few more pieces to your wardrobe and we’ll suggest outfits for you."
+          actionLabel="Add garment"
+          onAction={() => navigation.navigate('AddClothing')}
+        />
+      );
+    }
+
+    return (
+      <FlatList
+        testID="outfits-list"
+        data={visible}
+        keyExtractor={outfit => outfit.id}
+        contentContainerStyle={styles.list}
+        ListHeaderComponent={
+          <View style={styles.listHeader}>
+            {occasions.length > 1 ? (
+              <View style={styles.chips}>
+                <Chip
+                  label="All"
+                  selected={occasion === null}
+                  onPress={() => setOccasion(null)}
+                />
+                {occasions.map(option => (
+                  <Chip
+                    key={option}
+                    label={occasionLabel(option)}
+                    selected={occasion === option}
+                    onPress={() => setOccasion(option)}
+                  />
+                ))}
+              </View>
+            ) : null}
+            {save.isError ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {describeOutfitError(save.error)}
+              </Text>
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <OutfitCard
+            outfit={item}
+            isSaving={save.isPending && save.variables === item.id}
+            onSave={outfitId => {
+              if (!save.isPending) save.mutate(outfitId);
+            }}
+          />
+        )}
+        refreshControl={
+          <RefreshControl
+            refreshing={isPulling}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colours.text}
+          />
+        }
+      />
+    );
+  };
 
   return (
     <Screen edges={['top']}>
-      <ScreenHeader title="Outfits" />
-      <View style={{ flex: 1 }}>
-        <EmptyState
-          title="Outfit ideas are on the way"
-          message="Soon Séréndeva will suggest outfits from your wardrobe for the day, the weather and your plans. Meanwhile, you can put a look together yourself."
-          actionLabel="Build a look"
-          onAction={() => navigation.navigate('TryOn')}
-        />
-      </View>
+      <ScreenHeader title="Outfits" subtitle="Suggested for today" />
+      <View style={styles.body}>{renderBody()}</View>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  body: {
+    flex: 1,
+  },
+  skeletons: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  generating: {
+    padding: spacing.lg,
+  },
+  list: {
+    padding: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.md,
+  },
+  listHeader: {
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  error: {
+    ...typography.caption,
+    color: colours.error,
+  },
+});

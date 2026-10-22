@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -53,10 +53,10 @@ const CAMERA_ICON_SIZE = 24;
 const CAMERA_ICON_STROKE = 1.5;
 const ICON_DISC = 56;
 
-export function AddClothingScreen({ navigation }: Props) {
+export function AddClothingScreen({ navigation }: Props): ReactElement {
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [photoProblem, setPhotoProblem] = useState<unknown>(null);
-  const [preparing, setPreparing] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string>();
   // null = leave it to be detected from the photo.
@@ -66,20 +66,20 @@ export function AddClothingScreen({ navigation }: Props) {
   const [added, setAdded] = useState<readonly string[]>([]);
   const addGarment = useAddGarment();
 
-  const choosePhoto = async (source: PhotoSource) => {
+  const handleChoosePhoto = async (source: PhotoSource) => {
     setPhotoProblem(null);
-    setPreparing(true);
+    setIsPreparing(true);
     try {
       const picked = await pickPhoto(source);
       if (picked) setPhoto(picked); // null = cancelled: keep whatever was there
     } catch (err) {
       setPhotoProblem(err);
     } finally {
-      setPreparing(false);
+      setIsPreparing(false);
     }
   };
 
-  const submit = () => {
+  const handleSubmit = () => {
     if (addGarment.isPending || !photo) return;
     // The same rules the API applies to these fields.
     const trimmed = name.trim();
@@ -121,7 +121,7 @@ export function AddClothingScreen({ navigation }: Props) {
     photoProblem.reason === 'permission_denied';
   const photoMessage =
     photoProblem === null ? null : describeWardrobeError(photoProblem);
-  const busy = preparing || addGarment.isPending;
+  const isBusy = isPreparing || addGarment.isPending;
 
   return (
     <Screen>
@@ -185,16 +185,16 @@ export function AddClothingScreen({ navigation }: Props) {
                 <Button
                   title="Retake"
                   variant="secondary"
-                  onPress={() => void choosePhoto('camera')}
-                  disabled={busy}
+                  onPress={() => void handleChoosePhoto('camera')}
+                  disabled={isBusy}
                 />
               </View>
               <View style={styles.flex}>
                 <Button
                   title="Choose another"
                   variant="secondary"
-                  onPress={() => void choosePhoto('library')}
-                  disabled={busy}
+                  onPress={() => void handleChoosePhoto('library')}
+                  disabled={isBusy}
                 />
               </View>
             </View>
@@ -202,14 +202,14 @@ export function AddClothingScreen({ navigation }: Props) {
             <View style={styles.stack}>
               <Button
                 title="Take photo"
-                onPress={() => void choosePhoto('camera')}
-                loading={preparing}
+                onPress={() => void handleChoosePhoto('camera')}
+                loading={isPreparing}
               />
               <Button
                 title="Choose from gallery"
                 variant="secondary"
-                onPress={() => void choosePhoto('library')}
-                disabled={preparing}
+                onPress={() => void handleChoosePhoto('library')}
+                disabled={isPreparing}
               />
             </View>
           )}
@@ -272,7 +272,7 @@ export function AddClothingScreen({ navigation }: Props) {
 
               <Button
                 title="Add garment"
-                onPress={submit}
+                onPress={handleSubmit}
                 loading={addGarment.isPending}
               />
             </>

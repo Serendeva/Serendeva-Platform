@@ -32,20 +32,12 @@ describe('tabs', () => {
   });
 
   describe('Outfits', () => {
-    it('says suggestions are coming, and sends the person to build a look meanwhile', async () => {
+    it('shows today’s suggestions under its title', async () => {
       await renderSignedInApp();
       await openTab('Outfits');
 
-      expect(
-        await screen.findByText('Outfit ideas are on the way'),
-      ).toBeOnTheScreen();
-      await fireEvent.press(
-        screen.getByRole('button', { name: 'Build a look' }),
-      );
-
-      expect(
-        await screen.findByRole('header', { name: 'Try on' }),
-      ).toBeOnTheScreen();
+      expect(await screen.findByText('Suggested for today')).toBeOnTheScreen();
+      expect(await screen.findByText('Smart casual')).toBeOnTheScreen();
     });
   });
 

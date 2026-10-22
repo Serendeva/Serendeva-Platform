@@ -56,6 +56,10 @@ export function useRealtimeSync(): void {
         });
       } else if (jobType === JOB_TYPES.AVATAR_GENERATE) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+      } else if (jobType === JOB_TYPES.OUTFIT_RECOMMEND) {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.outfits.all(),
+        });
       }
     };
 
@@ -79,6 +83,12 @@ export function useRealtimeSync(): void {
         onJobEnded(event, 'completed'),
       ),
       realtime.on(WS_EVENTS.JOB_FAILED, event => onJobEnded(event, 'failed')),
+      // The suggestions are ready: the Outfits tab shows them without being asked again.
+      realtime.on(WS_EVENTS.OUTFIT_SUGGESTED, () => {
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.outfits.all(),
+        });
+      }),
       realtime.on(WS_EVENTS.NOTIFICATION, event =>
         notify({ ...event, tone: 'info' }),
       ),
@@ -90,6 +100,9 @@ export function useRealtimeSync(): void {
           queryKey: queryKeys.wardrobe.all(),
         });
         void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+        void queryClient.invalidateQueries({
+          queryKey: queryKeys.outfits.all(),
+        });
       }),
     ];
     return () => {

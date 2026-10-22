@@ -63,6 +63,11 @@ export interface WearEntryResponse {
 export const dailySuggestionsQuerySchema = z.object({ refresh: booleanish.optional() }).strict();
 export type DailySuggestionsQuery = z.infer<typeof dailySuggestionsQuerySchema>;
 
+/** `GET /outfits/suggestions/daily` answers 202 with this while the AI worker is still choosing. */
+export interface DailySuggestionsQueuedResponse {
+  readonly jobId: string;
+}
+
 export interface OutfitItemGarmentView {
   readonly id: string;
   readonly name: string | null;
