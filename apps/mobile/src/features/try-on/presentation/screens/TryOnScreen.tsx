@@ -1,46 +1,59 @@
+import type { ReactElement } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
-  ActivityIndicator,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+  useNavigation,
+  type CompositeNavigationProp,
+} from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
+import type { TabParamList } from '../../../../core/navigation/TabNavigator';
 import {
   Button,
   EmptyState,
+  MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
+  Skeleton,
   colours,
-  radii,
   spacing,
   typography,
 } from '../../../../design-system';
 import {
-  AvatarGenerating,
-  AvatarViewer,
+  AvatarStage,
   describeAvatarError,
-  isGenerating,
   useAvatar,
 } from '../../../body-scan';
+import { useTodaysOutfit } from '../../../outfits';
 import { categoryLabel, garmentName, useGarments } from '../../../wardrobe';
+import { TRY_ON_PLACEHOLDERS } from '../../placeholders';
 import { LookPicker } from '../components/LookPicker';
+import { TodaysOutfitCard } from '../components/TodaysOutfitCard';
 import { useLook } from '../hooks/useLook';
 
+type TryOnNavigation = CompositeNavigationProp<
+  BottomTabNavigationProp<TabParamList, 'TryOn'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
+
+const REFRESH_ICON_SIZE = 24;
+const REFRESH_ICON_STROKE = 1.5;
+const STAGE_ASPECT = 3 / 4;
+
 /**
- * Try on: the avatar in 3D with a look built from the wardrobe beside it.
+ * The Avatar tab: today's outfit and the avatar it would go on (DESIGN_SYSTEM.md §7.2, §13.2),
+ * with a way to build a look from the wardrobe.
  *
  * Dressing the avatar in the chosen garments needs the API's try-on render
- * (`POST /avatar/try-on`), whose contract has not been defined yet. Until it lands the
- * screen says so plainly rather than faking a fit.
+ * (`POST /avatar/try-on`), whose contract has not been defined yet. Until it lands the screen
+ * says so plainly rather than faking a fit.
  */
-export function TryOnScreen() {
-  const navigation =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+export function TryOnScreen(): ReactElement {
+  const navigation = useNavigation<TryOnNavigation>();
   const avatar = useAvatar();
   const garments = useGarments();
+  const { today, refresh, isRefreshing } = useTodaysOutfit();
   const { look, selectedIds, toggle, clear } = useLook();
 
   const readyGarments =
@@ -50,85 +63,103 @@ export function TryOnScreen() {
 
   const header = (
     <ScreenHeader
-      title="Try on"
+      title="Today’s outfit"
+      subtitle={TRY_ON_PLACEHOLDERS.weather}
       action={
-        avatar.data ? (
-          <Button
-            title="Your avatar"
-            variant="secondary"
-            size="sm"
-            onPress={() => navigation.navigate('BodyScanResult')}
+        <Pressable
+          onPress={refresh}
+          disabled={isRefreshing}
+          accessibilityRole="button"
+          accessibilityLabel="Refresh today’s outfit"
+          accessibilityState={{ busy: isRefreshing, disabled: isRefreshing }}
+          style={[styles.refresh, isRefreshing && styles.refreshing]}
+        >
+          <RefreshCw
+            color={colours.text}
+            size={REFRESH_ICON_SIZE}
+            strokeWidth={REFRESH_ICON_STROKE}
           />
-        ) : undefined
+        </Pressable>
       }
     />
   );
 
-  const renderAvatar = () => {
-    if (avatar.isPending) {
-      return (
-        <View style={styles.centred}>
-          <ActivityIndicator
-            color={colours.primary}
-            accessibilityLabel="Loading your avatar"
-          />
+  if (avatar.isPending) {
+    return (
+      <Screen edges={['top']}>
+        {header}
+        <View
+          accessible
+          accessibilityLabel="Loading your avatar"
+          accessibilityLiveRegion="polite"
+          style={styles.padded}
+        >
+          <Skeleton aspectRatio={STAGE_ASPECT} radius="lg" />
         </View>
-      );
-    }
-    if (avatar.data === undefined) {
-      return (
+      </Screen>
+    );
+  }
+
+  // A failed background check keeps the last answer on screen; only an empty start errors out.
+  if (avatar.data === undefined) {
+    return (
+      <Screen edges={['top']}>
+        {header}
         <EmptyState
           title="Couldn’t load your avatar"
           message={describeAvatarError(avatar.error)}
           actionLabel="Try again"
           onAction={() => void avatar.refetch()}
         />
-      );
-    }
-    if (avatar.data === null) {
-      return (
+      </Screen>
+    );
+  }
+  if (avatar.data === null) {
+    return (
+      <Screen edges={['top']}>
+        {header}
         <EmptyState
           title="Create your avatar"
           message="Try clothes on a 3D avatar with your proportions. It takes one photo."
           actionLabel="Create your avatar"
           onAction={() => navigation.navigate('BodyScanIntro')}
         />
-      );
-    }
-    if (avatar.data.status === 'FAILED') {
-      return (
+      </Screen>
+    );
+  }
+  if (avatar.data.status === 'FAILED') {
+    return (
+      <Screen edges={['top']}>
+        {header}
         <EmptyState
           title="We couldn’t make your avatar"
           message="Try again with your whole body in frame, in good light."
           actionLabel="Take new photos"
           onAction={() => navigation.navigate('BodyScanIntro')}
         />
-      );
-    }
-    return null;
-  };
-
-  const blocked = renderAvatar();
-  if (blocked) {
-    return (
-      <Screen edges={['top']}>
-        {header}
-        <View style={styles.flex}>{blocked}</View>
       </Screen>
     );
   }
 
-  const current = avatar.data;
   return (
     <Screen edges={['top']}>
       {header}
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={[styles.padded, styles.stack]}>
+          <AvatarStage avatar={avatar.data} />
+          <Button
+            title="Your avatar"
+            variant="secondary"
+            onPress={() => navigation.navigate('BodyScanResult')}
+          />
+        </View>
+
         <View style={styles.padded}>
-          {current && isGenerating(current) ? (
-            <AvatarGenerating />
-          ) : current ? (
-            <AvatarViewer avatar={current} />
-          ) : null}
+          <TodaysOutfitCard
+            today={today}
+            onRetry={refresh}
+            onOpenWardrobe={() => navigation.navigate('Wardrobe')}
+          />
         </View>
 
         <View style={styles.section}>
@@ -159,7 +190,7 @@ export function TryOnScreen() {
         </View>
 
         {look.length > 0 ? (
-          <View style={[styles.padded, styles.lookCard]}>
+          <View style={[styles.padded, styles.stack]}>
             <Text style={styles.sectionTitle}>Your look</Text>
             {look.map(garment => (
               <Text key={garment.id} style={styles.lookItem}>
@@ -178,20 +209,24 @@ export function TryOnScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  centred: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   content: {
     gap: spacing.lg,
     paddingBottom: spacing.xl,
   },
   padded: {
     paddingHorizontal: spacing.lg,
+  },
+  stack: {
+    gap: spacing.md,
+  },
+  refresh: {
+    minWidth: MIN_TOUCH_TARGET,
+    minHeight: MIN_TOUCH_TARGET,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refreshing: {
+    opacity: 0.5,
   },
   section: {
     gap: spacing.sm,
@@ -202,22 +237,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   sectionTitle: {
-    ...typography.body,
-    fontWeight: '600',
+    ...typography.heading,
     color: colours.text,
   },
   muted: {
     ...typography.body,
     color: colours.textSecondary,
-  },
-  lookCard: {
-    gap: spacing.xs,
-    marginHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
   },
   lookItem: {
     ...typography.body,

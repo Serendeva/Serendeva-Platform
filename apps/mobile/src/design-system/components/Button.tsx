@@ -16,9 +16,10 @@ interface ButtonProps {
   readonly onPress: () => void;
   /**
    * `primary` is the one black action; `secondary` is outlined; `ghost` is text only (a quiet
-   * "Not now"); `danger` is a ghost in the error colour for destructive actions.
+   * "Not now"); `danger` is a ghost in the error colour for destructive actions; `accent` is the
+   * champagne-filled "Try on", the one allowed accent fill (DESIGN_SYSTEM.md §7.2).
    */
-  readonly variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  readonly variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'accent';
   readonly disabled?: boolean;
   /** Shows a spinner in place of the title and blocks further presses. */
   readonly loading?: boolean;
@@ -40,6 +41,7 @@ export function Button({
 }: ButtonProps) {
   const isSecondary = variant === 'secondary';
   const isGhost = variant === 'ghost' || variant === 'danger';
+  const isAccent = variant === 'accent';
   const inactive = disabled || loading;
 
   return (
@@ -58,6 +60,7 @@ export function Button({
         size === 'sm' && styles.small,
         isSecondary && styles.secondary,
         isGhost && styles.ghost,
+        isAccent && styles.accent,
         inactive && styles.inactive,
       ]}
     >
@@ -66,7 +69,7 @@ export function Button({
           color={
             variant === 'danger'
               ? colours.error
-              : isSecondary || isGhost
+              : isSecondary || isGhost || isAccent
                 ? colours.text
                 : colours.onPrimary
           }
@@ -76,7 +79,7 @@ export function Button({
           style={[
             styles.text,
             size === 'sm' && styles.smallText,
-            (isSecondary || isGhost) && styles.secondaryText,
+            (isSecondary || isGhost || isAccent) && styles.secondaryText,
             variant === 'danger' && styles.dangerText,
           ]}
         >
@@ -112,6 +115,9 @@ const styles = StyleSheet.create({
   },
   ghost: {
     backgroundColor: 'transparent',
+  },
+  accent: {
+    backgroundColor: colours.accent,
   },
   inactive: {
     opacity: 0.5,

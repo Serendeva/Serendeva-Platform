@@ -68,6 +68,22 @@ describe('Button', () => {
     ).toBe(colours.text);
   });
 
+  it('draws accent as the champagne fill with black text, 44 high', async () => {
+    await render(
+      <Button title="Try on" variant="accent" onPress={jest.fn()} />,
+    );
+    const style = StyleSheet.flatten(
+      screen.getByRole('button', { name: 'Try on' }).props.style,
+    );
+
+    expect(style.backgroundColor).toBe(colours.accent);
+    expect(style.minHeight).toBe(MIN_TOUCH_TARGET);
+    expect(style.borderRadius).toBe(radii.lg);
+    expect(
+      StyleSheet.flatten(screen.getByText('Try on').props.style).color,
+    ).toBe(colours.text);
+  });
+
   it('draws danger as a ghost with error-coloured text', async () => {
     await render(
       <Button title="Delete garment" variant="danger" onPress={jest.fn()} />,
