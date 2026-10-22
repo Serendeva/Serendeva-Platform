@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   TouchableOpacity,
@@ -38,7 +38,7 @@ export function Button({
   loading,
   size = 'md',
   accessibilityLabel,
-}: ButtonProps) {
+}: ButtonProps): ReactElement {
   const isSecondary = variant === 'secondary';
   const isGhost = variant === 'ghost' || variant === 'danger';
   const isAccent = variant === 'accent';

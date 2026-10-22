@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   COMPACT_CONTROL_HEIGHT,
@@ -23,7 +24,7 @@ const OPTIONS: readonly {
 ];
 
 /** Two-way switch between the grid of tiles and the one-per-row list. */
-export function ViewToggle({ value, onChange }: ViewToggleProps) {
+export function ViewToggle({ value, onChange }: ViewToggleProps): ReactElement {
   return (
     <View style={styles.track}>
       {OPTIONS.map(({ layout, label }) => {

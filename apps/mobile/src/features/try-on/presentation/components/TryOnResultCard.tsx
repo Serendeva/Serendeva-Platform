@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { View, Text } from 'react-native';
 
 interface TryOnResultCardProps {
@@ -5,7 +6,10 @@ interface TryOnResultCardProps {
   readonly status?: 'processing' | 'ready' | 'failed';
 }
 
-export function TryOnResultCard({ garmentName, status }: TryOnResultCardProps) {
+export function TryOnResultCard({
+  garmentName,
+  status,
+}: TryOnResultCardProps): ReactElement {
   return (
     <View>
       <Text>{garmentName ?? 'Garment'}</Text>

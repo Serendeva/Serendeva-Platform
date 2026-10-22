@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
@@ -18,7 +19,7 @@ export function EmptyState({
   message,
   actionLabel,
   onAction,
-}: EmptyStateProps) {
+}: EmptyStateProps): ReactElement {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>{title}</Text>

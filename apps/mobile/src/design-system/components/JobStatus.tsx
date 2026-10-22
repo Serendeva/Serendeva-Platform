@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode, type ReactElement } from 'react';
 import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
   Easing,
@@ -50,7 +50,7 @@ export function JobStatus({
   message,
   thumbnail,
   action,
-}: JobStatusProps) {
+}: JobStatusProps): ReactElement {
   const working = state === 'queued' || state === 'processing';
 
   return (

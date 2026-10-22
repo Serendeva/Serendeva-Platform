@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Card, colours, radii, spacing } from '../../../design-system';
 import type { WardrobeLayout } from '../types';
@@ -10,7 +11,9 @@ interface WardrobeSkeletonProps {
 const PLACEHOLDERS = [0, 1, 2, 3, 4, 5];
 
 /** Stand-ins in the shape of the cards, shown while the wardrobe is first loading. */
-export function WardrobeSkeleton({ layout }: WardrobeSkeletonProps) {
+export function WardrobeSkeleton({
+  layout,
+}: WardrobeSkeletonProps): ReactElement {
   const { width } = useWindowDimensions();
   const isGrid = layout === 'grid';
 

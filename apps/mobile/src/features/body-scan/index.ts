@@ -7,7 +7,6 @@ export {
   useGrantBodyDataConsent,
   useWithdrawBodyDataConsent,
 } from './presentation/hooks/useBodyDataConsent';
-export { useBodyScan } from './presentation/hooks/useBodyScan';
 export {
   useAvatar,
   useCreateAvatar,

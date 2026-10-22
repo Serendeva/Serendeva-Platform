@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
@@ -10,7 +11,7 @@ interface BadgeProps {
   readonly tone?: 'primary' | 'neutral' | 'error';
 }
 
-export function Badge({ label, tone = 'primary' }: BadgeProps) {
+export function Badge({ label, tone = 'primary' }: BadgeProps): ReactElement {
   return (
     <View style={[styles.badge, styles[tone]]}>
       <Text style={[styles.text, tone !== 'primary' && styles.textOnDark]}>

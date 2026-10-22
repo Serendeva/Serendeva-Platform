@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 // Per-icon import: the package root would bundle every icon, not just this one.
 import Heart from 'lucide-react-native/icons/heart';
@@ -45,7 +46,7 @@ export function ClothingCard({
   garment,
   onPress,
   layout = 'grid',
-}: ClothingCardProps) {
+}: ClothingCardProps): ReactElement {
   const isList = layout === 'list';
   const status = STATUS_LABELS[garment.status];
   // Anything not ready is flagged: failed in the error tone, the rest as work in progress.

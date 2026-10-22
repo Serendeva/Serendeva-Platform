@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, type ReactElement } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
@@ -10,7 +10,7 @@ interface CardProps {
   readonly style?: object;
 }
 
-export function Card({ children, style }: CardProps) {
+export function Card({ children, style }: CardProps): ReactElement {
   return <View style={[styles.card, style]}>{children}</View>;
 }
 

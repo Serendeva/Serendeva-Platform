@@ -4,11 +4,20 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
+  type UseInfiniteQueryResult,
+  type UseMutationResult,
+  type UseQueryResult,
 } from '@tanstack/react-query';
 import type { Page } from '../../../core/api/client';
 import { pollInterval } from '../../../core/infrastructure/realtime/realtimeClient';
 import { wardrobeApi } from '../api/wardrobe.api';
-import type { Garment, GarmentFilter, NewGarment } from '../types';
+import type {
+  Garment,
+  GarmentFilter,
+  NewGarment,
+  WardrobeStats,
+} from '../types';
 
 const statsKey = [...queryKeys.wardrobe.all(), 'stats'] as const;
 
@@ -46,7 +55,9 @@ function nextPage(last: Page<Garment>): number | undefined {
 // switched, screen left, signed out) stops downloading instead of finishing in the background.
 
 /** The caller's garments, a page at a time, optionally narrowed to a category and/or favourites. */
-export function useGarments(filter: GarmentFilter = {}) {
+export function useGarments(
+  filter: GarmentFilter = {},
+): UseInfiniteQueryResult<InfiniteData<Page<Garment>>> {
   return useInfiniteQuery({
     queryKey: queryKeys.wardrobe.list({ ...filter }),
     queryFn: ({ pageParam, signal }) =>
@@ -58,7 +69,7 @@ export function useGarments(filter: GarmentFilter = {}) {
   });
 }
 
-export function useGarment(id: string) {
+export function useGarment(id: string): UseQueryResult<Garment> {
   return useQuery({
     queryKey: queryKeys.wardrobe.detail(id),
     queryFn: ({ signal }) => wardrobeApi.get(id, signal),
@@ -68,14 +79,14 @@ export function useGarment(id: string) {
 }
 
 /** Totals for the category tabs. */
-export function useWardrobeStats() {
+export function useWardrobeStats(): UseQueryResult<WardrobeStats> {
   return useQuery({
     queryKey: statsKey,
     queryFn: ({ signal }) => wardrobeApi.stats(signal),
   });
 }
 
-export function useAddGarment() {
+export function useAddGarment(): UseMutationResult<Garment, Error, NewGarment> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: NewGarment) => wardrobeApi.create(input),
@@ -91,7 +102,11 @@ export function useAddGarment() {
   });
 }
 
-export function useToggleFavorite() {
+export function useToggleFavorite(): UseMutationResult<
+  Garment,
+  Error,
+  Pick<Garment, 'id' | 'isFavorite'>
+> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (garment: Pick<Garment, 'id' | 'isFavorite'>) =>
@@ -107,7 +122,7 @@ export function useToggleFavorite() {
   });
 }
 
-export function useDeleteGarment() {
+export function useDeleteGarment(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => wardrobeApi.remove(id),

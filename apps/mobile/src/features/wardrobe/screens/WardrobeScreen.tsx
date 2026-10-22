@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -42,7 +42,7 @@ function pieceCount(count: number): string {
   return count === 1 ? '1 piece' : `${count} pieces`;
 }
 
-export function WardrobeScreen() {
+export function WardrobeScreen(): ReactElement {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { width } = useWindowDimensions();

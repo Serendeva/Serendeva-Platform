@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { routeForAction } from '../../../core/capabilities/notifications/handlers';
@@ -19,7 +19,7 @@ import {
 export const BANNER_VISIBLE_MS = 6_000;
 
 /** The newest in-app notification, over the top of whatever screen is open. */
-export function NotificationBanner() {
+export function NotificationBanner(): ReactElement | null {
   const current = useNotificationQueue(state => state.queue[0]);
   const insets = useSafeAreaInsets();
 
