@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import { Prisma } from '@serendeva/database';
 import type { AuthResponse, PublicUser, Role } from '@serendeva/types';
+import { isRecordNotFound } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
 import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
@@ -13,8 +14,13 @@ function isUniqueConstraintViolation(err: unknown): boolean {
 
 const GOOGLE_PROVIDER = 'google';
 
+/** How recent a Google ID token must be to count as proof of presence for an irreversible action. */
+export const GOOGLE_REAUTH_MAX_AGE_S = 300;
+
 interface GooglePayload {
   readonly sub: string;
+  /** Seconds since epoch when Google issued the token (undefined if the token carries none). */
+  readonly issuedAt: number | undefined;
   readonly email: string;
   readonly givenName: string;
   readonly familyName: string;
@@ -29,6 +35,7 @@ interface UserRow {
   readonly isVerified: boolean;
   readonly isActive: boolean;
   readonly deletionRequestedAt: Date | null;
+  readonly purgeStartedAt: Date | null;
 }
 
 /** Verifies a Google ID token, finds-or-creates the user, issues our own token pair (SECURITY.md §2.3). */
@@ -56,10 +63,42 @@ export class GoogleAuthService {
       include: { user: true },
     });
 
-    const user = existingLink?.user ?? (await this.linkOrCreateUser(payload));
+    let user = existingLink?.user ?? (await this.linkOrCreateUser(payload));
+    if (!user.isActive) {
+      // DATA_LIFECYCLE.md §4: signing in again during the 30-day grace period cancels the deletion.
+      // The first-link path reactivates inside `linkExistingUser`; this covers every later sign-in.
+      user = await this.reactivate(user);
+    }
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
     return { ...pair, user: this.toPublicUser(user) };
+  }
+
+  /**
+   * True only when `idToken` is a valid, freshly issued Google token for the Google account linked to `userId`.
+   * Read-only: used to re-confirm identity before an irreversible action, never to sign anyone in.
+   */
+  async confirmLinkedAccount(userId: string, idToken: string): Promise<boolean> {
+    let payload: GooglePayload;
+    try {
+      payload = await this.verify(idToken);
+    } catch (err) {
+      if (err instanceof InvalidGoogleTokenException) return false;
+      throw err;
+    }
+    // A Google ID token stays valid for about an hour and may have been logged or leaked: only a token
+    // minted a moment ago shows the holder just signed in with Google. (A single-use nonce would be
+    // stricter; deletion is idempotent and the 30-day grace period is reversible, so freshness suffices.)
+    const age = Math.floor(Date.now() / 1000) - (payload.issuedAt ?? 0);
+    if (payload.issuedAt === undefined || age > GOOGLE_REAUTH_MAX_AGE_S) return false;
+
+    const link = await this.prisma.oAuthAccount.findUnique({
+      where: {
+        provider_providerAccountId: { provider: GOOGLE_PROVIDER, providerAccountId: payload.sub },
+      },
+      select: { userId: true },
+    });
+    return link?.userId === userId;
   }
 
   private async verify(idToken: string): Promise<GooglePayload> {
@@ -77,6 +116,7 @@ export class GoogleAuthService {
 
     return {
       sub: payload.sub,
+      issuedAt: payload.iat,
       email: payload.email.toLowerCase(),
       givenName: payload.given_name ?? '',
       familyName: payload.family_name ?? '',
@@ -118,6 +158,8 @@ export class GoogleAuthService {
   }
 
   private async linkExistingUser(existingUser: UserRow, payload: GooglePayload): Promise<UserRow> {
+    // Before anything is changed: an account being erased gets no password wipe or session revocation.
+    if (existingUser.purgeStartedAt) throw new InvalidGoogleTokenException();
     let user = existingUser;
 
     if (!existingUser.isVerified) {
@@ -157,10 +199,7 @@ export class GoogleAuthService {
       // pre-mitigation snapshot. Independent of the verification-mitigation branch above: a
       // deletion-pending-and-unverified account (unusual but possible) gets both fixes
       // applied, each correct regardless of the other's outcome.
-      user = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { isActive: true, deletionRequestedAt: null },
-      });
+      user = await this.reactivate(user);
     }
 
     try {
@@ -179,6 +218,23 @@ export class GoogleAuthService {
       if (!isUniqueConstraintViolation(err)) throw err;
     }
     return user;
+  }
+
+  /**
+   * Cancels a pending deletion. Refused once the nightly purge has claimed the account, and the write
+   * carries that condition itself, so a claim landing after the caller's read still wins.
+   */
+  private async reactivate(user: UserRow): Promise<UserRow> {
+    if (user.purgeStartedAt) throw new InvalidGoogleTokenException();
+    try {
+      return await this.prisma.user.update({
+        where: { id: user.id, purgeStartedAt: null },
+        data: { isActive: true, deletionRequestedAt: null },
+      });
+    } catch (err) {
+      if (isRecordNotFound(err)) throw new InvalidGoogleTokenException();
+      throw err;
+    }
   }
 
   private toPublicUser(user: UserRow): PublicUser {

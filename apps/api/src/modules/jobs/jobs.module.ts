@@ -8,12 +8,12 @@ import { QueueEventsListener } from './queue-events.listener';
 
 /**
  * Job results in (signed worker callback + QueueEvents listener) and job status out
- * (`GET /jobs`). `JobViewService` is exported so the WebSocket gateway can emit the same
- * client-safe projection for `job:completed`.
+ * (`GET /jobs`). `JobsService` is exported so the realtime listener can load the same
+ * client-safe, owner-scoped view `GET /jobs/:id` returns when it emits `job:completed`.
  */
 @Module({
   controllers: [JobsController, JobStatusController],
   providers: [InternalCallbackGuard, QueueEventsListener, JobsService, JobViewService],
-  exports: [JobViewService],
+  exports: [JobViewService, JobsService],
 })
 export class JobsModule {}

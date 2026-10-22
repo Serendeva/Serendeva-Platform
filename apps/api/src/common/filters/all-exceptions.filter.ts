@@ -6,8 +6,9 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { ZodValidationException } from 'nestjs-zod';
 import type { Request, Response } from 'express';
-import type { ErrorResponse } from '@serendeva/types';
+import type { ApiError, ErrorResponse } from '@serendeva/types';
 import { ERROR_CODES } from '../constants/error-codes.constant';
 import { hasErrorCode } from '../exceptions/has-error-code.interface';
 
@@ -23,6 +24,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const status =
       exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
+
+    // Health probes stay bare (OPERATIONS_AND_RELIABILITY.md §2): a failing readiness check must
+    // report *which* dependency is down, not a generic error envelope.
+    if (exception instanceof HttpException && req.url.startsWith('/health')) {
+      res.status(status).json(exception.getResponse());
+      return;
+    }
+
     const { code, message } = this.describe(exception, status);
 
     if (status >= 500) {
@@ -34,7 +43,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     const body: ErrorResponse = {
       success: false,
-      error: { code, message, timestamp: new Date().toISOString(), path: req.url },
+      error: {
+        code,
+        message,
+        timestamp: new Date().toISOString(),
+        path: req.url,
+        ...this.detailsOf(exception),
+      },
     };
     res.status(status).json(body);
   }
@@ -47,11 +62,25 @@ export class AllExceptionsFilter implements ExceptionFilter {
           ? resp
           : ((resp as { message?: string | string[] }).message ?? exception.message);
       return {
-        code: hasErrorCode(exception) ? exception.code : this.codeForStatus(status),
+        code: hasErrorCode(exception) ? exception.code : this.codeFor(status, raw),
         message: Array.isArray(raw) ? raw.join(', ') : raw,
       };
     }
     return { code: ERROR_CODES.INTERNAL, message: 'Internal server error' };
+  }
+
+  /** Per-field issues for request validation failures (paths and rule messages only, never values). */
+  private detailsOf(exception: unknown): Pick<ApiError, 'details'> {
+    if (!(exception instanceof ZodValidationException)) return {};
+    const { issues } = exception.getZodError() as { issues?: ZodIssueLike[] };
+    if (!Array.isArray(issues)) return {};
+    return { details: issues.map((i) => ({ field: i.path.join('.'), message: safeMessage(i) })) };
+  }
+
+  /** Multer's oversize-file rejection is a bare 413 'File too large': give it the documented upload code. */
+  private codeFor(status: number, message: unknown): string {
+    if (status === 413 && message === 'File too large') return 'FILE_TOO_LARGE';
+    return this.codeForStatus(status);
   }
 
   private codeForStatus(status: number): string {
@@ -66,6 +95,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return ERROR_CODES.NOT_FOUND;
       case 409:
         return ERROR_CODES.CONFLICT;
+      case 413:
+        return ERROR_CODES.PAYLOAD_TOO_LARGE;
       case 429:
         return ERROR_CODES.RATE_LIMITED;
       case 503:
@@ -74,4 +105,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return ERROR_CODES.INTERNAL;
     }
   }
+}
+
+interface ZodIssueLike {
+  readonly code: string;
+  readonly path: (string | number)[];
+  readonly message: string;
+  readonly options?: readonly unknown[];
+}
+
+/** Zod's enum message embeds the rejected value ("received 'x'"); list the allowed values instead. */
+function safeMessage(issue: ZodIssueLike): string {
+  if (issue.code === 'invalid_enum_value' && issue.options) {
+    return `Must be one of: ${issue.options.join(', ')}`;
+  }
+  return issue.message;
 }

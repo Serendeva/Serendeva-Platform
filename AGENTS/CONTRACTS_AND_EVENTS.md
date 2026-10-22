@@ -36,6 +36,8 @@
 
 > The AI repo consumes only the first five queues. The `platform` queue never leaves the platform — it exists so the API's own heavy/deferrable work (account purges, nightly sweeps, email) also obeys the "never block a request" rule.
 
+**Platform queue as built** (`apps/api/src/modules/platform/`): `PlatformWorker` consumes the queue (concurrency 4) and routes a job to the `PlatformJobHandler` whose `jobType` equals the BullMQ job name; an unknown name fails at once (`UnrecoverableError`, no retries). Platform jobs do **not** create `ProcessingJob` rows (that table is the user-visible job record, and `QueueEventsListener` does not listen to this queue); their record is BullMQ's own (failed jobs kept 7 days) plus the log. **Envelope:** the platform queue is internal, so it is not bound by the cross-repo envelope rule. Scheduled jobs carry an empty `data` (BullMQ generates their ids); jobs a request enqueues (`email:send`) go through `QueueService.enqueue`, so they carry the normal envelope (`traceId`, `userId`). Recurring jobs are BullMQ job schedulers keyed by a fixed id (`PLATFORM_SCHEDULES`, cron in UTC); `QueueService.syncSchedules` runs at every API start, in the background (startup never waits for Redis): it adds missing schedules, updates changed ones, leaves unchanged ones alone (re-upserting would push an overdue run to tomorrow) and removes schedules no longer declared, so N instances still produce one job per tick. **Rules for handlers:** (1) safe to re-run, because delivery is at-least-once and a job cut off at shutdown is re-delivered; (2) return only counts, because BullMQ keeps the return value in Redis; (3) **re-derivable**: a job that is lost (for example an old instance in a rolling deploy rejects a type it does not know, which fails permanently) must be re-found by the next nightly scan of database state, never be the only record that work is owed. `PLATFORM_WORKER_ENABLED=false` turns the worker and the schedule sync off for an instance. Implemented: `assets:sweep-orphans` (nightly 02:30 UTC, before the prune), `jobs:prune` (nightly 03:00 UTC) and `user:purge` (nightly 03:30 UTC). `user:purge` is a **scan job, not a per-user job**: it carries no payload, finds every account whose `deletionRequestedAt` is more than 30 days old, and erases each one (rule 3 above: the scan, not a queued message, is the record that an erasure is owed).
+
 ### 2.2 Default job options (set once in `QueueService`, override per job type only with a reason)
 
 ```ts
@@ -57,7 +59,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.1.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "contractVersion": "1.2.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
   "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
   "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
   "userId": "usr_cm3x…",            // owner; null only for system jobs
@@ -151,6 +153,8 @@ const DEFAULT_JOB_OPTIONS = {
   "polyCount": 15000, "fileSizeBytes": 2400000, "photosDeleted": true }
 ```
 
+**Worker write ordering (regeneration safety):** `meshKey` / `thumbnailKey` are the same keys for every attempt of the same avatar, and a user's *previous* avatar stays in use if an attempt fails. The worker must therefore write the final `model.glb` / `thumb.webp` **only as its last step, after which nothing can fail** (build and verify in a job-scoped scratch location first). If a worker does overwrite them and then fails, the API cannot know; it conservatively invalidates cached try-on renders when it restores the previous avatar.
+
 ### 3.6 `avatar:render-try-on`
 
 ```jsonc
@@ -188,7 +192,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 `previewKey` is required because mobile/web need an immediate image preview for outfit cards. `sceneKey` is nullable so the same job can support a 2D virtual try-on provider first and a full 3D scene later without changing the contract. The API's public `POST /avatar/try-on` route maps to this job type.
 
-**Job bookkeeping (API-side, not part of the worker contract):** the `ProcessingJob` has `entityType = "outfit"`, `entityId = outfitId` and `inputHash = sha256(canonical(payload data) + avatar.processedAt)`. A partial unique index allows one `QUEUED|PROCESSING` try-on job per user + outfit. On completion the result handler upserts the `TryOnRender` cache row (one per user + outfit + `output` + `pose`, options read from the stored payload) using the request-time `inputHash`; it skips the write (and still completes the job) if the avatar/outfit was deleted, the ids do not match the request, the hash is missing, or any returned key is not inside `users/{userId}/outfits/{outfitId}/try-on/{jobId}/`. Completing emits the domain event `avatar.try-on.processed` (`{ entityId: outfitId }`). Superseded render files under `.../try-on/{oldJobId}/` are left for the `assets:sweep-orphans` platform job.
+**Job bookkeeping (API-side, not part of the worker contract):** the `ProcessingJob` has `entityType = "outfit"`, `entityId = outfitId` and `inputHash = sha256(canonical(payload data) + avatar.processedAt)`. A partial unique index allows one `QUEUED|PROCESSING` try-on job per user + outfit. On completion the result handler upserts the `TryOnRender` cache row (one per user + outfit + `output` + `pose`, options read from the stored payload) using the request-time `inputHash`; it skips the write (and still completes the job) if the avatar/outfit was deleted, the ids do not match the request, the hash is missing, or any returned key is not inside `users/{userId}/outfits/{outfitId}/try-on/{jobId}/`. When the skip is because the avatar or outfit no longer exists, the job's own folder is deleted (best effort) so the already-uploaded render is not orphaned. Completing emits the domain event `avatar.try-on.processed` (`{ entityId: outfitId }`). Superseded render files under `.../try-on/{oldJobId}/` are removed by the `assets:sweep-orphans` platform job (R2 pass: anything under `users/` older than 24 h that no row names by exact key; DATA_LIFECYCLE.md §5).
 
 ### 3.7 `outfit:recommend`
 
@@ -228,6 +232,42 @@ const DEFAULT_JOB_OPTIONS = {
 
 > `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
 
+### 3.8 `catalog:process` *(Stage 2 — contract 1.2.0)*
+
+A vendor catalog photo → cut-out + classification, and optionally a 3D asset. Same pipeline as `garment:process` (and, with `generate3d`, `garment:generate-3d`) but for vendor-owned images under `vendors/{vendorId}/catalog/{catalogItemId}/`.
+
+```jsonc
+// data
+{
+  "catalogItemId": "cat_1",
+  "vendorId": "ven_1",
+  "originalImageKey": "vendors/ven_1/catalog/cat_1/original.jpg",
+  "options": { "generate3d": false },         // default false; the switch for the optional 3D step
+  "vendorHints": {                            // everything optional; default {}
+    "category": "TOP", "style": "SMART_CASUAL", "primaryColor": "#4A90D9", "tags": ["oxford"]
+  }
+}
+
+// result
+{
+  "processedImageKey": "vendors/ven_1/catalog/cat_1/processed.png",
+  "thumbnailKey": "vendors/ven_1/catalog/cat_1/thumb.webp",
+  "classification": { /* identical to garment:process (§3.2) */ },
+  "detectedMeasurements": null,               // same nullable block as §3.2
+  "asset3d": {                                // null unless options.generate3d and it succeeded
+    "meshKey": "vendors/ven_1/catalog/cat_1/model.glb",
+    "textureKey": "vendors/ven_1/catalog/cat_1/texture.jpg",       // nullable
+    "thumbnailKey": "vendors/ven_1/catalog/cat_1/model-thumb.webp", // nullable
+    "polyCount": 12000, "fileSizeBytes": 1848000
+  },
+  "extra": {}                                 // vendor-specific output with no typed field yet
+}
+```
+
+- `vendorHints` are the brand's own labels. The worker may use them as evidence but **the platform keeps the vendor's values** for fields the vendor supplied; the classification is advisory for those.
+- **Growth rule (applies to every payload):** additions are optional or defaulted and ship as a minor bump; readers ignore keys they do not know (the Zod schemas strip them and the generated JSON Schema omits `additionalProperties`). `options` is where new switches land, `extra` carries output that has no typed field yet. Removing or retyping a field is a major bump.
+- `asset3d` maps onto `Catalog3DAsset` (the contract is stricter than the nullable `fileSize`/`polyCount` columns: the worker always reports both); `processedImageKey` maps onto `CatalogItem.imageKey`. `CatalogItem` has no thumbnail column yet, so the vendor PR must add one (or derive the thumbnail from the folder) before `thumbnailUrl` can be signed. The API accepts the result only if every returned key lies inside `vendors/{vendorId}/catalog/{catalogItemId}/`.
+
 ---
 
 ## 4. Result Delivery (worker → platform)
@@ -240,7 +280,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.1.0",
+  "contractVersion": "1.2.0",
   "jobId": "job_cm3x…",
   "type": "garment:process",
   "status": "COMPLETED",                      // "COMPLETED" | "FAILED"
@@ -277,21 +317,43 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
 
 ## 5. WebSocket Contract (Socket.io)
 
-- **Auth:** JWT in the connection handshake (`auth.token`). Invalid/expired → refuse connection with `4401`.
-- **Rooms:** on connect the gateway joins the socket to `user:{userId}`. All user-scoped emits target that room. Admin dashboards join `admin:metrics` (role-guarded).
-- **Reconnect contract:** WS is a *hint*, not a source of truth. After (re)connect, clients must reconcile via `GET /jobs?status=active` — a missed `job:completed` while offline must not strand a spinner. TanStack Query refetch-on-reconnect handles this for free.
+Implemented in `apps/api/src/modules/notification/realtime/`. Payload schemas live in `@serendeva/types` (`realtime.ts`, platform-only — not part of the cross-repo job contract, so no `contractVersion` change).
 
-| Event | Payload | Emitted when |
-|---|---|---|
-| `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress |
-| `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) |
-| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED after final retry |
-| `outfit:suggested` | `{ outfitIds: string[], requestType }` | Recommendation batch persisted |
-| `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications |
+### 5.1 Connecting
 
-The `result` / `error` carried by `job:completed` / `job:failed` must be the same client-safe projection `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys.
+- **Where:** the API server root, Socket.io path `/socket.io` (not under `/api/v1`). **WebSocket transport only** (`transports: ['websocket']`) — there is no polling fallback.
+- **Auth:** the **access** JWT goes in the handshake `auth.token` — never in the URL/query or a header. The server checks signature, expiry and `type === 'access'` (a refresh token is refused), then looks the account up (one primary-key query per handshake) and refuses one that is pending deletion or gone, exactly as `JwtStrategy` does for REST. Deleting an account (`DELETE /users/me`) also drops that user's live sockets at once (`user.deactivated` domain event).
+- **Refusal:** any missing/invalid/expired/wrong-type token refuses the connection with a `connect_error` whose `message` is `Unauthorized` and `data.code` is `4401`. The reason is never explained further.
+- **Origins:** the server sends the same `WEB_ORIGIN` / `MOBILE_ORIGIN` CORS headers as HTTP, but browsers do not enforce CORS on WebSocket upgrades and the server does not reject other `Origin`s. Access control is the bearer token in the handshake, not the origin (there is no cookie, so no cross-site hijack).
 
-Client → server events: none in MVP (all mutations go through REST). Don't add any without updating this table.
+### 5.2 Lifetime and limits
+
+- **Rooms:** on connect the gateway joins the socket to `user:{userId}`. All user-scoped emits target only that room. (`admin:metrics` for role-guarded dashboards is not built.)
+- **Token expiry:** the server **disconnects each socket at its token's expiry** (reason `io server disconnect`). Socket.io clients do **not** auto-reconnect after a server-initiated disconnect, so the client must reconnect itself, presenting a fresh access token via its `auth` callback.
+- **Connection cap:** at most **5 live sockets per user**. A 6th connection drops that user's *oldest* socket, after first sending it the `connection:evicted` event (§5.3). Both an eviction and a token expiry end in `io server disconnect`, so a client must use that event to tell them apart: **do not auto-reconnect after `connection:evicted`** (it would evict another of the user's sockets and the tabs would evict each other forever); after a plain expiry disconnect, reconnect with a fresh token.
+- **Client → server events: none.** Anything a client sends is ignored; messages over **1 KB** make the server drop that connection. Don't add inbound events without updating this section.
+- **Single instance:** rooms are in memory. Running more than one API instance requires the Socket.io Redis adapter (not built).
+
+### 5.3 Events (server → client)
+
+| Event | Payload | Emitted when | Status |
+|---|---|---|---|
+| `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) | **Live** |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED, including a job failed `TIMED_OUT` by the try-on stale-job reaper or by the nightly `assets:sweep-orphans` (only for a job BullMQ no longer has) | **Live** |
+| `connection:evicted` | *(no payload)* | Sent only to the socket being dropped because its user opened a 6th; **do not auto-reconnect** | **Live** (connection-level signal, not a user event; not in `WS_EVENTS` or the versioned job contract) |
+| `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress | Schema only — worker progress is not persisted, nothing emits it |
+| `outfit:suggested` | `{ outfitIds: string[], requestType }` | A daily recommendation run completed with at least one stored outfit (sent right after `job:completed`; `requestType: 'DAILY'`) | **Live** for daily suggestions; `EVENT` runs come with event suggestions |
+| `notification` | `{ id, title, body, action?: { type, targetId } }` | General product notifications | Schema only — no producer yet |
+
+The `result` / `error` in `job:completed` / `job:failed` are the same **client-safe projection** `GET /jobs/:jobId` returns (`JobViewService`) — never the raw worker result, which contains R2 keys. Platform failures carry a generic message, not internal error text. API-side aborts that the caller already saw as an HTTP error (e.g. an enqueue failure) emit nothing.
+
+### 5.4 Reconnect contract
+
+WS is a *hint*, not a source of truth. **Missed events are never replayed** — an event for a job that ended while the client was offline is gone. After every (re)connect, clients must reconcile via `GET /jobs?status=active` (and fetch any job they were waiting on with `GET /jobs/:jobId`) so a missed `job:completed` cannot strand a spinner. TanStack Query refetch-on-reconnect handles this for free.
+
+### 5.5 How a push is produced (backend)
+
+`JobResultService.handle` (and the try-on reaper) announce a terminal job with the internal `job.ended` event `{ jobId, userId }` **after** the database commit, and only for the delivery that won the transition — a replayed callback or a lost race announces nothing. `JobEventsListener` loads the owner's job view and `RealtimeEmitterService` validates the payload against its schema and emits to the room. Emitting is best effort: a socket failure is logged and never affects job processing.
 
 ---
 
@@ -311,6 +373,10 @@ users/{userId}/outfits/{outfitId}/try-on/{jobId}/scene.glb
 users/{userId}/outfits/{outfitId}/try-on/{jobId}/thumb.webp
 vendors/{vendorId}/catalog/{catalogItemId}/original.{ext}
 vendors/{vendorId}/catalog/{catalogItemId}/processed.png
+vendors/{vendorId}/catalog/{catalogItemId}/thumb.webp
+vendors/{vendorId}/catalog/{catalogItemId}/model.glb              # optional 3D (catalog:process, generate3d)
+vendors/{vendorId}/catalog/{catalogItemId}/texture.jpg
+vendors/{vendorId}/catalog/{catalogItemId}/model-thumb.webp
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
 tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
 tmp/exports/{userId}/{exportId}.json                          # GDPR export downloads — 7d lifecycle rule
@@ -333,10 +399,11 @@ public/…                                                      # marketing/stat
 | `cache:wardrobe:{userId}:*` | `cache:wardrobe:usr_1:list:p1` | 5 min | Wardrobe module (invalidate on any garment mutation) |
 | `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
 | `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
-| `rl:{scope}:{id}` | `rl:auth:ip:1.2.3.4`; also `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Throttler |
-| `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1) |
+| `rl:http:{throttler:key}` | `rl:http:{default:3f2a…}` (+ `…:block` while blocked) | the route's window; the block lasts `blockDuration` | HTTP rate limiting (`RedisThrottlerStorage`): one atomic Lua script per request (fixed window), over a dedicated no-offline-queue connection, so every API instance shares the same limits; `key` is the throttler guard's hashed route + client. Falls back to per-process counters while Redis is unhealthy (circuit breaker, 5 s cooldown). Per-IP limits need `TRUST_PROXY_HOPS` (1 behind nginx) or every client shares one counter. `THROTTLE_STORAGE=memory` keeps counters per process (tests) |
+| `rl:{scope}:{id}` | `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Reserved for non-HTTP limiters |
+| `idem:{userId}:{key}` | `idem:usr_1:9d2f…` | 120 s while in progress, then 24 h | Idempotency-Key dedupe (`API_DESIGN.md` §1). JSON `{ state: 'in_progress' \| 'done', fingerprint, token?, body? }` (`token` = the claiming request's random id, only on `in_progress`); the fingerprint is a sha256 of method + url + body + uploaded file bytes |
 | `auth:rt-family:{familyId}` | — | = refresh TTL | Refresh-token reuse detection (`SECURITY.md` §2.1) |
-| `auth:blacklist:{jti}` | — | = remaining token TTL | Access-token revocation (logout-all, compromise) |
+| `auth:blacklist:{jti}` | — | = remaining token TTL | **Not used (deferred).** Access-token revocation for account deletion is a database `isActive` check in `JwtStrategy`; a jti blacklist is only needed if single-token revocation (logout-all, compromise) is built |
 | `auth:verify:{userId}` | `auth:verify:usr_1` | 24 h | Email verification token hash (`SECURITY.md` §2.4) |
 | `auth:pwreset:{userId}` | `auth:pwreset:usr_1` | 30 min | Password reset token hash (`SECURITY.md` §2.4) |
 

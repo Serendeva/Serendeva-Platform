@@ -19,7 +19,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | Auth, RBAC, data protection | `AGENTS/SECURITY.md` |
 | Monorepo directory layout (full trees) | `AGENTS/FOLDER_STRUCTURE.md` |
 | Prisma schema & entity relationships | `AGENTS/DATABASE_SCHEMA.md` |
-| REST endpoint contracts & error codes | `AGENTS/API_DESIGN.md` |
+| REST endpoint contracts & error codes (design intent) | `AGENTS/API_DESIGN.md` |
+| **Implemented endpoints — params, payloads, responses, errors** (kept in sync by a test) | `docs/API_REFERENCE.md` |
 | Multi-repo topology, branching, releases, cross-repo contract | `AGENTS/REPOSITORY_MANAGEMENT.md` |
 | **Canonical name/payload registry** — queues, job types, payload & result envelopes, WS events, R2 key scheme, Redis namespaces | `AGENTS/CONTRACTS_AND_EVENTS.md` |
 | Latency budgets, health/observability, job failure handling, quotas, caching, provider gotchas, DR | `AGENTS/OPERATIONS_AND_RELIABILITY.md` |
@@ -72,7 +73,7 @@ These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINE
 - **Names come from the registry** — queue names, job types (`garment:process`), WS events (`job:completed`), R2 keys, and Redis namespaces are defined in `AGENTS/CONTRACTS_AND_EVENTS.md`; job-result handling must be idempotent (terminal job states are immutable).
 - **TypeScript:** `strict` always; no `any` (use `unknown` + narrow); no non-null `!`; `const` objects/union types instead of TS `enum`; explicit return types on public functions; `readonly` where possible.
 - **Validation:** Zod schemas (shared) + class-validator DTOs at the NestJS boundary — validate before processing.
-- **Every new endpoint:** Swagger decorators, `@UseGuards(JwtAuthGuard)` (+ `@Roles(...)` where needed), rate limiting where appropriate.
+- **Every new endpoint:** Swagger decorators, `@UseGuards(JwtAuthGuard)` (+ `@Roles(...)` where needed), rate limiting where appropriate, **and an entry in `docs/API_REFERENCE.md`** (a test fails if a route is undocumented or a documented route no longer exists).
 - **Standard response envelope** — success: `{ success: true, data, meta? }`; error: `{ success: false, error: { code, message, timestamp, path } }`. Use custom exception classes; the global exception filter shapes the output.
 
 ## Conventions Quick Reference

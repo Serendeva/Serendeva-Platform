@@ -1,11 +1,12 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Queue, QueueEvents } from 'bullmq';
-import { CONTRACT_VERSION, resultEnvelopeSchema, type QueueName } from '@serendeva/types';
+import type { QueueName } from '@serendeva/types';
+import { toBullConnection } from '../../infrastructure/queue/redis-connection';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
-const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar'];
+const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar', 'outfit'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
@@ -29,14 +30,7 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit(): void {
-    const url = new URL(this.connectionUrl);
-    const connection = {
-      host: url.hostname,
-      port: Number(url.port) || 6379,
-      username: url.username || undefined,
-      password: url.password || undefined,
-      maxRetriesPerRequest: null as null,
-    };
+    const connection = toBullConnection(this.connectionUrl);
 
     for (const queueName of LISTENED_QUEUES) {
       const queue = new Queue(queueName, { connection });
@@ -90,40 +84,13 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
   private async handleCompleted(queue: Queue, jobId: string): Promise<void> {
     const job = await queue.getJob(jobId);
     if (!job) return;
-    const parsed = resultEnvelopeSchema.safeParse(job.returnvalue);
-    if (!parsed.success) {
-      this.logger.error(
-        `Job ${jobId} completed with a payload that fails resultEnvelopeSchema: ${parsed.error.message}`,
-      );
-      return;
-    }
-    // The BullMQ event's own jobId is authoritative; the envelope's self-reported jobId must
-    // agree with it before we apply the result -- mirrors the same cross-check the signed HTTP
-    // callback path already does in jobs.controller.ts.
-    if (parsed.data.jobId !== jobId) {
-      this.logger.error(
-        `Job ${jobId} completed but envelope jobId (${parsed.data.jobId}) does not match; refusing to apply the result.`,
-      );
-      return;
-    }
-    await this.jobResults.handle(parsed.data);
+    await this.jobResults.applyWorkerReturn(jobId, job.returnvalue);
   }
 
   private async handleFailed(queue: Queue, jobId: string, failedReason: string): Promise<void> {
     const job = await queue.getJob(jobId);
     if (!job) return;
-    await this.jobResults.handle({
-      contractVersion: CONTRACT_VERSION,
-      jobId,
-      type: job.name,
-      status: 'FAILED',
-      entityId: null,
-      result: null,
-      error: { code: 'WORKER_FAILED', message: failedReason, retryable: false },
-      startedAt: new Date(job.processedOn ?? Date.now()).toISOString(),
-      finishedAt: new Date().toISOString(),
-      workerVersion: 'unknown',
-    });
+    await this.jobResults.applyWorkerFailure(jobId, job.name, failedReason, job.processedOn);
   }
 
   async onModuleDestroy(): Promise<void> {

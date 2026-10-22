@@ -15,6 +15,8 @@ import { JwtAuthGuard } from '../../../common/guards/jwt-auth.guard';
 import { TransformInterceptor } from '../../../common/interceptors/transform.interceptor';
 import { BodyMetricsController } from '../body-metrics.controller';
 import { BodyMetricsService } from '../body-metrics.service';
+import { ReauthenticationFailedException } from '../../auth/exceptions/auth.exceptions';
+import { AccountDeletionService } from '../account-deletion.service';
 import { ConsentRequiredException } from '../exceptions/user.exceptions';
 import { BodyDataConsentGuard } from '../guards/body-data-consent.guard';
 import { UserController } from '../user.controller';
@@ -74,6 +76,7 @@ describe('User HTTP layer', () => {
   let app: INestApplication;
   const users = { getProfile: vi.fn(), updateProfile: vi.fn(), setBodyDataConsent: vi.fn() };
   const bodyMetrics = { upsert: vi.fn(), get: vi.fn(), remove: vi.fn() };
+  const deletion = { request: vi.fn() };
   const auth = { Authorization: 'Bearer usr_1' };
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
 
@@ -83,6 +86,7 @@ describe('User HTTP layer', () => {
       providers: [
         { provide: UserService, useValue: users },
         { provide: BodyMetricsService, useValue: bodyMetrics },
+        { provide: AccountDeletionService, useValue: deletion },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
         { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
@@ -107,7 +111,7 @@ describe('User HTTP layer', () => {
     state.consent = true;
   });
 
-  it('documents all six user routes in OpenAPI', () => {
+  it('documents all seven user routes in OpenAPI', () => {
     const doc = cleanupOpenApiDoc(
       SwaggerModule.createDocument(
         app,
@@ -131,6 +135,7 @@ describe('User HTTP layer', () => {
   it.each([
     ['get', '/api/v1/users/me'],
     ['patch', '/api/v1/users/me'],
+    ['delete', '/api/v1/users/me'],
     ['put', '/api/v1/users/me/consents/body-data'],
     ['put', '/api/v1/users/me/body-metrics'],
     ['get', '/api/v1/users/me/body-metrics'],
@@ -228,5 +233,56 @@ describe('User HTTP layer', () => {
     const res = await http().delete('/api/v1/users/me/body-metrics').set(auth).expect(204);
     expect(res.text).toBe('');
     expect(bodyMetrics.remove).toHaveBeenCalledWith('usr_1');
+  });
+
+  describe('DELETE /users/me', () => {
+    const PENDING = {
+      status: 'PENDING_DELETION',
+      requestedAt: '2026-10-21T10:00:00.000Z',
+      purgeAt: '2026-11-20T10:00:00.000Z',
+    };
+
+    it('answers 202 with when the data will be purged', async () => {
+      deletion.request.mockResolvedValue(PENDING);
+      const res = await http()
+        .delete('/api/v1/users/me')
+        .set(auth)
+        .send({ password: 'hunter2hunter2' })
+        .expect(202);
+      expect(res.body.data).toEqual(PENDING);
+      expect(deletion.request).toHaveBeenCalledWith('usr_1', { password: 'hunter2hunter2' });
+    });
+
+    it('rejects a request that proves nothing, before any work is done', async () => {
+      const res = await http().delete('/api/v1/users/me').set(auth).send({}).expect(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(deletion.request).not.toHaveBeenCalled();
+    });
+
+    it('answers 400, not 500, when the request has no body at all', async () => {
+      const res = await http().delete('/api/v1/users/me').set(auth).expect(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(deletion.request).not.toHaveBeenCalled();
+    });
+
+    it('refuses unknown keys', async () => {
+      await http()
+        .delete('/api/v1/users/me')
+        .set(auth)
+        .send({ password: 'x', userId: 'someone-else' })
+        .expect(400);
+      expect(deletion.request).not.toHaveBeenCalled();
+    });
+
+    it('answers 403 REAUTH_FAILED (not 401, which would log the app out) for a wrong password', async () => {
+      deletion.request.mockRejectedValue(new ReauthenticationFailedException());
+      const res = await http()
+        .delete('/api/v1/users/me')
+        .set(auth)
+        .send({ password: 'wrong' })
+        .expect(403);
+      expect(res.body.error.code).toBe('REAUTH_FAILED');
+    });
   });
 });

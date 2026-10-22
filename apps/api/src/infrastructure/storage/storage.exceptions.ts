@@ -1,7 +1,8 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import type { HasErrorCode } from '../../common/exceptions/has-error-code.interface';
 
-export class FileTooLargeException extends BadRequestException implements HasErrorCode {
+/** 413, matching what the upload middleware (multer) answers for the same limit. */
+export class FileTooLargeException extends PayloadTooLargeException implements HasErrorCode {
   readonly code = 'FILE_TOO_LARGE';
 
   constructor() {

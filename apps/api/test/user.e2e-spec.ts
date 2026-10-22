@@ -33,13 +33,21 @@ describe('User (e2e)', () => {
     Authorization: `Bearer ${token}`,
   });
 
-  async function registerAndLogin(): Promise<{ token: string; email: string }> {
+  async function registerAndLogin(): Promise<{
+    token: string;
+    refreshToken: string;
+    email: string;
+  }> {
     const email = `u${Date.now()}-${++seq}${DOMAIN}`;
     const res = await http()
       .post('/api/v1/auth/register')
       .send({ email, password: 'SecureP@ss123', firstName: 'A', lastName: 'B' })
       .expect(201);
-    return { token: res.body.data.accessToken as string, email };
+    return {
+      token: res.body.data.accessToken as string,
+      refreshToken: res.body.data.refreshToken as string,
+      email,
+    };
   }
 
   beforeAll(async () => {
@@ -155,33 +163,23 @@ describe('User (e2e)', () => {
     expect(gone.body.error.code).toBe('BODY_METRICS_NOT_FOUND');
   });
 
-  it('blocks consent grant and body-data writes for a deactivated (pending-deletion) account', async () => {
+  it('refuses every user route for a deactivated (pending-deletion) account, whatever the route', async () => {
     const { token, email } = await registerAndLogin();
-    await http()
-      .put('/api/v1/users/me/consents/body-data')
-      .set(bearer(token))
-      .send({ granted: true })
-      .expect(200);
     await prisma.user.update({ where: { email }, data: { isActive: false } });
 
-    const write = await http()
+    // The JWT strategy rejects the token before any route (or consent guard) runs; the guards'
+    // own ACCOUNT_DEACTIVATED checks stay as a second line (unit-tested).
+    await http().get('/api/v1/users/me').set(bearer(token)).expect(401);
+    await http()
       .put('/api/v1/users/me/body-metrics')
       .set(bearer(token))
       .send({ height: 175 })
-      .expect(403);
-    expect(write.body.error.code).toBe('ACCOUNT_DEACTIVATED');
-
+      .expect(401);
     await http()
       .put('/api/v1/users/me/consents/body-data')
       .set(bearer(token))
-      .send({ granted: false })
-      .expect(200);
-    const regrant = await http()
-      .put('/api/v1/users/me/consents/body-data')
-      .set(bearer(token))
       .send({ granted: true })
-      .expect(403);
-    expect(regrant.body.error.code).toBe('ACCOUNT_DEACTIVATED');
+      .expect(401);
   });
 
   it('validation failures persist nothing', async () => {
@@ -242,5 +240,80 @@ describe('User (e2e)', () => {
     const user = await prisma.user.findUniqueOrThrow({ where: { email }, select: { id: true } });
     const row = await prisma.bodyMetrics.findUnique({ where: { userId: user.id } });
     expect(row).toMatchObject({ height: 171, chest: 95, waist: 78, hips: 99, source: 'manual' });
+  });
+
+  describe('DELETE /users/me', () => {
+    const PASSWORD = 'SecureP@ss123';
+
+    it('refuses a wrong password and leaves the account untouched', async () => {
+      const { token, email } = await registerAndLogin();
+      const res = await http()
+        .delete('/api/v1/users/me')
+        .set(bearer(token))
+        .send({ password: 'not-the-password' })
+        .expect(403);
+      expect(res.body.error.code).toBe('REAUTH_FAILED');
+      const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(row.isActive).toBe(true);
+      expect(row.deletionRequestedAt).toBeNull();
+      await http().get('/api/v1/users/me').set(bearer(token)).expect(200);
+    });
+
+    it('deactivates at once: the old access token and refresh token both stop working', async () => {
+      const { token, refreshToken, email } = await registerAndLogin();
+      const res = await http()
+        .delete('/api/v1/users/me')
+        .set(bearer(token))
+        .send({ password: PASSWORD })
+        .expect(202);
+
+      expect(res.body.data.status).toBe('PENDING_DELETION');
+      const days =
+        (Date.parse(res.body.data.purgeAt as string) -
+          Date.parse(res.body.data.requestedAt as string)) /
+        86_400_000;
+      expect(days).toBe(30);
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(row.isActive).toBe(false);
+      expect(row.deletionRequestedAt?.toISOString()).toBe(res.body.data.requestedAt);
+
+      await http().get('/api/v1/users/me').set(bearer(token)).expect(401);
+      await http().post('/api/v1/auth/refresh').send({ refreshToken }).expect(401);
+    });
+
+    it('logging in again within the grace period cancels the deletion', async () => {
+      const { token, email } = await registerAndLogin();
+      await http()
+        .delete('/api/v1/users/me')
+        .set(bearer(token))
+        .send({ password: PASSWORD })
+        .expect(202);
+
+      const login = await http()
+        .post('/api/v1/auth/login')
+        .send({ email, password: PASSWORD })
+        .expect(200);
+
+      const row = await prisma.user.findUniqueOrThrow({ where: { email } });
+      expect(row.isActive).toBe(true);
+      expect(row.deletionRequestedAt).toBeNull();
+      await http()
+        .get('/api/v1/users/me')
+        .set(bearer(login.body.data.accessToken as string))
+        .expect(200);
+    });
+
+    it('does not accept a password for an account that has none (Google-only)', async () => {
+      const { token, email } = await registerAndLogin();
+      await prisma.user.update({ where: { email }, data: { passwordHash: null } });
+      const res = await http()
+        .delete('/api/v1/users/me')
+        .set(bearer(token))
+        .send({ password: PASSWORD })
+        .expect(403);
+      expect(res.body.error.code).toBe('REAUTH_FAILED');
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).isActive).toBe(true);
+    });
   });
 });

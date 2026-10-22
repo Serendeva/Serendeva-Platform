@@ -1,0 +1,120 @@
+# Reverse proxy for Droplet A. Rendered by the nginx image at start: only ${DOMAIN} is substituted.
+# Included inside the image's `http {}` block.
+
+server_tokens off;
+client_max_body_size 25m; # garment photo 10 MB; an avatar scan sends up to two body photos
+client_body_timeout 30s;
+send_timeout 30s;
+gzip on;
+gzip_types text/plain text/css application/json application/javascript image/svg+xml;
+
+# Coarse per-IP limits in front of the API's own throttling. A mobile client on carrier NAT shares an IP
+# with many users, so these are generous; the API enforces the real per-account limits.
+limit_req_zone $binary_remote_addr zone=api:10m rate=30r/s;
+limit_req_zone $binary_remote_addr zone=auth:10m rate=5r/s;
+limit_conn_zone $binary_remote_addr zone=perip:10m;
+limit_req_status 429;
+limit_conn_status 429;
+
+# Socket.io here is WebSocket-only (see the API's socket-io.adapter); the upgrade headers must be forwarded.
+map $http_upgrade $connection_upgrade {
+  default upgrade;
+  ''      close;
+}
+
+upstream api_upstream {
+  server api:3001;
+  keepalive 16;
+}
+upstream web_upstream {
+  server web:3000;
+  keepalive 16;
+}
+
+# Plain HTTP serves only the certificate challenge and sends everything else to HTTPS.
+server {
+  listen 80;
+  server_name ${DOMAIN};
+
+  location /.well-known/acme-challenge/ {
+    root /var/www/certbot;
+  }
+  location / {
+    return 301 https://$host$request_uri;
+  }
+}
+
+server {
+  listen 443 ssl;
+  http2 on;
+  server_name ${DOMAIN};
+
+  ssl_certificate /etc/letsencrypt/live/${DOMAIN}/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+  ssl_session_cache shared:ssl:10m;
+  ssl_session_timeout 1d;
+  ssl_session_tickets off;
+
+  # The API (helmet) sends its own HSTS; hide it so every response carries exactly one, from here.
+  proxy_hide_header Strict-Transport-Security;
+  add_header Strict-Transport-Security "max-age=15552000" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+  limit_conn perip 50;
+
+  # Forwarded headers. X-Forwarded-For is *set* to the connecting address, never appended to: the API
+  # trusts exactly one hop (TRUST_PROXY_HOPS=1) and a client-supplied value must not reach it.
+  proxy_http_version 1.1;
+  proxy_set_header Host $host;
+  proxy_set_header X-Real-IP $remote_addr;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header X-Forwarded-Proto $scheme;
+  proxy_set_header Connection "";
+
+  # Sign-in, registration, refresh and reset: tighter than the rest of the API.
+  location /api/v1/auth/ {
+    limit_req zone=auth burst=10 nodelay;
+    proxy_pass http://api_upstream;
+  }
+
+  location /api/ {
+    limit_req zone=api burst=60 nodelay;
+    proxy_pass http://api_upstream;
+    proxy_read_timeout 60s;
+    proxy_send_timeout 60s;
+  }
+
+  # Realtime job events. The upgrade must be forwarded; the socket stays open for the life of the token.
+  location /socket.io/ {
+    limit_req zone=api burst=20 nodelay;
+    proxy_pass http://api_upstream;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 3600s;
+    proxy_send_timeout 3600s;
+  }
+
+  # The AI worker (another host) reports results here; every call is HMAC-signed by the API's own check.
+  location /internal/jobs/ {
+    limit_req zone=api burst=20 nodelay;
+    proxy_pass http://api_upstream;
+  }
+
+  # Liveness only. /health/ready (database and Redis state) stays internal.
+  location = /health {
+    access_log off;
+    proxy_pass http://api_upstream;
+  }
+
+  # The API documentation is not public in production.
+  location /docs {
+    return 404;
+  }
+
+  location / {
+    limit_req zone=api burst=60 nodelay;
+    proxy_pass http://web_upstream;
+  }
+}

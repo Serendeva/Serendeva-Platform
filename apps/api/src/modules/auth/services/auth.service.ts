@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import type { AuthResponse, LoginInput, PublicUser, RegisterInput, Role } from '@serendeva/types';
+import { isRecordNotFound } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
-import { CacheService } from '../../../infrastructure/cache/cache.service';
+import { DUMMY_PASSWORD_HASH } from '../auth.constants';
+import { LoginAttemptService } from './login-attempt.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { VerificationService } from './verification.service';
@@ -11,27 +13,13 @@ import {
   InvalidCredentialsException,
 } from '../exceptions/auth.exceptions';
 
-const LOGIN_FAIL_KEY = (userId: string): string => `rl:login-fail:${userId}`;
-const LOGIN_FAIL_TTL_SECONDS = 900; // 15 min sliding window for the failure counter itself
-const BACKOFF_THRESHOLD = 5;
-
-/**
- * Valid Argon2id hash (same cost params as PasswordService) with no corresponding real
- * password. Used to run a dummy verify on every login-rejection path that would otherwise
- * fast-fail without hashing (unknown email, and a Google-only account with no passwordHash)
- * so their latency is statistically indistinguishable from the wrong-password-on-real-account
- * path — otherwise a fast-fail is a timing oracle for account existence/type.
- */
-const DUMMY_PASSWORD_HASH =
-  '$argon2id$v=19$m=65536,p=4,t=3$Gq0Hak76d5Nf/8bYz3F+/g$A7qDY+/h68wt/8+EW5vsx5xEyXUGAEuWSxxuchXHYZM';
-
 @Injectable()
 export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly passwords: PasswordService,
     private readonly tokens: TokenService,
-    private readonly cache: CacheService,
+    private readonly attempts: LoginAttemptService,
     private readonly verification: VerificationService,
   ) {}
 
@@ -64,40 +52,37 @@ export class AuthService {
       throw new InvalidCredentialsException();
     }
 
-    await this.enforceBackoff(user.id);
+    await this.attempts.enforceBackoff(user.id);
 
     const valid = await this.passwords.verify(user.passwordHash, input.password);
     if (!valid) {
-      await this.recordLoginFailure(user.id);
+      await this.attempts.recordFailure(user.id);
       throw new InvalidCredentialsException();
     }
 
-    await this.cache.client.del(LOGIN_FAIL_KEY(user.id));
-    const updated = await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastLoginAt: new Date(),
-        // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace
-        // period cancels the pending deletion and reactivates the account.
-        ...(user.isActive ? {} : { isActive: true, deletionRequestedAt: null }),
-      },
-    });
+    await this.attempts.clear(user.id);
+    // An account the nightly purge has started erasing can no longer be brought back.
+    if (!user.isActive && user.purgeStartedAt) throw new InvalidCredentialsException();
+    let updated;
+    try {
+      updated = await this.prisma.user.update({
+        // The condition is part of the write: a purge claiming the account between the read above and
+        // this update makes it match nothing instead of resurrecting an account being erased.
+        where: { id: user.id, ...(user.isActive ? {} : { purgeStartedAt: null }) },
+        data: {
+          lastLoginAt: new Date(),
+          // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace
+          // period cancels the pending deletion and reactivates the account.
+          ...(user.isActive ? {} : { isActive: true, deletionRequestedAt: null }),
+        },
+      });
+    } catch (err) {
+      if (isRecordNotFound(err)) throw new InvalidCredentialsException();
+      throw err;
+    }
 
     const pair = await this.tokens.issueTokenPair({ id: updated.id, role: updated.role as Role });
     return { user: this.toPublicUser(updated), ...pair };
-  }
-
-  private async enforceBackoff(userId: string): Promise<void> {
-    const raw = await this.cache.client.get(LOGIN_FAIL_KEY(userId));
-    const failures = raw ? Number(raw) : 0;
-    if (failures < BACKOFF_THRESHOLD) return;
-
-    // 2^n second delay after the threshold; reuse the counter's own TTL as a proxy for
-    // "time since the last failure" (the key's remaining TTL tells us elapsed time).
-    const delaySeconds = 2 ** (failures - BACKOFF_THRESHOLD + 1);
-    const ttl = await this.cache.client.ttl(LOGIN_FAIL_KEY(userId));
-    const elapsed = LOGIN_FAIL_TTL_SECONDS - Math.max(ttl, 0);
-    if (elapsed < delaySeconds) throw new InvalidCredentialsException();
   }
 
   /**
@@ -122,12 +107,6 @@ export class AuthService {
       }
       throw err;
     }
-  }
-
-  private async recordLoginFailure(userId: string): Promise<void> {
-    const key = LOGIN_FAIL_KEY(userId);
-    await this.cache.client.incr(key);
-    await this.cache.client.expire(key, LOGIN_FAIL_TTL_SECONDS);
   }
 
   private toPublicUser(user: {

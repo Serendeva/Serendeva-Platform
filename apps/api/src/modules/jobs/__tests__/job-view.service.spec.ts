@@ -120,6 +120,44 @@ describe('JobViewService - result projection', () => {
     expect(JSON.stringify(view)).not.toContain('users/u_1');
   });
 
+  it('projects an outfit recommendation to the ids of the stored outfits only', async () => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      row({
+        type: 'outfit:recommend',
+        entityType: 'suggestions',
+        entityId: 'DAILY',
+        result: { outfitIds: ['o_1', 'o_2'], modelVersion: 'fim-1' },
+      }),
+    );
+    expect(view.result).toEqual({ outfitIds: ['o_1', 'o_2'] });
+  });
+
+  it('never projects a raw worker recommendation result (reasoning, garment ids)', async () => {
+    const { service } = makeService();
+    const raw = {
+      modelVersion: 'fim-1',
+      outfits: [{ matchScore: 90, reasoning: 'private detail', items: [{ garmentId: 'g_1' }] }],
+    };
+    const view = await service.toResponse(
+      row({ type: 'outfit:recommend', entityType: 'suggestions', entityId: 'DAILY', result: raw }),
+    );
+    expect(view.result).toBeNull();
+  });
+
+  it('projects an empty recommendation as an empty id list, not as missing', async () => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      row({
+        type: 'outfit:recommend',
+        entityType: 'suggestions',
+        entityId: 'DAILY',
+        result: { outfitIds: [], modelVersion: 'fim-1' },
+      }),
+    );
+    expect(view.result).toEqual({ outfitIds: [] });
+  });
+
   it('projects an avatar result to the avatar id only', async () => {
     const { service } = makeService();
     const view = await service.toResponse(
@@ -234,7 +272,7 @@ describe('JobViewService - errors', () => {
     expect((await service.toResponse(row())).error).toBeNull();
   });
 
-  it.each(['WORKER_FAILED', 'TIMED_OUT', 'ENQUEUE_FAILED'])(
+  it.each(['WORKER_FAILED', 'TIMED_OUT', 'ENQUEUE_FAILED', 'ATTEMPT_ABORTED'])(
     'replaces the stored text of platform error %s with a generic message',
     async (code) => {
       const { service } = makeService();

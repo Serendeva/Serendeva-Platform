@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@serendeva/database';
 import { AuthService } from '../services/auth.service';
+import { LoginAttemptService } from '../services/login-attempt.service';
 import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
@@ -114,7 +115,7 @@ describe('AuthService', () => {
       deps.prisma as never,
       deps.password as never,
       deps.tokens as never,
-      deps.cache as never,
+      new LoginAttemptService(deps.cache as never),
       deps.verification as never,
     );
   });
@@ -275,6 +276,77 @@ describe('AuthService', () => {
     expect(result.accessToken).toBe('access.jwt');
     expect(row.isActive).toBe(true);
     expect(row.deletionRequestedAt).toBeNull();
+  });
+
+  it('refuses to sign in to an account the nightly purge has already started erasing, and does not reactivate it', async () => {
+    await deps.prisma.user.create({
+      data: {
+        email: 'being-erased@b.com',
+        passwordHash: 'hashed:SecureP@ss123',
+        firstName: 'A',
+        lastName: 'B',
+      },
+    });
+    const row = [...deps.prisma.__users.values()].find(
+      (u: { email: string }) => u.email === 'being-erased@b.com',
+    );
+    if (!row) throw new Error('fixture row not found');
+    Object.assign(row, {
+      isActive: false,
+      deletionRequestedAt: new Date(),
+      purgeStartedAt: new Date(),
+    });
+    deps.prisma.user.update.mockClear();
+
+    await expect(
+      service.login({ email: 'being-erased@b.com', password: 'SecureP@ss123' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsException);
+    expect(row.isActive).toBe(false);
+    expect(deps.prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('reactivates only while the purge has not claimed the account: the write itself is conditional, so a claim landing between the read and the write wins', async () => {
+    await deps.prisma.user.create({
+      data: {
+        email: 'race@b.com',
+        passwordHash: 'hashed:SecureP@ss123',
+        firstName: 'A',
+        lastName: 'B',
+      },
+    });
+    const row = [...deps.prisma.__users.values()].find(
+      (u: { email: string }) => u.email === 'race@b.com',
+    );
+    if (!row) throw new Error('fixture row not found');
+    Object.assign(row, { isActive: false, deletionRequestedAt: new Date() });
+
+    await service.login({ email: 'race@b.com', password: 'SecureP@ss123' });
+    expect(deps.prisma.user.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { id: row.id, purgeStartedAt: null } }),
+    );
+  });
+
+  it('maps a lost reactivation race (the purge claimed the account in between) to invalid credentials', async () => {
+    await deps.prisma.user.create({
+      data: {
+        email: 'lost-race@b.com',
+        passwordHash: 'hashed:SecureP@ss123',
+        firstName: 'A',
+        lastName: 'B',
+      },
+    });
+    const row = [...deps.prisma.__users.values()].find(
+      (u: { email: string }) => u.email === 'lost-race@b.com',
+    );
+    if (!row) throw new Error('fixture row not found');
+    Object.assign(row, { isActive: false, deletionRequestedAt: new Date() });
+    deps.prisma.user.update.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('not found', { code: 'P2025', clientVersion: 'x' }),
+    );
+
+    await expect(
+      service.login({ email: 'lost-race@b.com', password: 'SecureP@ss123' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsException);
   });
 
   it('should trigger the initial verification email on register', async () => {

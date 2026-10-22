@@ -29,12 +29,25 @@ async function makeValidJpegBuffer(): Promise<Buffer> {
     .toBuffer();
 }
 
-async function registerAndLogin(app: INestApplication, email: string): Promise<string> {
+async function registerAndLogin(
+  app: INestApplication,
+  email: string,
+  { consent = true }: { consent?: boolean } = {},
+): Promise<string> {
   const res = await request(app.getHttpServer())
     .post('/api/v1/auth/register')
     .send({ email, password: 'SecureP@ss123', firstName: 'A', lastName: 'B' })
     .expect(201);
-  return res.body.data.accessToken as string;
+  const token = res.body.data.accessToken as string;
+  // Avatars are built from body photos or metrics, so POST /avatar needs body-data consent.
+  if (consent) {
+    await request(app.getHttpServer())
+      .put('/api/v1/users/me/consents/body-data')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ granted: true })
+      .expect(200);
+  }
+  return token;
 }
 
 function makeAvatarResult(overrides: Partial<Record<string, unknown>> = {}) {
@@ -53,6 +66,8 @@ describe('Avatar (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   const redisUrl = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  // Every call the storage layer makes to R2 (the client is stubbed; nothing leaves the process).
+  let s3SendMock: ReturnType<typeof vi.fn>;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -69,10 +84,11 @@ describe('Avatar (e2e)', () => {
             },
             forcePathStyle: true,
           });
-          client.send = vi.fn(async () => ({
+          s3SendMock = vi.fn(async () => ({
             Contents: [],
             IsTruncated: false,
-          })) as unknown as typeof client.send;
+          }));
+          client.send = s3SendMock as unknown as typeof client.send;
           return client;
         },
       })
@@ -238,6 +254,93 @@ describe('Avatar (e2e)', () => {
       .expect(400);
   });
 
+  describe('body-data consent', () => {
+    const putConsent = (token: string, granted: boolean): request.Test =>
+      request(app.getHttpServer())
+        .put('/api/v1/users/me/consents/body-data')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ granted });
+    const avatarRows = async (email: string): Promise<number> =>
+      prisma.avatar.count({ where: { user: { email } } });
+    const jobRows = async (email: string): Promise<number> =>
+      prisma.processingJob.count({
+        where: { userId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id },
+      });
+
+    it('refuses a photo upload without consent: 403 CONSENT_REQUIRED, and nothing is stored, uploaded or queued', async () => {
+      const email = 'no-consent-photo@e2e-avatar.test';
+      const token = await registerAndLogin(app, email, { consent: false });
+      s3SendMock.mockClear();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(403);
+
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(await avatarRows(email)).toBe(0);
+      expect(await jobRows(email)).toBe(0);
+      expect(s3SendMock).not.toHaveBeenCalled();
+    });
+
+    it('checks consent before it looks at the upload (an invalid file is a 403, not a 400)', async () => {
+      const token = await registerAndLogin(app, 'no-consent-badfile@e2e-avatar.test', {
+        consent: false,
+      });
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('frontPhoto', Buffer.from('not an image'), 'front.jpg')
+        .expect(403);
+    });
+
+    it('refuses the no-photo path too: saved body metrics are body data', async () => {
+      const email = 'no-consent-metrics@e2e-avatar.test';
+      const token = await registerAndLogin(app, email, { consent: false });
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      await prisma.bodyMetrics.create({
+        data: { userId: user.id, height: 175, weight: 70, chest: 95, waist: 80, hips: 98 },
+      });
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(await avatarRows(email)).toBe(0);
+    });
+
+    it('stops working again once consent is revoked, while viewing and deleting the avatar still work', async () => {
+      const email = 'revoked@e2e-avatar.test';
+      const token = await registerAndLogin(app, email);
+      const image = await makeValidJpegBuffer();
+      const create = (): request.Test =>
+        request(app.getHttpServer())
+          .post('/api/v1/avatar')
+          .set('Authorization', `Bearer ${token}`)
+          .attach('frontPhoto', image, 'front.jpg');
+
+      await create().expect(202);
+      await putConsent(token, false).expect(200);
+
+      await create().expect(403);
+      await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      await prisma.avatar.updateMany({
+        where: { user: { email } },
+        data: { status: 'READY' },
+      });
+      await request(app.getHttpServer())
+        .delete('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(204);
+    });
+  });
+
   it('applies a result via the signed HTTP callback', async () => {
     const accessToken = await registerAndLogin(app, 'callback@e2e-avatar.test');
     const image = await makeValidJpegBuffer();
@@ -331,5 +434,128 @@ describe('Avatar (e2e)', () => {
       .get('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
       .expect(404);
+  });
+
+  describe('a failed attempt does not destroy the avatar the user already has', () => {
+    async function seedReadyAvatar(email: string) {
+      const accessToken = await registerAndLogin(app, email);
+      const { id: userId } = await prisma.user.findUniqueOrThrow({
+        where: { email },
+        select: { id: true },
+      });
+      const avatar = await prisma.avatar.create({
+        data: {
+          userId,
+          status: 'READY',
+          meshKey: `users/${userId}/avatar/old/model.glb`,
+          thumbnailKey: `users/${userId}/avatar/old/thumb.webp`,
+          polyCount: 15000,
+          processedAt: new Date('2026-10-01T10:00:00.000Z'),
+        },
+      });
+      return { accessToken, userId, avatar };
+    }
+
+    it('keeps the old avatar READY and leaves no phantom job when a regeneration photo is rejected', async () => {
+      const { accessToken, userId, avatar } = await seedReadyAvatar(
+        'keep-bad-photo@e2e-avatar.test',
+      );
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
+        .expect(400);
+      expect(res.body.error.code).toBe('FILE_INVALID_TYPE');
+
+      const after = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(after.body.data.status).toBe('READY');
+      expect(after.body.data.meshUrl).toContain('old/model.glb');
+      const row = await prisma.avatar.findUniqueOrThrow({ where: { id: avatar.id } });
+      expect(row.errorMessage).toEqual(expect.any(String));
+
+      const active = await request(app.getHttpServer())
+        .get('/api/v1/jobs?status=active')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(active.body.data).toEqual([]);
+      const aborted = await prisma.processingJob.findFirstOrThrow({
+        where: { userId, type: 'avatar:generate' },
+      });
+      expect(aborted).toMatchObject({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' });
+
+      // ...and the user can simply try again.
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(202);
+    });
+
+    it('marks a first-ever attempt FAILED when its photo is rejected (nothing to fall back to)', async () => {
+      const accessToken = await registerAndLogin(app, 'first-bad-photo@e2e-avatar.test');
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
+        .expect(400);
+      const res = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(res.body.data.status).toBe('FAILED');
+      expect(res.body.data.meshUrl).toBeNull();
+    });
+
+    it('keeps the old avatar READY when the worker reports the regeneration failed', async () => {
+      const { accessToken, avatar } = await seedReadyAvatar('keep-worker-fail@e2e-avatar.test');
+      const created = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(202);
+      expect(created.body.data.status).toBe('GENERATING');
+      const job = await prisma.processingJob.findFirstOrThrow({
+        where: { entityId: avatar.id, type: 'avatar:generate' },
+      });
+
+      const rawBody = JSON.stringify({
+        contractVersion: '1.1.0',
+        jobId: job.id,
+        type: 'avatar:generate',
+        status: 'FAILED',
+        entityId: avatar.id,
+        result: null,
+        error: {
+          code: 'LANDMARKS_NOT_FOUND',
+          message: 'We could not see your whole body.',
+          retryable: false,
+        },
+        startedAt: new Date().toISOString(),
+        finishedAt: new Date().toISOString(),
+        workerVersion: 'e2e',
+      });
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      await request(app.getHttpServer())
+        .post(`/internal/jobs/${job.id}/callback`)
+        .set('Content-Type', 'application/json')
+        .set('X-Serendeva-Timestamp', timestamp)
+        .set('X-Serendeva-Signature', signCallback(timestamp, rawBody))
+        .send(rawBody)
+        .expect(200);
+
+      const after = await request(app.getHttpServer())
+        .get('/api/v1/avatar')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(after.body.data.status).toBe('READY');
+      expect(after.body.data.meshUrl).toContain('old/model.glb');
+      expect((await prisma.processingJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
+        'FAILED',
+      );
+    });
   });
 });

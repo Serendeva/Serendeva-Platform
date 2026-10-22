@@ -18,7 +18,7 @@
 ### 1.1 Cross-Cutting Request Rules
 
 - **Pagination:** every list endpoint takes `?page=1&limit=20`; `limit` default **20**, hard max **100** (values above are clamped, not rejected). Responses carry the `meta` block. No list endpoint may return unbounded results.
-- **Idempotency:** create-style POSTs that clients retry on flaky mobile networks (garment upload, body-metrics detect, avatar create, outfit create) accept an optional **`Idempotency-Key`** header (client-generated UUID). The API stores the first response for 24 h (`idem:*` Redis namespace) and replays it for retries with the same key; a reused key with a *different* body → `409 IDEMPOTENCY_CONFLICT`.
+- **Idempotency:** create-style POSTs that clients retry on flaky mobile networks (garment upload, body-metrics detect, avatar create, outfit create) accept an optional **`Idempotency-Key`** header (client-generated UUID). The API stores the first response for 24 h (`idem:*` Redis namespace) and replays it for retries with the same key; a reused key with a *different* body → `409 IDEMPOTENCY_CONFLICT`; a retry that arrives while the first request is still running → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 5`. Failed requests are not stored (the key is released). Design: `docs/superpowers/specs/2026-10-20-idempotency-key-design.md`.
 - **Correlation:** every response carries `X-Request-Id`. Include it in bug reports; it links logs, jobs (`traceId`), and Sentry events end-to-end.
 - **Asset URLs are ephemeral:** any `…Url` field in a response is a **signed R2 URL that expires in 1 hour**, minted from the stored object key at read time. Clients must re-fetch rather than persist URLs (`DATABASE_SCHEMA.md` §3.6).
 - **Dates/times:** ISO-8601 UTC everywhere; date-only fields (`YYYY-MM-DD`) are interpreted in the user's timezone.
@@ -456,10 +456,37 @@ Get outfit suggestions for a specific event.
 ```
 
 ### `POST /outfits`
-Create a custom outfit manually.
+Create a custom outfit from your own wardrobe garments. Responds **201** with the outfit.
+
+```json
+// Request (unknown keys are rejected: source/owner/score/preview are server-owned)
+{ "garmentIds": ["gar_123", "gar_456"], "name": "Date night", "occasion": "DATE" }
+```
+
+- `garmentIds`: 1–12 **unique** ids, kept in the order given. Each must be one of the caller's garments (`404 GARMENT_NOT_FOUND` — the same error for "missing" and "not yours") and `READY` with a category (`409 GARMENT_NOT_READY`). `name` (≤ 80 chars, trimmed) and `occasion` are optional.
+- The server sets `source = WARDROBE`, `isGenerated = false`, `isSaved = true`. About 500 outfits per user (`400 OUTFIT_LIMIT_EXCEEDED`; the count is checked, not locked, so parallel requests can overshoot slightly). Rate limit 20/min.
+- The outfit is created atomically; a garment deleted mid-request yields `404 GARMENT_NOT_FOUND`.
+
+```json
+// Response item shape (also returned by GET /outfits and GET /outfits/:id)
+{
+  "id": "outfit_123", "name": "Date night", "occasion": "DATE", "source": "WARDROBE",
+  "matchScore": null, "isSaved": true, "isGenerated": false, "previewUrl": null,
+  "createdAt": "2026-10-18T08:00:00Z",
+  "items": [
+    { "id": "item_1", "category": "TOP", "catalogItemId": null,
+      "garment": { "id": "gar_123", "name": "White Linen Shirt", "status": "READY",
+                   "thumbnailUrl": "https://…", "processedImageUrl": "https://…" } }
+  ]
+}
+```
+Garment URLs are signed at read time; raw R2 keys and the owner id are never returned. Catalog-backed items (vendor catalogs, later) show only `catalogItemId` with `garment: null`.
+
+### `GET /outfits`
+List the caller's outfits, newest first. Query: `page` / `pageSize` (default 20, max 100), `occasion`, `isSaved` (`true|false`). Paginated envelope.
 
 ### `GET /outfits/:id`
-Get outfit details.
+Get one outfit. Another user's or an unknown id returns the same `404 OUTFIT_NOT_FOUND`. An outfit whose garments were all deleted still exists with `items: []` (it cannot be rendered: `OUTFIT_NOT_READY`).
 
 ### `POST /outfits/:id/save`
 Save a suggestion to your collection.
@@ -468,7 +495,7 @@ Save a suggestion to your collection.
 Mark outfit as worn (adds to history).
 
 ### `DELETE /outfits/:id`
-Delete an outfit.
+Delete an outfit: `204`. Its R2 folder (cached try-on renders) is removed first, then the row, which cascades its items, cached renders, schedules and wear history. If storage cleanup fails the outfit is kept so the delete can be retried. The folder is swept a second time after the row is gone, and a try-on render that finishes after its outfit was deleted has its files removed by the result handler, so no orphaned (still signable) render is left behind. Rate limit 20/min.
 
 ---
 
@@ -549,7 +576,9 @@ Remove a catalog item.
 Upload size chart for a category.
 
 ### `GET /vendors/me/analytics`
-Get vendor analytics dashboard data.
+Get vendor analytics dashboard data. Query: `period` = `YYYY-MM` (default: current month). Types: `vendorAnalyticsResponseSchema` in `@serendeva/types`.
+
+Every aggregate is a bucket that is either **visible** (`suppressed: false` plus its counts) or **suppressed** (`suppressed: true` and *no numbers*): a bucket derived from fewer than `ANALYTICS_K_ANONYMITY_MIN` (20) distinct users never carries a count (`DATA_LIFECYCLE.md` §6). Totals can be suppressed too.
 
 ```json
 // Response (200)
@@ -557,21 +586,23 @@ Get vendor analytics dashboard data.
   "success": true,
   "data": {
     "period": "2026-07",
-    "totalImpressions": 15420,
-    "totalClicks": 892,
-    "clickThroughRate": 5.78,
+    "totals": { "suppressed": false, "impressions": 15420, "clicks": 892, "clickThroughRate": 5.78 },
     "topCategories": [
-      { "category": "TOP", "impressions": 6200, "clicks": 412 }
+      { "category": "TOP", "suppressed": false, "impressions": 6200, "clicks": 412 },
+      { "category": "BOTTOM", "suppressed": true }
     ],
-    "sizeDistribution": {
-      "S": 15, "M": 35, "L": 30, "XL": 15, "XXL": 5
-    }
+    "sizeDistribution": [
+      { "size": "M", "suppressed": false, "share": 35 },
+      { "size": "XXL", "suppressed": true }
+    ]
   }
 }
 ```
 
 ### `POST /vendors/me/api-keys`
-Generate API key for FIM access.
+Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored.
+
+> **Request/response types for this section** live in `@serendeva/types` (`vendor.ts`, `size.ts`, `analytics.ts`) and are authored ahead of the endpoints: money is a decimal string (`"49.90"`), `productUrl` must be `https`, create bodies are `.strict()` (a client cannot set `vendorId` or `isVerified`), and no vendor-facing shape contains a user id or body measurement (a test walks every schema for forbidden field names). Catalog photo processing is the `catalog:process` job (`CONTRACTS_AND_EVENTS.md` §3.8).
 
 ---
 
@@ -645,7 +676,7 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
     "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.1.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.2.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)
@@ -735,14 +766,18 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
 | `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
+| `GARMENT_NOT_READY` | 409 | A garment in the request is still processing/failed or has no category |
+| `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
-| `FILE_TOO_LARGE` | 400 | Upload exceeds max size |
+| `FILE_TOO_LARGE` | 413 | Upload exceeds max size (both the upload middleware and the image sanitizer report this) |
+| `PAYLOAD_TOO_LARGE` | 413 | Any other request body over the server limit |
 | `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |
 | `JOB_NOT_FOUND` | 404 | Job doesn't exist or isn't owned by caller |
 | `JOB_ALREADY_ACTIVE` | 409 | A job of this type is already queued/processing for this user |
 | `JOB_QUEUE_LIMIT` | 429 | Per-user active-job quota reached (`OPERATIONS_AND_RELIABILITY.md` §5) |
 | `IDEMPOTENCY_CONFLICT` | 409 | `Idempotency-Key` reused with a different request body |
+| `IDEMPOTENCY_IN_PROGRESS` | 409 | A request with this `Idempotency-Key` is still being processed; retry shortly |
 | `EMAIL_NOT_VERIFIED` | 403 | Endpoint requires a verified email |
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |

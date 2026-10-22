@@ -75,7 +75,7 @@ QUEUED → PROCESSING → COMPLETED
 
 - Terminal states are immutable (idempotent transitions — `CONTRACTS_AND_EVENTS.md` §4.3).
 - **Stalled jobs** (worker crashed mid-job): BullMQ's stalled-checker re-queues automatically. Every job handler must therefore be **re-runnable**: deterministic output keys (same key overwritten, no duplicates), no non-idempotent side effects before the final result write.
-- Jobs stuck `QUEUED`/`PROCESSING` beyond the alert threshold (§1) are reconciled by the nightly `assets:sweep-orphans` job → marked FAILED with `error.code = "TIMED_OUT"`, user notified.
+- Jobs the database still shows `QUEUED`/`PROCESSING` long after the alert thresholds (§1) are reconciled by the nightly `assets:sweep-orphans` job against BullMQ itself (as built): a job BullMQ still has waiting, delayed or running is left alone (the queue is the buffer while the worker is down, §7), a job BullMQ finished or failed whose live event was missed gets its real result applied, and only a job BullMQ no longer has is marked FAILED with `error.code = "TIMED_OUT"` and the user notified. The DB filter only picks candidates: `PROCESSING` for 15 min, or `QUEUED`/never-seen-starting for 60 min.
 
 ### 4.2 Dead-letter handling
 
@@ -187,6 +187,7 @@ Scale triggers (measure, don't guess): API CPU > 70% sustained → bigger/more D
 | Redis | **None — by design.** Queues/caches are rebuildable; `processing_jobs` is the durable record. Losing Redis loses in-flight jobs → the stuck-job sweeper (§4.1) fails + notifies them. Never put data you can't lose in Redis. |
 | Config/secrets | GitHub Environments + Doppler; rotation runbook in `infra/` | — |
 
+- **Before restoring Postgres from a backup, set `ORPHAN_SWEEP_MODE=off`** and keep it off until the restore is verified. Rows created after the backup are gone while their R2 files are not; the nightly R2 orphan sweep (`DATA_LIFECYCLE.md` §5) would take those files for orphans and delete them once they are a day old. The mode is `dry-run` unless the env var is exactly `delete`; switch it to `delete` only after reading the dry-run counts in the logs ("judged N, would delete M") for a few nights.
 - **Quarterly DR drill** (`REPOSITORY_MANAGEMENT.md` §13): restore the latest `pg_dump` (or PITR) into a fresh staging Postgres + point staging at it + spot-check signed URLs against the backup bucket. A backup that's never been restored is a hope, not a backup.
 - **Migration safety:** `prisma migrate deploy` runs as a gated deploy step, always exercised against a throwaway Postgres (a CI `services: postgres` container, or staging) first. Destructive migrations (drop/rename) ship in two releases: additive + backfill first, removal after.
 - **Rollback:** immutable images tagged by SHA — rollback is redeploying the previous tag. A migration-dependent rollback needs the two-release pattern above; never `migrate down` in production against live data.

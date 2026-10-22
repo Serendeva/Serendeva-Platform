@@ -2,24 +2,16 @@ import { z } from 'zod';
 import type { GarmentCategory, GarmentStatus, GarmentStyle } from './enums';
 import { GARMENT_CATEGORY, GARMENT_STYLE, SEASON } from './enums';
 import { paginationQuerySchema } from './api';
-
-/**
- * A real boolean OR the exact string/numeric-string forms a query string or
- * multipart field can carry, mapped explicitly. Deliberately NOT `z.coerce.boolean()`:
- * `Boolean("false") === true` in JS, so that coercion silently inverts `isFavorite=false`
- * (see PROGRESS.md's 2026-08 wardrobe fix wave). Any other string is left to fail
- * validation rather than being truthy-coerced.
- */
-const booleanish = z.union([
-  z.boolean(),
-  z.enum(['true', 'false', '1', '0']).transform((v) => v === 'true' || v === '1'),
-]);
+import { booleanish } from './zod-helpers';
 
 export const createGarmentSchema = z.object({
   name: z.string().min(1).max(120).optional(),
   category: z.nativeEnum(GARMENT_CATEGORY).optional(),
   style: z.nativeEnum(GARMENT_STYLE).optional(),
-  season: z.array(z.nativeEnum(SEASON)).optional(),
+  // A multipart form field repeated once arrives as a bare string, not an array.
+  season: z
+    .preprocess((v) => (typeof v === 'string' ? [v] : v), z.array(z.nativeEnum(SEASON)))
+    .optional(),
   isFavorite: booleanish.optional(),
 });
 export type CreateGarmentInput = z.infer<typeof createGarmentSchema>;

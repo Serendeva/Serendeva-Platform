@@ -18,6 +18,20 @@ const KEY_PREFIX_PATTERN = /^[a-zA-Z0-9/_-]+$/;
 const LIST_PAGE_SIZE = 1000;
 const DELETE_BATCH_SIZE = 1000;
 
+/** One listed object: its key and when R2 says it was last written (if it says). */
+export interface StoredObject {
+  readonly key: string;
+  readonly lastModified: Date | undefined;
+}
+
+function assertUsablePrefix(prefix: string): void {
+  if (prefix.trim() === '') {
+    // S3/R2 treats Prefix: '' as "match everything" -- an empty/blank prefix here
+    // would silently enumerate and hard-delete the entire bucket.
+    throw new Error('Invalid prefix: prefix must not be empty or whitespace-only');
+  }
+}
+
 /**
  * `ConfigService.getOrThrow` only throws on `undefined` -- a blank/whitespace-only
  * string (e.g. `R2_ENDPOINT=` in a checked-in `.env`) sails through and only fails
@@ -85,14 +99,27 @@ export class StorageService {
   }
 
   async deletePrefix(prefix: string): Promise<void> {
-    if (prefix.trim() === '') {
-      // S3/R2 treats Prefix: '' as "match everything" -- an empty/blank prefix here
-      // would silently enumerate and hard-delete the entire bucket.
-      throw new Error('Invalid prefix: prefix must not be empty or whitespace-only');
-    }
+    await this.deleteMatching(prefix, () => true);
+  }
 
+  /**
+   * Deletes the objects under `prefix` that were last modified before `cutoff` and returns how many.
+   * An object with no modification time is kept: its age is unknown, and deleting on a guess is the
+   * one mistake that cannot be undone. Same blank-prefix guard and error reporting as `deletePrefix`.
+   */
+  async deleteOlderThan(prefix: string, cutoff: Date): Promise<number> {
+    return this.deleteMatching(prefix, (object) => {
+      return object.lastModified !== undefined && object.lastModified.getTime() < cutoff.getTime();
+    });
+  }
+
+  /**
+   * Walks every object under `prefix`, one listing page at a time, so callers never hold the whole
+   * bucket in memory. `lastModified` is `undefined` when R2 does not report one.
+   */
+  async *listObjects(prefix: string): AsyncGenerator<StoredObject[], void, undefined> {
+    assertUsablePrefix(prefix);
     let continuationToken: string | undefined;
-
     do {
       const listed = await this.s3.send(
         new ListObjectsV2Command({
@@ -102,28 +129,47 @@ export class StorageService {
           ContinuationToken: continuationToken,
         }),
       );
-
-      const keys = (listed.Contents ?? []).flatMap((obj) => (obj.Key ? [obj.Key] : []));
-      for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
-        const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
-        const result = await this.s3.send(
-          new DeleteObjectsCommand({
-            Bucket: this.bucket,
-            Delete: { Objects: batch.map((Key) => ({ Key })) },
-          }),
-        );
-
-        if (result.Errors && result.Errors.length > 0) {
-          const details = result.Errors.map((err) =>
-            `${err.Key ?? '<unknown key>'}: ${err.Code ?? 'UnknownError'} ${err.Message ?? ''}`.trim(),
-          ).join('; ');
-          throw new Error(
-            `Failed to delete ${result.Errors.length} object(s) under prefix "${prefix}": ${details}`,
-          );
-        }
-      }
-
+      yield (listed.Contents ?? []).flatMap((obj) =>
+        obj.Key ? [{ key: obj.Key, lastModified: obj.LastModified }] : [],
+      );
       continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
     } while (continuationToken);
+  }
+
+  /**
+   * Deletes exactly these keys, in batches, and returns how many. S3/R2 answers HTTP 200 even when
+   * single keys fail, so the response's `Errors` are checked. The message carries codes only, never
+   * the keys: under `tmp/body-photos/` a key says who took a body photo and when, and the message
+   * ends up in logs (OPERATIONS_AND_RELIABILITY.md §3.2).
+   */
+  async deleteObjects(keys: readonly string[]): Promise<number> {
+    for (let i = 0; i < keys.length; i += DELETE_BATCH_SIZE) {
+      const batch = keys.slice(i, i + DELETE_BATCH_SIZE);
+      const result = await this.s3.send(
+        new DeleteObjectsCommand({
+          Bucket: this.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })) },
+        }),
+      );
+      if (result.Errors && result.Errors.length > 0) {
+        const codes = [...new Set(result.Errors.map((err) => err.Code ?? 'UnknownError'))].join(
+          ', ',
+        );
+        throw new Error(`Failed to delete ${result.Errors.length} object(s): ${codes}`);
+      }
+    }
+    return keys.length;
+  }
+
+  private async deleteMatching(
+    prefix: string,
+    shouldDelete: (object: StoredObject) => boolean,
+  ): Promise<number> {
+    let deleted = 0;
+    for await (const page of this.listObjects(prefix)) {
+      const keys = page.filter(shouldDelete).map((object) => object.key);
+      deleted += await this.deleteObjects(keys);
+    }
+    return deleted;
   }
 }

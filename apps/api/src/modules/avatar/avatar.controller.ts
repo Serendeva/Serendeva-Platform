@@ -25,6 +25,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { TryOnQueuedResponse, TryOnRenderResponse } from '@serendeva/types';
 import type { Request, Response } from 'express';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
 import { getTraceId } from '../../common/http/trace-id.util';
 import { StorageService } from '../../infrastructure/storage/storage.service';
@@ -32,6 +33,7 @@ import { AvatarService } from './avatar.service';
 import { AvatarResponseDto } from './dto/avatar-response.dto';
 import { AvatarTryOnRequestDto } from './dto/avatar-try-on-request.dto';
 import { TryOnService } from './try-on/try-on.service';
+import { BodyDataConsentGuard } from '../user/guards/body-data-consent.guard';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // matches StorageService's own cap (defense in depth)
 
@@ -49,6 +51,11 @@ export class AvatarController {
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  // Photos and saved body metrics are body data (GDPR biometric): no consent, no processing. Guards run
+  // before interceptors, so without consent the upload is never even parsed.
+  @UseGuards(BodyDataConsentGuard)
+  // Above the multer interceptor on purpose: it must run first so the fingerprint covers the photos.
+  @Idempotent()
   @UseInterceptors(
     FileFieldsInterceptor(
       [

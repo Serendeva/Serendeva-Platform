@@ -1,0 +1,32 @@
+# Keep secrets, local state and other apps out of every image build context.
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+.vibe-wise
+graphify-out
+node_modules
+**/node_modules
+**/dist
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+apps/mobile
+docs
+AGENTS
+*.pdf
+# Key material and local scratch that should never reach a build context.
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/secrets
+**/tmp
+**/*.log
+.superpowers
+serendeva-ui
+packages/database/generated

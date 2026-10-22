@@ -12,6 +12,10 @@ import {
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
+import {
+  FileTooLargeException,
+  InvalidFileTypeException,
+} from '../../infrastructure/storage/storage.exceptions';
 import { QueueService } from '../../infrastructure/queue/queue.service';
 import { JobQueueLimitException } from '../../common/exceptions/job-queue-limit.exception';
 import {
@@ -93,6 +97,12 @@ export class WardrobeService {
 
       return updated;
     } catch (err) {
+      // The client sent an unusable file: nothing was stored and nothing can be retried, so drop
+      // the placeholder row instead of leaving a FAILED ghost that counts toward the garment limit.
+      if (err instanceof InvalidFileTypeException || err instanceof FileTooLargeException) {
+        await this.prisma.garment.deleteMany({ where: { id: garment.id } });
+        throw err;
+      }
       // DATA_LIFECYCLE.md §2 step 6 -- on any failure mid-sequence, mark FAILED so the row is
       // visible/retryable rather than stuck at UPLOADING/PROCESSING forever. The nightly sweeper
       // is a backstop for crashes this catch can't see, not a substitute for it.

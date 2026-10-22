@@ -25,9 +25,11 @@
     "@nestjs/jwt": "^11.0.0",
     "@nestjs/passport": "^11.0.0",
     "@nestjs/platform-express": "^11.1.0",
+    "@nestjs/platform-socket.io": "^11.1.0",
     "@nestjs/schedule": "^6.1.0",
     "@nestjs/swagger": "^11.4.0",
     "@nestjs/throttler": "^6.4.0",
+    "@nestjs/websockets": "^11.1.0",
     "@serendeva/database": "workspace:*",
     "@serendeva/types": "workspace:*",
     "@serendeva/utils": "workspace:*",
@@ -48,6 +50,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.3",
+    "socket.io": "^4.8.0",
     "zod": "^3.23.8"
   },
   "devDependencies": {
@@ -63,6 +66,7 @@
     "eslint": "^9.12.0",
     "pino-pretty": "^13.0.0",
     "prettier": "^3.3.3",
+    "socket.io-client": "^4.8.0",
     "supertest": "^7.0.0",
     "typescript": "^5.6.3",
     "unplugin-swc": "^1.5.0",
