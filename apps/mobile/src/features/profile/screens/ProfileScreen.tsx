@@ -4,6 +4,10 @@ import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { describeApiError } from '../../../core/api/errors';
+import {
+  setAppearance,
+  useAppearanceStore,
+} from '../../../core/infrastructure/appearance/appearanceStore';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
@@ -28,6 +32,7 @@ import {
 } from '../../body-scan';
 import { useSavedOutfitCount } from '../../outfits';
 import { useWardrobeStats } from '../../wardrobe';
+import { AppearanceRow } from '../components/AppearanceRow';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { SettingRow } from '../components/SettingRow';
 import { StatsRow, type Stat } from '../components/StatsRow';
@@ -49,6 +54,7 @@ export function ProfileScreen(): ReactElement {
   const resend = useResendVerification();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const appearance = useAppearanceStore(s => s.preference);
   const wardrobeStats = useWardrobeStats();
   const savedOutfits = useSavedOutfitCount();
   const avatar = useAvatar();
@@ -143,6 +149,10 @@ export function ProfileScreen(): ReactElement {
         <StatsRow stats={stats} />
 
         <Card style={styles.settings}>
+          <AppearanceRow
+            value={appearance}
+            onChange={preference => void setAppearance(preference)}
+          />
           <SettingRow
             label="Body data & consent"
             value={consentState}

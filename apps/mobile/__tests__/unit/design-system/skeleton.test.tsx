@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 import * as reanimated from 'react-native-reanimated';
 import { render, screen } from '@testing-library/react-native';
-import { Skeleton, colours, radii } from '../../../src/design-system';
+import { Skeleton, lightColours, radii } from '../../../src/design-system';
 
 /** The block is hidden from accessibility on purpose, so queries must ask for hidden elements. */
 const skeleton = () =>
@@ -22,7 +22,7 @@ describe('Skeleton', () => {
       width: 120,
       height: 80,
       borderRadius: radii.md,
-      backgroundColor: colours.surfaceMuted,
+      backgroundColor: lightColours.surfaceMuted,
     });
   });
 

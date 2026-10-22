@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import Calendar from 'lucide-react-native/icons/calendar';
 import Shirt from 'lucide-react-native/icons/shirt';
 import Sparkles from 'lucide-react-native/icons/sparkles';
-import { TabBar, colours } from '../../../src/design-system';
+import { TabBar, lightColours } from '../../../src/design-system';
 
 const ITEMS = [
   { key: 'wardrobe', label: 'Wardrobe', icon: Shirt },
@@ -46,9 +46,9 @@ describe('TabBar', () => {
     const colourOf = (label: string): unknown =>
       StyleSheet.flatten(screen.getByText(label).props.style).color;
 
-    expect(colourOf('Outfits')).toBe(colours.text);
-    expect(colourOf('Wardrobe')).toBe(colours.textSecondary);
-    expect(colourOf('Calendar')).toBe(colours.textSecondary);
+    expect(colourOf('Outfits')).toBe(lightColours.text);
+    expect(colourOf('Wardrobe')).toBe(lightColours.textSecondary);
+    expect(colourOf('Calendar')).toBe(lightColours.textSecondary);
   });
 
   it('reports which tab was pressed', async () => {
