@@ -10,3 +10,14 @@ export const elevation1 = Platform.select({
   },
   default: { elevation: 2 },
 });
+
+/** Level 2: dialogs, sheets, toasts and banners (`0 16 48 -12 rgba(0,0,0,.18)`), approximated per platform. */
+export const elevation2 = Platform.select({
+  ios: {
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+  },
+  default: { elevation: 8 },
+});
