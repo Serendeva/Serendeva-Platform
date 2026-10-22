@@ -175,7 +175,7 @@ Cards that sit on a white section carry a 1 px `border` hairline in addition to 
 
 ### 4.1 Mobile (consumer)
 
-Bottom tabs: **Wardrobe · Outfits · Avatar/Try-on · Calendar · Profile** (max 5). Active tab: `text` icon + label with a small `accentText` dot or label colour; inactive `textSecondary`. Screen titles are `title1` Playfair, left-aligned, 16 pt gutter. Full-bleed imagery, 20 px-radius cards on `surface`, hairline `border` + level 1. Sheets (bottom, `xl` top radius, drag handle) for pickers and detail actions. Primary action is a full-width black 20 px button in a sticky footer (`bg` at 92 % so content scrolls beneath). Haptics via `HapticsBridge`: light on selection, success on job done, warning on error — never decorative. Screen-by-screen layouts: §13.
+Bottom tabs, exactly these labels: **Wardrobe · Outfits · Avatar · Calendar · Profile** (max 5; the Avatar tab holds "Today's outfit" and the try-on stage, so the old "Try On" label is retired). Active tab: `text` icon + label with a small `accentText` dot or label colour; inactive `textSecondary`. Screen titles are `title1` Playfair, left-aligned, 16 pt gutter. Full-bleed imagery, 20 px-radius cards on `surface`, hairline `border` + level 1. Sheets (bottom, `xl` top radius, drag handle) for pickers and detail actions. Primary action is a full-width black 20 px button in a sticky footer (`bg` at 92 % so content scrolls beneath). Haptics via `HapticsBridge`: light on selection, success on job done, warning on error — never decorative. Screen-by-screen layouts: §13.
 
 ### 4.2 Portal (web, vendor)
 
@@ -275,7 +275,7 @@ The stage is a calm `surfaceMuted` 20 px-radius panel, avatar centred, outfit pi
 
 ### 7.3 Consent & body data
 
-Before capturing/entering body data: a dedicated screen — what is collected, why, retention (photos are transient — say so), a clear "Not now" path that leaves the app useful, and a revoke entry in Profile. API `403 CONSENT_REQUIRED` → route to this screen, then resume the original action. Never pre-tick consent. Body data/photos/measurements **never** appear in vendor/portal UI.
+Before capturing/entering body data: a dedicated screen — what is collected, why, retention (photos are transient — say so), a clear "Not now" path that leaves the app useful, and a revoke entry in Profile. API `403 CONSENT_REQUIRED` → route to this screen, then resume the original action. "Allow and continue" calls `PUT /users/me/consents/body-data` with `{ granted: true }` and only then continues to the body scan; "Not now" returns to the previous screen without a request; revoking in Profile sends `{ granted: false }` (existing measurements are kept, new body-data writes are blocked, and the avatar stays viewable and deletable: `GET`/`DELETE /avatar` are never consent-gated). Never pre-tick consent. Body data/photos/measurements **never** appear in vendor/portal UI.
 
 ### 7.4 Wardrobe
 
@@ -288,6 +288,16 @@ Table + detail drawer; upload with drag-drop (keyboard-operable alternative), pe
 ### 7.6 Account deletion & destructive flows
 
 Re-authentication step (matches `DELETE /users/me`), plain statement of the 30-day grace/purge, typed confirmation of the account email, `danger` button, then a confirmation screen that explains how to reactivate.
+
+### 7.7 Placeholder data (decided 2026-10-22)
+
+Some Figma screens show values the API does not provide yet. Until it does, mobile **shows a placeholder** so the screen matches the design, under these rules:
+
+- Placeholders live in one `placeholders.ts` per feature as typed constants, each with a `// placeholder: <what is missing>` comment. They are never persisted, sent to the API, or logged.
+- Use the real value whenever it exists; fall back to the placeholder only when it is absent. The match % on `OutfitCard` is `matchScore` (`outfit.ts`, nullable): real when present, **hidden (not faked) when `null`**. The Calendar "Planned" / "No outfit" badge derives from whether the event has a linked outfit.
+- Genuinely missing today, so placeholder: the weather line under "Today's outfit" (no weather API yet).
+- Appearance (theme override) is real, not a placeholder: persisted locally (MMKV per §10; `expo-secure-store` until MMKV is added).
+- Every placeholder is listed in `PROGRESS.md` (section 2.6b, "Placeholder ledger"). **The ledger must be empty at the release candidate (2026-12-11): each item is wired to real data or removed.**
 
 ---
 
@@ -370,7 +380,7 @@ Tone: **calm, specific, warm, brief** — the Web-Dilma copy is the reference ("
 
 ## 13. Screen inventory — every screen in Atelier
 
-Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the rules above. "Kit" lists the components it is made of; all screens also need the §0.6 states. Mobile frames in Figma (`Mobile / Light`, v2 page) give the **structure** of Wardrobe, Add garment, Body-data consent and Avatar try-on; restyle them with the Atelier tokens (the structure is right, the old Cormorant/brass skin is not).
+Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the rules above. "Kit" lists the components it is made of; all screens also need the §0.6 states. Mobile frames in Figma (`Atelier / Mobile / Light`, page Séréndeva v2) are the visual reference for ten screens: Login, Wardrobe, Add garment, Garment detail, Body data consent, Avatar try-on, Outfits, Calendar, Profile and Avatar ready (body-scan result). They already use Playfair, ivory and black. Checked against the canvas 2026-10-22: buttons are instances of the kit `Button` (44 px tall, 20 px radius, which only looks pill-like), inputs are 48 px tall with 12 px radius and a `borderStrong` stroke, and the tab is labelled "Avatar" (§4.1); all match this doc. There is no dark variant of the mobile frames yet; dark follows from the tokens (§3.1).
 
 ### 13.1 Web (`apps/web`)
 
@@ -396,8 +406,8 @@ Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the ru
 | Garment detail | Full-bleed image on `surfaceMuted` (4:5), `title2` name, `Badge`s (category, season), attribute list in a `Card`, `secondary` "Edit", `ghost` `danger` "Delete garment" | `Card`, `Badge`, `Button` |
 | **Body-data consent** | `Eyebrow` "Your avatar", `title1` "Before we build your avatar", body paragraph, three icon rows (camera / trash / shield, 40 px `surfaceMuted` disc, `heading` + `bodySmall`), `PrivacyNote`, sticky black "Allow and continue", `ghost` "Not now", `caption` revoke note | `PrivacyNote`, `Button` |
 | Body-scan intro / camera / result | Intro: step list in a `Card` + black "Start". Camera: full-bleed preview, `glass` guide card with the pose instruction, shutter in the footer. Result: avatar on the `surfaceMuted` stage, measurements `Card` (private — never leaves the device/account), black "Looks right" / `ghost` "Retake" | `Card`, `GlassCard`, `Button`, `JobStatus` |
-| **Avatar / Try-on** | Header "Today's outfit" + weather line + refresh `IconButton`; avatar stage (3:4, `surfaceMuted`, 20 px) with status `Badge` top-left; below, a `Card` with piece thumbnails (64 × 80, 12 px radius) and the champagne "Try on" CTA (§7.2) | `Card`, `Badge`, `Button` (champagne variant) |
-| Outfits | Header + occasion `Chip` rail; `OutfitCard` list (2×2 piece collage on `surfaceMuted`, name, occasion, **match %** in `metric`-small Playfair), "Save outfit" `secondary`; empty state offers "Add three pieces to get suggestions" | `OutfitCard`, `Chip`, `EmptyState` |
+| **Avatar / Try-on** | Header "Today's outfit" + weather line (placeholder, §7.7) + refresh `IconButton`; avatar stage (3:4, `surfaceMuted`, 20 px) with status `Badge` top-left; below, a `Card` with piece thumbnails (64 × 80, 12 px radius) and the champagne "Try on" CTA (§7.2) | `Card`, `Badge`, `Button` (champagne variant) |
+| Outfits | Header + occasion `Chip` rail; `OutfitCard` list (2×2 piece collage on `surfaceMuted`, name, occasion, **match %** from `matchScore` in `metric`-small Playfair, hidden when null, §7.7), "Save outfit" `secondary`; empty state offers "Add three pieces to get suggestions" | `OutfitCard`, `Chip`, `EmptyState` |
 | Calendar | Month strip, day list of event `Card`s (20 px, hairline) with an outfit slot, `Badge` for planned/unplanned, black "Plan outfit" | `Card`, `Badge`, `Button` |
 | Profile | Avatar + name (`title2`), `Stat` row (garments, outfits, wears), grouped setting rows in a `Card` (Account, Body data & consent, Appearance → theme override, Notifications), `danger` "Delete account" at the bottom (§7.6) | `Stat`, `Card`, `Switch`, `SegmentedControl` |
 | Tab bar | §4.1 | — |
