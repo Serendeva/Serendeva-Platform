@@ -2,7 +2,7 @@ export { colours } from './tokens/colours';
 export { typography, fonts } from './tokens/typography';
 export { spacing } from './tokens/spacing';
 export { radii } from './tokens/radii';
-export { elevation1 } from './tokens/elevation';
+export { elevation1, elevation2 } from './tokens/elevation';
 export {
   MIN_TOUCH_TARGET,
   COMPACT_CONTROL_HEIGHT,

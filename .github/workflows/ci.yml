@@ -53,6 +53,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm build
+      # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
+      # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
+      - name: mobile-bundle-check
+        run: pnpm --filter @serendeva/mobile bundle:check
       - name: contract-check
         run: |
           pnpm --filter @serendeva/types generate:contract-schema

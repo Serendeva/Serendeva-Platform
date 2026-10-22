@@ -1,0 +1,38 @@
+name: PR size
+
+# CODE_STANDARDS.md §7.3: a PR changes at most 2000 lines, lockfiles and generated files excluded.
+# Big PRs are not reviewed properly. A deliberate exception (a consolidation of already-reviewed
+# branches, say) needs a maintainer to add the `large-pr-approved` label and to say why in the PR.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Count changed lines
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          MAX_LINES: '2000'
+        run: |
+          total=$(gh api --paginate "repos/$REPO/pulls/$PR/files" \
+            --jq '.[] | select(.filename | test("(^|/)(pnpm-lock\\.yaml|package-lock\\.json|yarn\\.lock)$|^graphify-out/|/dist/|\\.generated\\.|^packages/types/schema/|\\.snap$") | not) | .changes' \
+            | awk '{ n += $1 } END { print n + 0 }')
+          echo "Changed lines (lockfiles and generated files excluded): $total of $MAX_LINES"
+          if [ "$total" -gt "$MAX_LINES" ]; then
+            if echo ",$LABELS," | grep -q ",large-pr-approved,"; then
+              echo "Over the limit, but a maintainer added the large-pr-approved label."
+              exit 0
+            fi
+            echo "::error::This PR changes $total lines, over the $MAX_LINES limit (CODE_STANDARDS.md §7.3). Split it, or have a maintainer add the large-pr-approved label and explain why."
+            exit 1
+          fi

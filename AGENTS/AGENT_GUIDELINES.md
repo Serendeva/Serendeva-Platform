@@ -77,6 +77,48 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 - **ALWAYS** enqueue heavy operations (3D, AI) to BullMQ — never process synchronously
 - **PREFER** `select` in Prisma queries to fetch only needed fields
 
+### 2.5 Quality & Verification Rules (MUST FOLLOW)
+
+These exist because real defects shipped when they were skipped: a mobile app that crashed at startup on a library issue every test missed, a CI job that failed on a timing race, and a PR of 6,000 lines nobody could review.
+
+**Find the cause, don't patch around it**
+- **NEVER** add a platform branch, shim, mock or fallback to production code only to make a dev shortcut work (a browser preview of the mobile app, a skipped native module). If something does not run, find the root cause. If the cause is the environment (network, firewall, device, hotspot), change or explain the environment and leave the code alone.
+- **NEVER** "fix" a flaky test by re-running it, adding a retry, or lengthening a sleep. A flaky test is a race: find what it assumes about ordering and wait for that, deterministically.
+- A change to a library workaround (Metro config, a polyfill) needs a comment saying what breaks without it, and a test or CI check that fails when it is removed.
+
+**Verify before you claim**
+- Run `pnpm lint && pnpm typecheck && pnpm test` (scoped with `--filter` while working, the whole repo before the PR). Passing tests are evidence about the code they exercise, nothing more.
+- **A green CI is not proof the app starts.** For `apps/mobile`, also run `pnpm --filter @serendeva/mobile bundle:check` (it is a CI step) and, for UI or startup-affecting changes, open the app in Expo Go or a dev build (`apps/mobile/README.md`).
+- If you did not run something (a device, a screen reader, large text, dark theme, the real AI worker, `next build`), say so in the PR under "Not verified". **NEVER** write or imply that something visual was checked when it was not. An honest "not run on a device" is acceptable; an unstated gap is not.
+- A new test must be seen to **fail without the change** (revert the fix, or break the behaviour, then restore it). A test that cannot fail is documentation.
+
+**Tests**
+- Wait for the observable condition, never for time: no `setTimeout`/sleep to "let it settle" (the one allowed use is asserting that something does *not* happen, and then only after the deterministic point at which it would have). Use the fake clock or an `until` helper with a timeout and a clear message.
+- Assert what a user or caller can observe (roles, labels, responses, state), not implementation details. Mobile tests go through the real `App` with the fake backend in `__tests__/helpers/`.
+- Every screen ships its loading, empty, error and disabled states, each with a test.
+
+**Size and scope**
+- A PR is **at most 2000 changed lines**, lockfiles and generated files excluded. CI (`pr-size.yml`) fails larger ones. Split by layer or by screen (tokens/kit first, then screens). The only exception is a maintainer adding the `large-pr-approved` label with the reason written in the PR.
+- Do what was asked, no more: no drive-by refactors, no new features hiding in a restyle ("restyle in place, no new features"). If something extra is needed, say so and put it in its own commit or PR.
+- Keep `PROGRESS.md` honest: tick a box only when done **and verified**; list every placeholder in the ledger; never leave a "done" note that says more than was checked.
+
+**Standards self-check before every commit** (the lint rules enforce the starred items, see `CODE_STANDARDS.md` §11)
+- [ ] explicit return types on public functions; React components return `ReactElement` (warned, ratcheted)
+- [ ] no `any`* and no non-null `!`*, in tests too; narrow with a guard that throws
+- [ ] no raw colours, fonts, spacing or radii in feature code*: tokens and the kit only (`DESIGN_SYSTEM.md` §0)
+- [ ] booleans named `is/has/can/should`; event handlers named `handle*`; props `readonly`
+- [ ] shared types live only in `@serendeva/types`; no imports between apps or between features
+- [ ] all states shipped (loading, empty, error, offline, disabled); light and dark considered
+- [ ] `git add` explicit paths only; Conventional Commit message; no secrets, no `.env`
+- [ ] docs and `PROGRESS.md` updated; PR description lists "Verified" and "Not verified"
+
+**Working with dependencies**
+- Do not add a dependency, and above all a **native module**, without asking. Mobile must stay runnable in Expo Go (`MOBILE_ARCHITECTURE.md` §9.5); anything that needs a custom dev build is a decision for the owner, with the rebuild cost stated in the PR.
+- Use `npx expo install <pkg>` for Expo-managed packages so the version matches the SDK; commit the lockfile change in the same PR.
+
+**Using agents and subagents**
+- Delegate only large, independent work; do small and medium tasks inline. Do not start several agents that each re-read the same docs. Point an agent at a plan file instead of restating it, and ask for a short report. Never cut verification to save tokens.
+
 ---
 
 ## 3. Code Generation Patterns
@@ -318,6 +360,10 @@ Before considering any code change complete, verify:
 - [ ] Environment variables are used (no hardcoded secrets)
 - [ ] Comments exist for non-obvious logic
 - [ ] Existing comments/docstrings are preserved
+- [ ] The standards self-check in §2.5 is ticked, and "Verified" / "Not verified" are written in the PR
+- [ ] PR ≤ 2000 changed lines (CI enforces it)
+- [ ] Mobile: `bundle:check` passes and the app was opened in Expo Go or a dev build, or the PR says it was not
+- [ ] No test uses a sleep to wait; each new test was seen failing without the change
 
 ---
 
