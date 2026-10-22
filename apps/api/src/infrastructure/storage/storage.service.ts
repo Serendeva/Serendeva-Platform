@@ -135,11 +135,13 @@ export class StorageService {
         );
 
         if (result.Errors && result.Errors.length > 0) {
-          const details = result.Errors.map((err) =>
-            `${err.Key ?? '<unknown key>'}: ${err.Code ?? 'UnknownError'} ${err.Message ?? ''}`.trim(),
-          ).join('; ');
+          // Codes only, never the keys: under tmp/body-photos/ a key says who took a body photo and
+          // when, and this message ends up in logs (OPERATIONS_AND_RELIABILITY.md §3.2).
+          const codes = [...new Set(result.Errors.map((err) => err.Code ?? 'UnknownError'))].join(
+            ', ',
+          );
           throw new Error(
-            `Failed to delete ${result.Errors.length} object(s) under prefix "${prefix}": ${details}`,
+            `Failed to delete ${result.Errors.length} object(s) under prefix "${prefix}": ${codes}`,
           );
         }
         deleted += batch.length;

@@ -339,7 +339,7 @@ Implemented in `apps/api/src/modules/notification/realtime/`. Payload schemas li
 | Event | Payload | Emitted when | Status |
 |---|---|---|---|
 | `job:completed` | `{ jobId, type, entityId, result }` | Terminal transition to COMPLETED (once, §4.3) | **Live** |
-| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED, including a try-on job failed by the stale-job reaper (`TIMED_OUT`) | **Live** |
+| `job:failed` | `{ jobId, type, entityId, error: { code, message } }` | Terminal transition to FAILED, including a job failed `TIMED_OUT` by the try-on stale-job reaper or by the nightly `assets:sweep-orphans` (only for a job BullMQ no longer has) | **Live** |
 | `connection:evicted` | *(no payload)* | Sent only to the socket being dropped because its user opened a 6th; **do not auto-reconnect** | **Live** (connection-level signal, not a user event; not in `WS_EVENTS` or the versioned job contract) |
 | `job:progress` | `{ jobId, type, progress: 0–100, message? }` | Worker reports BullMQ progress | Schema only — worker progress is not persisted, nothing emits it |
 | `outfit:suggested` | `{ outfitIds: string[], requestType }` | A daily recommendation run completed with at least one stored outfit (sent right after `job:completed`; `requestType: 'DAILY'`) | **Live** for daily suggestions; `EVENT` runs come with event suggestions |

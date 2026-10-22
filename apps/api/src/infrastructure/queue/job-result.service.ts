@@ -1,6 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import type { JobType, ResultEnvelope } from '@serendeva/types';
+import {
+  CONTRACT_VERSION,
+  resultEnvelopeSchema,
+  type JobType,
+  type ResultEnvelope,
+} from '@serendeva/types';
 import { PrismaService } from '../database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from './job-ended.event';
 import type { JobResultHandler } from './job-result-handler.interface';
@@ -18,6 +23,10 @@ const DOMAIN_EVENT_BY_JOB_TYPE: Partial<Record<JobType, string>> = {
  * whenever both channels fire, a retry overlaps a slow ack, or the worker
  * restarts mid-report.
  */
+/** What `handle` did with a result: only `applied` means the job's row and entity were changed. */
+export type HandleOutcome =
+  'applied' | 'unknown-job' | 'already-terminal' | 'no-handler' | 'lost-race';
+
 @Injectable()
 export class JobResultService {
   private readonly logger = new Logger(JobResultService.name);
@@ -46,15 +55,63 @@ export class JobResultService {
     });
   }
 
-  async handle(envelope: ResultEnvelope): Promise<void> {
+  /**
+   * Applies a result BullMQ still holds for a job whose live event was missed (API down or restarting
+   * while the worker finished). Same checks as the event path: the payload must be a result envelope
+   * and must name the very job it was stored under. `rejected` = refused, nothing changed.
+   */
+  async applyWorkerReturn(
+    jobId: string,
+    returnvalue: unknown,
+  ): Promise<HandleOutcome | 'rejected'> {
+    const parsed = resultEnvelopeSchema.safeParse(returnvalue);
+    if (!parsed.success) {
+      this.logger.error(
+        `Job ${jobId} completed with a payload that fails resultEnvelopeSchema: ${parsed.error.message}`,
+      );
+      return 'rejected';
+    }
+    // The queue entry's own jobId is authoritative; the envelope's self-reported jobId must agree
+    // with it before we apply the result -- mirrors the check the signed HTTP callback does.
+    if (parsed.data.jobId !== jobId) {
+      this.logger.error(
+        `Job ${jobId} completed but envelope jobId (${parsed.data.jobId}) does not match; refusing to apply the result.`,
+      );
+      return 'rejected';
+    }
+    return this.handle(parsed.data);
+  }
+
+  /** Applies a failure BullMQ recorded (its reason is the worker's own, never replaced by TIMED_OUT). */
+  async applyWorkerFailure(
+    jobId: string,
+    type: string,
+    failedReason: string,
+    processedOn?: number,
+  ): Promise<HandleOutcome> {
+    return this.handle({
+      contractVersion: CONTRACT_VERSION,
+      jobId,
+      type,
+      status: 'FAILED',
+      entityId: null,
+      result: null,
+      error: { code: 'WORKER_FAILED', message: failedReason, retryable: false },
+      startedAt: new Date(processedOn ?? Date.now()).toISOString(),
+      finishedAt: new Date().toISOString(),
+      workerVersion: 'unknown',
+    });
+  }
+
+  async handle(envelope: ResultEnvelope): Promise<HandleOutcome> {
     const job = await this.prisma.processingJob.findUnique({ where: { id: envelope.jobId } });
     if (!job) {
       this.logger.warn(`Result for unknown jobId ${envelope.jobId} (type ${envelope.type})`);
-      return;
+      return 'unknown-job';
     }
     if (job.status === 'COMPLETED' || job.status === 'FAILED') {
       this.logger.debug(`Ignoring duplicate result for already-terminal job ${envelope.jobId}`);
-      return;
+      return 'already-terminal';
     }
 
     const handler = this.handlers.get(envelope.type as JobType);
@@ -62,7 +119,7 @@ export class JobResultService {
       this.logger.error(
         `No JobResultHandler registered for job type ${envelope.type} (jobId ${envelope.jobId})`,
       );
-      return;
+      return 'no-handler';
     }
 
     if (
@@ -118,7 +175,7 @@ export class JobResultService {
 
     if (entityId === null) {
       this.logger.debug(`Lost transition race for job ${envelope.jobId}; skipping handler`);
-      return;
+      return 'lost-race';
     }
 
     const domainEvent = DOMAIN_EVENT_BY_JOB_TYPE[envelope.type as JobType];
@@ -126,6 +183,7 @@ export class JobResultService {
       this.events.emit(domainEvent, { entityId });
     }
     this.announceJobEnded(job.id, job.userId);
+    return 'applied';
   }
 
   /**

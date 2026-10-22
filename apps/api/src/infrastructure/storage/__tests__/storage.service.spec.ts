@@ -193,9 +193,11 @@ describe('StorageService', () => {
         throw new Error(`unexpected command: ${command?.constructor?.name}`);
       });
 
-      await expect(service.deletePrefix('users/usr_1/')).rejects.toThrow(
-        /users\/usr_1\/garments\/gar_2\/original\.jpg.*AccessDenied/,
-      );
+      const err = await service.deletePrefix('users/usr_1/').catch((e: unknown) => e);
+      expect((err as Error).message).toMatch(/1 object\(s\).*AccessDenied/);
+      // Object keys are not repeated into the error (and from there into logs): under tmp/body-photos/
+      // they are a record of who took a body photo and when.
+      expect((err as Error).message).not.toContain('gar_2');
     });
   });
 
@@ -269,7 +271,7 @@ describe('StorageService', () => {
         }
         return { Errors: [{ Key: 'tmp/b/1', Code: 'AccessDenied' }] };
       });
-      await expect(service.deleteOlderThan('tmp/b/', CUTOFF)).rejects.toThrow(/tmp\/b\/1/);
+      await expect(service.deleteOlderThan('tmp/b/', CUTOFF)).rejects.toThrow(/AccessDenied/);
     });
   });
 });

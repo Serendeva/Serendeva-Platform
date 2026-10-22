@@ -14,8 +14,13 @@ const ago = (ms: number): Date => new Date(NOW.getTime() - ms);
 interface Opts {
   jobBatches?: Array<Array<{ id: string; type: string; contractVersion: string }>>;
   garmentBatches?: Array<Array<{ id: string; userId: string }>>;
+  /** What BullMQ says about each job; default: the job is gone from the queue. */
+  snapshot?: (id: string) => Record<string, unknown>;
+  /** What JobResultService reports for a synthetic timeout; default: applied. */
+  handleOutcome?: (id: string) => string;
   handleFails?: string;
   r2Fails?: string;
+  stillUploading?: boolean;
   bodyPhotosDeleted?: number;
   bodyPhotosFail?: boolean;
 }
@@ -30,6 +35,9 @@ function setup(opts: Opts = {}) {
     },
     garment: {
       findMany: vi.fn(async (_args?: unknown) => garmentBatches.shift() ?? []),
+      findFirst: vi.fn(async (_args?: unknown) =>
+        (opts.stillUploading ?? true) ? { id: 'x' } : null,
+      ),
       updateMany: vi.fn(async (_args?: unknown) => {
         calls.push('garment:fail');
         return { count: 1 };
@@ -40,12 +48,15 @@ function setup(opts: Opts = {}) {
     handle: vi.fn(async (envelope: { jobId: string }) => {
       calls.push(`job:${envelope.jobId}`);
       if (opts.handleFails === envelope.jobId) throw new Error('db down');
+      return opts.handleOutcome?.(envelope.jobId) ?? 'applied';
     }),
+    applyWorkerReturn: vi.fn(async (_id: string, _value: unknown) => 'applied'),
+    applyWorkerFailure: vi.fn(async (..._args: unknown[]) => 'applied'),
   };
   const queue = {
-    removeJob: vi.fn(async (_queue: string, _id: string) => {
-      calls.push('queue:remove');
-    }),
+    inspectJob: vi.fn(async (_queue: string, id: string) =>
+      opts.snapshot ? opts.snapshot(id) : { state: 'missing' },
+    ),
   };
   const storage = {
     deletePrefix: vi.fn(async (prefix: string) => {
@@ -67,30 +78,43 @@ function setup(opts: Opts = {}) {
 }
 
 const job = (id: string, type = 'garment:process') => ({ id, type, contractVersion: '1.2.0' });
+const STALE_WHERE = {
+  OR: [
+    { status: 'PROCESSING', startedAt: { lt: ago(STALE_PROCESSING_MS) } },
+    { status: 'PROCESSING', startedAt: null, queuedAt: { lt: ago(STALE_QUEUED_MS) } },
+    { status: 'QUEUED', queuedAt: { lt: ago(STALE_QUEUED_MS) } },
+  ],
+};
 
 describe('AssetsSweepOrphansHandler.sweepStaleJobs', () => {
-  it('looks only at jobs presumed lost: running too long, never seen starting, or queued far too long', async () => {
+  it('picks out candidates: running a long time, never seen starting, or queued a long time', async () => {
     const { handler, prisma } = setup();
     await handler.sweepStaleJobs(NOW);
     expect(prisma.processingJob.findMany).toHaveBeenCalledWith({
-      where: {
-        OR: [
-          { status: 'PROCESSING', startedAt: { lt: ago(STALE_PROCESSING_MS) } },
-          { status: 'PROCESSING', startedAt: null, queuedAt: { lt: ago(STALE_QUEUED_MS) } },
-          { status: 'QUEUED', queuedAt: { lt: ago(STALE_QUEUED_MS) } },
-        ],
-      },
+      where: STALE_WHERE,
       select: { id: true, type: true, contractVersion: true },
       orderBy: { queuedAt: 'asc' },
       take: SWEEP_BATCH_SIZE,
     });
   });
 
-  it('fails each lost job through the normal result path, so its entity (garment, avatar) is marked and the owner is told', async () => {
+  it('can be limited to some accounts (tests and one-off repairs)', async () => {
+    const { handler, prisma } = setup();
+    await handler.sweepStaleJobs(NOW, { userIds: ['u1'] });
+    expect(prisma.processingJob.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ...STALE_WHERE, userId: { in: ['u1'] } } }),
+    );
+  });
+
+  it('fails a job BullMQ no longer has, through the normal result path (entity marked, owner told)', async () => {
     const { handler, jobResults } = setup({
       jobBatches: [[job('j1'), job('j2', 'avatar:generate')], []],
     });
-    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({ timedOut: 2, failed: 0 });
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+      timedOut: 2,
+      recovered: 0,
+      failed: 0,
+    });
     expect(jobResults.handle).toHaveBeenCalledWith({
       contractVersion: '1.2.0',
       jobId: 'j2',
@@ -109,13 +133,74 @@ describe('AssetsSweepOrphansHandler.sweepStaleJobs', () => {
     });
   });
 
-  it('drops the job from its queue so the worker does not do work nobody is waiting for', async () => {
-    const { handler, queue } = setup({
-      jobBatches: [[job('j1', 'garment:process'), job('j2', 'avatar:render-try-on')], []],
+  it.each(['waiting', 'delayed', 'active'])(
+    'leaves a job alone while BullMQ still has it %s (a backlog or a long run is not a lost job)',
+    async (state) => {
+      const { handler, jobResults } = setup({
+        jobBatches: [[job('j1')], []],
+        snapshot: () => ({ state }),
+      });
+      await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+        timedOut: 0,
+        recovered: 0,
+        failed: 0,
+      });
+      expect(jobResults.handle).not.toHaveBeenCalled();
+    },
+  );
+
+  it('applies the real result of a job BullMQ finished but whose event was missed, instead of calling it lost', async () => {
+    const result = { jobId: 'j1', status: 'COMPLETED' };
+    const { handler, jobResults } = setup({
+      jobBatches: [[job('j1')], []],
+      snapshot: () => ({ state: 'completed', returnvalue: result }),
     });
-    await handler.sweepStaleJobs(NOW);
-    expect(queue.removeJob).toHaveBeenCalledWith('garment', 'j1');
-    expect(queue.removeJob).toHaveBeenCalledWith('avatar', 'j2');
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+      timedOut: 0,
+      recovered: 1,
+      failed: 0,
+    });
+    expect(jobResults.applyWorkerReturn).toHaveBeenCalledWith('j1', result);
+    expect(jobResults.handle).not.toHaveBeenCalled();
+  });
+
+  it("keeps the worker's real failure reason for a job BullMQ failed, not TIMED_OUT", async () => {
+    const { handler, jobResults } = setup({
+      jobBatches: [[job('j1')], []],
+      snapshot: () => ({
+        state: 'failed',
+        failedReason: 'OOM',
+        name: 'garment:process',
+        processedOn: 5,
+      }),
+    });
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toMatchObject({ recovered: 1 });
+    expect(jobResults.applyWorkerFailure).toHaveBeenCalledWith('j1', 'garment:process', 'OOM', 5);
+    expect(jobResults.handle).not.toHaveBeenCalled();
+  });
+
+  it('counts a job whose type has no result handler as a failure (it stays open, the alert must fire), not as timed out', async () => {
+    const { handler } = setup({
+      jobBatches: [[job('j1', 'catalog:process')], []],
+      handleOutcome: () => 'no-handler',
+    });
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+      timedOut: 0,
+      recovered: 0,
+      failed: 1,
+    });
+  });
+
+  it('does not count a job that a real result finished meanwhile', async () => {
+    const { handler } = setup({
+      jobBatches: [[job('j1')], []],
+      handleOutcome: () => 'already-terminal',
+    });
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+      timedOut: 0,
+      recovered: 0,
+      failed: 0,
+    });
   });
 
   it('keeps going past a job that cannot be failed, and never retries it within the run', async () => {
@@ -123,13 +208,28 @@ describe('AssetsSweepOrphansHandler.sweepStaleJobs', () => {
       jobBatches: [[job('bad'), job('ok')], [job('bad')], []],
       handleFails: 'bad',
     });
-    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({ timedOut: 1, failed: 1 });
+    await expect(handler.sweepStaleJobs(NOW)).resolves.toEqual({
+      timedOut: 1,
+      recovered: 0,
+      failed: 1,
+    });
     expect(jobResults.handle.mock.calls.filter((c) => c[0].jobId === 'bad')).toHaveLength(1);
   });
 
-  it('does not spin on a job that stays unfinished after being handled (no result handler registered)', async () => {
+  it('only excludes rows that stayed open from later queries (finished ones leave the result set by themselves)', async () => {
+    const { handler, prisma } = setup({
+      jobBatches: [[job('done'), job('waiting')], [], []],
+      snapshot: (id) => (id === 'waiting' ? { state: 'waiting' } : { state: 'missing' }),
+    });
+    await handler.sweepStaleJobs(NOW);
+    const second = prisma.processingJob.findMany.mock.calls[1]?.[0] as { where: { id?: unknown } };
+    expect(second.where.id).toEqual({ notIn: ['waiting'] });
+  });
+
+  it('does not spin on a job that stays unfinished after being handled', async () => {
     const { handler, prisma } = setup({
       jobBatches: [[job('stuck')], [job('stuck')], [job('stuck')]],
+      handleOutcome: () => 'no-handler',
     });
     await handler.sweepStaleJobs(NOW);
     expect(prisma.processingJob.findMany.mock.calls.length).toBeLessThanOrEqual(2);
@@ -146,6 +246,31 @@ describe('AssetsSweepOrphansHandler.sweepStuckUploads', () => {
       orderBy: { createdAt: 'asc' },
       take: SWEEP_BATCH_SIZE,
     });
+  });
+
+  it('can be limited to some accounts (tests and one-off repairs)', async () => {
+    const { handler, prisma } = setup();
+    await handler.sweepStuckUploads(NOW, { userIds: ['u1'] });
+    expect(prisma.garment.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'UPLOADING',
+          createdAt: { lt: ago(STUCK_UPLOAD_MAX_AGE_MS) },
+          userId: { in: ['u1'] },
+        },
+      }),
+    );
+  });
+
+  it('checks the row is still UPLOADING before it deletes anything from R2 (a garment that moved on keeps its files)', async () => {
+    const { handler, storage, prisma } = setup({ stillUploading: false });
+    await handler.failStuckUpload({ id: 'g1', userId: 'u1' });
+    expect(prisma.garment.findFirst).toHaveBeenCalledWith({
+      where: { id: 'g1', status: 'UPLOADING' },
+      select: { id: true },
+    });
+    expect(storage.deletePrefix).not.toHaveBeenCalled();
+    expect(prisma.garment.updateMany).not.toHaveBeenCalled();
   });
 
   it('deletes any partial upload from R2 first, then marks the row FAILED, only while it is still UPLOADING', async () => {
@@ -207,6 +332,7 @@ describe('AssetsSweepOrphansHandler.handle', () => {
     });
     await expect(handler.handle({} as never)).resolves.toEqual({
       timedOut: 1,
+      recovered: 0,
       failedUploads: 1,
       bodyPhotosDeleted: 3,
       failed: 0,

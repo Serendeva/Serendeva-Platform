@@ -81,17 +81,23 @@ describe('JobResultService', () => {
   });
 
   it('should no-op when the jobId is unknown', async () => {
-    await expect(service.handle(makeEnvelope({ jobId: 'job_missing' }))).resolves.toBeUndefined();
+    await expect(service.handle(makeEnvelope({ jobId: 'job_missing' }))).resolves.toBe(
+      'unknown-job',
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('should no-op when the job is already terminal', async () => {
-    await service.handle(makeEnvelope({ jobId: 'job_terminal' }));
+    await expect(service.handle(makeEnvelope({ jobId: 'job_terminal' }))).resolves.toBe(
+      'already-terminal',
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('should no-op and log when no handler is registered for the job type', async () => {
-    await service.handle(makeEnvelope({ type: 'avatar:generate' as never }));
+    await expect(service.handle(makeEnvelope({ type: 'avatar:generate' as never }))).resolves.toBe(
+      'no-handler',
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
@@ -208,7 +214,7 @@ describe('JobResultService', () => {
         if (name === JOB_ENDED_EVENT) throw new Error('listener blew up');
       });
 
-      await expect(service.handle(makeEnvelope())).resolves.toBeUndefined();
+      await expect(service.handle(makeEnvelope())).resolves.toBe('applied');
     });
   });
 
@@ -273,6 +279,52 @@ describe('JobResultService', () => {
     it('is a quiet no-op when the job is unknown', async () => {
       prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 0 });
       await expect(service.markProcessing('missing')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('outcomes', () => {
+    it('reports "applied" when the result won the transition', async () => {
+      service.register(makeHandler());
+      await expect(service.handle(makeEnvelope())).resolves.toBe('applied');
+    });
+  });
+
+  describe('applyWorkerReturn (a result BullMQ kept)', () => {
+    it('applies a valid envelope whose jobId matches the job', async () => {
+      service.register(makeHandler());
+      const envelope = makeEnvelope();
+      await expect(service.applyWorkerReturn(envelope.jobId, envelope)).resolves.toBe('applied');
+    });
+
+    it('refuses a payload that is not a result envelope', async () => {
+      service.register(makeHandler());
+      await expect(service.applyWorkerReturn('job_1', { nonsense: true })).resolves.toBe(
+        'rejected',
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('refuses an envelope that names a different job than the queue entry it came from', async () => {
+      service.register(makeHandler());
+      await expect(
+        service.applyWorkerReturn('job_1', makeEnvelope({ jobId: 'job_other' })),
+      ).resolves.toBe('rejected');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('applyWorkerFailure (a failure BullMQ kept)', () => {
+    it('records the worker failure with its own reason', async () => {
+      const handler = makeHandler();
+      service.register(handler);
+      await expect(service.applyWorkerFailure('job_1', 'garment:process', 'OOM', 5)).resolves.toBe(
+        'applied',
+      );
+      expect(handler.onFailed).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ code: 'WORKER_FAILED', message: 'OOM' }),
+      );
     });
   });
 });
