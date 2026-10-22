@@ -1,6 +1,7 @@
 import type { CalendarEvent as EventResponse } from '@serendeva/types';
 import type {
   CalendarEvent,
+  EventDraft,
   EventRange,
   GoogleConnection,
   GoogleSyncOutcome,
@@ -31,6 +32,28 @@ export class CalendarRepositoryImpl implements CalendarRepository {
     signal?: AbortSignal,
   ): Promise<readonly CalendarEvent[]> {
     return (await this.remote.events(range, signal)).map(toEvent);
+  }
+
+  async getEvent(
+    eventId: string,
+    signal?: AbortSignal,
+  ): Promise<CalendarEvent> {
+    return toEvent(await this.remote.get(eventId, signal));
+  }
+
+  async createEvent(draft: EventDraft): Promise<CalendarEvent> {
+    return toEvent(await this.remote.create(draft));
+  }
+
+  async updateEvent(
+    eventId: string,
+    draft: EventDraft,
+  ): Promise<CalendarEvent> {
+    return toEvent(await this.remote.update(eventId, draft));
+  }
+
+  deleteEvent(eventId: string): Promise<void> {
+    return this.remote.remove(eventId);
   }
 
   async getGoogleConnection(signal?: AbortSignal): Promise<GoogleConnection> {

@@ -459,6 +459,39 @@ export function fakeBackend(
       );
       return ok(saved);
     }
+    if (method === 'POST' && path === '/calendar/events') {
+      const input = body as Partial<CalendarEvent> & {
+        title: string;
+        startAt: string;
+      };
+      const created = calendarEvent({
+        ...input,
+        id: `evt_new_${state.nextId++}`,
+      });
+      state.events = [...state.events, created];
+      return respond(201, { success: true, data: created });
+    }
+    const eventMatch = /^\/calendar\/events\/([^/]+)$/.exec(path);
+    if (eventMatch) {
+      const id = decodeURIComponent(eventMatch[1] ?? '');
+      const event = state.events.find(e => e.id === id);
+      if (!event) {
+        return fail(404, 'CALENDAR_EVENT_NOT_FOUND', 'No such event.');
+      }
+      if (method === 'GET') return ok(event);
+      if (event.source === 'GOOGLE') {
+        return fail(409, 'CALENDAR_EVENT_READ_ONLY', 'Owned by Google.');
+      }
+      if (method === 'PATCH') {
+        const changed = { ...event, ...(body as Partial<CalendarEvent>) };
+        state.events = state.events.map(e => (e.id === id ? changed : e));
+        return ok(changed);
+      }
+      if (method === 'DELETE') {
+        state.events = state.events.filter(e => e.id !== id);
+        return respond(204);
+      }
+    }
     if (method === 'GET' && path === '/calendar/events') {
       return ok(state.events, {
         pagination: {

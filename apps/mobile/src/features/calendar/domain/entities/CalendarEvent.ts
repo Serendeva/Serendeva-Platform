@@ -45,3 +45,16 @@ export interface EventRange {
   readonly to: string;
   readonly timezone: string;
 }
+
+/** What the person fills in to add or change an event of their own. */
+export interface EventDraft {
+  readonly title: string;
+  readonly startsAt: Date;
+  /** Null when the event has no end. */
+  readonly endsAt: Date | null;
+  readonly isAllDay: boolean;
+  readonly location: string | null;
+  /** The API's occasion code, e.g. `WEDDING`; null when none is chosen. */
+  readonly occasion: string | null;
+  readonly dressCode: string | null;
+}
