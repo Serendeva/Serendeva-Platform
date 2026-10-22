@@ -253,7 +253,7 @@ Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Als
   "queuedAt": "<ISO>", "startedAt": "<ISO>" | null, "completedAt": "<ISO>" | null }
 ```
 - `progress` is coarse: `100` once finished, otherwise `0`.
-- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` · `outfit:recommend` → `{ outfitIds }` (ids of the stored suggestions; possibly empty). Other job types return `null`.
+- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` · `outfit:recommend` → `{ outfitIds }` (ids of the stored suggestions; possibly empty). Other job types return `null`. The try-on URLs in a job result are only good while that render is the current one: a superseded render's files are deleted a day after it is replaced, so read the current render from `POST /avatar/try-on` (200, cached), not from an old job.
 - `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
 
 ### `GET /jobs` 🔒
