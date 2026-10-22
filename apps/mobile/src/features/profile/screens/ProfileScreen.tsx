@@ -8,10 +8,10 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import {
   Button,
   Card,
+  makeStyles,
+  radii,
   Screen,
   ScreenHeader,
-  colours,
-  radii,
   spacing,
   typography,
 } from '../../../design-system';
@@ -43,6 +43,7 @@ const AVATAR_LABELS = {
 } as const;
 
 export function ProfileScreen(): ReactElement {
+  const styles = useStyles();
   const { user } = useAuth();
   const logout = useLogout();
   const resend = useResendVerification();
@@ -197,38 +198,40 @@ export function ProfileScreen(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  version: {
-    ...typography.caption,
-    color: colours.textSecondary,
-    textAlign: 'center',
-  },
-  settings: {
-    gap: spacing.sm,
-  },
-  notice: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    borderRadius: radii.md,
-    backgroundColor: colours.surface,
-  },
-  noticeTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  noticeBody: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  noticeError: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+    },
+    version: {
+      ...typography.caption,
+      color: colours.textSecondary,
+      textAlign: 'center',
+    },
+    settings: {
+      gap: spacing.sm,
+    },
+    notice: {
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colours.border,
+      borderRadius: radii.md,
+      backgroundColor: colours.surface,
+    },
+    noticeTitle: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    noticeBody: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    noticeError: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

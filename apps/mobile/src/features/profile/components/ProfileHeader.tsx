@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colours, radii, spacing, typography } from '../../../design-system';
+import { makeStyles, radii, spacing, typography } from '../../../design-system';
 
 interface ProfileHeaderProps {
   /** Null before the account is known. */
@@ -24,6 +24,7 @@ export function ProfileHeader({
   lastName,
   email,
 }: ProfileHeaderProps): ReactElement {
+  const styles = useStyles();
   const name = [firstName, lastName].filter(Boolean).join(' ');
   return (
     <View style={styles.row}>
@@ -40,36 +41,38 @@ export function ProfileHeader({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  disc: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colours.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colours.border,
-  },
-  initials: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  text: {
-    flex: 1,
-    gap: spacing.xs / 2,
-  },
-  name: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  email: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    disc: {
+      width: AVATAR_SIZE,
+      height: AVATAR_SIZE,
+      borderRadius: radii.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colours.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colours.border,
+    },
+    initials: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    text: {
+      flex: 1,
+      gap: spacing.xs / 2,
+    },
+    name: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    email: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

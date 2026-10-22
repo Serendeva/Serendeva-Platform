@@ -1,7 +1,13 @@
 import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { colours, radii, spacing, typography } from '../../../../design-system';
+import {
+  makeStyles,
+  radii,
+  spacing,
+  typography,
+  useTheme,
+} from '../../../../design-system';
 
 interface ConsentPointProps {
   readonly icon: LucideIcon;
@@ -19,6 +25,8 @@ export function ConsentPoint({
   title,
   description,
 }: ConsentPointProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <View
       accessible
@@ -36,30 +44,32 @@ export function ConsentPoint({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-  },
-  disc: {
-    width: DISC_SIZE,
-    height: DISC_SIZE,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colours.surfaceMuted,
-  },
-  text: {
-    flex: 1,
-    gap: spacing.xs / 2,
-  },
-  title: {
-    ...typography.heading,
-    color: colours.text,
-  },
-  description: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.md,
+    },
+    disc: {
+      width: DISC_SIZE,
+      height: DISC_SIZE,
+      borderRadius: radii.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colours.surfaceMuted,
+    },
+    text: {
+      flex: 1,
+      gap: spacing.xs / 2,
+    },
+    title: {
+      ...typography.heading,
+      color: colours.text,
+    },
+    description: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

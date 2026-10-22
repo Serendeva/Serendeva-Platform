@@ -12,13 +12,14 @@ import type { TabParamList } from '../../../../core/navigation/TabNavigator';
 import {
   Button,
   EmptyState,
+  makeStyles,
   MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
   Skeleton,
-  colours,
   spacing,
   typography,
+  useTheme,
 } from '../../../../design-system';
 import {
   AvatarStage,
@@ -50,6 +51,8 @@ const STAGE_ASPECT = 3 / 4;
  * says so plainly rather than faking a fit.
  */
 export function TryOnScreen(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const navigation = useNavigation<TryOnNavigation>();
   const avatar = useAvatar();
   const garments = useGarments();
@@ -208,44 +211,46 @@ export function TryOnScreen(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    gap: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  padded: {
-    paddingHorizontal: spacing.lg,
-  },
-  stack: {
-    gap: spacing.md,
-  },
-  refresh: {
-    minWidth: MIN_TOUCH_TARGET,
-    minHeight: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  refreshing: {
-    opacity: 0.5,
-  },
-  section: {
-    gap: spacing.sm,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    ...typography.heading,
-    color: colours.text,
-  },
-  muted: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  lookItem: {
-    ...typography.body,
-    color: colours.text,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      gap: spacing.lg,
+      paddingBottom: spacing.xl,
+    },
+    padded: {
+      paddingHorizontal: spacing.lg,
+    },
+    stack: {
+      gap: spacing.md,
+    },
+    refresh: {
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    refreshing: {
+      opacity: 0.5,
+    },
+    section: {
+      gap: spacing.sm,
+    },
+    sectionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    sectionTitle: {
+      ...typography.heading,
+      color: colours.text,
+    },
+    muted: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    lookItem: {
+      ...typography.body,
+      color: colours.text,
+    },
+  }),
+);

@@ -2,10 +2,11 @@ import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import {
+  makeStyles,
   MIN_TOUCH_TARGET,
-  colours,
   spacing,
   typography,
+  useTheme,
 } from '../../../design-system';
 
 interface SettingRowProps {
@@ -26,6 +27,8 @@ export function SettingRow({
   onPress,
   isBusy = false,
 }: SettingRowProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -45,23 +48,25 @@ export function SettingRow({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    minHeight: MIN_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  label: {
-    ...typography.body,
-    color: colours.text,
-    flex: 1,
-  },
-  value: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    row: {
+      minHeight: MIN_TOUCH_TARGET,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    label: {
+      ...typography.body,
+      color: colours.text,
+      flex: 1,
+    },
+    value: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

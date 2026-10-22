@@ -1,12 +1,19 @@
 import type { ReactElement } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colours, spacing, typography } from '../../../../design-system';
+import {
+  makeStyles,
+  spacing,
+  typography,
+  useTheme,
+} from '../../../../design-system';
 
 /**
  * Shown on the stage while the AI worker builds the avatar. Safe to leave: the result arrives on
  * its own.
  */
 export function AvatarGenerating(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <View style={styles.content} accessibilityLiveRegion="polite">
       <ActivityIndicator color={colours.primary} />
@@ -19,22 +26,24 @@ export function AvatarGenerating(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    padding: spacing.xl,
-  },
-  title: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  body: {
-    ...typography.body,
-    color: colours.textSecondary,
-    textAlign: 'center',
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      padding: spacing.xl,
+    },
+    title: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    body: {
+      ...typography.body,
+      color: colours.textSecondary,
+      textAlign: 'center',
+    },
+  }),
+);

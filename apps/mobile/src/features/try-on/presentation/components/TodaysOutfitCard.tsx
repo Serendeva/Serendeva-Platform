@@ -4,9 +4,9 @@ import {
   Button,
   Card,
   JobStatus,
-  Skeleton,
-  colours,
+  makeStyles,
   radii,
+  Skeleton,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -32,6 +32,7 @@ function Notice({
   readonly message: string;
   readonly action?: { readonly label: string; readonly onPress: () => void };
 }): ReactElement {
+  const styles = useStyles();
   return (
     <View style={styles.notice}>
       <Text style={styles.title}>{title}</Text>
@@ -58,6 +59,7 @@ export function TodaysOutfitCard({
   onRetry,
   onOpenWardrobe,
 }: TodaysOutfitCardProps): ReactElement {
+  const styles = useStyles();
   switch (today.status) {
     case 'loading':
       return (
@@ -148,35 +150,37 @@ export function TodaysOutfitCard({
   }
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md,
-  },
-  pieces: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  piece: {
-    width: PIECE_WIDTH,
-    height: PIECE_HEIGHT,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  pieceImage: {
-    width: '100%',
-    height: '100%',
-  },
-  notice: {
-    gap: spacing.sm,
-    alignItems: 'flex-start',
-  },
-  title: {
-    ...typography.heading,
-    color: colours.text,
-  },
-  message: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    card: {
+      gap: spacing.md,
+    },
+    pieces: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    piece: {
+      width: PIECE_WIDTH,
+      height: PIECE_HEIGHT,
+      borderRadius: radii.md,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    pieceImage: {
+      width: '100%',
+      height: '100%',
+    },
+    notice: {
+      gap: spacing.sm,
+      alignItems: 'flex-start',
+    },
+    title: {
+      ...typography.heading,
+      color: colours.text,
+    },
+    message: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

@@ -13,9 +13,9 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import {
   Button,
   Input,
+  makeStyles,
   Screen,
   ScreenHeader,
-  colours,
   spacing,
   typography,
 } from '../../../design-system';
@@ -35,6 +35,7 @@ function sameEmail(typed: string, email: string): boolean {
 
 /** Closing the account (DESIGN_SYSTEM.md §7.6): say what happens, then ask for the email and the password. */
 export function DeleteAccountScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
   const { user } = useAuth();
   const remove = useDeleteAccount();
   const [typedEmail, setTypedEmail] = useState('');
@@ -127,24 +128,26 @@ export function DeleteAccountScreen({ navigation }: Props): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  consequences: {
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  line: {
-    ...typography.body,
-    color: colours.text,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    content: {
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    consequences: {
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    line: {
+      ...typography.body,
+      color: colours.text,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

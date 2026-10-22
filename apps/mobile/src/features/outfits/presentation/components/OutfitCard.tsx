@@ -3,10 +3,10 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
-  Skeleton,
-  colours,
   fonts,
+  makeStyles,
   radii,
+  Skeleton,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -29,6 +29,7 @@ export function OutfitCard({
   onSave,
   isSaving = false,
 }: OutfitCardProps): ReactElement {
+  const styles = useStyles();
   const shown = outfit.pieces.slice(0, MAX_PIECES_SHOWN);
   const match = formatMatch(outfit.matchScore);
   const pieceNames = outfit.pieces
@@ -105,6 +106,7 @@ const BUTTON_SKELETON_HEIGHT = 44;
 
 /** The card's shape while the suggestions load. */
 export function OutfitCardSkeleton(): ReactElement {
+  const styles = useStyles();
   return (
     <Card style={styles.card}>
       <View style={styles.pieces}>
@@ -123,57 +125,59 @@ export function OutfitCardSkeleton(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.md,
-  },
-  pieces: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  piece: {
-    flex: 1,
-    aspectRatio: 1,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  pieceImage: {
-    width: '100%',
-    height: '100%',
-  },
-  details: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  titles: {
-    flex: 1,
-    gap: spacing.xs / 2,
-  },
-  name: {
-    ...typography.body,
-    fontFamily: fonts.semiBold,
-    color: colours.text,
-  },
-  occasion: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-  match: {
-    alignItems: 'flex-end',
-  },
-  matchValue: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  matchLabel: {
-    ...typography.label,
-    color: colours.textSecondary,
-  },
-  reasoning: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    card: {
+      gap: spacing.md,
+    },
+    pieces: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    piece: {
+      flex: 1,
+      aspectRatio: 1,
+      borderRadius: radii.md,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    pieceImage: {
+      width: '100%',
+      height: '100%',
+    },
+    details: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+    },
+    titles: {
+      flex: 1,
+      gap: spacing.xs / 2,
+    },
+    name: {
+      ...typography.body,
+      fontFamily: fonts.semiBold,
+      color: colours.text,
+    },
+    occasion: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+    match: {
+      alignItems: 'flex-end',
+    },
+    matchValue: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    matchLabel: {
+      ...typography.label,
+      color: colours.textSecondary,
+    },
+    reasoning: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

@@ -8,12 +8,13 @@ import {
 } from 'react-native';
 import {
   EmptyState,
+  makeStyles,
   Screen,
   ScreenHeader,
   Skeleton,
-  colours,
   spacing,
   typography,
+  useTheme,
 } from '../../../../design-system';
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
@@ -30,6 +31,8 @@ import { describeCalendarError } from '../utils/errors';
 const SKELETON_CARD_HEIGHT = 128;
 
 export function CalendarScreen(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const today = new Date();
   const todayKey = dayKey(today);
   const events = useUpcomingEvents(today);
@@ -139,31 +142,33 @@ export function CalendarScreen(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  body: {
-    flex: 1,
-  },
-  strip: {
-    paddingVertical: spacing.sm,
-  },
-  skeletons: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  dayHeading: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  empty: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  note: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    body: {
+      flex: 1,
+    },
+    strip: {
+      paddingVertical: spacing.sm,
+    },
+    skeletons: {
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    content: {
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    dayHeading: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    empty: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    note: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+  }),
+);

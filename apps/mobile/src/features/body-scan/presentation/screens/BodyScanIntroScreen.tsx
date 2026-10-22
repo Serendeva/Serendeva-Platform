@@ -4,9 +4,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
   Button,
-  Screen,
-  colours,
+  makeStyles,
   radii,
+  Screen,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -23,6 +23,7 @@ const TIPS = [
 ];
 
 export function BodyScanIntroScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
   const consent = useBodyDataConsent();
 
   // The one gate in front of the camera. Anything but a known "allowed" (not allowed, not
@@ -68,34 +69,36 @@ export function BodyScanIntroScreen({ navigation }: Props): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  title: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  body: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  cardTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  tip: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+    },
+    title: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    body: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    card: {
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    cardTitle: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    tip: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+  }),
+);
