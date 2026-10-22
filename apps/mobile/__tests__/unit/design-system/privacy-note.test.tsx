@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
-import { PrivacyNote, colours, radii } from '../../../src/design-system';
+import { PrivacyNote, lightColours, radii } from '../../../src/design-system';
 
 describe('PrivacyNote', () => {
   it('is one line on a muted panel with the 12 px radius', async () => {
@@ -12,7 +12,7 @@ describe('PrivacyNote', () => {
     const note = screen.getByTestId('privacy-note');
     const style = StyleSheet.flatten(note.props.style);
 
-    expect(style.backgroundColor).toBe(colours.surfaceMuted);
+    expect(style.backgroundColor).toBe(lightColours.surfaceMuted);
     expect(style.borderRadius).toBe(radii.md);
     expect(
       screen.getByText(

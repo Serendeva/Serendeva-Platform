@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import App from '../../App';
+import { resetAppearanceForTests } from '../../src/core/infrastructure/appearance/appearanceStore';
 import { resetAuthForTests } from '../../src/features/auth/store/auth.store';
 import type { AvatarResponse } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
@@ -28,6 +29,7 @@ export async function renderSignedInApp(
   } = {},
 ): Promise<FakeBackend> {
   resetAuthForTests();
+  resetAppearanceForTests();
   await SecureStore.setItemAsync('serendeva.auth.refreshToken', 'refresh-1');
   await SecureStore.setItemAsync(
     'serendeva.auth.user',

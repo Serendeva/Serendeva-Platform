@@ -5,7 +5,7 @@ import {
   Chip,
   COMPACT_CONTROL_HEIGHT,
   MIN_TOUCH_TARGET,
-  colours,
+  lightColours,
 } from '../../../src/design-system';
 
 function styleOf(element: { props: { style?: unknown } }) {
@@ -21,14 +21,16 @@ describe('Chip', () => {
       <Chip label="Tops" onPress={jest.fn()} />,
     );
     const rest = styleOf(screen.getByRole('button', { name: 'Tops' }));
-    expect(rest.backgroundColor).toBe(colours.surface);
-    expect(rest.borderColor).toBe(colours.border);
-    expect(styleOf(screen.getByText('Tops')).color).toBe(colours.text);
+    expect(rest.backgroundColor).toBe(lightColours.surface);
+    expect(rest.borderColor).toBe(lightColours.border);
+    expect(styleOf(screen.getByText('Tops')).color).toBe(lightColours.text);
 
     await rerender(<Chip label="Tops" selected onPress={jest.fn()} />);
     const selected = styleOf(screen.getByRole('button', { name: 'Tops' }));
-    expect(selected.backgroundColor).toBe(colours.primary);
-    expect(styleOf(screen.getByText('Tops')).color).toBe(colours.onPrimary);
+    expect(selected.backgroundColor).toBe(lightColours.primary);
+    expect(styleOf(screen.getByText('Tops')).color).toBe(
+      lightColours.onPrimary,
+    );
   });
 
   it('looks 36 high but takes touches over the 44 minimum', async () => {
@@ -72,13 +74,13 @@ describe('Chip', () => {
       <Chip label="Favourites" icon={icon} onPress={onPress} />,
     );
 
-    expect(lastColour()).toBe(colours.text);
+    expect(lastColour()).toBe(lightColours.text);
     await fireEvent.press(screen.getByRole('button', { name: 'Favourites' }));
     expect(onPress).toHaveBeenCalledTimes(1);
 
     await rerender(
       <Chip label="Favourites" icon={icon} selected onPress={onPress} />,
     );
-    expect(lastColour()).toBe(colours.onPrimary);
+    expect(lastColour()).toBe(lightColours.onPrimary);
   });
 });
