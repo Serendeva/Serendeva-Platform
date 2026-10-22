@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { Job } from 'bullmq';
+import { UnrecoverableError, type Job } from 'bullmq';
 import { CONTRACT_VERSION, JOB_TYPES, type JobType, type ResultEnvelope } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import {
@@ -9,6 +9,7 @@ import {
 import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import type { PlatformJobHandler } from '../platform-job-handler.interface';
+import { R2OrphanSweeper, type SweepScope } from '../r2-orphan-sweeper.service';
 import {
   BODY_PHOTO_MAX_AGE_MS,
   QUEUE_BY_JOB_TYPE,
@@ -25,13 +26,10 @@ export interface SweepOrphansResult {
   readonly recovered: number;
   readonly failedUploads: number;
   readonly bodyPhotosDeleted: number;
+  /** R2 objects under `users/` that no row owned, deleted. */
+  readonly orphanObjectsDeleted: number;
   /** Items (or whole sweeps) that could not be cleaned up this run; any makes the job fail. */
   readonly failed: number;
-}
-
-/** Limits a sweep to some accounts: for tests and one-off repairs, never set by the nightly run. */
-export interface SweepScope {
-  readonly userIds?: readonly string[];
 }
 
 type JobVerdict = 'timed-out' | 'recovered' | 'left-alone' | 'stuck';
@@ -52,9 +50,11 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
  * - Transient body photos older than a day are deleted, a third layer behind the worker and the R2
  *   lifecycle rule (DATA_LIFECYCLE.md §1).
  *
+ * - Last, R2 objects under `users/` that no row owns (`R2OrphanSweeper`): files a crash or a superseded
+ *   render left behind, found by walking the bucket and checking each key against the rows.
+ *
  * Each sweep runs even if another fails; failures are counted and fail the job at the end so the alert
- * fires. Everything here is safe to run again. (Reconciling R2 objects that have no owning row at all
- * is a separate, listing-based pass: not built yet.)
+ * fires. Everything here is safe to run again.
  */
 @Injectable()
 export class AssetsSweepOrphansHandler implements PlatformJobHandler {
@@ -66,6 +66,7 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
     private readonly storage: StorageService,
     private readonly jobResults: JobResultService,
     private readonly queue: QueueService,
+    private readonly orphans: R2OrphanSweeper,
   ) {}
 
   async handle(_job: Job): Promise<SweepOrphansResult> {
@@ -84,20 +85,31 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
       failed: 1,
     });
 
+    // Last, so the rows the upload sweep just settled are what the bucket is compared against.
+    const objects = await this.guarded('R2 objects', () => this.sweepOrphanObjects(now), {
+      orphanObjectsDeleted: 0,
+      failed: 1,
+    });
+
     const result: SweepOrphansResult = {
       timedOut: jobs.timedOut,
       recovered: jobs.recovered,
       failedUploads: uploads.failedUploads,
       bodyPhotosDeleted: photos.bodyPhotosDeleted,
-      failed: jobs.failed + uploads.failed + photos.failed,
+      orphanObjectsDeleted: objects.orphanObjectsDeleted,
+      failed: jobs.failed + uploads.failed + photos.failed + objects.failed,
     };
     this.logger.log(
       `assets:sweep-orphans timed out ${result.timedOut} jobs, recovered ${result.recovered}, ` +
-        `failed ${result.failedUploads} uploads, deleted ${result.bodyPhotosDeleted} body photos, ` +
-        `${result.failed} failures`,
+        `failed ${result.failedUploads} uploads, deleted ${result.bodyPhotosDeleted} body photos and ` +
+        `${result.orphanObjectsDeleted} unowned R2 objects, ${result.failed} failures`,
     );
     if (result.failed > 0) {
-      throw new Error(`assets:sweep-orphans finished with ${result.failed} failure(s)`);
+      // Not retried: a retry would run every sweep again (the R2 one deletes files), and the next night
+      // repeats it anyway. UnrecoverableError still raises the alert line (platform-worker).
+      throw new UnrecoverableError(
+        `assets:sweep-orphans finished with ${result.failed} failure(s)`,
+      );
     }
     return result;
   }
@@ -250,6 +262,14 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
       this.logger.error(`Could not sweep transient body photos: ${String(err)}`);
       return { bodyPhotosDeleted: 0, failed: 1 };
     }
+  }
+
+  async sweepOrphanObjects(
+    now: Date,
+    scope: SweepScope = {},
+  ): Promise<{ orphanObjectsDeleted: number; failed: number }> {
+    const { orphansDeleted } = await this.orphans.sweep(now, scope);
+    return { orphanObjectsDeleted: orphansDeleted, failed: 0 };
   }
 
   private async guarded<T>(label: string, run: () => Promise<T>, onError: T): Promise<T> {

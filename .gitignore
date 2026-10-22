@@ -25,6 +25,7 @@ packages/database/generated/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # Test / coverage
 coverage/
