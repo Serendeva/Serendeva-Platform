@@ -1,5 +1,9 @@
 import type { OutfitResponse } from '@serendeva/types';
-import type { DailySuggestions, Outfit } from '../../domain/entities/Outfit';
+import type {
+  DailySuggestions,
+  Outfit,
+  SavedOutfitsPage,
+} from '../../domain/entities/Outfit';
 import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
 import type {
   DailyAnswer,
@@ -43,6 +47,24 @@ export class OutfitRepositoryImpl implements OutfitRepository {
 
   async saveOutfit(outfitId: string): Promise<Outfit> {
     return toOutfit(await this.remote.save(outfitId));
+  }
+
+  async getSavedPage(
+    page: number,
+    signal?: AbortSignal,
+  ): Promise<SavedOutfitsPage> {
+    const { items, pagination } = await this.remote.savedPage(page, signal);
+    return {
+      outfits: items.map(toOutfit),
+      nextPage:
+        pagination && pagination.page < pagination.totalPages
+          ? pagination.page + 1
+          : null,
+    };
+  }
+
+  deleteOutfit(outfitId: string): Promise<void> {
+    return this.remote.remove(outfitId);
   }
 
   async markWorn(outfitId: string): Promise<void> {

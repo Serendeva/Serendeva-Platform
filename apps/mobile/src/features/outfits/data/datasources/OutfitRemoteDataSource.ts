@@ -3,7 +3,9 @@ import type {
   OutfitResponse,
   WearEntryResponse,
 } from '@serendeva/types';
-import { api } from '../../../../core/api/client';
+import { api, type Page } from '../../../../core/api/client';
+
+const SAVED_PAGE_SIZE = 20;
 
 /** `GET /outfits/suggestions/daily` answers 200 with the outfits, or 202 with the job making them. */
 export type DailyAnswer =
@@ -18,6 +20,17 @@ export class OutfitRemoteDataSource {
     return api.post<OutfitResponse>(
       `/outfits/${encodeURIComponent(outfitId)}/save`,
     );
+  }
+
+  savedPage(page: number, signal?: AbortSignal): Promise<Page<OutfitResponse>> {
+    return api.getPage<OutfitResponse>('/outfits', {
+      query: { isSaved: true, page, pageSize: SAVED_PAGE_SIZE },
+      signal,
+    });
+  }
+
+  remove(outfitId: string): Promise<void> {
+    return api.delete(`/outfits/${encodeURIComponent(outfitId)}`);
   }
 
   /** 201 for a new wear, 200 for the one already recorded today: either way it is recorded once. */
