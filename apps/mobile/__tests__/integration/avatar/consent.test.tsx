@@ -17,7 +17,7 @@ async function goBack(): Promise<void> {
 /** Avatar tab -> "Create your avatar" -> the intro, with the consent answer already loaded. */
 async function openIntro(): Promise<void> {
   await fireEvent.press(screen.getByRole('tab', { name: 'Avatar' }));
-  await screen.findByRole('header', { name: 'Try on' });
+  await screen.findByRole('header', { name: 'Today’s outfit' });
   await press('Create your avatar');
   await screen.findByText('Your photos stay private');
   await waitFor(() =>

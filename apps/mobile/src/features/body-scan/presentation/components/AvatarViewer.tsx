@@ -3,6 +3,7 @@ import {
   useCallback,
   useRef,
   useState,
+  type ReactElement,
   type ReactNode,
 } from 'react';
 import {
@@ -16,7 +17,6 @@ import {
 import {
   Button,
   colours,
-  radii,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -49,7 +49,7 @@ class SceneBoundary extends Component<
  * The avatar in 3D: downloads its model once, then shows it turning slowly; drag sideways to
  * turn it yourself. Falls back to the still thumbnail if 3D cannot be shown on this device.
  */
-export function AvatarViewer({ avatar }: AvatarViewerProps) {
+export function AvatarViewer({ avatar }: AvatarViewerProps): ReactElement {
   const model = useAvatarModel(avatar);
   const rotation = useRef<AvatarRotation>({ target: 0, idle: true });
   const dragStart = useRef(0);
@@ -146,12 +146,9 @@ export function AvatarViewer({ avatar }: AvatarViewerProps) {
 }
 
 const styles = StyleSheet.create({
+  // Fills the stage (`AvatarStage`), which owns the 3:4 frame, its radius and its background.
   frame: {
-    width: '100%',
-    aspectRatio: 3 / 4,
-    borderRadius: radii.lg,
-    overflow: 'hidden',
-    backgroundColor: colours.surface,
+    flex: 1,
   },
   fill: {
     flex: 1,

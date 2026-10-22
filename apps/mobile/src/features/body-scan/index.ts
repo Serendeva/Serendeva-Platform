@@ -13,8 +13,7 @@ export {
   useCreateAvatar,
   useDeleteAvatar,
 } from './presentation/hooks/useAvatar';
-export { AvatarViewer } from './presentation/components/AvatarViewer';
-export { AvatarGenerating } from './presentation/components/AvatarStatus';
+export { AvatarStage } from './presentation/components/AvatarStage';
 export { describeAvatarError } from './presentation/utils/avatarErrors';
 export { isGenerating, isViewable } from './domain/entities/Avatar';
 export type { Avatar } from './domain/entities/Avatar';
