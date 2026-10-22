@@ -1,15 +1,26 @@
-import { useMutation } from '@tanstack/react-query';
+import type {
+  AuthResponse,
+  DeleteAccountResponse,
+  LoginInput,
+  PublicUser,
+  RegisterInput,
+} from '@serendeva/types';
+import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { describeApiError } from '../../../core/api/errors';
 import { authApi } from '../api/auth.api';
 import {
+  completeAccountDeletion,
   endSession,
   establishSession,
   useAuthStore,
+  type AuthStatus,
 } from '../store/auth.store';
 
 /** Wording for the auth error codes in API_DESIGN.md §12b. */
 const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUTH_INVALID_CREDENTIALS: 'Incorrect email or password.',
+  REAUTH_FAILED: 'That password isn’t right.',
+  REAUTH_RATE_LIMITED: 'Too many tries. Wait a moment and try again.',
   USER_EMAIL_EXISTS:
     'An account with this email already exists. Try signing in instead.',
 };
@@ -19,13 +30,17 @@ export function describeAuthError(err: unknown): string {
 }
 
 /** The signed-in user and where the app is in its session lifecycle. */
-export function useAuth() {
+export function useAuth(): {
+  readonly status: AuthStatus;
+  readonly user: PublicUser | null;
+  readonly isAuthenticated: boolean;
+} {
   const status = useAuthStore(s => s.status);
   const user = useAuthStore(s => s.user);
   return { status, user, isAuthenticated: status === 'authenticated' };
 }
 
-export function useLogin() {
+export function useLogin(): UseMutationResult<AuthResponse, Error, LoginInput> {
   return useMutation({
     mutationFn: authApi.login,
     // The navigator swaps to the main app as soon as the session is established.
@@ -33,17 +48,38 @@ export function useLogin() {
   });
 }
 
-export function useRegister() {
+export function useRegister(): UseMutationResult<
+  AuthResponse,
+  Error,
+  RegisterInput
+> {
   return useMutation({
     mutationFn: authApi.register,
     onSuccess: establishSession,
   });
 }
 
-export function useLogout() {
+export function useLogout(): UseMutationResult<void, Error, void> {
   return useMutation({ mutationFn: endSession });
 }
 
-export function useResendVerification() {
+export function useResendVerification(): UseMutationResult<void, Error, void> {
   return useMutation({ mutationFn: authApi.resendVerification });
+}
+
+/** Closes the account and signs out; the sign-in screen then explains the 30 days. */
+export function useDeleteAccount(): UseMutationResult<
+  DeleteAccountResponse,
+  Error,
+  string
+> {
+  return useMutation({
+    mutationFn: authApi.deleteAccount,
+    onSuccess: completeAccountDeletion,
+  });
+}
+
+/** When the closed account will be erased, if the person has just closed it; else null. */
+export function useAccountDeletionNotice(): string | null {
+  return useAuthStore(s => s.deletion?.purgeAt ?? null);
 }
