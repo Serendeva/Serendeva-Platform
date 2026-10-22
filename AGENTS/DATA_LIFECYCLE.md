@@ -80,9 +80,9 @@ Deleting a user touches hundreds of R2 objects and every table — it cannot be 
 There is no transaction spanning Postgres and R2. Ordering (§2) plus a nightly reconciler bounds the damage:
 
 **`assets:sweep-orphans`** (nightly, `platform` queue):
-- Rows stuck in `UPLOADING` > 24 h → mark `FAILED`, delete any partial R2 objects.
-- Jobs stuck `QUEUED`/`PROCESSING` beyond thresholds (`OPERATIONS_AND_RELIABILITY.md` §4.1) → mark `FAILED` (`TIMED_OUT`), notify user.
-- R2 objects under `users/` with no owning row (compare against DB by key path) older than 24 h → delete, count in metrics. A rising orphan count means a code path is leaking — investigate, don't just sweep.
+- Rows stuck in `UPLOADING` > 24 h → mark `FAILED`, delete any partial R2 objects. **(built)**
+- Jobs stuck `QUEUED`/`PROCESSING` beyond thresholds (`OPERATIONS_AND_RELIABILITY.md` §4.1) → mark `FAILED` (`TIMED_OUT`), notify user. **(built:** candidates are `PROCESSING` for 15 min, or `QUEUED`/never-seen-starting for 60 min; each is checked against BullMQ before anything is decided: still waiting/delayed/running = left alone, finished or failed in BullMQ = its real result is applied, gone from BullMQ = failed `TIMED_OUT` through the normal result path so the garment/avatar is marked and the owner gets `job:failed`. A job whose type has no result handler stays open and fails the sweep, so the alert fires.)
+- R2 objects under `users/` with no owning row (compare against DB by key path) older than 24 h → delete, count in metrics. **(not built yet: needs a listing-based pass.)** Also built: transient `tmp/body-photos/` objects older than 24 h are deleted (third layer behind the worker and the R2 lifecycle rule, §1). A rising orphan count means a code path is leaking — investigate, don't just sweep.
 - Deletion inverts the order: **delete R2 objects first, then the row.** A dangling row (asset gone) is visible and fixable; an orphaned object (row gone) is invisible cost and a privacy liability — prefer the failure mode you can see.
 
 ---
