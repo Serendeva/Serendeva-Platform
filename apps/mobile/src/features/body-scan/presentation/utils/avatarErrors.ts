@@ -11,6 +11,8 @@ const AVATAR_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AVATAR_NOT_FOUND: 'You don’t have an avatar yet.',
   JOB_ALREADY_ACTIVE:
     'Your avatar is already being made. Wait for it to finish, then try again.',
+  CONSENT_REQUIRED:
+    'Allow the use of your body data to make an avatar, then take your photos again.',
   FILE_TOO_LARGE: 'That photo is too large. Try another one.',
   FILE_INVALID_TYPE:
     'That photo could not be used. Try a clearer, full-length picture.',

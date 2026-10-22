@@ -10,6 +10,8 @@ import {
   typography,
 } from '../../../../design-system';
 
+import { useBodyDataConsent } from '../hooks/useBodyDataConsent';
+
 type Props = NativeStackScreenProps<RootStackParamList, 'BodyScanIntro'>;
 
 const TIPS = [
@@ -20,6 +22,15 @@ const TIPS = [
 ];
 
 export function BodyScanIntroScreen({ navigation }: Props) {
+  const consent = useBodyDataConsent();
+
+  // The one gate in front of the camera. Anything but a known "allowed" (not allowed, not
+  // known, check failed) asks; granting again is harmless, so asking too often costs nothing.
+  const start = () => {
+    if (consent.data === true) navigation.navigate('BodyScanCamera');
+    else navigation.navigate('BodyDataConsent', { resume: 'BodyScanCamera' });
+  };
+
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -50,10 +61,7 @@ export function BodyScanIntroScreen({ navigation }: Props) {
           </Text>
         </View>
 
-        <Button
-          title="Start"
-          onPress={() => navigation.navigate('BodyScanCamera')}
-        />
+        <Button title="Start" onPress={start} loading={consent.isPending} />
       </ScrollView>
     </Screen>
   );

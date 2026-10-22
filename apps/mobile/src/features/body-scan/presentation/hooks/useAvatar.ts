@@ -40,6 +40,8 @@ export function useCreateAvatar() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (photos: BodyPhotos) => createAvatar.execute(photos),
+    // A 403 CONSENT_REQUIRED sends the person to the consent screen (core/.../queryClient.ts).
+    meta: { consentResume: 'BodyScanCamera' },
     // The API answers with the avatar already GENERATING; show that straight away (polling starts).
     onSuccess: avatar => queryClient.setQueryData(avatarKey, avatar),
   });
