@@ -24,6 +24,12 @@ export class OutfitRemoteDataSource {
     );
   }
 
+  get(outfitId: string, signal?: AbortSignal): Promise<OutfitResponse> {
+    return api.get<OutfitResponse>(`/outfits/${encodeURIComponent(outfitId)}`, {
+      signal,
+    });
+  }
+
   savedPage(
     page: number,
     signal?: AbortSignal,
