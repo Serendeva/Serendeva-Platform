@@ -8,12 +8,12 @@ import {
   View,
 } from 'react-native';
 import {
-  Screen,
-  Wordmark,
-  colours,
+  makeStyles,
   radii,
+  Screen,
   spacing,
   typography,
+  Wordmark,
 } from '../../../design-system';
 
 interface AuthFormProps {
@@ -38,6 +38,7 @@ export function AuthForm({
   children,
   footer,
 }: AuthFormProps): ReactElement {
+  const styles = useStyles();
   return (
     <Screen>
       <KeyboardAvoidingView
@@ -76,58 +77,60 @@ export function AuthForm({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    flexGrow: 1,
-    padding: spacing.lg,
-  },
-  brand: {
-    marginBottom: spacing.xxl,
-  },
-  title: {
-    ...typography.h1,
-    color: colours.text,
-  },
-  subtitle: {
-    ...typography.body,
-    color: colours.textSecondary,
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  banner: {
-    borderWidth: 1,
-    borderColor: colours.error,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  notice: {
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  noticeText: {
-    ...typography.body,
-    color: colours.text,
-  },
-  bannerText: {
-    ...typography.body,
-    color: colours.error,
-  },
-  fields: {
-    gap: spacing.md,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.lg,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    content: {
+      flexGrow: 1,
+      padding: spacing.lg,
+    },
+    brand: {
+      marginBottom: spacing.xxl,
+    },
+    title: {
+      ...typography.h1,
+      color: colours.text,
+    },
+    subtitle: {
+      ...typography.body,
+      color: colours.textSecondary,
+      marginTop: spacing.xs,
+      marginBottom: spacing.lg,
+    },
+    banner: {
+      borderWidth: 1,
+      borderColor: colours.error,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    notice: {
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    noticeText: {
+      ...typography.body,
+      color: colours.text,
+    },
+    bannerText: {
+      ...typography.body,
+      color: colours.error,
+    },
+    fields: {
+      gap: spacing.md,
+    },
+    footer: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.lg,
+    },
+  }),
+);

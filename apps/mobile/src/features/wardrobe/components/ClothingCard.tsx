@@ -5,11 +5,12 @@ import Heart from 'lucide-react-native/icons/heart';
 import {
   Badge,
   Card,
-  colours,
   fonts,
+  makeStyles,
   radii,
   spacing,
   typography,
+  useTheme,
 } from '../../../design-system';
 import type { Garment } from '../types';
 import {
@@ -47,6 +48,8 @@ export function ClothingCard({
   onPress,
   layout = 'grid',
 }: ClothingCardProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const isList = layout === 'list';
   const status = STATUS_LABELS[garment.status];
   // Anything not ready is flagged: failed in the error tone, the rest as work in progress.
@@ -107,53 +110,55 @@ export function ClothingCard({
   );
 }
 
-const styles = StyleSheet.create({
-  tile: {
-    padding: spacing.sm,
-    gap: spacing.sm,
-  },
-  tileText: {
-    gap: 2,
-    paddingHorizontal: spacing.xs,
-    paddingBottom: spacing.xs,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.sm,
-    gap: spacing.md,
-  },
-  rowImage: {
-    width: 72,
-  },
-  rowText: {
-    flex: 1,
-    gap: 2,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  name: {
-    ...typography.body,
-    fontFamily: fonts.semiBold,
-    color: colours.text,
-  },
-  meta: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-  status: {
-    position: 'absolute',
-    top: spacing.sm,
-    left: spacing.sm,
-  },
-  heart: {
-    position: 'absolute',
-    top: spacing.sm,
-    right: spacing.sm,
-    padding: spacing.xs,
-    borderRadius: radii.full,
-    // The picture can be any colour, so the heart gets its own ground.
-    backgroundColor: colours.surface,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    tile: {
+      padding: spacing.sm,
+      gap: spacing.sm,
+    },
+    tileText: {
+      gap: 2,
+      paddingHorizontal: spacing.xs,
+      paddingBottom: spacing.xs,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: spacing.sm,
+      gap: spacing.md,
+    },
+    rowImage: {
+      width: 72,
+    },
+    rowText: {
+      flex: 1,
+      gap: 2,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    name: {
+      ...typography.body,
+      fontFamily: fonts.semiBold,
+      color: colours.text,
+    },
+    meta: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+    status: {
+      position: 'absolute',
+      top: spacing.sm,
+      left: spacing.sm,
+    },
+    heart: {
+      position: 'absolute',
+      top: spacing.sm,
+      right: spacing.sm,
+      padding: spacing.xs,
+      borderRadius: radii.full,
+      // The picture can be any colour, so the heart gets its own ground.
+      backgroundColor: colours.surface,
+    },
+  }),
+);

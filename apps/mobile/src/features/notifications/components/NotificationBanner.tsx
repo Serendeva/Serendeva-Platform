@@ -8,8 +8,8 @@ import {
 } from '../../../core/capabilities/notifications/inAppNotifications';
 import { navigationRef } from '../../../core/navigation/navigationRef';
 import {
-  colours,
   elevation2,
+  makeStyles,
   radii,
   spacing,
   typography,
@@ -20,6 +20,7 @@ export const BANNER_VISIBLE_MS = 6_000;
 
 /** The newest in-app notification, over the top of whatever screen is open. */
 export function NotificationBanner(): ReactElement | null {
+  const styles = useStyles();
   const current = useNotificationQueue(state => state.queue[0]);
   const insets = useSafeAreaInsets();
 
@@ -73,45 +74,47 @@ export function NotificationBanner(): ReactElement | null {
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-  },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colours.primary,
-    backgroundColor: colours.surface,
-    // Lift it clearly off the screen beneath (level 2: it floats over everything).
-    ...elevation2,
-  },
-  bannerError: {
-    borderColor: colours.error,
-  },
-  content: {
-    flex: 1,
-    gap: 2,
-  },
-  title: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  body: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-  close: {
-    paddingHorizontal: spacing.xs,
-  },
-  closeText: {
-    color: colours.textSecondary,
-    fontSize: 16,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    wrap: {
+      position: 'absolute',
+      left: spacing.md,
+      right: spacing.md,
+    },
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: colours.primary,
+      backgroundColor: colours.surface,
+      // Lift it clearly off the screen beneath (level 2: it floats over everything).
+      ...elevation2,
+    },
+    bannerError: {
+      borderColor: colours.error,
+    },
+    content: {
+      flex: 1,
+      gap: 2,
+    },
+    title: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    body: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+    close: {
+      paddingHorizontal: spacing.xs,
+    },
+    closeText: {
+      color: colours.textSecondary,
+      fontSize: 16,
+    },
+  }),
+);

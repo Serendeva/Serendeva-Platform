@@ -2,10 +2,10 @@ import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   JobStatus,
-  colours,
+  makeStyles,
   spacing,
-  typography,
   type JobState,
+  typography,
 } from '../../../design-system';
 import { useGarment } from '../hooks/useWardrobe';
 import type { Garment } from '../types';
@@ -49,6 +49,7 @@ export function AddingNow({
   ids,
   onView,
 }: AddingNowProps): ReactElement | null {
+  const styles = useStyles();
   if (ids.length === 0) return null;
   return (
     <View style={styles.group}>
@@ -91,12 +92,14 @@ function AddingRow({
   );
 }
 
-const styles = StyleSheet.create({
-  group: {
-    gap: spacing.sm,
-  },
-  heading: {
-    ...typography.label,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    group: {
+      gap: spacing.sm,
+    },
+    heading: {
+      ...typography.label,
+      color: colours.textSecondary,
+    },
+  }),
+);

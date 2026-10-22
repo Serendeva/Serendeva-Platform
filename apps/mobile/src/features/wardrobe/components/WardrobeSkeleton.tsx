@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Card, colours, radii, spacing } from '../../../design-system';
+import { Card, makeStyles, radii, spacing } from '../../../design-system';
 import type { WardrobeLayout } from '../types';
 import { GRID_GAP, SIDE_PADDING, gridTileWidth } from '../utils/layout';
 
@@ -14,6 +14,7 @@ const PLACEHOLDERS = [0, 1, 2, 3, 4, 5];
 export function WardrobeSkeleton({
   layout,
 }: WardrobeSkeletonProps): ReactElement {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const isGrid = layout === 'grid';
 
@@ -49,57 +50,59 @@ export function WardrobeSkeleton({
   );
 }
 
-const styles = StyleSheet.create({
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: SIDE_PADDING,
-    gap: GRID_GAP,
-  },
-  list: {
-    paddingHorizontal: SIDE_PADDING,
-    gap: GRID_GAP,
-  },
-  tile: {
-    padding: spacing.sm,
-    gap: spacing.sm,
-  },
-  tileImage: {
-    width: '100%',
-    aspectRatio: 4 / 5,
-    borderRadius: radii.md,
-    backgroundColor: colours.surfaceMuted,
-  },
-  tileText: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xs,
-    paddingVertical: spacing.xs,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: spacing.sm,
-    gap: spacing.md,
-  },
-  rowImage: {
-    width: 72,
-    aspectRatio: 4 / 5,
-    borderRadius: radii.md,
-    backgroundColor: colours.surfaceMuted,
-  },
-  rowText: {
-    flex: 1,
-    gap: spacing.sm,
-  },
-  line: {
-    height: 12,
-    borderRadius: radii.sm,
-    backgroundColor: colours.surfaceMuted,
-  },
-  lineWide: {
-    width: '80%',
-  },
-  lineNarrow: {
-    width: '45%',
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      paddingHorizontal: SIDE_PADDING,
+      gap: GRID_GAP,
+    },
+    list: {
+      paddingHorizontal: SIDE_PADDING,
+      gap: GRID_GAP,
+    },
+    tile: {
+      padding: spacing.sm,
+      gap: spacing.sm,
+    },
+    tileImage: {
+      width: '100%',
+      aspectRatio: 4 / 5,
+      borderRadius: radii.md,
+      backgroundColor: colours.surfaceMuted,
+    },
+    tileText: {
+      gap: spacing.sm,
+      paddingHorizontal: spacing.xs,
+      paddingVertical: spacing.xs,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: spacing.sm,
+      gap: spacing.md,
+    },
+    rowImage: {
+      width: 72,
+      aspectRatio: 4 / 5,
+      borderRadius: radii.md,
+      backgroundColor: colours.surfaceMuted,
+    },
+    rowText: {
+      flex: 1,
+      gap: spacing.sm,
+    },
+    line: {
+      height: 12,
+      borderRadius: radii.sm,
+      backgroundColor: colours.surfaceMuted,
+    },
+    lineWide: {
+      width: '80%',
+    },
+    lineNarrow: {
+      width: '45%',
+    },
+  }),
+);

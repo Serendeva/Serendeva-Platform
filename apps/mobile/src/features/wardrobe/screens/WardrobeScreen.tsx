@@ -18,10 +18,11 @@ import {
   Button,
   Chip,
   EmptyState,
+  makeStyles,
   Screen,
   ScreenHeader,
-  colours,
   spacing,
+  useTheme,
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingCard } from '../components/ClothingCard';
@@ -43,6 +44,8 @@ function pieceCount(count: number): string {
 }
 
 export function WardrobeScreen(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { width } = useWindowDimensions();
@@ -224,37 +227,39 @@ export function WardrobeScreen(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  filters: {
-    paddingVertical: spacing.xs,
-  },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SIDE_PADDING,
-  },
-  content: {
-    flex: 1,
-  },
-  listContent: {
-    paddingHorizontal: SIDE_PADDING,
-    paddingTop: spacing.sm,
-    gap: GRID_GAP,
-  },
-  gridRow: {
-    gap: GRID_GAP,
-  },
-  listFooter: {
-    paddingVertical: spacing.lg,
-  },
-  footer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: SIDE_PADDING,
-    paddingVertical: spacing.md,
-    backgroundColor: colours.backgroundTranslucent,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    filters: {
+      paddingVertical: spacing.xs,
+    },
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SIDE_PADDING,
+    },
+    content: {
+      flex: 1,
+    },
+    listContent: {
+      paddingHorizontal: SIDE_PADDING,
+      paddingTop: spacing.sm,
+      gap: GRID_GAP,
+    },
+    gridRow: {
+      gap: GRID_GAP,
+    },
+    listFooter: {
+      paddingVertical: spacing.lg,
+    },
+    footer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: SIDE_PADDING,
+      paddingVertical: spacing.md,
+      backgroundColor: colours.backgroundTranslucent,
+    },
+  }),
+);

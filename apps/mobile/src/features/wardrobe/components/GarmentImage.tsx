@@ -1,6 +1,11 @@
 import type { ReactElement } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
-import { colours, radii, typography } from '../../../design-system';
+import {
+  makeStyles,
+  radii,
+  typography,
+  useTheme,
+} from '../../../design-system';
 import type { Garment } from '../types';
 import { garmentName, readableTextOn } from '../utils/labels';
 
@@ -25,6 +30,8 @@ export function GarmentImage({
   shape = 'square',
   showStatusText = true,
 }: GarmentImageProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const portrait = shape === 'portrait';
   const frame = [styles.frame, portrait && styles.portrait];
   const imageUrl =
@@ -85,37 +92,39 @@ export function GarmentImage({
   );
 }
 
-const styles = StyleSheet.create({
-  frame: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  portrait: {
-    aspectRatio: 4 / 5,
-    backgroundColor: colours.surfaceMuted,
-  },
-  neutral: {
-    backgroundColor: colours.surfaceMuted,
-    gap: 6,
-  },
-  caption: {
-    ...typography.caption,
-    color: colours.textSecondary,
-    textAlign: 'center',
-  },
-  failed: {
-    ...typography.h2,
-    color: colours.error,
-  },
-  initial: {
-    ...typography.h1,
-    opacity: 0.85,
-  },
-  initialLarge: {
-    fontSize: 96,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    frame: {
+      width: '100%',
+      aspectRatio: 1,
+      borderRadius: radii.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    },
+    portrait: {
+      aspectRatio: 4 / 5,
+      backgroundColor: colours.surfaceMuted,
+    },
+    neutral: {
+      backgroundColor: colours.surfaceMuted,
+      gap: 6,
+    },
+    caption: {
+      ...typography.caption,
+      color: colours.textSecondary,
+      textAlign: 'center',
+    },
+    failed: {
+      ...typography.h2,
+      color: colours.error,
+    },
+    initial: {
+      ...typography.h1,
+      opacity: 0.85,
+    },
+    initialLarge: {
+      fontSize: 96,
+    },
+  }),
+);
