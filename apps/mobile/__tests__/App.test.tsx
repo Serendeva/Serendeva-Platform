@@ -12,5 +12,5 @@ test('boots to the sign-in screen on a fresh install', async () => {
 
   await render(<App />);
 
-  expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
+  expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
 });

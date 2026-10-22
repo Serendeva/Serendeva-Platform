@@ -1,14 +1,14 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colours, spacing, typography } from '../../../design-system';
+import { colours, fonts, spacing, typography } from '../../../design-system';
 
 interface AuthLinkProps {
-  /** The sentence leading up to the link, e.g. "New here?". */
+  /** The sentence leading up to the link, e.g. "New to Séréndeva?". */
   readonly prompt: string;
   readonly label: string;
   readonly onPress: () => void;
 }
 
-/** "New here? Create an account" — the footer link between the sign-in and sign-up screens. */
+/** "New to Séréndeva? Create account" — the footer link between the sign-in and sign-up screens. */
 export function AuthLink({ prompt, label, onPress }: AuthLinkProps) {
   return (
     <>
@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
   },
   link: {
     ...typography.body,
-    color: colours.primary,
-    fontWeight: '600',
+    fontFamily: fonts.semiBold,
+    color: colours.accentText,
   },
 });
