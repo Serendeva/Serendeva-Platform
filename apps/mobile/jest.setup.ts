@@ -7,6 +7,45 @@ import { queryClient } from './src/core/infrastructure/cache/queryClient';
 // This is the mock the library ships for exactly that reason.
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 
+// Font loading is native and asynchronous; here the fonts are simply "loaded" and the app
+// renders at once. Everything else in expo-font stays real (icon libraries use it). A test
+// of the failure path overrides `useFonts` for its own duration.
+jest.mock('expo-font', () => ({
+  ...jest.requireActual('expo-font'),
+  useFonts: jest.fn(() => [true, null]),
+}));
+// The font packages are font-file references (require('./x.ttf')) that Jest has no use for.
+jest.mock('@expo-google-fonts/inter', () => ({
+  Inter_400Regular: 1,
+  Inter_500Medium: 2,
+  Inter_600SemiBold: 3,
+}));
+jest.mock('@expo-google-fonts/playfair-display', () => ({
+  PlayfairDisplay_600SemiBold: 4,
+  PlayfairDisplay_700Bold: 5,
+}));
+
+// Reanimated needs its native worklets runtime, which Jest has none of (importing it throws).
+// This stand-in runs animated styles once and never animates, which is all the components
+// need; `useReducedMotion` is a jest.fn so a test can switch the setting. (Gesture Handler
+// detects Reanimated and wraps its components, hence `createAnimatedComponent`.)
+jest.mock('react-native-reanimated', () => {
+  const { View } = jest.requireActual('react-native');
+  const identity = <T>(value: T): T => value;
+  const Easing = { linear: identity, inOut: identity, ease: identity };
+  return {
+    __esModule: true,
+    default: { View, createAnimatedComponent: identity },
+    Easing,
+    useReducedMotion: jest.fn(() => false),
+    useSharedValue: <T>(initial: T) => ({ value: initial }),
+    useAnimatedStyle: (factory: () => object) => factory(),
+    withRepeat: identity,
+    withTiming: identity,
+    cancelAnimation: jest.fn(),
+  };
+});
+
 // In-memory stand-in for the device keychain. Tests reach it through `expo-secure-store`
 // exactly as the app does; the store is emptied before every test.
 const mockSecureItems = new Map<string, string>();

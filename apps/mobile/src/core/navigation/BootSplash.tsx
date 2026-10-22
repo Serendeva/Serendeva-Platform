@@ -1,11 +1,11 @@
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { colours, spacing, typography } from '../../design-system';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { Wordmark, colours, spacing } from '../../design-system';
 
-/** Shown while the stored session is being checked at launch, before any navigator mounts. */
+/** Shown while the fonts load and the stored session is checked at launch, before any navigator mounts. */
 export function BootSplash() {
   return (
     <View style={styles.container}>
-      <Text style={styles.brand}>Séréndeva</Text>
+      <Wordmark />
       <ActivityIndicator color={colours.primary} accessibilityLabel="Loading" />
     </View>
   );
@@ -18,9 +18,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.lg,
     backgroundColor: colours.background,
-  },
-  brand: {
-    ...typography.h1,
-    color: colours.primary,
   },
 });

@@ -8,11 +8,17 @@ import {
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { typography } from '../tokens/typography';
+import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
 
 interface ButtonProps {
   readonly title: string;
   readonly onPress: () => void;
-  readonly variant?: 'primary' | 'secondary';
+  /**
+   * `primary` is the one black action; `secondary` is outlined; `ghost` is text only (a quiet
+   * "Not now"); `danger` is a ghost in the error colour for destructive actions.
+   */
+  readonly variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   readonly disabled?: boolean;
   /** Shows a spinner in place of the title and blocks further presses. */
   readonly loading?: boolean;
@@ -33,12 +39,14 @@ export function Button({
   accessibilityLabel,
 }: ButtonProps) {
   const isSecondary = variant === 'secondary';
+  const isGhost = variant === 'ghost' || variant === 'danger';
   const inactive = disabled || loading;
 
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={inactive}
+      hitSlop={size === 'sm' ? compactHitSlop : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{
@@ -49,19 +57,27 @@ export function Button({
         styles.base,
         size === 'sm' && styles.small,
         isSecondary && styles.secondary,
+        isGhost && styles.ghost,
         inactive && styles.inactive,
       ]}
     >
       {loading ? (
         <ActivityIndicator
-          color={isSecondary ? colours.primary : colours.onPrimary}
+          color={
+            variant === 'danger'
+              ? colours.error
+              : isSecondary || isGhost
+                ? colours.text
+                : colours.onPrimary
+          }
         />
       ) : (
         <Text
           style={[
             styles.text,
             size === 'sm' && styles.smallText,
-            isSecondary && styles.secondaryText,
+            (isSecondary || isGhost) && styles.secondaryText,
+            variant === 'danger' && styles.dangerText,
           ]}
         >
           {title}
@@ -76,33 +92,38 @@ const styles = StyleSheet.create({
     backgroundColor: colours.primary,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 44,
   },
   small: {
-    minHeight: 36,
+    minHeight: COMPACT_CONTROL_HEIGHT,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
   },
   smallText: {
-    fontSize: 14,
+    fontSize: 12,
   },
   secondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colours.primary,
+    borderColor: colours.text,
+  },
+  ghost: {
+    backgroundColor: 'transparent',
   },
   inactive: {
     opacity: 0.5,
   },
   text: {
+    ...typography.label,
     color: colours.onPrimary,
-    fontSize: 16,
-    fontWeight: '600',
   },
   secondaryText: {
-    color: colours.primary,
+    color: colours.text,
+  },
+  dangerText: {
+    color: colours.error,
   },
 });

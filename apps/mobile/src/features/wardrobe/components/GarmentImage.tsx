@@ -7,6 +7,10 @@ interface GarmentImageProps {
   readonly garment: Garment;
   /** `thumbnail` for cards and rows; `full` for the detail screen (uses the larger image). */
   readonly size?: 'thumbnail' | 'full';
+  /** `portrait` (4:5, the garment whole and centred on `surfaceMuted`) for cards; `square` (default) crops to fill. */
+  readonly shape?: 'square' | 'portrait';
+  /** Say "Analysing photo…" / "Couldn’t process" under the spinner or mark. Off where a status badge already says it. */
+  readonly showStatusText?: boolean;
 }
 
 /**
@@ -17,7 +21,11 @@ interface GarmentImageProps {
 export function GarmentImage({
   garment,
   size = 'thumbnail',
+  shape = 'square',
+  showStatusText = true,
 }: GarmentImageProps) {
+  const portrait = shape === 'portrait';
+  const frame = [styles.frame, portrait && styles.portrait];
   const imageUrl =
     size === 'full'
       ? (garment.processedImageUrl ?? garment.thumbnailUrl)
@@ -25,18 +33,22 @@ export function GarmentImage({
 
   if (garment.status === 'UPLOADING' || garment.status === 'PROCESSING') {
     return (
-      <View style={[styles.frame, styles.neutral]}>
+      <View style={[...frame, styles.neutral]}>
         <ActivityIndicator color={colours.primary} />
-        <Text style={styles.caption}>Analysing photo…</Text>
+        {showStatusText ? (
+          <Text style={styles.caption}>Analysing photo…</Text>
+        ) : null}
       </View>
     );
   }
 
   if (garment.status === 'FAILED') {
     return (
-      <View style={[styles.frame, styles.neutral]}>
+      <View style={[...frame, styles.neutral]}>
         <Text style={styles.failed}>!</Text>
-        <Text style={styles.caption}>Couldn’t process</Text>
+        {showStatusText ? (
+          <Text style={styles.caption}>Couldn’t process</Text>
+        ) : null}
       </View>
     );
   }
@@ -45,16 +57,16 @@ export function GarmentImage({
     return (
       <Image
         source={{ uri: imageUrl }}
-        style={styles.frame}
-        resizeMode="cover"
+        style={frame}
+        resizeMode={portrait ? 'contain' : 'cover'}
         accessibilityIgnoresInvertColors
       />
     );
   }
 
-  const background = garment.primaryColor ?? colours.surface;
+  const background = garment.primaryColor ?? colours.surfaceMuted;
   return (
-    <View style={[styles.frame, { backgroundColor: background }]}>
+    <View style={[...frame, { backgroundColor: background }]}>
       <Text
         style={[
           styles.initial,
@@ -81,10 +93,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     overflow: 'hidden',
   },
+  portrait: {
+    aspectRatio: 4 / 5,
+    backgroundColor: colours.surfaceMuted,
+  },
   neutral: {
-    backgroundColor: colours.surface,
-    borderWidth: 1,
-    borderColor: colours.border,
+    backgroundColor: colours.surfaceMuted,
     gap: 6,
   },
   caption: {

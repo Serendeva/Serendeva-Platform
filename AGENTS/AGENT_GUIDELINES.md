@@ -33,6 +33,7 @@ You are working on **Séréndeva**, an AI-powered digital wardrobe and fashion i
 ### 2.1 Architecture Rules
 
 - **ALWAYS** keep `PROGRESS.md` (repo root) current — read it before starting to find the next unchecked item; after finishing a verified unit of work tick its box and add a dated Changelog line. It is the source of truth for project state.
+- **ALWAYS** read [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md) before any UI work; **NEVER** hardcode colours, fonts, spacing, radii or durations — use `@serendeva/ui` tokens and the component kit, and ship every state (loading/empty/error), both themes, and WCAG 2.2 AA.
 - **NEVER** create a new top-level directory without explicit instruction
 - **ALWAYS** place code in the correct `apps/` or `packages/` directory
 - **NEVER** duplicate types — use `@serendeva/types` for shared types

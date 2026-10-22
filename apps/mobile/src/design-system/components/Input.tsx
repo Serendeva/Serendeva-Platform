@@ -10,7 +10,7 @@ import {
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
-import { typography } from '../tokens/typography';
+import { fonts, typography } from '../tokens/typography';
 
 interface InputProps extends Omit<TextInputProps, 'style'> {
   readonly value: string;
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   label: {
-    ...typography.caption,
+    ...typography.label,
     color: colours.textSecondary,
   },
   box: {
@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colours.surface,
     borderWidth: 1,
-    borderColor: colours.border,
+    borderColor: colours.borderStrong,
     borderRadius: radii.md,
   },
   boxError: {
@@ -97,6 +97,7 @@ const styles = StyleSheet.create({
     color: colours.text,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
+    fontFamily: fonts.regular,
     fontSize: 16,
     minHeight: 48,
   },
@@ -105,8 +106,8 @@ const styles = StyleSheet.create({
   },
   toggleText: {
     color: colours.primary,
+    fontFamily: fonts.semiBold,
     fontSize: 14,
-    fontWeight: '600',
   },
   error: {
     ...typography.caption,

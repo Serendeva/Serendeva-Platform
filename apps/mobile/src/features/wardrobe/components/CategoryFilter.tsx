@@ -1,6 +1,6 @@
 import type { GarmentCategory } from '@serendeva/types';
 import { ScrollView, StyleSheet } from 'react-native';
-import { Chip, spacing } from '../../../design-system';
+import { Chip, compactHitSlop, spacing } from '../../../design-system';
 import type { WardrobeStats } from '../types';
 import { CATEGORIES, CATEGORY_LABELS } from '../utils/labels';
 
@@ -55,5 +55,7 @@ const styles = StyleSheet.create({
   tabs: {
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
+    // Room for the chips' extra touch area, which the scroll view would otherwise cut off.
+    paddingVertical: compactHitSlop.top,
   },
 });

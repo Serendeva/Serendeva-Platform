@@ -2,6 +2,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { fonts } from '../tokens/typography';
 
 interface BadgeProps {
   readonly label: string;
@@ -41,8 +42,8 @@ const styles = StyleSheet.create({
   },
   text: {
     color: colours.onPrimary,
+    fontFamily: fonts.semiBold,
     fontSize: 12,
-    fontWeight: '600',
   },
   textOnDark: {
     color: colours.text,

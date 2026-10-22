@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { persistSession } from '@/lib/auth';
+import { Button } from '@/components/ui/button';
 import styles from '@/app/(auth)/auth.module.css';
 
 interface AuthFormProps {
@@ -90,12 +91,22 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
         />
       </div>
 
-      <button className={styles.submit} type="submit" disabled={isPending}>
-        {isPending ? 'Working...' : isRegister ? 'Create account' : 'Sign in'}
-      </button>
+      <div className={styles.actions}>
+        <Button type="submit" size="lg" fullWidth disabled={isPending}>
+          {isPending ? 'Working…' : isRegister ? 'Create account' : 'Sign in'}
+        </Button>
+      </div>
 
-      {message ? <div className={styles.message}>{message}</div> : null}
-      {error ? <div className={styles.error}>{error}</div> : null}
+      {message ? (
+        <div className={styles.message} role="status">
+          {message}
+        </div>
+      ) : null}
+      {error ? (
+        <div className={styles.error} role="alert">
+          {error}
+        </div>
+      ) : null}
 
       <p className={styles.switch}>
         {isRegister ? 'Already have an account? ' : 'New to Séréndeva? '}

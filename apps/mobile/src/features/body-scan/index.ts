@@ -1,6 +1,12 @@
 export { BodyScanIntroScreen } from './presentation/screens/BodyScanIntroScreen';
 export { BodyScanCameraScreen } from './presentation/screens/BodyScanCameraScreen';
+export { BodyDataConsentScreen } from './presentation/screens/BodyDataConsentScreen';
 export { BodyScanResultScreen } from './presentation/screens/BodyScanResultScreen';
+export {
+  useBodyDataConsent,
+  useGrantBodyDataConsent,
+  useWithdrawBodyDataConsent,
+} from './presentation/hooks/useBodyDataConsent';
 export { useBodyScan } from './presentation/hooks/useBodyScan';
 export {
   useAvatar,
