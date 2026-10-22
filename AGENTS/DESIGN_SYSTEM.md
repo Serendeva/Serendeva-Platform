@@ -296,6 +296,7 @@ Some Figma screens show values the API does not provide yet. Until it does, mobi
 - Placeholders live in one `placeholders.ts` per feature as typed constants, each with a `// placeholder: <what is missing>` comment. They are never persisted, sent to the API, or logged.
 - Use the real value whenever it exists; fall back to the placeholder only when it is absent. The match % on `OutfitCard` is `matchScore` (`outfit.ts`, nullable): real when present, **hidden (not faked) when `null`**. The Calendar "Planned" / "No outfit" badge derives from whether the event has a linked outfit.
 - Genuinely missing today, so placeholder: the weather line under "Today's outfit" (no weather API yet).
+- Garment detail: Fabric, Added and the season badge have no API field (`GarmentResponse` has no `fabric`, `createdAt` or `season`). They show "Not recorded yet" / "Season not set" from `features/wardrobe/placeholders.ts`, never an invented value for someone's real garment.
 - Appearance (theme override) is real, not a placeholder: persisted locally (MMKV per §10; `expo-secure-store` until MMKV is added).
 - Every placeholder is listed in `PROGRESS.md` (section 2.6b, "Placeholder ledger"). **The ledger must be empty at the release candidate (2026-12-11): each item is wired to real data or removed.**
 

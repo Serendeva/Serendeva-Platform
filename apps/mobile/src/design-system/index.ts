@@ -19,6 +19,7 @@ export { JobStatus, type JobState } from './components/JobStatus';
 export { PrivacyNote } from './components/PrivacyNote';
 export { Screen } from './components/Screen';
 export { ScreenHeader } from './components/ScreenHeader';
+export { Skeleton } from './components/Skeleton';
 export { Wordmark } from './components/Wordmark';
 export { TabBar, type TabBarItem } from './components/TabBar';
 export { useAppFonts } from './useAppFonts';

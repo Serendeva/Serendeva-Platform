@@ -71,3 +71,19 @@ export function readableTextOn(hex: string): '#0D0D0D' | '#FFFFFF' {
   // Perceived brightness (ITU-R BT.601).
   return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0D0D0D' : '#FFFFFF';
 }
+
+/** The category as a single thing, for sentences like "Your top is ready." */
+export const CATEGORY_NOUNS: Readonly<Record<GarmentCategory, string>> = {
+  [GARMENT_CATEGORY.TOP]: 'top',
+  [GARMENT_CATEGORY.BOTTOM]: 'bottom',
+  [GARMENT_CATEGORY.DRESS]: 'dress',
+  [GARMENT_CATEGORY.OUTERWEAR]: 'outerwear',
+  [GARMENT_CATEGORY.FOOTWEAR]: 'footwear',
+  [GARMENT_CATEGORY.ACCESSORY]: 'accessory',
+  [GARMENT_CATEGORY.INNERWEAR]: 'innerwear',
+  [GARMENT_CATEGORY.ACTIVEWEAR]: 'activewear',
+};
+
+export function categoryNoun(category: GarmentCategory | null): string {
+  return category ? CATEGORY_NOUNS[category] : 'item';
+}
