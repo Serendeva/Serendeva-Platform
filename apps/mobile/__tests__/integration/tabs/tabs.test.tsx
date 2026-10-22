@@ -42,13 +42,11 @@ describe('tabs', () => {
   });
 
   describe('Calendar', () => {
-    it('no longer shows a made-up sample event', async () => {
+    it('shows the person’s own events, not a made-up sample', async () => {
       await renderSignedInApp();
       await openTab('Calendar');
 
-      expect(
-        await screen.findByText('Your plans will appear here'),
-      ).toBeOnTheScreen();
+      expect(await screen.findByText('Team offsite')).toBeOnTheScreen();
       expect(screen.queryByText('Wedding Event')).toBeNull();
     });
   });
