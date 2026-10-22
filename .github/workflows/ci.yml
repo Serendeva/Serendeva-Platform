@@ -71,6 +71,8 @@ jobs:
       # A local action can only be found after the checkout.
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
+      # Metro resolves the shared packages from their built `dist`, so build what the app depends on first.
+      - run: pnpm exec turbo run build --filter='@serendeva/mobile^...'
       - run: pnpm --filter @serendeva/mobile bundle:check
 
   # Decides whether the images can have changed. apps/mobile, docs and AGENTS are in .dockerignore,
