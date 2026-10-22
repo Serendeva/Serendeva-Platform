@@ -6,11 +6,7 @@ export function HeroSection(): React.ReactNode {
   return (
     <section id="about" className={`${styles.inner} ${styles.hero}`}>
       <div className={styles.heroCopy}>
-        <h1 className={styles.display}>
-          Your Wardrobe,
-          <br />
-          Refined.
-        </h1>
+        <h1 className={styles.display}>Your Wardrobe, Refined.</h1>
         <p className={styles.lead}>
           Curate, organize, and elevate your personal collection with meticulous precision and
           effortless grace. The full Séréndeva experience is built for mobile.

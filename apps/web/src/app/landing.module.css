@@ -107,6 +107,10 @@
   gap: var(--space-6);
 }
 
+.heroCopy .display {
+  max-inline-size: 32rem;
+}
+
 .heroCopy .buttonRow {
   padding-top: var(--space-4);
 }
