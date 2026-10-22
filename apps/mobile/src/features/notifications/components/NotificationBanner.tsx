@@ -7,7 +7,13 @@ import {
   useNotificationQueue,
 } from '../../../core/capabilities/notifications/inAppNotifications';
 import { navigationRef } from '../../../core/navigation/navigationRef';
-import { colours, radii, spacing, typography } from '../../../design-system';
+import {
+  colours,
+  elevation2,
+  radii,
+  spacing,
+  typography,
+} from '../../../design-system';
 
 /** Long enough to read two short lines; tapping or closing ends it sooner. */
 export const BANNER_VISIBLE_MS = 6_000;
@@ -82,12 +88,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colours.primary,
     backgroundColor: colours.surface,
-    // Lift it clearly off the screen beneath.
-    shadowColor: '#000000',
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
+    // Lift it clearly off the screen beneath (level 2: it floats over everything).
+    ...elevation2,
   },
   bannerError: {
     borderColor: colours.error,

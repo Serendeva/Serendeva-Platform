@@ -5,6 +5,7 @@ import {
   type GarmentStatus,
   type GarmentStyle,
 } from '@serendeva/types';
+import { colours } from '../../../design-system';
 import type { Garment } from '../types';
 
 /** Display order of the category tabs, with the wording people use for each. */
@@ -64,12 +65,14 @@ export function formatDate(value: string | Date | null): string {
   });
 }
 
-/** Black or white, whichever reads better on the given `#RRGGBB` background. */
-export function readableTextOn(hex: string): '#0D0D0D' | '#FFFFFF' {
+/** The dark or the light text token, whichever reads better on the given `#RRGGBB` background. */
+export function readableTextOn(hex: string): string {
   const value = Number.parseInt(hex.slice(1), 16);
   const [r, g, b] = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
   // Perceived brightness (ITU-R BT.601).
-  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#0D0D0D' : '#FFFFFF';
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150
+    ? colours.text
+    : colours.surface;
 }
 
 /** The category as a single thing, for sentences like "Your top is ready." */

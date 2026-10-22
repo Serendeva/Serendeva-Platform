@@ -78,6 +78,17 @@ These are the ones easy to get wrong; the full set is in `AGENTS/AGENT_GUIDELINE
 - **Every new endpoint:** Swagger decorators, `@UseGuards(JwtAuthGuard)` (+ `@Roles(...)` where needed), rate limiting where appropriate, **and an entry in `docs/API_REFERENCE.md`** (a test fails if a route is undocumented or a documented route no longer exists).
 - **Standard response envelope** — success: `{ success: true, data, meta? }`; error: `{ success: false, error: { code, message, timestamp, path } }`. Use custom exception classes; the global exception filter shapes the output.
 
+## Before You Commit (quality gates)
+
+Full rules: `AGENTS/AGENT_GUIDELINES.md` §2.5 and §8, `AGENTS/CODE_STANDARDS.md` §2.4, §6.2 and §11. The ones that bite:
+
+- **Root cause first.** No patches, shims or platform branches to make a dev shortcut work; no re-running or sleeping a flaky test. Environment problems are fixed in the environment.
+- **Verify, then claim.** `pnpm lint && pnpm typecheck && pnpm test`; for `apps/mobile` also `pnpm --filter @serendeva/mobile bundle:check` and open the app in Expo Go. A green CI does not prove the app starts. Say what you did **not** run ("Not verified"); never imply a visual check you did not do.
+- **Tests** wait for conditions (no sleeps), assert observable behaviour, and were seen failing without the change.
+- **Code:** explicit return types (`ReactElement` for components), no `any`, no `!`, tokens not raw colours, `is/has/can/should` booleans, `handle*` handlers, `readonly` props.
+- **Size:** PR ≤ 2000 changed lines (CI fails larger ones); stage explicit paths; Conventional Commits; update `PROGRESS.md` and the docs you changed.
+- **Ask before** adding a dependency, and above all a native module (mobile must stay runnable in Expo Go).
+
 ## Conventions Quick Reference
 
 Files `kebab-case.type.ts` · Classes/Interfaces `PascalCase` (no `I` prefix) · functions `camelCase` · constants/env `SCREAMING_SNAKE_CASE` · DTOs `PascalCase` + `Dto` · Zod schemas `camelCase` + `Schema` · API routes `kebab-case` under `/api/v1/`.
