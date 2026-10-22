@@ -1,14 +1,14 @@
 # Frontend redesign — rollout plan
 
-> **Gate:** no code until Dimath approves the logo, palette and this plan (review page published 2026-10-22). Radix UI, lucide and font packages are pre-approved. Mobile follows the system light/dark setting.
+> **Direction (2026-10-22):** the Web-Dilma "Atelier" look (Figma `248:147`) replaces the earlier Ink & Ivory + Brass direction; tokens, type (Playfair Display + Inter), radii, elevation and screens below follow `AGENTS/DESIGN_SYSTEM.md` as rewritten. Radix UI, lucide and font packages stay pre-approved.
 
 Spec: [`../specs/2026-10-22-frontend-redesign-design.md`](../specs/2026-10-22-frontend-redesign-design.md) · Rules: [`AGENTS/DESIGN_SYSTEM.md`](../../../AGENTS/DESIGN_SYSTEM.md)
 
 Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>` off `develop`. Tick in `PROGRESS.md` only when verified. Owners are suggestions (web: Dilma, mobile: Malan, tokens/CI: Dimath).
 
 ## Phase 0 — Approval
-- [x] Palette (brass accent) and type (Cormorant + Inter) approved 2026-10-22; logo mark A (hanger) chosen
-- [ ] Trademark search done for mark A (swap to A2 or B if it fails) (WIPO / NIPO / USPTO) before the mark ships in stores; then finalise the chosen mark as outlined SVG in `packages/ui/src/brand/` (mark, wordmark, lockup, app icon, favicon, monochrome)
+- [x] Look chosen 2026-10-22: Web-Dilma "Atelier" (ivory + black + champagne, Playfair Display + Inter, 20 px radius). Hanger mark A reduced to app icon/favicon; wordmark is the logo
+- [ ] Trademark search done for mark A (app icon/favicon only; swap to A2 or B if it fails) (WIPO / NIPO / USPTO) before store release; then finalise the outlined SVGs in `packages/ui/src/brand/` (wordmark, app icon, favicon, monochrome)
 
 ## Phase 1 — Tokens + guardrails (`packages/ui`) — unblocks everything
 - [ ] `packages/ui/src/tokens/{colour,typography,space,radius,elevation,motion,z,chart}.ts` with light + dark values from `DESIGN_SYSTEM.md` §3
@@ -20,7 +20,7 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - **Verify:** `pnpm --filter=@serendeva/ui test lint typecheck build`
 
 ## Phase 2 — Mobile foundation (`apps/mobile/src/design-system`)
-- [ ] Load Cormorant + Inter (`expo-font`) in boot splash; fall back to system on failure
+- [ ] Load Playfair Display + Inter (`expo-font`, `@expo-google-fonts/*`) in the boot splash; fall back to system on failure — **tokens + type scale already in code (see Phase 4 progress below); font loading needs the packages installed and a device run to verify**
 - [ ] `ThemeProvider` / `useTheme()` (follows system live, optional persisted override); `navigationTheme` derived from theme
 - [ ] Re-point existing tokens/components to `@serendeva/ui` (keep component prop names; deprecate `colours` export with re-map so features keep compiling); fix `error`/`success` colours
 - [ ] Build missing kit components in priority order: `Skeleton`, `JobStatus`, `ErrorState`, `Toast`, `BottomSheet`, `SegmentedControl`, `Switch`, `PrivacyNote`, `GarmentCard`
@@ -28,7 +28,7 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - **Verify:** `pnpm test --filter=@serendeva/mobile`, typecheck, lint; bundle on Android; screenshot light + dark
 
 ## Phase 3 — Web foundation (`apps/web`)
-- [ ] Import `tokens.css` in `globals.css`; delete ad-hoc variables/hex literals; `next/font` for Cormorant + Inter; no-flash theme script + cookie
+- [ ] Import `tokens.css` in `globals.css`; delete ad-hoc variables/hex literals; `next/font` for Playfair Display + Inter; no-flash theme script + cookie
 - [ ] Add approved deps (Radix primitives, lucide-react, TanStack Table, Recharts if not present)
 - [ ] Kit in `src/components/ui/`: `Button` (real variants), `Input`/`FormField`, `Card`, `Badge`, `Chip`, `Skeleton`, `EmptyState`, `ErrorState`, `Toast`, `Dialog`, `Menu`, `Tabs`, `Table`, `Stat`, `JobStatus`, `PrivacyNote`
 - [ ] `/design` gallery route (dev only; excluded from prod build)

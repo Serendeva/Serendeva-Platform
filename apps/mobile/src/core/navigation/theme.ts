@@ -1,16 +1,23 @@
-import { DarkTheme, type Theme } from '@react-navigation/native';
-import { colours } from '../../design-system';
+import { DefaultTheme, type Theme } from '@react-navigation/native';
+import { colours, fonts } from '../../design-system';
 
-/** React Navigation chrome (headers, tab bar, screen background) in the app's own palette. */
+/** React Navigation chrome (headers, tab bar, screen background) in the Atelier palette. */
 export const navigationTheme: Theme = {
-  ...DarkTheme,
+  ...DefaultTheme,
+  dark: false,
   colors: {
-    ...DarkTheme.colors,
-    primary: colours.primary,
+    ...DefaultTheme.colors,
+    primary: colours.text,
     background: colours.background,
-    card: colours.surface,
+    card: colours.background,
     text: colours.text,
     border: colours.border,
-    notification: colours.primary,
+    notification: colours.accentText,
+  },
+  fonts: {
+    regular: { fontFamily: fonts.regular, fontWeight: '400' },
+    medium: { fontFamily: fonts.medium, fontWeight: '500' },
+    bold: { fontFamily: fonts.semiBold, fontWeight: '600' },
+    heavy: { fontFamily: fonts.semiBold, fontWeight: '600' },
   },
 };

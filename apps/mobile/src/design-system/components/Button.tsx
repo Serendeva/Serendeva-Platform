@@ -8,6 +8,7 @@ import {
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { typography } from '../tokens/typography';
 
 interface ButtonProps {
   readonly title: string;
@@ -76,7 +77,7 @@ const styles = StyleSheet.create({
     backgroundColor: colours.primary,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
+    borderRadius: radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: 48,
@@ -87,22 +88,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   smallText: {
-    fontSize: 14,
+    fontSize: 12,
   },
   secondary: {
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: colours.primary,
+    borderColor: colours.text,
   },
   inactive: {
     opacity: 0.5,
   },
   text: {
+    ...typography.label,
     color: colours.onPrimary,
-    fontSize: 16,
-    fontWeight: '600',
   },
   secondaryText: {
-    color: colours.primary,
+    color: colours.text,
   },
 });

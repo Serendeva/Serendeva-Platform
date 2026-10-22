@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { elevation1 } from '../tokens/elevation';
 
 interface CardProps {
   readonly children: ReactNode;
@@ -17,6 +18,9 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: colours.surface,
     borderRadius: radii.lg,
+    borderWidth: 1,
+    borderColor: colours.border,
     padding: spacing.md,
+    ...elevation1,
   },
 });

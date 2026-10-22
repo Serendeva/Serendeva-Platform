@@ -1,35 +1,41 @@
 import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { Wordmark } from '@/components/ui/wordmark';
 import styles from '@/app/landing.module.css';
 
 export function CtaFooterSection(): React.ReactNode {
   return (
     <>
-      <section id="contact" className={styles.darkCta}>
-        <div className={styles.darkCtaInner}>
-          <h2 className={styles.ctaTitle}>Experience Séréndeva on Mobile</h2>
+      <section id="contact" className={styles.cta}>
+        <div className={styles.ctaInner}>
+          <h2 className={styles.display}>
+            Experience SÉRÉNDEVA
+            <br />
+            on Mobile
+          </h2>
           <p className={styles.ctaText}>
-            Use the app for uploads, avatar creation, and day-to-day wardrobe workflows. Use the web
-            portal to inspect what the platform has processed.
+            Use the app for uploads, avatar creation and your day-to-day wardrobe. Use the web
+            portal to see what the platform has processed.
           </p>
-          <div className={styles.buttonRow} style={{ justifyContent: 'center' }}>
-            <Link href="/register" className={`${styles.button} ${styles.buttonSecondary}`}>
+          <div className={styles.buttonRow}>
+            <ButtonLink href="/register" variant="inverse" size="lg">
               Create account
-            </Link>
-            <Link href="/login" className={`${styles.button} ${styles.buttonSecondary}`}>
-              Sign in
-            </Link>
+            </ButtonLink>
+            <ButtonLink href="/login" variant="inverse" size="lg">
+              Sign In
+            </ButtonLink>
           </div>
         </div>
       </section>
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <div className={styles.brand}>SÉRÉNDEVA</div>
-          <div className={styles.footerLinks}>
-            <Link href="/settings">Settings</Link>
+          <Wordmark size="sm" />
+          <nav className={styles.footerLinks} aria-label="Footer">
             <Link href="/dashboard">Dashboard</Link>
             <Link href="/catalog">Catalog</Link>
-          </div>
-          <div>© 2026 Séréndeva. Digital wardrobe curation.</div>
+            <Link href="/login">Sign In</Link>
+          </nav>
+          <span>© 2026 SÉRÉNDEVA. Digital wardrobe curation.</span>
         </div>
       </footer>
     </>

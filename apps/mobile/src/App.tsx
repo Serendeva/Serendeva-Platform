@@ -13,7 +13,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
           {/* The app is dark throughout; the default dark status-bar text would vanish on it. */}
-          <StatusBar style="light" />
+          <StatusBar style="dark" />
           <RootNavigator />
         </SafeAreaProvider>
       </QueryClientProvider>
