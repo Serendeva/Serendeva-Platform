@@ -5,10 +5,13 @@ export {
   useAccountDeletionNotice,
   useAuth,
   useDeleteAccount,
+  useForgotPassword,
   useLogin,
   useLogout,
   useRegister,
   useResendVerification,
+  useResetPassword,
+  useVerifyEmail,
 } from './hooks/useAuth';
 export { authApi } from './api/auth.api';
 export { bootstrapSession, useAuthStore } from './store/auth.store';

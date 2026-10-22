@@ -1,8 +1,12 @@
 import {
   loginSchema,
   registerSchema,
+  resetPasswordRequestSchema,
+  resetPasswordSchema,
   type LoginInput,
   type RegisterInput,
+  type ResetPasswordInput,
+  type ResetPasswordRequestInput,
 } from '@serendeva/types';
 import type { ZodIssue } from 'zod';
 
@@ -78,4 +82,67 @@ export function validateRegister(
   if (result.success && Object.keys(errors).length === 0)
     return { ok: true, input: result.data };
   return { ok: false, errors };
+}
+
+export interface ForgotPasswordValues {
+  readonly email: string;
+}
+
+export function validateForgotPassword(
+  values: ForgotPasswordValues,
+): Validation<ForgotPasswordValues, ResetPasswordRequestInput> {
+  const result = resetPasswordRequestSchema.safeParse({
+    email: values.email.trim(),
+  });
+  if (result.success) return { ok: true, input: result.data };
+  return {
+    ok: false,
+    errors: toFieldErrors<ForgotPasswordValues>(result.error.issues),
+  };
+}
+
+export interface NewPasswordValues {
+  readonly newPassword: string;
+  readonly confirmPassword: string;
+}
+
+/** The new password and its confirmation, with the email and token the emailed link carried. */
+export function validateNewPassword(
+  values: NewPasswordValues,
+  link: { readonly email: string; readonly token: string },
+): Validation<NewPasswordValues, ResetPasswordInput> {
+  const result = resetPasswordSchema.safeParse({
+    email: link.email,
+    token: link.token,
+    newPassword: values.newPassword,
+  });
+  const errors: FieldErrors<NewPasswordValues> = {};
+  if (!result.success) {
+    // The link's own fields are checked before the form is shown, so a problem here is the password.
+    const newPasswordIssue = result.error.issues.some(
+      issue => issue.path[0] === 'newPassword',
+    );
+    if (newPasswordIssue) errors.newPassword = 'Use at least 8 characters.';
+  }
+  if (!errors.newPassword && values.confirmPassword !== values.newPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+  if (result.success && Object.keys(errors).length === 0) {
+    return { ok: true, input: result.data };
+  }
+  return { ok: false, errors };
+}
+
+/** Whether the emailed link carries what the API needs; a mangled link is not worth a form. */
+export function isUsableLink(link: {
+  readonly email?: string;
+  readonly token?: string;
+}): link is { readonly email: string; readonly token: string } {
+  return (
+    link.email !== undefined &&
+    link.token !== undefined &&
+    resetPasswordSchema
+      .pick({ email: true, token: true })
+      .safeParse({ email: link.email, token: link.token }).success
+  );
 }
