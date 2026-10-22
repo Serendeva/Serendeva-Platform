@@ -4,6 +4,7 @@ import {
   type LinkingOptions,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { env } from '../infrastructure/env/env';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
 import { navigationRef } from './navigationRef';
@@ -49,11 +50,12 @@ export type RootStackParamList = {
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 /**
- * The emailed links open the app (`serendeva://reset-password?email=…&token=…`). Those two
- * screens sit outside the signed-in/signed-out split, so a link works in either state.
+ * The emailed links open the app. Their secret rides in the URL, so production opens only the
+ * web origin's verified links (`env.linkPrefixes`), never the custom scheme another app could claim.
+ * These two screens sit outside the signed-in/signed-out split, so a link works in either state.
  */
 const linking: LinkingOptions<RootStackParamList> = {
-  prefixes: ['serendeva://'],
+  prefixes: env.linkPrefixes,
   config: {
     screens: {
       ResetPassword: 'reset-password',
