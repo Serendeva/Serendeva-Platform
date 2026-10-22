@@ -21,6 +21,11 @@ interface OutfitCardProps {
   readonly onSave: (outfitId: string) => void;
   /** True while this outfit's save is in flight. */
   readonly isSaving?: boolean;
+  readonly onWear: (outfitId: string) => void;
+  /** True once this outfit has been marked as worn today. */
+  readonly isWorn?: boolean;
+  /** True while this outfit's wear is being recorded. */
+  readonly isWearing?: boolean;
 }
 
 /** One suggested outfit: its pieces, what it is for, how well it matches, and a way to keep it. */
@@ -28,6 +33,9 @@ export function OutfitCard({
   outfit,
   onSave,
   isSaving = false,
+  onWear,
+  isWorn = false,
+  isWearing = false,
 }: OutfitCardProps): ReactElement {
   const styles = useStyles();
   const shown = outfit.pieces.slice(0, MAX_PIECES_SHOWN);
@@ -94,6 +102,13 @@ export function OutfitCard({
         onPress={() => onSave(outfit.id)}
         disabled={outfit.isSaved}
         loading={isSaving}
+      />
+      <Button
+        title={isWorn ? 'Worn today' : 'I wore this'}
+        variant="ghost"
+        onPress={() => onWear(outfit.id)}
+        disabled={isWorn}
+        loading={isWearing}
       />
     </Card>
   );

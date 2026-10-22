@@ -15,7 +15,11 @@ import {
   useTheme,
 } from '../../../../design-system';
 import { OutfitCard, OutfitCardSkeleton } from '../components/OutfitCard';
-import { useDailyOutfits, useSaveOutfit } from '../hooks/useOutfits';
+import {
+  useDailyOutfits,
+  useSaveOutfit,
+  useWearOutfit,
+} from '../hooks/useOutfits';
 import { describeOutfitError, isDailyLimit } from '../utils/errors';
 import { occasionLabel } from '../utils/labels';
 
@@ -28,6 +32,7 @@ export function OutfitsScreen(): ReactElement {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const daily = useDailyOutfits();
   const save = useSaveOutfit();
+  const wear = useWearOutfit();
   // null = every occasion.
   const [occasion, setOccasion] = useState<string | null>(null);
   const [isPulling, setIsPulling] = useState(false);
@@ -143,6 +148,11 @@ export function OutfitsScreen(): ReactElement {
                 {describeOutfitError(save.error)}
               </Text>
             ) : null}
+            {wear.error ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {describeOutfitError(wear.error)}
+              </Text>
+            ) : null}
           </View>
         }
         renderItem={({ item }) => (
@@ -152,6 +162,9 @@ export function OutfitsScreen(): ReactElement {
             onSave={outfitId => {
               if (!save.isPending) save.mutate(outfitId);
             }}
+            onWear={wear.wear}
+            isWorn={wear.wornIds.has(item.id)}
+            isWearing={wear.pendingId === item.id}
           />
         )}
         refreshControl={

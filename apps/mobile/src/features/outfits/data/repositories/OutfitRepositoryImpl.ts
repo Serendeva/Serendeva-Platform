@@ -45,6 +45,10 @@ export class OutfitRepositoryImpl implements OutfitRepository {
     return toOutfit(await this.remote.save(outfitId));
   }
 
+  async markWorn(outfitId: string): Promise<void> {
+    await this.remote.wear(outfitId);
+  }
+
   countSaved(signal?: AbortSignal): Promise<number> {
     return this.remote.savedCount(signal);
   }
