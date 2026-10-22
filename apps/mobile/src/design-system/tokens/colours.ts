@@ -8,6 +8,8 @@ export const colours = {
   /** Text/icons drawn on top of `primary`. */
   onPrimary: '#FFFFFF',
   background: '#FAF9F5',
+  /** `background` at 92 %: a sticky footer or bar that content scrolls beneath (no real blur on Android). */
+  backgroundTranslucent: 'rgba(250, 249, 245, 0.92)',
   surface: '#FFFFFF',
   surfaceMuted: '#EEEEEA',
   text: '#000000',

@@ -61,7 +61,7 @@ describe('live updates and notifications', () => {
 
     it('re-reads the wardrobe after reconnecting, in case an event was missed meanwhile', async () => {
       const backend = await renderSignedInApp();
-      await screen.findByText('14 items');
+      await screen.findByText('14 pieces');
       await acceptConnection();
       await waitFor(() =>
         expect(
@@ -84,7 +84,7 @@ describe('live updates and notifications', () => {
   describe('job events', () => {
     it('refreshes the wardrobe and announces a finished photo; tapping opens the item', async () => {
       const backend = await renderSignedInApp();
-      await screen.findByText('14 items');
+      await screen.findByText('14 pieces');
       await acceptConnection();
       const before = backend.requests('GET', '/wardrobe/garments').length;
 

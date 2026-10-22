@@ -1,5 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colours, radii, spacing } from '../../../design-system';
+import {
+  COMPACT_CONTROL_HEIGHT,
+  colours,
+  compactHitSlop,
+  fonts,
+  radii,
+  spacing,
+} from '../../../design-system';
 import type { WardrobeLayout } from '../types';
 
 interface ViewToggleProps {
@@ -28,6 +35,7 @@ export function ViewToggle({ value, onChange }: ViewToggleProps) {
             accessibilityRole="button"
             accessibilityLabel={`${label} view`}
             accessibilityState={{ selected }}
+            hitSlop={compactHitSlop}
             style={[styles.option, selected && styles.selected]}
           >
             <Text style={[styles.label, selected && styles.selectedLabel]}>
@@ -43,24 +51,27 @@ export function ViewToggle({ value, onChange }: ViewToggleProps) {
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderRadius: radii.md,
+    gap: spacing.xs,
+    // Room for the options' extra touch area, which a parent would otherwise cut off.
+    paddingVertical: compactHitSlop.top,
+  },
+  option: {
+    minHeight: COMPACT_CONTROL_HEIGHT,
+    paddingHorizontal: spacing.md,
+    justifyContent: 'center',
+    borderRadius: radii.full,
     borderWidth: 1,
     borderColor: colours.border,
     backgroundColor: colours.surface,
-    overflow: 'hidden',
-  },
-  option: {
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
   },
   selected: {
     backgroundColor: colours.primary,
+    borderColor: colours.primary,
   },
   label: {
     color: colours.textSecondary,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semiBold,
   },
   selectedLabel: {
     color: colours.onPrimary,

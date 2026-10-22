@@ -9,6 +9,7 @@ import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { typography } from '../tokens/typography';
+import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
 
 interface ButtonProps {
   readonly title: string;
@@ -40,6 +41,7 @@ export function Button({
     <TouchableOpacity
       onPress={onPress}
       disabled={inactive}
+      hitSlop={size === 'sm' ? compactHitSlop : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{
@@ -83,7 +85,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   small: {
-    minHeight: 36,
+    minHeight: COMPACT_CONTROL_HEIGHT,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.md,
   },
