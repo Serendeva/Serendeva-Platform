@@ -1,6 +1,27 @@
 # Frontend redesign — design spec
 
-**Date:** 2026-10-22 · **Status:** under review (2026-10-22: deps, theming, logo A, brass accent and Cormorant approved; trademark search pending; no code until the plan is approved) · **Normative output:** [`AGENTS/DESIGN_SYSTEM.md`](../../../AGENTS/DESIGN_SYSTEM.md) · **Plan:** [`../plans/2026-10-22-frontend-redesign.md`](../plans/2026-10-22-frontend-redesign.md)
+**Date:** 2026-10-22 · **Status:** direction changed 2026-10-22 — the **Web-Dilma "Atelier" look supersedes the earlier "Ink & Ivory + Brass" direction** (see §0); no code was written under the old direction · **Normative output:** [`AGENTS/DESIGN_SYSTEM.md`](../../../AGENTS/DESIGN_SYSTEM.md) · **Plan:** [`../plans/2026-10-22-frontend-redesign.md`](../plans/2026-10-22-frontend-redesign.md)
+
+## 0. Direction change (2026-10-22): Web-Dilma "Atelier" replaces "Ink & Ivory + Brass"
+
+Dimath rejected the first design (the hairline-only, Cormorant, hanger-logo, brass-accent v2 component sheets) and the web landing as built, and chose the **Web-Dilma** frame (Figma `Serendeva Canvas` → page *Séréndeva v2* → node `248:147`) as the look for **everything**: landing, portal and mobile. Sections 3–4 below record the *original* reasoning; where they conflict with this section, this section wins. What changed:
+
+| Topic | Before | Now (Atelier) | Why |
+|---|---|---|---|
+| Page / ink | `#FAF8F4` / `#16130F` | `#FAF9F5` / `#000` | Taken from the frame |
+| Primary action | Ink fill, 8 px radius | Black fill, **20 px** radius, 12 px tracked label | Frame |
+| Accent | Brass `#7A6024` | Champagne `#D6C4AA` (decorative / on dark) + `accentText #7F6A47` for reading on light | `#D6C4AA` on ivory is 1.6:1 — the frame's eyebrow text fails AA, so a darker sibling is the compliant substitute |
+| Display font | Cormorant Garamond | **Playfair Display** (the frame, and what the old web already referenced) | Frame; Cormorant was never loaded anywhere |
+| Elevation | Flat + hairline | One soft shadow `0 10 40 −10 rgba(0,0,0,.08)` on cards/images; hairline only for nav/footer/bento | Frame |
+| Radius | 4 / 8 / 16 / 24 | 8 / 12 / **20** / 28 | Frame |
+| Glass | Rejected (anti-goal) | Allowed **only** as the `GlassCard` over photography and the 80 % blurred nav | Frame uses it; anti-goal narrowed |
+| Logo | Hanger mark A + Cormorant wordmark | Playfair wordmark only; hanger kept for app icon/favicon | Frame has no mark |
+| Dark theme | First-class | Derived from the same hues; light is the designed theme | Frame is light only |
+| CTA-band body text | — | `#A3A39F` instead of the frame's `#474746` (2.3:1) | AA |
+
+Anti-goals still hold except "no glassmorphism" (narrowed above): no gradients, no emoji, no gold everywhere, no stock-photo fluff beyond the editorial photography the frame uses. Rejected earlier directions stay rejected (monochrome-only, pastel lifestyle).
+
+**Open for Dimath** (my calls, easy to reverse): (a) wordmark-only branding, hanger reduced to app icon; (b) mobile selected `Chip` = black fill, not the champagne wash of the old v2 sheet; (c) the "Try on" champagne CTA kept as the one filled-accent button; (d) mobile dark theme deferred to plan Phase 2 (mobile ships light Atelier first). Figma: the v2 *Components* and *Mobile* frames still carry the old skin and should be re-skinned or deleted; the Starter-plan call limit stopped that work earlier.
 
 ## 1. Why
 

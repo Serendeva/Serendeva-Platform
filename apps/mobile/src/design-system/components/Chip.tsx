@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { fonts } from '../tokens/typography';
 
 interface ChipProps {
   readonly label: string;
@@ -67,7 +68,7 @@ const styles = StyleSheet.create({
   label: {
     color: colours.text,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semiBold,
   },
   count: {
     color: colours.textSecondary,

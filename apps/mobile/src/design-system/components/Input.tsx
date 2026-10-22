@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colours.surface,
     borderWidth: 1,
-    borderColor: colours.border,
+    borderColor: colours.borderStrong,
     borderRadius: radii.md,
   },
   boxError: {

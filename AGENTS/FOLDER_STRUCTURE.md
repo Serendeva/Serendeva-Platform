@@ -407,7 +407,7 @@ apps/mobile/
 │   ├── features/                      # Feature-sliced
 │   │   ├── auth/ profile/ calendar/ wardrobe/        # Simple: screens/components/hooks/api/store
 │   │   └── outfits/ try-on/ body-scan/               # Complex: presentation/domain/data (Clean Arch)
-│   ├── design-system/                 # tokens/ + components/ (Midnight Gold; Tamagui deferred)
+│   ├── design-system/                 # tokens/ + components/ (Atelier tokens from AGENTS/DESIGN_SYSTEM.md; Tamagui not adopted)
 │   ├── core/
 │   │   ├── navigation/                # React Navigation: RootNavigator/AuthNavigator/TabNavigator
 │   │   ├── infrastructure/            # cache, analytics, storage, security, performance, env, permissions

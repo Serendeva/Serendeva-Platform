@@ -1,7 +1,7 @@
 'use client';
 
 import { useAvatar, useGarments, useWardrobeStats } from '@serendeva/api-client';
-import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import styles from '@/styles/dashboard.module.css';
 
@@ -25,9 +25,7 @@ export function DashboardOverview(): React.ReactNode {
           <h1>Dashboard</h1>
           <p>Live status from auth-protected wardrobe and avatar endpoints.</p>
         </div>
-        <Link href="/catalog" className={styles.button}>
-          Open catalog
-        </Link>
+        <ButtonLink href="/catalog">Open catalog</ButtonLink>
       </section>
 
       {stats.isError || garments.isError ? (
@@ -50,7 +48,7 @@ export function DashboardOverview(): React.ReactNode {
         </article>
         <article className={styles.card}>
           <p className={styles.cardLabel}>Avatar</p>
-          <p className={styles.metric}>{avatarStatus}</p>
+          <p className={`${styles.metric} ${styles.metricText}`}>{avatarStatus}</p>
         </article>
       </section>
 
@@ -91,8 +89,8 @@ export function DashboardOverview(): React.ReactNode {
           <p className={styles.cardLabel}>Categories</p>
           {stats.data && Object.keys(stats.data.byCategory).length > 0 ? (
             Object.entries(stats.data.byCategory).map(([category, count]) => (
-              <p key={category}>
-                <strong>{category}</strong> <span className={styles.muted}>{count}</span>
+              <p key={category} className={styles.categoryRow}>
+                <span>{category}</span> <span className={styles.muted}>{count}</span>
               </p>
             ))
           ) : (

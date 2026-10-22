@@ -1,7 +1,8 @@
 export { colours } from './tokens/colours';
-export { typography } from './tokens/typography';
+export { typography, fonts } from './tokens/typography';
 export { spacing } from './tokens/spacing';
 export { radii } from './tokens/radii';
+export { elevation1 } from './tokens/elevation';
 export { Button } from './components/Button';
 export { Card } from './components/Card';
 export { Badge } from './components/Badge';
