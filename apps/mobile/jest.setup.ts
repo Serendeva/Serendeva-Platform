@@ -182,6 +182,20 @@ jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn() },
 }));
 
+// The phone's date and time picker: a plain view carrying its props, so a test can read the
+// value and call `onChange` the way the native control would. Android's dialog is not exercised.
+jest.mock('@react-native-community/datetimepicker', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      React.createElement(View, props),
+    DateTimePickerAndroid: { open: jest.fn() },
+  };
+});
+
 // File system: an in-memory set of files under a fake cache directory, so tests can check
 // what was downloaded and that body photos were deleted.
 const mockFiles = new Set<string>();

@@ -18,6 +18,7 @@ import { BodyScanResultScreen } from '../../features/body-scan/presentation/scre
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
+import { EventFormScreen } from '../../features/calendar/presentation/screens/EventFormScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
@@ -35,6 +36,8 @@ export type RootStackParamList = {
   BodyDataConsent: { resume: ConsentResumeTarget };
   /** Closing the account; the Profile tab's last row. */
   DeleteAccount: undefined;
+  /** Adding an event on `day` (`YYYY-MM-DD`), or changing `eventId`. */
+  EventForm: { eventId?: string; day?: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -80,6 +83,7 @@ export function RootNavigator(): ReactElement {
               component={BodyDataConsentScreen}
             />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
+            <Stack.Screen name="EventForm" component={EventFormScreen} />
             <Stack.Screen
               name="DeleteAccount"
               component={DeleteAccountScreen}
