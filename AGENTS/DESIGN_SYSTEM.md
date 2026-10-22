@@ -341,7 +341,7 @@ Tone: **calm, specific, warm, brief** — the Web-Dilma copy is the reference ("
 **Mobile (`apps/mobile`)**
 
 - `StyleSheet.create` with imported tokens; no inline literal colours/sizes. Components stay in `design-system/` (presentational, zero business logic); features compose them.
-- Theme via `ThemeProvider` (`preference`: `light` | `dark` | `system`, following `useColorScheme`; the person's override is stored with `secureStorage` until MMKV is approved) + `useTheme()` returning `{ colours, isDark }`. Styles that use colours are written with `makeStyles(colours => StyleSheet.create({...}))` and read with the hook it returns, so they follow the theme. **In progress (PROGRESS.md):** the static `colours` export is the light palette for screens not yet moved; the app stays pinned to light until all are, and `userInterfaceStyle` must be `automatic` in `app.config.ts` for the OS to report dark.
+- Theme via `ThemeProvider` (`preference`: `light` | `dark` | `system`, following `useColorScheme`; the person's override is stored with `secureStorage` until MMKV is approved) + `useTheme()` returning `{ colours, isDark }`. Styles that use colours are written with `makeStyles(colours => StyleSheet.create({...}))` and read with the hook it returns, so they follow the theme. There is no static `colours` export: use `useTheme()` or `makeStyles`. `userInterfaceStyle` is `automatic` in `app.config.ts` (a generated `ios/` or `android/` folder needs a prebuild to pick that up); without it the OS reports light and dark never shows.
 - `expo-image`, `FlashList`, `react-native-reanimated` (with reduced-motion checks), `react-native-safe-area-context`.
 
 **Shared**

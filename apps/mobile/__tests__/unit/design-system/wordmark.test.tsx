@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { render, screen } from '@testing-library/react-native';
-import { Wordmark, colours, fonts } from '../../../src/design-system';
+import { Wordmark, lightColours, fonts } from '../../../src/design-system';
 
 describe('Wordmark', () => {
   it('spells the name in capitals but is read out as the name', async () => {
@@ -17,7 +17,7 @@ describe('Wordmark', () => {
       );
 
       expect(style.fontFamily).toBe(fonts.displaySemiBold);
-      expect(style.color).toBe(colours.text);
+      expect(style.color).toBe(lightColours.text);
       // -0.05 em
       expect(style.letterSpacing).toBeCloseTo(style.fontSize * -0.05);
     }

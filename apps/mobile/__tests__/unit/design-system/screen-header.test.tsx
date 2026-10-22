@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import {
   MIN_TOUCH_TARGET,
   ScreenHeader,
-  colours,
+  lightColours,
   fonts,
   typography,
 } from '../../../src/design-system';
@@ -16,7 +16,7 @@ describe('ScreenHeader', () => {
 
     expect(style.fontFamily).toBe(fonts.displaySemiBold);
     expect(style.fontSize).toBe(typography.h1.fontSize);
-    expect(style.color).toBe(colours.text);
+    expect(style.color).toBe(lightColours.text);
   });
 
   it('puts a quieter body-small line beneath it, only when there is one', async () => {
@@ -28,7 +28,7 @@ describe('ScreenHeader', () => {
 
     expect(style.fontSize).toBe(typography.bodySmall.fontSize);
     expect(style.lineHeight).toBe(typography.bodySmall.lineHeight);
-    expect(style.color).toBe(colours.textSecondary);
+    expect(style.color).toBe(lightColours.textSecondary);
   });
 
   it('shows the control it is given beside the title', async () => {
