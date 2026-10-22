@@ -9,6 +9,16 @@ export interface OutfitRepository {
   saveOutfit(outfitId: string): Promise<Outfit>;
   /** The outfits the person kept, newest first, a page at a time. */
   getSavedPage(page: number, signal?: AbortSignal): Promise<SavedOutfitsPage>;
+  /** Keeps a new outfit made of these wardrobe garments; the name is optional. */
+  createOutfit(garmentIds: readonly string[], name?: string): Promise<Outfit>;
+  /**
+   * A kept outfit made of exactly these garments, if one is among the newest hundred, so saving
+   * the same look twice does not make two.
+   */
+  findSavedWithGarments(
+    garmentIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Outfit | null>;
   /** Deletes the outfit, and with it its try-on renders and wear history. */
   deleteOutfit(outfitId: string): Promise<void>;
   /** Records the outfit as worn today; asking again the same day changes nothing. */

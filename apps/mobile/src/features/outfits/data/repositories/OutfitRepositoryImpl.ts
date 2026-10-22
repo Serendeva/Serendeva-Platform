@@ -5,9 +5,10 @@ import type {
   SavedOutfitsPage,
 } from '../../domain/entities/Outfit';
 import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
-import type {
-  DailyAnswer,
-  OutfitRemoteDataSource,
+import {
+  LOOKUP_PAGE_SIZE,
+  type DailyAnswer,
+  type OutfitRemoteDataSource,
 } from '../datasources/OutfitRemoteDataSource';
 
 /** The 200 answer is a list; the 202 answer is an object, which is never one. */
@@ -27,6 +28,7 @@ function toOutfit(response: OutfitResponse): Outfit {
     reasoning: response.reasoning ?? null,
     pieces: response.items.map(item => ({
       id: item.id,
+      garmentId: item.garment?.id ?? null,
       name: item.garment?.name ?? null,
       thumbnailUrl:
         item.garment?.thumbnailUrl ?? item.garment?.processedImageUrl ?? null,
@@ -61,6 +63,29 @@ export class OutfitRepositoryImpl implements OutfitRepository {
           ? pagination.page + 1
           : null,
     };
+  }
+
+  async createOutfit(
+    garmentIds: readonly string[],
+    name?: string,
+  ): Promise<Outfit> {
+    return toOutfit(await this.remote.create(garmentIds, name));
+  }
+
+  async findSavedWithGarments(
+    garmentIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Outfit | null> {
+    const wanted = new Set(garmentIds);
+    const { items } = await this.remote.savedPage(1, signal, LOOKUP_PAGE_SIZE);
+    const match = items.find(outfit => {
+      const ids = outfit.items.map(item => item.garment?.id ?? null);
+      return (
+        ids.length === wanted.size &&
+        ids.every(id => id !== null && wanted.has(id))
+      );
+    });
+    return match ? toOutfit(match) : null;
   }
 
   deleteOutfit(outfitId: string): Promise<void> {
