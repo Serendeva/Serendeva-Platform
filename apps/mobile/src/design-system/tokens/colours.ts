@@ -69,9 +69,3 @@ export const darkColours: Colours = {
   warning: '#E0A84A',
   overlay: 'rgba(0, 0, 0, 0.64)',
 };
-
-/**
- * The light palette as a constant, for code that has not moved to `useTheme()` yet. Anything
- * drawn from it stays light in dark mode, so new code must not use it.
- */
-export const colours = lightColours;

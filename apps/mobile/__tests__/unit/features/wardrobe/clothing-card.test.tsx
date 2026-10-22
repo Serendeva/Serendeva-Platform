@@ -1,6 +1,6 @@
 import { Dimensions, StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { colours, radii } from '../../../../src/design-system';
+import { lightColours, radii } from '../../../../src/design-system';
 import { ClothingCard } from '../../../../src/features/wardrobe/components/ClothingCard';
 import { WardrobeSkeleton } from '../../../../src/features/wardrobe/components/WardrobeSkeleton';
 import { gridTileWidth } from '../../../../src/features/wardrobe/utils/layout';
@@ -48,14 +48,14 @@ describe('ClothingCard', () => {
     expect(meta).toMatchObject({
       fontSize: 14,
       lineHeight: 20,
-      color: colours.textSecondary,
+      color: lightColours.textSecondary,
     });
     const button = screen.getByRole('button');
     const card = button.children[0] as unknown as {
       props: { style: unknown };
     };
     expect(StyleSheet.flatten(card.props.style as never)).toMatchObject({
-      backgroundColor: colours.surface,
+      backgroundColor: lightColours.surface,
       borderRadius: radii.lg,
     });
   });

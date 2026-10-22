@@ -36,6 +36,9 @@ const config: ExpoConfig = {
   scheme: 'serendeva',
   version: '0.1.0',
   orientation: 'portrait',
+  // Follow the phone's light/dark setting. Without this the OS reports light to the app (in Expo Go
+  // too) and the dark theme never shows. A generated ios/ or android/ folder needs a prebuild to pick it up.
+  userInterfaceStyle: 'automatic',
   // New Architecture (Fabric + TurboModules/JSI) is default-on in SDK 57+;
   // no config flag needed (removed from ExpoConfig in this SDK).
   ios: {
