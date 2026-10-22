@@ -1,9 +1,4 @@
-export {
-  colours,
-  darkColours,
-  lightColours,
-  type Colours,
-} from './tokens/colours';
+export { darkColours, lightColours, type Colours } from './tokens/colours';
 export {
   ThemeProvider,
   useTheme,

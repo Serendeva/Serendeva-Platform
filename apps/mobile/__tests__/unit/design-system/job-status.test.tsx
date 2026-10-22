@@ -1,7 +1,7 @@
 import { StyleSheet, Text } from 'react-native';
 import * as reanimated from 'react-native-reanimated';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { JobStatus, colours } from '../../../src/design-system';
+import { JobStatus, lightColours } from '../../../src/design-system';
 
 const STATES = ['queued', 'processing', 'completed', 'failed'] as const;
 
@@ -49,7 +49,7 @@ describe('JobStatus', () => {
 
       expect(StyleSheet.flatten(track.props.style).height).toBe(2);
       expect(StyleSheet.flatten(track.props.style).backgroundColor).toBe(
-        colours.surfaceMuted,
+        lightColours.surfaceMuted,
       );
     },
   );
