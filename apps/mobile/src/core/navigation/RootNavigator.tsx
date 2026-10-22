@@ -6,7 +6,7 @@ import { BootSplash } from './BootSplash';
 import { navigationRef } from './navigationRef';
 import type { ConsentResumeTarget } from './consent';
 import { TabNavigator } from './TabNavigator';
-import { navigationTheme } from './theme';
+import { useNavigationTheme } from './theme';
 import {
   bootstrapSession,
   useAuthStore,
@@ -41,6 +41,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function RootNavigator(): ReactElement {
   const status = useAuthStore(s => s.status);
+  const navigationTheme = useNavigationTheme();
 
   useEffect(() => {
     void bootstrapSession();

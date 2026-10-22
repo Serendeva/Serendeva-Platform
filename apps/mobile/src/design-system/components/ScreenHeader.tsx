@@ -1,10 +1,11 @@
 import type { ReactNode, ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { typography } from '../tokens/typography';
 import { MIN_TOUCH_TARGET } from '../tokens/touch';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 interface ScreenHeaderProps {
   readonly title: string;
@@ -29,6 +30,8 @@ export function ScreenHeader({
   action,
   onBack,
 }: ScreenHeaderProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <View>
       {onBack ? (
@@ -61,42 +64,44 @@ export function ScreenHeader({
   );
 }
 
-const styles = StyleSheet.create({
-  back: {
-    // The 24 pt icon sits centred in the 44 pt target, so this lines its edge up with the gutter.
-    marginLeft: spacing.md,
-    marginTop: spacing.sm,
-    minWidth: MIN_TOUCH_TARGET,
-    minHeight: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.sm,
-  },
-  text: {
-    flexShrink: 1,
-  },
-  title: {
-    ...typography.h1,
-    color: colours.text,
-  },
-  stackTitle: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  subtitle: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    back: {
+      // The 24 pt icon sits centred in the 44 pt target, so this lines its edge up with the gutter.
+      marginLeft: spacing.md,
+      marginTop: spacing.sm,
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+      alignSelf: 'flex-start',
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.sm,
+    },
+    text: {
+      flexShrink: 1,
+    },
+    title: {
+      ...typography.h1,
+      color: colours.text,
+    },
+    stackTitle: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    subtitle: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);
