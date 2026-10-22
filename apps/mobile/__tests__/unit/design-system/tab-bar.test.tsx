@@ -58,4 +58,20 @@ describe('TabBar', () => {
 
     expect(onSelect).toHaveBeenCalledWith('calendar');
   });
+
+  it('reports which tab was long-pressed, when asked to', async () => {
+    const onLongPress = jest.fn();
+    await render(
+      <TabBar
+        items={ITEMS}
+        activeKey="wardrobe"
+        onSelect={jest.fn()}
+        onLongPress={onLongPress}
+      />,
+    );
+
+    await fireEvent(screen.getByRole('tab', { name: 'Outfits' }), 'longPress');
+
+    expect(onLongPress).toHaveBeenCalledWith('outfits');
+  });
 });

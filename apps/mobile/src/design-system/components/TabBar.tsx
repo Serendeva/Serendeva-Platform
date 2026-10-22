@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,13 +18,24 @@ interface TabBarProps {
   /** The `key` of the open tab. */
   readonly activeKey: string;
   readonly onSelect: (key: string) => void;
+  readonly onLongPress?: (key: string) => void;
 }
 
 const ICON_SIZE = 24;
 const ICON_STROKE = 1.5;
+/** Tall enough for icon, label and dot, and over the 44 pt touch minimum. */
+const ITEM_MIN_HEIGHT = 56;
+const DOT_SIZE = 4;
+/** The dot of a tab that is not open: still laid out, but not drawn. */
+const DOT_HIDDEN = 'transparent';
 
 /** Bottom tabs: icon over label; the open tab is ink with a small champagne dot beneath. */
-export function TabBar({ items, activeKey, onSelect }: TabBarProps) {
+export function TabBar({
+  items,
+  activeKey,
+  onSelect,
+  onLongPress,
+}: TabBarProps): ReactElement {
   const { bottom } = useSafeAreaInsets();
 
   return (
@@ -38,6 +50,7 @@ export function TabBar({ items, activeKey, onSelect }: TabBarProps) {
           <Pressable
             key={key}
             onPress={() => onSelect(key)}
+            onLongPress={onLongPress ? () => onLongPress(key) : undefined}
             accessibilityRole="tab"
             accessibilityLabel={label}
             accessibilityState={{ selected: active }}
@@ -74,7 +87,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xs / 2,
-    minHeight: 56,
+    minHeight: ITEM_MIN_HEIGHT,
     paddingTop: spacing.sm,
     paddingBottom: spacing.xs,
   },
@@ -86,10 +99,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
   },
   dot: {
-    width: 4,
-    height: 4,
+    width: DOT_SIZE,
+    height: DOT_SIZE,
     borderRadius: radii.full,
-    backgroundColor: 'transparent',
+    backgroundColor: DOT_HIDDEN,
   },
   dotActive: {
     backgroundColor: colours.accentText,

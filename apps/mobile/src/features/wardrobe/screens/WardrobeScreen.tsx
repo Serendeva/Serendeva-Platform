@@ -74,12 +74,13 @@ export function WardrobeScreen() {
 
   const tileWidth = gridTileWidth(width);
   const items = garments.data?.pages.flatMap(page => page.items) ?? [];
-  // An empty wardrobe, or an empty category, already offers to add; a second button would
-  // make two primary actions on one screen. Every other state keeps the footer.
+  // The failed-load, empty-wardrobe and empty-category states already offer their own action;
+  // a second button would make two primary actions on one screen (and the floating footer
+  // would sit over the centred message). Every other state keeps the footer.
+  const loadFailed = !garments.data && !garments.isPending;
   const showAddFooter = !(
-    garments.data &&
-    items.length === 0 &&
-    !favoritesOnly
+    loadFailed ||
+    (garments.data && items.length === 0 && !favoritesOnly)
   );
 
   const renderContent = () => {

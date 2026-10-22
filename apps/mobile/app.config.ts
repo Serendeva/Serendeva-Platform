@@ -52,7 +52,6 @@ const config: ExpoConfig = {
   plugins: [
     'expo-dev-client',
     'expo-secure-store',
-    'expo-font',
     'expo-asset',
     [
       'expo-image-picker',

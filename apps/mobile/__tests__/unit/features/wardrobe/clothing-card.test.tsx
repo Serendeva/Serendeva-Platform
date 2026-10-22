@@ -88,6 +88,31 @@ describe('ClothingCard', () => {
     },
   );
 
+  it.each(['grid', 'list'] as const)(
+    'says what is wrong once in the %s layout: the badge, not also a caption on the picture',
+    async layout => {
+      const { rerender } = await render(
+        <ClothingCard
+          garment={{ ...READY, status: 'PROCESSING' }}
+          layout={layout}
+          onPress={jest.fn()}
+        />,
+      );
+      expect(screen.getByText('Analysing')).toBeOnTheScreen();
+      expect(screen.queryByText('Analysing photo…')).toBeNull();
+
+      await rerender(
+        <ClothingCard
+          garment={{ ...READY, status: 'FAILED' }}
+          layout={layout}
+          onPress={jest.fn()}
+        />,
+      );
+      expect(screen.getByText('Failed')).toBeOnTheScreen();
+      expect(screen.queryByText('Couldn’t process')).toBeNull();
+    },
+  );
+
   it('adds "favourite" to what is spoken for a favourite (the heart is only decoration)', async () => {
     const { rerender } = await render(
       <ClothingCard garment={READY} onPress={jest.fn()} />,
@@ -158,7 +183,7 @@ describe('WardrobeSkeleton', () => {
 
 describe('gridTileWidth', () => {
   it('fits two cards and the gaps between them inside the side padding', () => {
-    // 390 wide: 24 + card + 16 + card + 24
-    expect(gridTileWidth(390)).toBe(163);
+    // 390 wide: 24 + card + 12 + card + 24 (the 12 gap is DESIGN_SYSTEM.md §7.4)
+    expect(gridTileWidth(390)).toBe(165);
   });
 });

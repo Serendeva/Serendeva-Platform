@@ -9,6 +9,8 @@ interface GarmentImageProps {
   readonly size?: 'thumbnail' | 'full';
   /** `portrait` (4:5, the garment whole and centred on `surfaceMuted`) for cards; `square` (default) crops to fill. */
   readonly shape?: 'square' | 'portrait';
+  /** Say "Analysing photo…" / "Couldn’t process" under the spinner or mark. Off where a status badge already says it. */
+  readonly showStatusText?: boolean;
 }
 
 /**
@@ -20,6 +22,7 @@ export function GarmentImage({
   garment,
   size = 'thumbnail',
   shape = 'square',
+  showStatusText = true,
 }: GarmentImageProps) {
   const portrait = shape === 'portrait';
   const frame = [styles.frame, portrait && styles.portrait];
@@ -32,7 +35,9 @@ export function GarmentImage({
     return (
       <View style={[...frame, styles.neutral]}>
         <ActivityIndicator color={colours.primary} />
-        <Text style={styles.caption}>Analysing photo…</Text>
+        {showStatusText ? (
+          <Text style={styles.caption}>Analysing photo…</Text>
+        ) : null}
       </View>
     );
   }
@@ -41,7 +46,9 @@ export function GarmentImage({
     return (
       <View style={[...frame, styles.neutral]}>
         <Text style={styles.failed}>!</Text>
-        <Text style={styles.caption}>Couldn’t process</Text>
+        {showStatusText ? (
+          <Text style={styles.caption}>Couldn’t process</Text>
+        ) : null}
       </View>
     );
   }

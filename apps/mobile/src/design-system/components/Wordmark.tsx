@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { colours } from '../tokens/colours';
 import { typography } from '../tokens/typography';
@@ -8,7 +9,7 @@ interface WordmarkProps {
 }
 
 /** The brand name set in type, with no symbol beside it (DESIGN_SYSTEM.md §1). */
-export function Wordmark({ size = 'large' }: WordmarkProps) {
+export function Wordmark({ size = 'large' }: WordmarkProps): ReactElement {
   return (
     // Read as the name, not spelled out letter by letter in capitals.
     <Text
