@@ -22,21 +22,23 @@ RUN pnpm --filter @serendeva/api deploy --prod /out/api-full
 # generate with the workspace CLI, pointed at the deployed schema, so the client lands in the deployed tree.
 RUN pnpm --filter @serendeva/database exec prisma generate \
     --schema /out/api-full/node_modules/@serendeva/database/prisma/schema.prisma
-# Only what runs: compiled output, dependencies, manifest (no src/, tests, configs).
+# Only what runs: compiled output, dependencies, manifest (no api src/ or configs; workspace packages
+# bring along whatever their `files` allow).
 RUN mkdir /out/api && cd /out/api-full && cp -r dist node_modules package.json /out/api/
 # One-shot migrator: the database package with the prisma CLI (a dev dependency, hence no --prod).
 RUN pnpm --filter @serendeva/database deploy /out/migrate
 
 FROM base AS migrate
 ENV NODE_ENV=production
-COPY --from=build --chown=node:node /out/migrate /app
+# Root-owned and read-only to the runtime user: a compromised process cannot rewrite its own code.
+COPY --from=build /out/migrate /app
 WORKDIR /app
 USER node
 CMD ["npx", "--no-install", "prisma", "migrate", "deploy"]
 
 FROM base AS runtime
 ENV NODE_ENV=production
-COPY --from=build --chown=node:node /out/api /app
+COPY --from=build /out/api /app
 USER node
 EXPOSE 3001
 # /health is liveness (no dependencies); readiness is /health/ready.

@@ -18,3 +18,15 @@ apps/mobile
 docs
 AGENTS
 *.pdf
+# Key material and local scratch that should never reach a build context.
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/*.jks
+**/secrets
+**/tmp
+**/*.log
+.superpowers
+serendeva-ui
+packages/database/generated

@@ -63,6 +63,7 @@ jobs:
   # migration to an empty database, then the API container must report healthy and ready.
   docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-buildx-action@v3
@@ -107,7 +108,8 @@ jobs:
           docker run -d --name db --network ci -e POSTGRES_USER=serendeva -e POSTGRES_PASSWORD=serendeva \
             -e POSTGRES_DB=serendeva postgres:17-alpine
           docker run -d --name redis --network ci redis:7-alpine
-          until docker exec db pg_isready -U serendeva; do sleep 1; done
+          # -h 127.0.0.1: the image's init server listens on the unix socket only, a bare pg_isready passes too early
+          timeout 90 bash -c 'until docker exec db pg_isready -h 127.0.0.1 -U serendeva; do sleep 1; done'
           DB_URL='postgresql://serendeva:serendeva@db:5432/serendeva?schema=public'
           docker run --rm --network ci -e DATABASE_URL="$DB_URL" serendeva/migrate:ci
           docker run -d --name api --network ci -p 3001:3001 \
@@ -127,6 +129,23 @@ jobs:
           done
           curl --fail --silent http://localhost:3001/health/ready
           test "$status" = healthy
-      - name: API logs
+      - name: Start the web image and fetch a page and one of its static assets
+        run: |
+          docker run -d --name web --network ci -p 3000:3000 serendeva/web:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' web)
+            echo "web health: $status"
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          test "$status" = healthy
+          curl --fail --silent http://localhost:3000/login -o login.html
+          asset=$(grep -o '/_next/static/[^"]*\.js' login.html | head -1)
+          echo "static asset: $asset"
+          test -n "$asset"
+          curl --fail --silent --output /dev/null "http://localhost:3000$asset"
+      - name: Container logs
         if: failure()
-        run: docker logs api 2>&1 | tail -50
+        run: |
+          docker logs api 2>&1 | tail -50
+          docker logs web 2>&1 | tail -50
