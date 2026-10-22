@@ -75,7 +75,7 @@ QUEUED → PROCESSING → COMPLETED
 
 - Terminal states are immutable (idempotent transitions — `CONTRACTS_AND_EVENTS.md` §4.3).
 - **Stalled jobs** (worker crashed mid-job): BullMQ's stalled-checker re-queues automatically. Every job handler must therefore be **re-runnable**: deterministic output keys (same key overwritten, no duplicates), no non-idempotent side effects before the final result write.
-- Jobs stuck `QUEUED`/`PROCESSING` beyond the alert threshold (§1) are reconciled by the nightly `assets:sweep-orphans` job → marked FAILED with `error.code = "TIMED_OUT"`, user notified.
+- Jobs the database still shows `QUEUED`/`PROCESSING` long after the alert thresholds (§1) are reconciled by the nightly `assets:sweep-orphans` job against BullMQ itself (as built): a job BullMQ still has waiting, delayed or running is left alone (the queue is the buffer while the worker is down, §7), a job BullMQ finished or failed whose live event was missed gets its real result applied, and only a job BullMQ no longer has is marked FAILED with `error.code = "TIMED_OUT"` and the user notified. The DB filter only picks candidates: `PROCESSING` for 15 min, or `QUEUED`/never-seen-starting for 60 min.
 
 ### 4.2 Dead-letter handling
 

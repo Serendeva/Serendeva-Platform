@@ -157,3 +157,57 @@ describe('QueueService.syncSchedules', () => {
     expect(stub.upsertJobScheduler).not.toHaveBeenCalled();
   });
 });
+
+describe('QueueService.inspectJob', () => {
+  beforeEach(() => {
+    queueInstances.length = 0;
+  });
+
+  async function setup(job: unknown) {
+    const service = makeService();
+    await service.enqueue('garment', 'garment:process', 'seed', 't', 'u', {});
+    queueInstances[0]?.getJob.mockResolvedValue(job);
+    return service;
+  }
+
+  it('says missing when BullMQ does not have the job', async () => {
+    const service = await setup(undefined);
+    await expect(service.inspectJob('garment', 'j1')).resolves.toEqual({ state: 'missing' });
+  });
+
+  it.each(['waiting', 'delayed', 'prioritized', 'waiting-children', 'active'])(
+    'reports a job that is %s as still in flight',
+    async (state) => {
+      const service = await setup({ getState: async () => state });
+      await expect(service.inspectJob('garment', 'j1')).resolves.toEqual({ state: 'in-flight' });
+    },
+  );
+
+  it('hands back the return value of a completed job', async () => {
+    const service = await setup({ getState: async () => 'completed', returnvalue: { ok: 1 } });
+    await expect(service.inspectJob('garment', 'j1')).resolves.toEqual({
+      state: 'completed',
+      returnvalue: { ok: 1 },
+    });
+  });
+
+  it('hands back the reason and name of a failed job', async () => {
+    const service = await setup({
+      getState: async () => 'failed',
+      failedReason: 'boom',
+      name: 'garment:process',
+      processedOn: 7,
+    });
+    await expect(service.inspectJob('garment', 'j1')).resolves.toEqual({
+      state: 'failed',
+      failedReason: 'boom',
+      name: 'garment:process',
+      processedOn: 7,
+    });
+  });
+
+  it('treats a state it does not recognise as in flight, never as lost on a guess', async () => {
+    const service = await setup({ getState: async () => 'unknown' });
+    await expect(service.inspectJob('garment', 'j1')).resolves.toEqual({ state: 'in-flight' });
+  });
+});

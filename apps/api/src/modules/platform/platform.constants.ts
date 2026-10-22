@@ -1,3 +1,5 @@
+import type { JobType, QueueName } from '@serendeva/types';
+
 /** `ProcessingJob` rows are pruned this long after they were queued (DATA_LIFECYCLE.md §3). */
 export const PROCESSING_JOB_RETENTION_DAYS = 30;
 /** Refresh-token rows are pruned this long after they expired (DATA_LIFECYCLE.md §3). */
@@ -35,3 +37,28 @@ export const PURGE_REDIS_KEYS: ReadonlyArray<(userId: string) => string> = [
 
 /** Shortest tombstone secret accepted: a placeholder such as `change-me` must never be a key. */
 export const PURGE_MIN_SECRET_LENGTH = 32;
+
+/** Jobs handled per query by `assets:sweep-orphans`. */
+export const SWEEP_BATCH_SIZE = 100;
+/**
+ * A job is presumed lost, not just slow, after this long (OPERATIONS_AND_RELIABILITY.md §4.1; the
+ * per-type alert thresholds in §1 are minutes-scale targets, far below "never coming back"). Same
+ * values the try-on request path already uses when it reaps a user's own overdue jobs.
+ */
+export const STALE_PROCESSING_MS = 15 * 60_000;
+export const STALE_QUEUED_MS = 60 * 60_000;
+/** A garment still UPLOADING after this long lost its request (DATA_LIFECYCLE.md §5). */
+export const STUCK_UPLOAD_MAX_AGE_MS = MS_PER_DAY;
+/** Body photos are transient: the worker deletes them in minutes, the R2 lifecycle rule within 24 h. */
+export const BODY_PHOTO_MAX_AGE_MS = MS_PER_DAY;
+
+/** The BullMQ queue each job type travels on (CONTRACTS_AND_EVENTS.md §2.1). */
+export const QUEUE_BY_JOB_TYPE: Readonly<Partial<Record<JobType, QueueName>>> = {
+  'garment:process': 'garment',
+  'garment:generate-3d': 'garment',
+  'body:measure': 'body',
+  'avatar:generate': 'avatar',
+  'avatar:render-try-on': 'avatar',
+  'outfit:recommend': 'outfit',
+  'catalog:process': 'catalog',
+};

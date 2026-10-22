@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { CalendarModule } from '../calendar/calendar.module';
+import { AssetsSweepOrphansHandler } from './handlers/assets-sweep-orphans.handler';
 import { JobsPruneHandler } from './handlers/jobs-prune.handler';
 import { UserPurgeHandler } from './handlers/user-purge.handler';
 import { PLATFORM_JOB_HANDLERS, type PlatformJobHandler } from './platform-job-handler.interface';
@@ -15,10 +16,11 @@ import { PlatformWorker } from './platform-worker.service';
   providers: [
     JobsPruneHandler,
     UserPurgeHandler,
+    AssetsSweepOrphansHandler,
     {
       provide: PLATFORM_JOB_HANDLERS,
       useFactory: (...handlers: PlatformJobHandler[]) => handlers,
-      inject: [JobsPruneHandler, UserPurgeHandler],
+      inject: [JobsPruneHandler, UserPurgeHandler, AssetsSweepOrphansHandler],
     },
     PlatformWorker,
     PlatformScheduler,

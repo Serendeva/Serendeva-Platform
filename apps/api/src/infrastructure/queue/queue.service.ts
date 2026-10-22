@@ -12,6 +12,19 @@ import {
 
 const SCHEDULE_TZ = 'UTC';
 
+/** What the queue itself says about a job (BullMQ is the source of truth for whether work is still coming). */
+export type QueueJobSnapshot =
+  | { readonly state: 'missing' }
+  /** Waiting, delayed, prioritized, waiting on children or running: a result may still arrive. */
+  | { readonly state: 'in-flight' }
+  | { readonly state: 'completed'; readonly returnvalue: unknown }
+  | {
+      readonly state: 'failed';
+      readonly failedReason: string;
+      readonly name: string;
+      readonly processedOn: number | undefined;
+    };
+
 /**
  * Thin BullMQ producer. Queues are created lazily (no Redis connection at boot).
  * Heavy work is ALWAYS enqueued here, never run in-request (AGENT_GUIDELINES §2).
@@ -93,6 +106,27 @@ export class QueueService implements OnModuleDestroy {
     for (const key of existing.keys()) {
       if (!declared.has(key)) await target.removeJobScheduler(key);
     }
+  }
+
+  /**
+   * Looks a job up in BullMQ. Used by the nightly sweep to tell a job that is merely slow or queued
+   * (leave it) from one whose result was missed (replay it) and one that is truly gone (time it out).
+   * A state it does not recognise counts as in flight: never declare work lost on a guess.
+   */
+  async inspectJob(queue: QueueName, jobId: string): Promise<QueueJobSnapshot> {
+    const job = await this.getQueue(queue).getJob(jobId);
+    if (!job) return { state: 'missing' };
+    const state = await job.getState();
+    if (state === 'completed') return { state: 'completed', returnvalue: job.returnvalue };
+    if (state === 'failed') {
+      return {
+        state: 'failed',
+        failedReason: job.failedReason,
+        name: job.name,
+        processedOn: job.processedOn,
+      };
+    }
+    return { state: 'in-flight' };
   }
 
   /**
