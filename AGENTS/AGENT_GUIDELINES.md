@@ -103,7 +103,7 @@ These exist because real defects shipped when they were skipped: a mobile app th
 - Keep `PROGRESS.md` honest: tick a box only when done **and verified**; list every placeholder in the ledger; never leave a "done" note that says more than was checked.
 
 **Standards self-check before every commit** (the lint rules enforce the starred items, see `CODE_STANDARDS.md` §11)
-- [ ] explicit return types on public functions; React components return `ReactElement` (warned, ratcheted)
+- [ ] explicit return types on public functions; React components return `ReactElement` (enforced by lint)
 - [ ] no `any`* and no non-null `!`*, in tests too; narrow with a guard that throws
 - [ ] no raw colours, fonts, spacing or radii in feature code*: tokens and the kit only (`DESIGN_SYSTEM.md` §0)
 - [ ] booleans named `is/has/can/should`; event handlers named `handle*`; props `readonly`

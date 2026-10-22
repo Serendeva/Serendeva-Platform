@@ -285,6 +285,8 @@ function seedPlans(): Record<string, CalendarEventOutfit[]> {
     ],
   };
 }
+/** The password the fake backend accepts when an action asks for the account password again. */
+export const TEST_PASSWORD = 'correct-horse';
 
 export function fakeBackend(
   fetchMock: FetchMock,
@@ -344,6 +346,20 @@ export function fakeBackend(
         createdAt: '2026-10-18T08:00:00.000Z',
       };
       return ok(profile);
+    }
+    if (method === 'DELETE' && path === '/users/me') {
+      const { password } = body as { password?: string };
+      if (password !== TEST_PASSWORD) {
+        return fail(403, 'REAUTH_FAILED', 'Could not confirm your identity.');
+      }
+      return respond(202, {
+        success: true,
+        data: {
+          status: 'PENDING_DELETION',
+          requestedAt: '2026-10-21T12:00:00.000Z',
+          purgeAt: '2026-11-20T12:00:00.000Z',
+        },
+      });
     }
     if (method === 'PUT' && path === '/users/me/consents/body-data') {
       const { granted } = body as { granted: boolean };

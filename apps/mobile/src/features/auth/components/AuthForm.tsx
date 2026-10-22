@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -21,6 +21,8 @@ interface AuthFormProps {
   readonly subtitle: string;
   /** A failure that is not tied to one field (wrong credentials, no connection, ...). */
   readonly error?: string | null;
+  /** Something the person should know that is not a failure, e.g. that their account is being closed. */
+  readonly notice?: string | null;
   /** The fields and the submit button. */
   readonly children: ReactNode;
   /** The link to the other auth screen. */
@@ -32,9 +34,10 @@ export function AuthForm({
   title,
   subtitle,
   error,
+  notice,
   children,
   footer,
-}: AuthFormProps) {
+}: AuthFormProps): ReactElement {
   return (
     <Screen>
       <KeyboardAvoidingView
@@ -54,6 +57,11 @@ export function AuthForm({
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
 
+          {notice ? (
+            <View style={styles.notice} accessibilityRole="alert">
+              <Text style={styles.noticeText}>{notice}</Text>
+            </View>
+          ) : null}
           {error ? (
             <View style={styles.banner} accessibilityRole="alert">
               <Text style={styles.bannerText}>{error}</Text>
@@ -95,6 +103,18 @@ const styles = StyleSheet.create({
     borderRadius: radii.md,
     padding: spacing.md,
     marginBottom: spacing.md,
+  },
+  notice: {
+    borderWidth: 1,
+    borderColor: colours.border,
+    backgroundColor: colours.surface,
+    borderRadius: radii.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  noticeText: {
+    ...typography.body,
+    color: colours.text,
   },
   bannerText: {
     ...typography.body,

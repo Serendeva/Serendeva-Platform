@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthNavigator } from './AuthNavigator';
@@ -15,6 +15,7 @@ import { BodyDataConsentScreen } from '../../features/body-scan/presentation/scr
 import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
 import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
 import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
+import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
@@ -32,11 +33,13 @@ export type RootStackParamList = {
   BodyScanResult: undefined;
   /** Asks to use body data; `resume` is where "Allow and continue" goes on to. */
   BodyDataConsent: { resume: ConsentResumeTarget };
+  /** Closing the account; the Profile tab's last row. */
+  DeleteAccount: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-export function RootNavigator() {
+export function RootNavigator(): ReactElement {
   const status = useAuthStore(s => s.status);
 
   useEffect(() => {
@@ -76,6 +79,10 @@ export function RootNavigator() {
               component={BodyDataConsentScreen}
             />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
+            <Stack.Screen
+              name="DeleteAccount"
+              component={DeleteAccountScreen}
+            />
           </>
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />

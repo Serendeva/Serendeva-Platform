@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colours, fonts, spacing, typography } from '../../../design-system';
 
@@ -9,7 +10,11 @@ interface AuthLinkProps {
 }
 
 /** "New to Séréndeva? Create account" — the footer link between the sign-in and sign-up screens. */
-export function AuthLink({ prompt, label, onPress }: AuthLinkProps) {
+export function AuthLink({
+  prompt,
+  label,
+  onPress,
+}: AuthLinkProps): ReactElement {
   return (
     <>
       <Text style={styles.prompt}>{prompt}</Text>
