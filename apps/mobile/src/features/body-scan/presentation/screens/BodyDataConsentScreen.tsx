@@ -15,9 +15,9 @@ import type { RootStackParamList } from '../../../../core/navigation/RootNavigat
 import {
   Button,
   Eyebrow,
+  makeStyles,
   PrivacyNote,
   Screen,
-  colours,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -68,6 +68,7 @@ export function BodyDataConsentScreen({
   navigation,
   route,
 }: Props): ReactElement {
+  const styles = useStyles();
   const { resume } = route.params;
   const grant = useGrantBodyDataConsent();
   const { fontScale } = useWindowDimensions();
@@ -138,6 +139,7 @@ function Footer({
   readonly children: ReactNode;
   readonly sticky?: boolean;
 }) {
+  const styles = useStyles();
   return (
     <View style={[styles.footer, sticky && styles.stickyFooter]}>
       {children}
@@ -145,38 +147,40 @@ function Footer({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  title: {
-    ...typography.h1,
-    color: colours.text,
-  },
-  intro: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  points: {
-    gap: spacing.lg,
-    marginVertical: spacing.sm,
-  },
-  caption: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-  footer: {
-    gap: spacing.sm,
-  },
-  stickyFooter: {
-    padding: spacing.lg,
-    backgroundColor: colours.backgroundTranslucent,
-    borderTopWidth: 1,
-    borderTopColor: colours.border,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    title: {
+      ...typography.h1,
+      color: colours.text,
+    },
+    intro: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    points: {
+      gap: spacing.lg,
+      marginVertical: spacing.sm,
+    },
+    caption: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+    footer: {
+      gap: spacing.sm,
+    },
+    stickyFooter: {
+      padding: spacing.lg,
+      backgroundColor: colours.backgroundTranslucent,
+      borderTopWidth: 1,
+      borderTopColor: colours.border,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

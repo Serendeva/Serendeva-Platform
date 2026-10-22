@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { Badge, colours, radii, spacing } from '../../../../design-system';
+import { Badge, makeStyles, radii, spacing } from '../../../../design-system';
 import { isGenerating, type Avatar } from '../../domain/entities/Avatar';
 import { AvatarGenerating } from './AvatarStatus';
 import { AvatarViewer } from './AvatarViewer';
@@ -14,6 +14,7 @@ interface AvatarStageProps {
  * status top-left. Shows the progress while the avatar is being made, the 3D view after.
  */
 export function AvatarStage({ avatar }: AvatarStageProps): ReactElement {
+  const styles = useStyles();
   const isMaking = isGenerating(avatar);
   return (
     <View style={styles.stage}>
@@ -28,17 +29,19 @@ export function AvatarStage({ avatar }: AvatarStageProps): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  stage: {
-    width: '100%',
-    aspectRatio: 3 / 4,
-    borderRadius: radii.lg,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  status: {
-    position: 'absolute',
-    top: spacing.md,
-    left: spacing.md,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    stage: {
+      width: '100%',
+      aspectRatio: 3 / 4,
+      borderRadius: radii.lg,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    status: {
+      position: 'absolute',
+      top: spacing.md,
+      left: spacing.md,
+    },
+  }),
+);
