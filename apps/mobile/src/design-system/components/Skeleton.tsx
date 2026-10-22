@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { StyleSheet, type DimensionValue } from 'react-native';
 import Animated, {
   Easing,
@@ -34,7 +34,7 @@ export function Skeleton({
   height,
   aspectRatio,
   radius = 'lg',
-}: SkeletonProps) {
+}: SkeletonProps): ReactElement {
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(1);
 

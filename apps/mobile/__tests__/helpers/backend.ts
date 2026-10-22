@@ -1,4 +1,8 @@
-import type { AvatarResponse, UserProfileResponse } from '@serendeva/types';
+import type {
+  AvatarResponse,
+  OutfitResponse,
+  UserProfileResponse,
+} from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
@@ -138,6 +142,61 @@ export const READY_AVATAR: AvatarResponse = {
   processedAt: '2026-10-16T09:00:00.000Z',
 };
 
+/** Today's suggestions as the API returns them: best match first, one without a score or occasion. */
+export function seedOutfits(): OutfitResponse[] {
+  const piece = (id: string, name: string, category: 'TOP' | 'BOTTOM') => ({
+    id: `item_${id}`,
+    category,
+    garment: {
+      id,
+      name,
+      status: 'READY' as const,
+      thumbnailUrl: `https://r2.example.test/${id}/thumb.webp?X-Amz-Signature=abc`,
+      processedImageUrl: null,
+    },
+    catalogItemId: null,
+  });
+  const base = {
+    source: 'WARDROBE' as const,
+    isGenerated: true,
+    previewUrl: null,
+    createdAt: '2026-10-22T08:00:00.000Z',
+  };
+  return [
+    {
+      ...base,
+      id: 'out_smart',
+      name: 'Smart casual',
+      occasion: 'WORK',
+      matchScore: 95.6,
+      isSaved: false,
+      reasoning: 'Navy and stone read as put together without trying too hard.',
+      items: [
+        piece('gar_oxford', 'Blue Oxford Shirt', 'TOP'),
+        piece('gar_chinos', 'Camel Chinos', 'BOTTOM'),
+      ],
+    },
+    {
+      ...base,
+      id: 'out_linen',
+      name: 'Linen weekend',
+      occasion: 'CASUAL_OUTING',
+      matchScore: 92.4,
+      isSaved: false,
+      items: [piece('gar_linen', 'White Linen Shirt', 'TOP')],
+    },
+    {
+      ...base,
+      id: 'out_plain',
+      name: null,
+      occasion: null,
+      matchScore: null,
+      isSaved: false,
+      items: [piece('gar_tee', 'Grey Tee', 'TOP')],
+    },
+  ];
+}
+
 export function fakeBackend(
   fetchMock: FetchMock,
   garments: Garment[] = seedGarments(),
@@ -149,7 +208,18 @@ export function fakeBackend(
     avatar: AvatarResponse | null;
     /** Whether the person has allowed body data; defaults to true so avatar tests start unblocked. */
     bodyDataConsent: boolean;
-  } = { garments: [...garments], nextId: 1, avatar, bodyDataConsent: true };
+    /** `GET /outfits/suggestions/daily`: ready with these, still being made (202), or ready and empty. */
+    suggestions: {
+      mode: 'ready' | 'generating' | 'empty';
+      outfits: OutfitResponse[];
+    };
+  } = {
+    garments: [...garments],
+    nextId: 1,
+    avatar,
+    bodyDataConsent: true,
+    suggestions: { mode: 'ready', outfits: seedOutfits() },
+  };
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
   const holds = new Map<string, Promise<void>>();
@@ -227,6 +297,31 @@ export function fakeBackend(
         state.avatar = null;
         return respond(204);
       }
+    }
+    if (method === 'GET' && path === '/outfits/suggestions/daily') {
+      if (state.suggestions.mode === 'generating') {
+        return respond(202, { success: true, data: { jobId: 'job_out_1' } });
+      }
+      return ok(
+        state.suggestions.mode === 'empty' ? [] : state.suggestions.outfits,
+      );
+    }
+    const saveMatch = /^\/outfits\/([^/]+)\/save$/.exec(path);
+    if (method === 'POST' && saveMatch) {
+      const id = decodeURIComponent(saveMatch[1] ?? '');
+      const outfit = state.suggestions.outfits.find(o => o.id === id);
+      if (!outfit) {
+        return fail(
+          404,
+          'OUTFIT_NOT_FOUND',
+          "Outfit doesn't exist or not owned.",
+        );
+      }
+      const saved = { ...outfit, isSaved: true };
+      state.suggestions.outfits = state.suggestions.outfits.map(o =>
+        o.id === id ? saved : o,
+      );
+      return ok(saved);
     }
     if (method === 'GET' && path === '/wardrobe/stats') {
       const byCategory: Record<string, number> = {};

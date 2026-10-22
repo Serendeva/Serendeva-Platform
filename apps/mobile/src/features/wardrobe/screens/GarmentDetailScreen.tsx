@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   Alert,
   Pressable,
@@ -72,7 +72,7 @@ function Fact({
 }: {
   readonly label: string;
   readonly children: ReactNode;
-}) {
+}): ReactElement {
   return (
     <View style={styles.fact}>
       <Text style={styles.factLabel}>{label}</Text>
@@ -82,7 +82,7 @@ function Fact({
 }
 
 /** The detail screen's shape while the item loads: the same blocks, so nothing jumps when it arrives. */
-function DetailSkeleton() {
+function DetailSkeleton(): ReactElement {
   return (
     <View
       accessible
@@ -101,7 +101,10 @@ function DetailSkeleton() {
   );
 }
 
-export function GarmentDetailScreen({ route, navigation }: Props) {
+export function GarmentDetailScreen({
+  route,
+  navigation,
+}: Props): ReactElement {
   const garment = useGarment(route.params.garmentId);
   const toggleFavorite = useToggleFavorite();
   const deleteGarment = useDeleteGarment();
@@ -139,7 +142,7 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
   const item = garment.data;
   const notice = statusNotice(item);
 
-  const confirmDelete = () => {
+  const handleConfirmDelete = () => {
     Alert.alert(
       `Delete ${garmentName(item)}?`,
       'It will be deleted from your wardrobe, together with its photo.',
@@ -244,7 +247,7 @@ export function GarmentDetailScreen({ route, navigation }: Props) {
         <Button
           title="Delete garment"
           variant="danger"
-          onPress={confirmDelete}
+          onPress={handleConfirmDelete}
           loading={deleteGarment.isPending}
         />
       </ScrollView>

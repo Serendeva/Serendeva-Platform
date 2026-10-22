@@ -1,13 +1,47 @@
-import type { OutfitCombination } from '../../domain/entities/OutfitCombination';
+import type { OutfitResponse } from '@serendeva/types';
+import type { DailySuggestions, Outfit } from '../../domain/entities/Outfit';
 import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
+import type {
+  DailyAnswer,
+  OutfitRemoteDataSource,
+} from '../datasources/OutfitRemoteDataSource';
+
+/** The 200 answer is a list; the 202 answer is an object, which is never one. */
+function isOutfitList(
+  answer: DailyAnswer,
+): answer is readonly OutfitResponse[] {
+  return Array.isArray(answer);
+}
+
+function toOutfit(response: OutfitResponse): Outfit {
+  return {
+    id: response.id,
+    name: response.name,
+    occasion: response.occasion,
+    matchScore: response.matchScore,
+    isSaved: response.isSaved,
+    reasoning: response.reasoning ?? null,
+    pieces: response.items.map(item => ({
+      id: item.id,
+      name: item.garment?.name ?? null,
+      thumbnailUrl:
+        item.garment?.thumbnailUrl ?? item.garment?.processedImageUrl ?? null,
+    })),
+  };
+}
 
 export class OutfitRepositoryImpl implements OutfitRepository {
-  async getSuggestions(
-    _userId: string,
-    _eventId?: string,
-  ): Promise<OutfitCombination[]> {
-    return [];
+  constructor(private readonly remote: OutfitRemoteDataSource) {}
+
+  async getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions> {
+    const answer = await this.remote.dailySuggestions(signal);
+    if (isOutfitList(answer)) {
+      return { status: 'ready', outfits: answer.map(toOutfit) };
+    }
+    return { status: 'generating', jobId: answer.jobId };
   }
 
-  async saveOutfit(_outfit: OutfitCombination): Promise<void> {}
+  async saveOutfit(outfitId: string): Promise<Outfit> {
+    return toOutfit(await this.remote.save(outfitId));
+  }
 }
