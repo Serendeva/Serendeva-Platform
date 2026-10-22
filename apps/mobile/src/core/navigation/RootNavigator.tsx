@@ -70,7 +70,6 @@ export function RootNavigator() {
             <Stack.Screen
               name="BodyScanResult"
               component={BodyScanResultScreen}
-              options={{ headerShown: true, title: 'Your avatar' }}
             />
             <Stack.Screen
               name="BodyDataConsent"

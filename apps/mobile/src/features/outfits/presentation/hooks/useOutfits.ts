@@ -11,6 +11,7 @@ import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeC
 import { OutfitRemoteDataSource } from '../../data/datasources/OutfitRemoteDataSource';
 import { OutfitRepositoryImpl } from '../../data/repositories/OutfitRepositoryImpl';
 import type { DailySuggestions, Outfit } from '../../domain/entities/Outfit';
+import { describeOutfitError } from '../utils/errors';
 
 const repository = new OutfitRepositoryImpl(new OutfitRemoteDataSource());
 
@@ -64,4 +65,47 @@ export function useSaveOutfit(): UseMutationResult<Outfit, Error, string> {
       );
     },
   });
+}
+
+/** What another screen needs to know about the best of today's suggestions. */
+export type TodaysOutfit =
+  | { readonly status: 'loading' }
+  | { readonly status: 'generating' }
+  | { readonly status: 'ready'; readonly outfit: Outfit }
+  | { readonly status: 'none' }
+  | { readonly status: 'error'; readonly message: string };
+
+/**
+ * The best match of today's suggestions (the API sends them best first), for the Avatar tab's
+ * "Today's outfit". Shares the Outfits tab's query, so it costs no extra suggestion run.
+ */
+export function useTodaysOutfit(): {
+  readonly today: TodaysOutfit;
+  readonly refresh: () => void;
+  readonly isRefreshing: boolean;
+} {
+  const daily = useDailyOutfits();
+  const refresh = () => void daily.refetch();
+
+  if (daily.isPending) {
+    return { today: { status: 'loading' }, refresh, isRefreshing: true };
+  }
+  // A failed background refresh keeps the last answer; only an empty start is an error.
+  if (daily.data === undefined) {
+    return {
+      today: { status: 'error', message: describeOutfitError(daily.error) },
+      refresh,
+      isRefreshing: daily.isFetching,
+    };
+  }
+  const isRefreshing = daily.isFetching;
+  if (daily.data.status === 'generating') {
+    return { today: { status: 'generating' }, refresh, isRefreshing };
+  }
+  const [best] = daily.data.outfits;
+  return {
+    today: best ? { status: 'ready', outfit: best } : { status: 'none' },
+    refresh,
+    isRefreshing,
+  };
 }

@@ -19,7 +19,7 @@ describe('tabs', () => {
 
     for (const [tab, title] of [
       ['Outfits', 'Outfits'],
-      ['Avatar', 'Try on'],
+      ['Avatar', 'Today’s outfit'],
       ['Calendar', 'Calendar'],
       ['Profile', 'Profile'],
       ['Wardrobe', 'Wardrobe'],
