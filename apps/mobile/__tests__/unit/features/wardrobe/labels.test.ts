@@ -1,4 +1,4 @@
-import { colours } from '../../../../src/design-system';
+import { lightColours } from '../../../../src/design-system';
 import {
   categoryLabel,
   formatDate,
@@ -35,12 +35,12 @@ describe('wardrobe labels', () => {
   });
 
   it.each([
-    ['#F2F0EB', colours.text], // off-white linen: dark text
-    ['#EDEDED', colours.text],
-    ['#C8A96E', colours.text], // champagne
-    ['#1C1C1C', colours.surface], // black tee: light text
-    ['#1F2A44', colours.surface],
-    ['#5A3A22', colours.surface],
+    ['#F2F0EB', lightColours.text], // off-white linen: dark text
+    ['#EDEDED', lightColours.text],
+    ['#C8A96E', lightColours.text], // champagne
+    ['#1C1C1C', lightColours.surface], // black tee: light text
+    ['#1F2A44', lightColours.surface],
+    ['#5A3A22', lightColours.surface],
   ])('picks readable text for a %s swatch', (background, expected) => {
     expect(readableTextOn(background)).toBe(expected);
   });

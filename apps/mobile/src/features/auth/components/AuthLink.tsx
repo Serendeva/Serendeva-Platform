@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colours, fonts, spacing, typography } from '../../../design-system';
+import { fonts, makeStyles, spacing, typography } from '../../../design-system';
 
 interface AuthLinkProps {
   /** The sentence leading up to the link, e.g. "New to Séréndeva?". */
@@ -15,6 +15,7 @@ export function AuthLink({
   label,
   onPress,
 }: AuthLinkProps): ReactElement {
+  const styles = useStyles();
   return (
     <>
       <Text style={styles.prompt}>{prompt}</Text>
@@ -29,14 +30,16 @@ export function AuthLink({
   );
 }
 
-const styles = StyleSheet.create({
-  prompt: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  link: {
-    ...typography.body,
-    fontFamily: fonts.semiBold,
-    color: colours.accentText,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    prompt: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    link: {
+      ...typography.body,
+      fontFamily: fonts.semiBold,
+      color: colours.accentText,
+    },
+  }),
+);

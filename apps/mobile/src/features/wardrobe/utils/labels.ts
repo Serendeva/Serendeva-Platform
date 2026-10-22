@@ -5,7 +5,7 @@ import {
   type GarmentStatus,
   type GarmentStyle,
 } from '@serendeva/types';
-import { colours } from '../../../design-system';
+import { lightColours } from '../../../design-system';
 import type { Garment } from '../types';
 
 /** Display order of the category tabs, with the wording people use for each. */
@@ -65,14 +65,18 @@ export function formatDate(value: string | Date | null): string {
   });
 }
 
-/** The dark or the light text token, whichever reads better on the given `#RRGGBB` background. */
+/**
+ * Black or white, whichever reads better on the given `#RRGGBB` background. The background is a
+ * garment's own colour, which does not change with the theme, so neither does this: it must not
+ * follow the theme's `text`, which is light in dark mode.
+ */
 export function readableTextOn(hex: string): string {
   const value = Number.parseInt(hex.slice(1), 16);
   const [r, g, b] = [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
   // Perceived brightness (ITU-R BT.601).
   return (r * 299 + g * 587 + b * 114) / 1000 > 150
-    ? colours.text
-    : colours.surface;
+    ? lightColours.text
+    : lightColours.surface;
 }
 
 /** The category as a single thing, for sentences like "Your top is ready." */

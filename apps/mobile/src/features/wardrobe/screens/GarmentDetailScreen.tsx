@@ -16,13 +16,14 @@ import {
   Button,
   Card,
   EmptyState,
+  makeStyles,
+  radii,
   Screen,
   ScreenHeader,
   Skeleton,
-  colours,
-  radii,
   spacing,
   typography,
+  useTheme,
 } from '../../../design-system';
 import { GarmentImage } from '../components/GarmentImage';
 import {
@@ -73,6 +74,7 @@ function Fact({
   readonly label: string;
   readonly children: ReactNode;
 }): ReactElement {
+  const styles = useStyles();
   return (
     <View style={styles.fact}>
       <Text style={styles.factLabel}>{label}</Text>
@@ -83,6 +85,7 @@ function Fact({
 
 /** The detail screen's shape while the item loads: the same blocks, so nothing jumps when it arrives. */
 function DetailSkeleton(): ReactElement {
+  const styles = useStyles();
   return (
     <View
       accessible
@@ -105,6 +108,8 @@ export function GarmentDetailScreen({
   route,
   navigation,
 }: Props): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const garment = useGarment(route.params.garmentId);
   const toggleFavorite = useToggleFavorite();
   const deleteGarment = useDeleteGarment();
@@ -255,73 +260,75 @@ export function GarmentDetailScreen({
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  name: {
-    ...typography.h2,
-    color: colours.text,
-    flex: 1,
-  },
-  favourite: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badges: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  notice: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-  facts: {
-    paddingVertical: spacing.xs,
-  },
-  fact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 48,
-    gap: spacing.md,
-  },
-  factLabel: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  factValue: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    flexShrink: 1,
-  },
-  factText: {
-    ...typography.body,
-    color: colours.text,
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  swatch: {
-    width: SWATCH_SIZE,
-    height: SWATCH_SIZE,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colours.border,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      paddingTop: spacing.sm,
+      gap: spacing.md,
+    },
+    heading: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+    },
+    name: {
+      ...typography.h2,
+      color: colours.text,
+      flex: 1,
+    },
+    favourite: {
+      minWidth: 44,
+      minHeight: 44,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    badges: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    notice: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+    facts: {
+      paddingVertical: spacing.xs,
+    },
+    fact: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      minHeight: 48,
+      gap: spacing.md,
+    },
+    factLabel: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    factValue: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flexShrink: 1,
+    },
+    factText: {
+      ...typography.body,
+      color: colours.text,
+      flexShrink: 1,
+      textAlign: 'right',
+    },
+    swatch: {
+      width: SWATCH_SIZE,
+      height: SWATCH_SIZE,
+      borderRadius: radii.full,
+      borderWidth: 1,
+      borderColor: colours.border,
+    },
+  }),
+);
