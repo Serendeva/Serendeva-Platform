@@ -18,6 +18,9 @@ const repository = new OutfitRepositoryImpl(new OutfitRemoteDataSource());
 /** The cache key of today's suggestions; the realtime handler refreshes it by the `outfits` prefix. */
 const dailyKey = [...queryKeys.outfits.all(), 'daily'] as const;
 
+/** The cache key of how many outfits are kept; saving one refreshes it. */
+const savedCountKey = [...queryKeys.outfits.all(), 'saved-count'] as const;
+
 /** How often to look again while the AI is still choosing, when no live connection will announce it. */
 export const GENERATING_POLL_MS = 5_000;
 /** Stop asking after this long: if the worker is down, polling forever helps nobody. "Check again" stays. */
@@ -47,11 +50,20 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
   });
 }
 
+/** How many outfits the person has kept, for the Profile's figures. */
+export function useSavedOutfitCount(): UseQueryResult<number> {
+  return useQuery({
+    queryKey: savedCountKey,
+    queryFn: ({ signal }) => repository.countSaved(signal),
+  });
+}
+
 export function useSaveOutfit(): UseMutationResult<Outfit, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (outfitId: string) => repository.saveOutfit(outfitId),
     onSuccess: saved => {
+      void queryClient.invalidateQueries({ queryKey: savedCountKey });
       // Show it saved at once, without asking the AI run for the list again.
       queryClient.setQueryData<DailySuggestions>(dailyKey, current =>
         current?.status === 'ready'

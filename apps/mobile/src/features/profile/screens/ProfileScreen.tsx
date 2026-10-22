@@ -1,12 +1,5 @@
-import { useRef } from 'react';
-import {
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useRef, type ReactElement } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,7 +8,6 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import {
   Button,
   Card,
-  MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
   colours,
@@ -34,7 +26,10 @@ import {
   useBodyDataConsent,
   useWithdrawBodyDataConsent,
 } from '../../body-scan';
+import { useSavedOutfitCount } from '../../outfits';
 import { useWardrobeStats } from '../../wardrobe';
+import { ProfileHeader } from '../components/ProfileHeader';
+import { SettingRow } from '../components/SettingRow';
 import { StatsRow, type Stat } from '../components/StatsRow';
 
 const WITHDRAW_MESSAGE =
@@ -47,24 +42,20 @@ const AVATAR_LABELS = {
   FAILED: 'Failed',
 } as const;
 
-export function ProfileScreen() {
+export function ProfileScreen(): ReactElement {
   const { user } = useAuth();
   const logout = useLogout();
   const resend = useResendVerification();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const wardrobeStats = useWardrobeStats();
+  const savedOutfits = useSavedOutfitCount();
   const avatar = useAvatar();
   const consent = useBodyDataConsent();
   const withdraw = useWithdrawBodyDataConsent();
   // A second tap before the first re-renders the row as busy must not send a second request.
   const withdrawing = useRef(false);
 
-  const categories = wardrobeStats.data
-    ? Object.keys(wardrobeStats.data.byCategory).filter(
-        key => key !== 'UNCATEGORIZED',
-      ).length
-    : null;
   const avatarValue =
     avatar.data === undefined
       ? null
@@ -73,12 +64,12 @@ export function ProfileScreen() {
         : AVATAR_LABELS[avatar.data.status];
   const stats: Stat[] = [
     {
-      label: 'Items',
+      label: 'Garments',
       value: wardrobeStats.data ? String(wardrobeStats.data.totalCount) : null,
     },
     {
-      label: 'Categories',
-      value: categories === null ? null : String(categories),
+      label: 'Outfits',
+      value: savedOutfits.data === undefined ? null : String(savedOutfits.data),
     },
     {
       label: 'Avatar',
@@ -142,32 +133,21 @@ export function ProfileScreen() {
     <Screen edges={['top']}>
       <ScreenHeader title="Profile" />
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.account}>
-          <Text style={styles.name}>
-            {user ? `${user.firstName} ${user.lastName}` : 'Your account'}
-          </Text>
-          {user ? <Text style={styles.email}>{user.email}</Text> : null}
-        </View>
+        <ProfileHeader
+          firstName={user?.firstName ?? null}
+          lastName={user?.lastName ?? null}
+          email={user?.email ?? null}
+        />
 
         <StatsRow stats={stats} />
 
         <Card style={styles.settings}>
-          <Pressable
+          <SettingRow
+            label="Body data & consent"
+            value={consentState}
             onPress={openConsent}
-            accessibilityRole="button"
-            accessibilityLabel={
-              consentState
-                ? `Body data & consent, ${consentState}`
-                : 'Body data & consent'
-            }
-            accessibilityState={{ busy: withdraw.isPending }}
-            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-          >
-            <Text style={styles.rowLabel}>Body data & consent</Text>
-            {consentState ? (
-              <Text style={styles.rowValue}>{consentState}</Text>
-            ) : null}
-          </Pressable>
+            isBusy={withdraw.isPending}
+          />
           {withdraw.isError ? (
             <Text style={styles.noticeError} accessibilityRole="alert">
               {describeApiError(withdraw.error)}
@@ -217,44 +197,13 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.lg,
   },
-  account: {
-    gap: spacing.xs,
-  },
   version: {
     ...typography.caption,
     color: colours.textSecondary,
     textAlign: 'center',
   },
-  name: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  email: {
-    ...typography.body,
-    color: colours.textSecondary,
-    marginTop: spacing.xs,
-  },
   settings: {
     gap: spacing.sm,
-  },
-  row: {
-    minHeight: MIN_TOUCH_TARGET,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  rowLabel: {
-    ...typography.body,
-    color: colours.text,
-  },
-  rowValue: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
   },
   notice: {
     gap: spacing.sm,

@@ -18,4 +18,13 @@ export class OutfitRemoteDataSource {
       `/outfits/${encodeURIComponent(outfitId)}/save`,
     );
   }
+
+  /** One-item page of the saved outfits: only its `pagination.total` is wanted. */
+  async savedCount(signal?: AbortSignal): Promise<number> {
+    const page = await api.getPage<OutfitResponse>('/outfits', {
+      query: { isSaved: true, pageSize: 1 },
+      signal,
+    });
+    return page.pagination?.total ?? page.items.length;
+  }
 }

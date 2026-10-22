@@ -10,7 +10,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "prebuild": "expo prebuild",
-    "lint": "eslint . --max-warnings=58",
+    "lint": "eslint . --max-warnings=54",
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "bundle:check": "node scripts/check-bundle.mjs"

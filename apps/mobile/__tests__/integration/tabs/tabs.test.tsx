@@ -52,16 +52,40 @@ describe('tabs', () => {
   });
 
   describe('Profile', () => {
-    it('shows the account, wardrobe totals, avatar state and app version', async () => {
+    it('shows the account, figures, avatar state and app version', async () => {
       await renderSignedInApp();
       await openTab('Profile');
 
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
-      // The seed wardrobe: 14 pieces across 7 categories (one still uncategorised).
-      expect(await screen.findByLabelText('Items: 14')).toBeOnTheScreen();
-      expect(screen.getByLabelText('Categories: 7')).toBeOnTheScreen();
+      expect(screen.getByText('ada@example.com')).toBeOnTheScreen();
+      // The seed wardrobe has 14 pieces and no outfit kept yet.
+      expect(await screen.findByLabelText('Garments: 14')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Outfits: 0')).toBeOnTheScreen();
       expect(await screen.findByLabelText('Avatar: None')).toBeOnTheScreen();
       expect(screen.getByText('Séréndeva 0.1.0')).toBeOnTheScreen();
+    });
+
+    it('shows the person’s initials beside their name', async () => {
+      await renderSignedInApp();
+      await openTab('Profile');
+
+      expect(
+        await screen.findByText('AL', { includeHiddenElements: true }),
+      ).toBeOnTheScreen();
+    });
+
+    it('counts an outfit once it has been kept', async () => {
+      await renderSignedInApp();
+      await openTab('Outfits');
+      await screen.findByText('Smart casual');
+      const [first] = screen.getAllByRole('button', { name: 'Save outfit' });
+      if (!first) throw new Error('There is no Save outfit button');
+      await fireEvent.press(first);
+      await screen.findByRole('button', { name: 'Saved' });
+
+      await openTab('Profile');
+
+      expect(await screen.findByLabelText('Outfits: 1')).toBeOnTheScreen();
     });
 
     it('opens avatar creation when there is no avatar yet', async () => {
@@ -96,7 +120,9 @@ describe('tabs', () => {
       });
       await openTab('Profile');
 
-      expect(await screen.findByLabelText('Items: unknown')).toBeOnTheScreen();
+      expect(
+        await screen.findByLabelText('Garments: unknown'),
+      ).toBeOnTheScreen();
     });
   });
 });
