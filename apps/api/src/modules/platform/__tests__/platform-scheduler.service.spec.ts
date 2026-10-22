@@ -2,7 +2,7 @@ import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 import type { QueueService } from '../../../infrastructure/queue/queue.service';
 import { PLATFORM_SCHEDULES } from '../platform.schedule';
-import { PlatformScheduler } from '../platform-scheduler.service';
+import { PlatformScheduler, SYNC_SHUTDOWN_WAIT_MS } from '../platform-scheduler.service';
 
 const config = (workerEnabled: boolean): ConfigService =>
   ({
@@ -47,5 +47,55 @@ describe('PlatformScheduler', () => {
     });
     expect(() => s.onModuleInit()).not.toThrow();
     await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  describe('on shutdown', () => {
+    it('waits for a sync that is still running, so the queues are not closed under it', async () => {
+      let finish: () => void = () => undefined;
+      const { scheduler: s } = scheduler(
+        true,
+        () => new Promise<void>((resolve) => (finish = resolve)),
+      );
+      s.onModuleInit();
+
+      let destroyed = false;
+      const destroying = s.onModuleDestroy().then(() => {
+        destroyed = true;
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(destroyed).toBe(false);
+
+      finish();
+      await destroying;
+      expect(destroyed).toBe(true);
+    });
+
+    it('does not hang when Redis never answers: it gives up after a short bound', async () => {
+      vi.useFakeTimers();
+      try {
+        const { scheduler: s } = scheduler(true, () => new Promise<void>(() => undefined));
+        s.onModuleInit();
+
+        const destroying = s.onModuleDestroy();
+        await vi.advanceTimersByTimeAsync(SYNC_SHUTDOWN_WAIT_MS);
+        await expect(destroying).resolves.toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('returns at once when there was nothing to sync', async () => {
+      const { scheduler: s } = scheduler(false, async () => undefined);
+      s.onModuleInit();
+      await expect(s.onModuleDestroy()).resolves.toBeUndefined();
+    });
+
+    it('returns normally when the sync had failed', async () => {
+      const { scheduler: s } = scheduler(true, async () => {
+        throw new Error('ECONNREFUSED');
+      });
+      s.onModuleInit();
+      await expect(s.onModuleDestroy()).resolves.toBeUndefined();
+    });
   });
 });
