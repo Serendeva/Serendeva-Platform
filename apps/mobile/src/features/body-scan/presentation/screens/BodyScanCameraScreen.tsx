@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { isApiError } from '../../../../core/api/errors';
 import {
   discardLocalFile,
   PhotoError,
@@ -171,8 +172,10 @@ export function BodyScanCameraScreen({ navigation }: Props) {
 
         {createAvatar.isError ? (
           <Text style={styles.error} accessibilityRole="alert">
-            {describeAvatarError(createAvatar.error)} Please take the photos
-            again.
+            {describeAvatarError(createAvatar.error)}
+            {isApiError(createAvatar.error, 'CONSENT_REQUIRED')
+              ? ''
+              : ' Please take the photos again.'}
           </Text>
         ) : null}
 

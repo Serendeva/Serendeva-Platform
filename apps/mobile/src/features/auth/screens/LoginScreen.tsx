@@ -44,13 +44,13 @@ export function LoginScreen({ navigation }: Props) {
 
   return (
     <AuthForm
-      title="Welcome back"
-      subtitle="Sign in to your wardrobe."
+      title="Welcome back."
+      subtitle="Sign in to your wardrobe, avatar and outfit suggestions."
       error={login.isError ? describeAuthError(login.error) : null}
       footer={
         <AuthLink
-          prompt="New here?"
-          label="Create an account"
+          prompt="New to Séréndeva?"
+          label="Create account"
           onPress={() => navigation.navigate('Register')}
         />
       }

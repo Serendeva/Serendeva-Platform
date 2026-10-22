@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
+import { Card, colours, spacing, typography } from '../../../design-system';
 
 type EventCardProps = {
   title: string;
@@ -14,30 +15,26 @@ export function EventCard({
   dressCode,
 }: EventCardProps) {
   return (
-    <View
-      style={{
-        padding: 16,
-        marginVertical: 8,
-        borderRadius: 12,
-        backgroundColor: '#ffffff',
-        borderWidth: 1,
-        borderColor: '#e5e7eb',
-      }}
-    >
-      <Text
-        style={{
-          fontSize: 18,
-          fontWeight: '600',
-        }}
-      >
-        {title}
-      </Text>
-
-      <Text>📅 {date}</Text>
-
-      {location && <Text>📍 {location}</Text>}
-
-      {dressCode && <Text>👔 {dressCode}</Text>}
-    </View>
+    <Card style={styles.card}>
+      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.detail}>{date}</Text>
+      {location ? <Text style={styles.detail}>{location}</Text> : null}
+      {dressCode ? <Text style={styles.detail}>{dressCode}</Text> : null}
+    </Card>
   );
 }
+
+const styles = StyleSheet.create({
+  card: {
+    marginVertical: spacing.sm,
+    gap: spacing.xs,
+  },
+  title: {
+    ...typography.heading,
+    color: colours.text,
+  },
+  detail: {
+    ...typography.bodySmall,
+    color: colours.textSecondary,
+  },
+});

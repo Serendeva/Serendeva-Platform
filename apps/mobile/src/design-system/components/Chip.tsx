@@ -1,10 +1,15 @@
+import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { fonts } from '../tokens/typography';
+import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
 
 interface ChipProps {
   readonly label: string;
+  /** A Lucide icon before the label; it takes the label's colour. */
+  readonly icon?: LucideIcon;
   readonly onPress: () => void;
   readonly selected?: boolean;
   /** Shown after the label, e.g. how many items the choice contains. */
@@ -13,9 +18,13 @@ interface ChipProps {
   readonly accessibilityRole?: 'button' | 'tab';
 }
 
+const ICON_SIZE = 16;
+const ICON_STROKE = 1.5;
+
 /** A selectable pill — used for category tabs, filters and single-choice pickers. */
 export function Chip({
   label,
+  icon: Icon,
   onPress,
   selected = false,
   count,
@@ -27,12 +36,20 @@ export function Chip({
       accessibilityRole={accessibilityRole}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected }}
+      hitSlop={compactHitSlop}
       style={({ pressed }) => [
         styles.chip,
         selected && styles.selected,
         pressed && styles.pressed,
       ]}
     >
+      {Icon ? (
+        <Icon
+          color={selected ? colours.onPrimary : colours.text}
+          size={ICON_SIZE}
+          strokeWidth={ICON_STROKE}
+        />
+      ) : null}
       <Text style={[styles.label, selected && styles.selectedLabel]}>
         {label}
       </Text>
@@ -50,7 +67,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    minHeight: 36,
+    minHeight: COMPACT_CONTROL_HEIGHT,
     paddingHorizontal: spacing.md,
     borderRadius: radii.full,
     borderWidth: 1,
@@ -67,11 +84,12 @@ const styles = StyleSheet.create({
   label: {
     color: colours.text,
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: fonts.semiBold,
   },
   count: {
     color: colours.textSecondary,
     fontSize: 12,
+    fontFamily: fonts.regular,
   },
   selectedLabel: {
     color: colours.onPrimary,

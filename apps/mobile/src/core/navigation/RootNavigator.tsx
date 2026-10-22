@@ -4,12 +4,14 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
 import { navigationRef } from './navigationRef';
+import type { ConsentResumeTarget } from './consent';
 import { TabNavigator } from './TabNavigator';
 import { navigationTheme } from './theme';
 import {
   bootstrapSession,
   useAuthStore,
 } from '../../features/auth/store/auth.store';
+import { BodyDataConsentScreen } from '../../features/body-scan/presentation/screens/BodyDataConsentScreen';
 import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
 import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
 import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
@@ -28,6 +30,8 @@ export type RootStackParamList = {
   BodyScanCamera: undefined;
   /** "Your avatar": status while being made, then the 3D view. */
   BodyScanResult: undefined;
+  /** Asks to use body data; `resume` is where "Allow and continue" goes on to. */
+  BodyDataConsent: { resume: ConsentResumeTarget };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -72,6 +76,10 @@ export function RootNavigator() {
               name="BodyScanResult"
               component={BodyScanResultScreen}
               options={{ headerShown: true, title: 'Your avatar' }}
+            />
+            <Stack.Screen
+              name="BodyDataConsent"
+              component={BodyDataConsentScreen}
             />
             <Stack.Screen
               name="AddClothing"

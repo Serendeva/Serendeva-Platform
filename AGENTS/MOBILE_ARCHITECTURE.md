@@ -173,8 +173,8 @@ zero business logic and is purely presentational:
 ```
 design-system/
 ├── tokens/
-│   ├── colours.ts       Midnight Gold palette
-│   ├── typography.ts    Cormorant Garamond + body font scale
+│   ├── colours.ts       Atelier palette (ivory, black, champagne) (from @serendeva/ui tokens; see AGENTS/DESIGN_SYSTEM.md)
+│   ├── typography.ts    Playfair Display (display) + Inter (UI) scale
 │   ├── spacing.ts
 │   ├── radii.ts
 │   └── motion.ts        Shared with core/capabilities/animation

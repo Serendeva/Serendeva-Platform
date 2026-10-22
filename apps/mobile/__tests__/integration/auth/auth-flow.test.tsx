@@ -80,7 +80,7 @@ describe('auth flow', () => {
     it('shows the sign-in screen on a fresh install', async () => {
       await render(<App />);
 
-      expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
+      expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
       expect(screen.queryByRole('header', { name: 'Wardrobe' })).toBeNull();
       expect(fetchMock).not.toHaveBeenCalled();
     });
@@ -88,14 +88,14 @@ describe('auth flow', () => {
     it('signs in, opens the app, and keeps the session for next launch', async () => {
       serve(fetchMock, { 'POST /auth/login': () => ok(SESSION) });
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
 
       await type('Email', '  Ada@Example.com ');
       await type('Password', 'SecureP@ss123');
       await press('Sign in');
 
       expect(await wardrobeScreen()).toBeOnTheScreen();
-      expect(screen.queryByText('Welcome back')).toBeNull();
+      expect(screen.queryByText('Welcome back.')).toBeNull();
       expect(requestsTo(fetchMock, '/auth/login')).toEqual([
         { email: 'ada@example.com', password: 'SecureP@ss123' },
       ]);
@@ -104,7 +104,7 @@ describe('auth flow', () => {
 
     it('points out missing fields without calling the API', async () => {
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
 
       await press('Sign in');
 
@@ -121,7 +121,7 @@ describe('auth flow', () => {
           fail(401, 'AUTH_INVALID_CREDENTIALS', 'Invalid email or password.'),
       });
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
 
       await type('Email', 'ada@example.com');
       await type('Password', 'wrong-password');
@@ -130,7 +130,7 @@ describe('auth flow', () => {
       expect(
         await screen.findByText('Incorrect email or password.'),
       ).toBeOnTheScreen();
-      expect(screen.getByText('Welcome back')).toBeOnTheScreen();
+      expect(screen.getByText('Welcome back.')).toBeOnTheScreen();
       // A wrong password must not be mistaken for an expired session and trigger a refresh.
       expect(requestsTo(fetchMock, '/auth/refresh')).toEqual([]);
 
@@ -141,7 +141,7 @@ describe('auth flow', () => {
     it('tells the user when the server cannot be reached', async () => {
       fetchMock.mockRejectedValue(new TypeError('Network request failed'));
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
 
       await type('Email', 'ada@example.com');
       await type('Password', 'SecureP@ss123');
@@ -154,7 +154,7 @@ describe('auth flow', () => {
 
     it('lets the password be revealed and hidden again', async () => {
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
 
       expect(screen.getByLabelText('Password').props.secureTextEntry).toBe(
         true,
@@ -173,9 +173,9 @@ describe('auth flow', () => {
   describe('creating an account', () => {
     async function openRegister(): Promise<void> {
       await render(<App />);
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
       await fireEvent.press(
-        screen.getByRole('link', { name: 'Create an account' }),
+        screen.getByRole('link', { name: 'Create account' }),
       );
       await screen.findByText('Create your account');
     }
@@ -241,7 +241,7 @@ describe('auth flow', () => {
     it('goes back to sign-in from the footer link', async () => {
       await openRegister();
       await fireEvent.press(screen.getByRole('link', { name: 'Sign in' }));
-      expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
+      expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
     });
   });
 
@@ -269,12 +269,12 @@ describe('auth flow', () => {
 
       // While the stored session is being checked, neither stack is on screen.
       expect(screen.getByLabelText('Loading')).toBeOnTheScreen();
-      expect(screen.queryByText('Welcome back')).toBeNull();
+      expect(screen.queryByText('Welcome back.')).toBeNull();
 
       await act(async () => releaseRefresh());
 
       expect(await wardrobeScreen()).toBeOnTheScreen();
-      expect(screen.queryByText('Welcome back')).toBeNull();
+      expect(screen.queryByText('Welcome back.')).toBeNull();
       expect(backend.requests('POST', '/auth/refresh')).toHaveLength(1);
     });
 
@@ -285,7 +285,7 @@ describe('auth flow', () => {
 
       await render(<App />);
 
-      expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
+      expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
     });
 
     it('signs out from Profile after confirmation, revoking the token', async () => {
@@ -313,7 +313,7 @@ describe('auth flow', () => {
       const confirm = buttons.find(button => button.style === 'destructive');
       await act(async () => confirm?.onPress?.());
 
-      expect(await screen.findByText('Welcome back')).toBeOnTheScreen();
+      expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
       expect(requestsTo(fetchMock, '/auth/logout')).toEqual([
         { refreshToken: 'refresh-2' },
       ]);

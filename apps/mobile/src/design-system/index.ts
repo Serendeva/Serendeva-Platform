@@ -1,12 +1,24 @@
 export { colours } from './tokens/colours';
-export { typography } from './tokens/typography';
+export { typography, fonts } from './tokens/typography';
 export { spacing } from './tokens/spacing';
 export { radii } from './tokens/radii';
+export { elevation1 } from './tokens/elevation';
+export {
+  MIN_TOUCH_TARGET,
+  COMPACT_CONTROL_HEIGHT,
+  compactHitSlop,
+} from './tokens/touch';
 export { Button } from './components/Button';
 export { Card } from './components/Card';
 export { Badge } from './components/Badge';
 export { Chip } from './components/Chip';
 export { EmptyState } from './components/EmptyState';
+export { Eyebrow } from './components/Eyebrow';
 export { Input } from './components/Input';
+export { JobStatus, type JobState } from './components/JobStatus';
+export { PrivacyNote } from './components/PrivacyNote';
 export { Screen } from './components/Screen';
 export { ScreenHeader } from './components/ScreenHeader';
+export { Wordmark } from './components/Wordmark';
+export { TabBar, type TabBarItem } from './components/TabBar';
+export { useAppFonts } from './useAppFonts';

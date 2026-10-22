@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {
   Screen,
+  Wordmark,
   colours,
   radii,
   spacing,
@@ -26,7 +27,7 @@ interface AuthFormProps {
   readonly footer: ReactNode;
 }
 
-/** Shared frame for the sign-in and sign-up screens: brand, heading, error banner, fields, footer. */
+/** Shared frame for the sign-in and sign-up screens: wordmark, heading, error banner, fields, footer. */
 export function AuthForm({
   title,
   subtitle,
@@ -45,7 +46,9 @@ export function AuthForm({
           // Lets a tap on the submit button register while the keyboard is still open.
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.brand}>Séréndeva</Text>
+          <View style={styles.brand}>
+            <Wordmark size="small" />
+          </View>
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
@@ -71,16 +74,13 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    justifyContent: 'center',
     padding: spacing.lg,
   },
   brand: {
-    ...typography.h1,
-    color: colours.primary,
-    marginBottom: spacing.xl,
+    marginBottom: spacing.xxl,
   },
   title: {
-    ...typography.h2,
+    ...typography.h1,
     color: colours.text,
   },
   subtitle: {
