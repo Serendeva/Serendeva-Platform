@@ -1,9 +1,6 @@
-import type { OutfitCombination } from '../entities/OutfitCombination';
+import type { DailySuggestions, Outfit } from '../entities/Outfit';
 
 export interface OutfitRepository {
-  getSuggestions(
-    userId: string,
-    eventId?: string,
-  ): Promise<OutfitCombination[]>;
-  saveOutfit(outfit: OutfitCombination): Promise<void>;
+  getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions>;
+  saveOutfit(outfitId: string): Promise<Outfit>;
 }

@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Wordmark, colours, spacing } from '../../design-system';
 
@@ -6,7 +7,7 @@ import { Wordmark, colours, spacing } from '../../design-system';
  * indicator below it. Shown while the fonts load and the stored session is checked, before any
  * navigator mounts; it holds no data, so it can be left the instant the app is ready.
  */
-export function BootSplash() {
+export function BootSplash(): ReactElement {
   return (
     <View style={styles.container} accessibilityLabel="Séréndeva">
       <Wordmark />
