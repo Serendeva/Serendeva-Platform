@@ -16,7 +16,7 @@ limit_conn_zone $binary_remote_addr zone=perip:10m;
 limit_req_status 429;
 limit_conn_status 429;
 
-# Socket.io is a WebSocket when it can be and long-polling when it cannot.
+# Socket.io here is WebSocket-only (see the API's socket-io.adapter); the upgrade headers must be forwarded.
 map $http_upgrade $connection_upgrade {
   default upgrade;
   ''      close;
@@ -56,6 +56,8 @@ server {
   ssl_session_timeout 1d;
   ssl_session_tickets off;
 
+  # The API (helmet) sends its own HSTS; hide it so every response carries exactly one, from here.
+  proxy_hide_header Strict-Transport-Security;
   add_header Strict-Transport-Security "max-age=15552000" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;

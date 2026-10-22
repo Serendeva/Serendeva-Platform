@@ -185,9 +185,15 @@ jobs:
           test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/login)" = 200
           test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/docs)" = 404
           test "$(curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/health/ready)" != 200
-          curl -ksSI https://localhost:8443/health | grep -i '^strict-transport-security'
-          # Socket.io handshake goes through (polling transport answers 200 with the session open packet)
-          test "$(curl -ks -o /dev/null -w '%{http_code}' 'https://localhost:8443/socket.io/?EIO=4&transport=polling')" = 200
+          # exactly one HSTS header (the API's own is hidden by nginx)
+          test "$(curl -ksI https://localhost:8443/health | grep -ci '^strict-transport-security')" = 1
+          test "$(curl -ksI https://localhost:8443/login | grep -ci '^strict-transport-security')" = 1
+          # A real WebSocket upgrade must pass through nginx to the API (101 Switching Protocols)
+          ws=$(curl -ks -i -m 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+            -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+            'https://localhost:8443/socket.io/?EIO=4&transport=websocket' | head -1 || true)
+          echo "websocket: $ws"
+          echo "$ws" | grep -q 101
       - name: Container logs
         if: failure()
         run: |
