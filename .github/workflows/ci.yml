@@ -10,9 +10,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The checks run as parallel jobs on separate runners: the slowest one (the API tests) decides how
+  # long a PR waits, instead of the sum of every step. Each job runs the same commands as before.
   build:
     runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+      - name: contract-check
+        run: |
+          pnpm --filter @serendeva/types generate:contract-schema
+          git diff --exit-code packages/types/schema/contracts.schema.json
 
+  # Needs Postgres and Redis: the e2e specs run against real ones. Alone on its runner, so the Jest
+  # and Vitest suites of the other apps do not compete with it for two CPUs.
+  test-api:
+    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:17
@@ -30,42 +45,60 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 10
-
-    env:
-      DATABASE_URL: postgresql://serendeva:serendeva@localhost:5432/serendeva_test?schema=public
-      REDIS_URL: redis://localhost:6379
-      R2_ENDPOINT: http://localhost:9000
-      R2_ACCESS_KEY_ID: test
-      R2_SECRET_ACCESS_KEY: test
-      R2_BUCKET_NAME: test-bucket
-      INTERNAL_SERVICE_SECRET: ci-test-internal-secret
-
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm db:generate
+      - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm build
-      # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
-      # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
-      - name: mobile-bundle-check
-        run: pnpm --filter @serendeva/mobile bundle:check
-      - name: contract-check
-        run: |
-          pnpm --filter @serendeva/types generate:contract-schema
-          git diff --exit-code packages/types/schema/contracts.schema.json
-      - run: pnpm test
+      - run: pnpm exec turbo run test --filter=@serendeva/api
 
+  # Every other workspace's tests (mobile, web, shared packages); none of them touches a database.
+  test-others:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run test --filter='!@serendeva/api'
+
+  # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
+  # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
+  mobile-bundle-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/setup
+      - run: pnpm --filter @serendeva/mobile bundle:check
+
+  # Decides whether the images can have changed. apps/mobile, docs and AGENTS are in .dockerignore,
+  # so a PR that only touches those (and root Markdown) cannot change what the images contain.
+  # Pushes to main and develop always build them.
+  images-changed:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          relevant=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' \
+            | grep -Ev '^(apps/mobile/|docs/|AGENTS/|[^/]+\.md$)' || true)
+          echo "Files that can change the images:"
+          echo "${relevant:-(none)}"
+          if [ -n "$relevant" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+
+  # No registry layer cache: `COPY . .` comes before the install, so any source change invalidates it,
+  # and writing it took longer than the builds themselves. Builds in this job still share BuildKit's own cache.
   # Builds the production images and proves the API image actually starts: the migrator applies every
   # migration to an empty database, then the API container must report healthy and ready.
   docker:
+    needs: images-changed
+    if: needs.images-changed.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -79,8 +112,6 @@ jobs:
           target: runtime
           load: true
           tags: serendeva/api:ci
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,scope=api,mode=max
       - name: Build migrator image
         uses: docker/build-push-action@v6
         with:
@@ -89,7 +120,6 @@ jobs:
           target: migrate
           load: true
           tags: serendeva/migrate:ci
-          cache-from: type=gha,scope=api
       - name: Build web image
         uses: docker/build-push-action@v6
         with:
@@ -97,8 +127,6 @@ jobs:
           file: docker/web.Dockerfile
           load: true
           tags: serendeva/web:ci
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
       - name: Images run as a non-root user
         run: |
           for image in api migrate web; do

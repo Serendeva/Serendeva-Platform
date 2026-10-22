@@ -1,0 +1,29 @@
+name: Set up the workspace
+description: Checkout, pnpm, Node and the frozen install, then generate the Prisma client. Shared by every CI job.
+
+runs:
+  using: composite
+  steps:
+    # Exported for the rest of the job (not the workflow, so the docker job's compose checks run in a
+    # clean environment). The API tests read them; `prisma generate` needs DATABASE_URL to exist.
+    - run: |
+        {
+          echo 'DATABASE_URL=postgresql://serendeva:serendeva@localhost:5432/serendeva_test?schema=public'
+          echo 'REDIS_URL=redis://localhost:6379'
+          echo 'R2_ENDPOINT=http://localhost:9000'
+          echo 'R2_ACCESS_KEY_ID=test'
+          echo 'R2_SECRET_ACCESS_KEY=test'
+          echo 'R2_BUCKET_NAME=test-bucket'
+          echo 'INTERNAL_SERVICE_SECRET=ci-test-internal-secret'
+        } >> "$GITHUB_ENV"
+      shell: bash
+    - uses: actions/checkout@v5
+    - uses: pnpm/action-setup@v5
+    - uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        cache: pnpm
+    - run: pnpm install --frozen-lockfile
+      shell: bash
+    - run: pnpm db:generate
+      shell: bash
