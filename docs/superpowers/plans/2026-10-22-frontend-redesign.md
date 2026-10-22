@@ -39,7 +39,8 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - [ ] Web: shell (sidebar/topbar), auth pages, dashboard overview, catalog list/detail → kit + tokens [web owner]
 - [ ] Web: landing (editorial pass, new type, spacing, keep content/images) [web owner]
 - [ ] Mobile: Auth, Wardrobe (grid, filters, add, detail), Outfits, Profile, Calendar → kit + states (loading/empty/error) [mobile owner]
-- [ ] Consent screen + `PrivacyNote` wiring (also unblocks the known 403 `CONSENT_REQUIRED` gap in `PROGRESS.md`)
+- [ ] Consent screen + `PrivacyNote` wiring: `PUT /users/me/consents/body-data` before the body scan, `403 CONSENT_REQUIRED` routes here then resumes (also unblocks the known gap in `PROGRESS.md`) (`DESIGN_SYSTEM.md` §7.3)
+- [ ] Mobile restyle order, one PR each (≤ 2000 lines): (1) auth + tab bar (labels Wardrobe · Outfits · Avatar · Calendar · Profile, update the two tab tests) + Wardrobe; (2) Add garment + Garment detail + consent screen; (3) Avatar / Try-on + Outfits + body-scan result; (4) Calendar + Profile (Appearance override, delete account needs `api.delete` with a body). Placeholders follow `DESIGN_SYSTEM.md` §7.7
 - **Verify:** per-screen DoD (`DESIGN_SYSTEM.md` §11); Playwright smoke for web flows; Lighthouse a11y ≥ 95 on portal + landing
 
 ## Phase 5 — Feature-bound patterns (land with their features)
