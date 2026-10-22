@@ -1,0 +1,169 @@
+import { useMemo, useState, type ReactElement } from 'react';
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {
+  EmptyState,
+  Screen,
+  ScreenHeader,
+  Skeleton,
+  colours,
+  spacing,
+  typography,
+} from '../../../../design-system';
+import { DayStrip } from '../components/DayStrip';
+import { EventCard } from '../components/EventCard';
+import { useUpcomingEvents } from '../hooks/useCalendar';
+import {
+  dayHeading,
+  dayKey,
+  groupByDay,
+  monthAndYear,
+  upcomingDays,
+} from '../utils/dates';
+import { describeCalendarError } from '../utils/errors';
+
+const SKELETON_CARD_HEIGHT = 128;
+
+export function CalendarScreen(): ReactElement {
+  const today = new Date();
+  const todayKey = dayKey(today);
+  const events = useUpcomingEvents(today);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [isPulling, setIsPulling] = useState(false);
+
+  const days = upcomingDays(today);
+  const byDay = useMemo(() => groupByDay(events.data ?? []), [events.data]);
+  const eventCounts = useMemo(
+    () => new Map([...byDay].map(([key, list]) => [key, list.length])),
+    [byDay],
+  );
+
+  const selected = chosen ?? todayKey;
+  const selectedDate = days.find(date => dayKey(date) === selected) ?? today;
+  const dayEvents = byDay.get(selected) ?? [];
+
+  const handleRefresh = async () => {
+    setIsPulling(true);
+    await events.refetch();
+    setIsPulling(false);
+  };
+
+  const renderBody = () => {
+    if (events.isPending) {
+      return (
+        <View
+          accessible
+          accessibilityLabel="Loading your calendar"
+          accessibilityLiveRegion="polite"
+          style={styles.skeletons}
+        >
+          <Skeleton height={SKELETON_CARD_HEIGHT} radius="lg" />
+          <Skeleton height={SKELETON_CARD_HEIGHT} radius="lg" />
+        </View>
+      );
+    }
+
+    // Only when there is nothing to show: a failed refresh keeps the events already loaded.
+    if (!events.data) {
+      return (
+        <EmptyState
+          title="Couldn’t load your calendar"
+          message={describeCalendarError(events.error)}
+          actionLabel="Try again"
+          onAction={() => void handleRefresh()}
+        />
+      );
+    }
+
+    if (events.data.length === 0) {
+      return (
+        <EmptyState
+          title="Nothing coming up"
+          message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
+        />
+      );
+    }
+
+    return (
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={isPulling}
+            onRefresh={() => void handleRefresh()}
+            tintColor={colours.text}
+          />
+        }
+      >
+        <Text style={styles.dayHeading} accessibilityRole="header">
+          {dayHeading(selectedDate, today)}
+        </Text>
+        {dayEvents.length === 0 ? (
+          <Text style={styles.empty}>Nothing planned for this day.</Text>
+        ) : (
+          dayEvents.map(event => (
+            <EventCard key={event.id} event={event} day={selected} />
+          ))
+        )}
+        {dayEvents.length > 0 ? (
+          <Text style={styles.note}>
+            Choosing an outfit for an event is coming soon.
+          </Text>
+        ) : null}
+      </ScrollView>
+    );
+  };
+
+  const showStrip = events.data !== undefined && events.data.length > 0;
+
+  return (
+    <Screen edges={['top']}>
+      <ScreenHeader title="Calendar" subtitle={monthAndYear(selectedDate)} />
+      {showStrip ? (
+        <View style={styles.strip}>
+          <DayStrip
+            days={days}
+            selected={selected}
+            eventCounts={eventCounts}
+            onSelect={setChosen}
+          />
+        </View>
+      ) : null}
+      <View style={styles.body}>{renderBody()}</View>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: {
+    flex: 1,
+  },
+  strip: {
+    paddingVertical: spacing.sm,
+  },
+  skeletons: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  content: {
+    padding: spacing.lg,
+    gap: spacing.md,
+  },
+  dayHeading: {
+    ...typography.h2,
+    color: colours.text,
+  },
+  empty: {
+    ...typography.body,
+    color: colours.textSecondary,
+  },
+  note: {
+    ...typography.caption,
+    color: colours.textSecondary,
+  },
+});
