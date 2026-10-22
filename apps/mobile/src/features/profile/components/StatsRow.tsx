@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colours, radii, spacing, typography } from '../../../design-system';
 
@@ -10,7 +11,11 @@ export interface Stat {
 }
 
 /** A row of small figures, e.g. how many items are in the wardrobe. */
-export function StatsRow({ stats }: { readonly stats: readonly Stat[] }) {
+export function StatsRow({
+  stats,
+}: {
+  readonly stats: readonly Stat[];
+}): ReactElement {
   return (
     <View style={styles.row}>
       {stats.map(stat => {

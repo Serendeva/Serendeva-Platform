@@ -400,6 +400,22 @@ export function fakeBackend(
         state.suggestions.mode === 'empty' ? [] : state.suggestions.outfits,
       );
     }
+    if (method === 'GET' && path === '/outfits') {
+      const saved = state.suggestions.outfits.filter(o => o.isSaved);
+      const matching =
+        query.get('isSaved') === 'true'
+          ? saved
+          : [...state.suggestions.outfits];
+      const pageSize = Number(query.get('pageSize') ?? 20);
+      return ok(matching.slice(0, pageSize), {
+        pagination: {
+          page: 1,
+          pageSize,
+          total: matching.length,
+          totalPages: Math.max(1, Math.ceil(matching.length / pageSize)),
+        },
+      });
+    }
     const saveMatch = /^\/outfits\/([^/]+)\/save$/.exec(path);
     if (method === 'POST' && saveMatch) {
       const id = decodeURIComponent(saveMatch[1] ?? '');
