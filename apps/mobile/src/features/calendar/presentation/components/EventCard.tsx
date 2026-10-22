@@ -3,10 +3,10 @@ import { Image, StyleSheet, Text, View } from 'react-native';
 import {
   Badge,
   Card,
-  Skeleton,
-  colours,
   fonts,
+  makeStyles,
   radii,
+  Skeleton,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -25,6 +25,7 @@ const PREVIEW = { width: 48, height: 60 } as const;
 
 /** One event of the day: when and where, what to wear it for, and the outfit planned for it. */
 export function EventCard({ event, day }: EventCardProps): ReactElement {
+  const styles = useStyles();
   const planned = usePlannedOutfits(event.id);
   const outfit = planned.data?.find(row => row.date === day);
 
@@ -83,66 +84,68 @@ export function EventCard({ event, day }: EventCardProps): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.sm,
-  },
-  top: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: spacing.md,
-  },
-  titles: {
-    flex: 1,
-    gap: spacing.xs / 2,
-  },
-  time: {
-    ...typography.label,
-    color: colours.textSecondary,
-  },
-  title: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  detail: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-  badges: {
-    alignItems: 'flex-end',
-    gap: spacing.xs,
-  },
-  outfit: {
-    borderTopWidth: 1,
-    borderTopColor: colours.border,
-    paddingTop: spacing.sm,
-  },
-  planned: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  preview: {
-    ...PREVIEW,
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  previewImage: {
-    width: '100%',
-    height: '100%',
-  },
-  plannedText: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  outfitName: {
-    ...typography.body,
-    fontFamily: fonts.semiBold,
-    color: colours.text,
-  },
-  noOutfit: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    card: {
+      gap: spacing.sm,
+    },
+    top: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+    },
+    titles: {
+      flex: 1,
+      gap: spacing.xs / 2,
+    },
+    time: {
+      ...typography.label,
+      color: colours.textSecondary,
+    },
+    title: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    detail: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+    badges: {
+      alignItems: 'flex-end',
+      gap: spacing.xs,
+    },
+    outfit: {
+      borderTopWidth: 1,
+      borderTopColor: colours.border,
+      paddingTop: spacing.sm,
+    },
+    planned: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    preview: {
+      ...PREVIEW,
+      borderRadius: radii.md,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    previewImage: {
+      width: '100%',
+      height: '100%',
+    },
+    plannedText: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+    outfitName: {
+      ...typography.body,
+      fontFamily: fonts.semiBold,
+      color: colours.text,
+    },
+    noOutfit: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+    },
+  }),
+);

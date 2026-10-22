@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colours, radii, spacing, typography } from '../../../design-system';
+import { makeStyles, radii, spacing, typography } from '../../../design-system';
 
 export interface Stat {
   readonly label: string;
@@ -16,6 +16,7 @@ export function StatsRow({
 }: {
   readonly stats: readonly Stat[];
 }): ReactElement {
+  const styles = useStyles();
   return (
     <View style={styles.row}>
       {stats.map(stat => {
@@ -50,30 +51,32 @@ export function StatsRow({
   );
 }
 
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  cell: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 2,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  value: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  label: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    cell: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 2,
+      paddingVertical: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    value: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    label: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+  }),
+);

@@ -7,11 +7,12 @@ import {
   Chip,
   EmptyState,
   JobStatus,
+  makeStyles,
   Screen,
   ScreenHeader,
-  colours,
   spacing,
   typography,
+  useTheme,
 } from '../../../../design-system';
 import { OutfitCard, OutfitCardSkeleton } from '../components/OutfitCard';
 import { useDailyOutfits, useSaveOutfit } from '../hooks/useOutfits';
@@ -21,6 +22,8 @@ import { occasionLabel } from '../utils/labels';
 const SKELETON_CARDS = 2;
 
 export function OutfitsScreen(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const daily = useDailyOutfits();
@@ -170,33 +173,35 @@ export function OutfitsScreen(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  body: {
-    flex: 1,
-  },
-  skeletons: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  generating: {
-    padding: spacing.lg,
-  },
-  list: {
-    padding: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  listHeader: {
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    body: {
+      flex: 1,
+    },
+    skeletons: {
+      padding: spacing.lg,
+      gap: spacing.md,
+    },
+    generating: {
+      padding: spacing.lg,
+    },
+    list: {
+      padding: spacing.lg,
+      paddingTop: spacing.sm,
+      gap: spacing.md,
+    },
+    listHeader: {
+      gap: spacing.sm,
+      marginBottom: spacing.xs,
+    },
+    chips: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

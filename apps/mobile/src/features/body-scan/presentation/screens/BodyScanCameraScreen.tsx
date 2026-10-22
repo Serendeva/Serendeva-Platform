@@ -19,9 +19,9 @@ import {
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
   Button,
-  Screen,
-  colours,
+  makeStyles,
   radii,
+  Screen,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -50,6 +50,7 @@ const SLOTS: readonly {
 ];
 
 export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
   const [photos, setPhotos] = useState<Partial<Record<Slot, PreparedPhoto>>>(
     {},
   );
@@ -190,47 +191,49 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  slot: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: colours.border,
-  },
-  slotTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  hint: {
-    ...typography.body,
-    color: colours.textSecondary,
-    paddingVertical: spacing.lg,
-    textAlign: 'center',
-  },
-  preview: {
-    width: '100%',
-    aspectRatio: 3 / 4,
-    borderRadius: radii.md,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  problem: {
-    gap: spacing.sm,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    content: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+    },
+    slot: {
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: colours.border,
+    },
+    slotTitle: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    hint: {
+      ...typography.body,
+      color: colours.textSecondary,
+      paddingVertical: spacing.lg,
+      textAlign: 'center',
+    },
+    preview: {
+      width: '100%',
+      aspectRatio: 3 / 4,
+      borderRadius: radii.md,
+    },
+    actions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    problem: {
+      gap: spacing.sm,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

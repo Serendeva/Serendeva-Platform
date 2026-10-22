@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
-  MIN_TOUCH_TARGET,
-  colours,
   fonts,
+  makeStyles,
+  MIN_TOUCH_TARGET,
   radii,
   spacing,
   typography,
@@ -36,6 +36,7 @@ export function DayStrip({
   eventCounts,
   onSelect,
 }: DayStripProps): ReactElement {
+  const styles = useStyles();
   return (
     <ScrollView
       horizontal
@@ -82,51 +83,53 @@ export function DayStrip({
 const DAY_WIDTH = 52;
 const DOT_SIZE = 6;
 
-const styles = StyleSheet.create({
-  row: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  day: {
-    width: DAY_WIDTH,
-    minHeight: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    gap: spacing.xs / 2,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.lg,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  selected: {
-    backgroundColor: colours.primary,
-    borderColor: colours.primary,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  weekday: {
-    ...typography.label,
-    color: colours.textSecondary,
-  },
-  number: {
-    ...typography.h2,
-    fontFamily: fonts.semiBold,
-    color: colours.text,
-  },
-  onSelected: {
-    color: colours.onPrimary,
-  },
-  dot: {
-    width: DOT_SIZE,
-    height: DOT_SIZE,
-    borderRadius: radii.full,
-    backgroundColor: 'transparent',
-  },
-  dotOn: {
-    backgroundColor: colours.accentText,
-  },
-  dotOnSelected: {
-    backgroundColor: colours.accent,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    row: {
+      paddingHorizontal: spacing.lg,
+      gap: spacing.sm,
+    },
+    day: {
+      width: DAY_WIDTH,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      gap: spacing.xs / 2,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    selected: {
+      backgroundColor: colours.primary,
+      borderColor: colours.primary,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    weekday: {
+      ...typography.label,
+      color: colours.textSecondary,
+    },
+    number: {
+      ...typography.h2,
+      fontFamily: fonts.semiBold,
+      color: colours.text,
+    },
+    onSelected: {
+      color: colours.onPrimary,
+    },
+    dot: {
+      width: DOT_SIZE,
+      height: DOT_SIZE,
+      borderRadius: radii.full,
+      backgroundColor: 'transparent',
+    },
+    dotOn: {
+      backgroundColor: colours.accentText,
+    },
+    dotOnSelected: {
+      backgroundColor: colours.accent,
+    },
+  }),
+);

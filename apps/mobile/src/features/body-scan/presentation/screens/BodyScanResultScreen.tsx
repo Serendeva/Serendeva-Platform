@@ -5,10 +5,10 @@ import type { RootStackParamList } from '../../../../core/navigation/RootNavigat
 import {
   Button,
   EmptyState,
+  makeStyles,
   Screen,
   ScreenHeader,
   Skeleton,
-  colours,
   spacing,
   typography,
 } from '../../../../design-system';
@@ -23,6 +23,7 @@ const STAGE_ASPECT = 3 / 4;
 
 /** "Your avatar": its status while being made, then the 3D view with retake and delete. */
 export function BodyScanResultScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
   const avatar = useAvatar();
   const deleteAvatar = useDeleteAvatar();
   const handleRetake = () => navigation.navigate('BodyScanIntro');
@@ -140,14 +141,16 @@ export function BodyScanResultScreen({ navigation }: Props): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.md,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      paddingTop: spacing.sm,
+      gap: spacing.md,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

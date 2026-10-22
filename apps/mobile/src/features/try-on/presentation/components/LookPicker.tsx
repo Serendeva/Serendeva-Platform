@@ -1,6 +1,11 @@
 import type { ReactElement } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { colours, radii, spacing, typography } from '../../../../design-system';
+import {
+  makeStyles,
+  radii,
+  spacing,
+  typography,
+} from '../../../../design-system';
 import { GarmentImage, garmentName, type Garment } from '../../../wardrobe';
 
 interface LookPickerProps {
@@ -17,6 +22,7 @@ export function LookPicker({
   selectedIds,
   onToggle,
 }: LookPickerProps): ReactElement {
+  const styles = useStyles();
   return (
     <FlatList
       horizontal
@@ -47,29 +53,31 @@ export function LookPicker({
   );
 }
 
-const styles = StyleSheet.create({
-  strip: {
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-  },
-  tile: {
-    width: TILE,
-    gap: spacing.xs,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  image: {
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    overflow: 'hidden',
-  },
-  imageSelected: {
-    borderColor: colours.primary,
-  },
-  name: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    strip: {
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+    },
+    tile: {
+      width: TILE,
+      gap: spacing.xs,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    image: {
+      borderRadius: radii.md,
+      borderWidth: 2,
+      borderColor: 'transparent',
+      overflow: 'hidden',
+    },
+    imageSelected: {
+      borderColor: colours.primary,
+    },
+    name: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+  }),
+);
