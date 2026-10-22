@@ -1,5 +1,11 @@
 import { queryKeys } from '@serendeva/api-client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { discardLocalFile } from '../../../../core/capabilities/images/photoCapture';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { AvatarRepositoryImpl } from '../../data/repositories/AvatarRepositoryImpl';
@@ -23,7 +29,7 @@ const avatarKey = queryKeys.avatar.me();
 export const AVATAR_POLL_MS = 5_000;
 
 /** The user's avatar (null if none), re-checked while it is being generated. */
-export function useAvatar() {
+export function useAvatar(): UseQueryResult<Avatar | null> {
   return useQuery({
     queryKey: avatarKey,
     queryFn: ({ signal }) => repository.get(signal),
@@ -36,7 +42,11 @@ export function useAvatar() {
   });
 }
 
-export function useCreateAvatar() {
+export function useCreateAvatar(): UseMutationResult<
+  Avatar,
+  Error,
+  BodyPhotos
+> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (photos: BodyPhotos) => createAvatar.execute(photos),
@@ -47,7 +57,7 @@ export function useCreateAvatar() {
   });
 }
 
-export function useDeleteAvatar() {
+export function useDeleteAvatar(): UseMutationResult<void, Error, void> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => repository.remove(),
@@ -59,7 +69,7 @@ export function useDeleteAvatar() {
 }
 
 /** Local file of the avatar's 3D model. One download per generated model, kept across signed-URL changes. */
-export function useAvatarModel(avatar: Avatar) {
+export function useAvatarModel(avatar: Avatar): UseQueryResult<string> {
   return useQuery({
     queryKey: [...avatarKey, 'model', avatar.id, String(avatar.processedAt)],
     queryFn: () => getAvatarModel.execute(avatar),

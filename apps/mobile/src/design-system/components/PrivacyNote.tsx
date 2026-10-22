@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Lock from 'lucide-react-native/icons/lock';
 import { colours } from '../tokens/colours';
@@ -14,7 +15,7 @@ const ICON_SIZE = 20;
 const ICON_STROKE = 1.5;
 
 /** A lock and one line on a muted panel: the "why we ask / how it's used" note (DESIGN_SYSTEM.md §5.1). */
-export function PrivacyNote({ children }: PrivacyNoteProps) {
+export function PrivacyNote({ children }: PrivacyNoteProps): ReactElement {
   return (
     <View
       testID="privacy-note"

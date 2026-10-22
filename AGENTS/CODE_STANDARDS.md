@@ -615,7 +615,7 @@ Standards that are only written down drift. These are enforced; the rest rely on
 |---|---|
 | No `any`, no non-null `!` (mobile, tests included) | ESLint errors in `apps/mobile/eslint.config.js` |
 | No colour literals in `apps/mobile/src/features` and `src/core` | ESLint `no-restricted-syntax` error |
-| Explicit return types on public functions (mobile) | ESLint `explicit-module-boundary-types` as a **warning with a ratchet**: `pnpm lint` runs with `--max-warnings=N` in `apps/mobile/package.json`, so the count can only go down. When you fix some, lower `N` in the same PR |
+| Explicit return types on public functions (mobile) | ESLint `explicit-module-boundary-types` error |
 | PR ≤ 2000 changed lines | `.github/workflows/pr-size.yml` (label `large-pr-approved` for a justified exception) |
 | App bundles for iOS and Android with no known startup crash | `pnpm --filter @serendeva/mobile bundle:check`, a CI step. Add a `{ text, why }` entry to `scripts/check-bundle.mjs` whenever a startup crash is traced to a library |
 | Lint, typecheck, build, tests, contract schema, Docker images | `.github/workflows/ci.yml` |

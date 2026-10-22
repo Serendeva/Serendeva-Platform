@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import type { TextInput } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { isApiError } from '../../../core/api/errors';
@@ -23,7 +23,7 @@ const EMPTY: RegisterValues = {
   confirmPassword: '',
 };
 
-export function RegisterScreen({ navigation }: Props) {
+export function RegisterScreen({ navigation }: Props): ReactElement {
   const [values, setValues] = useState<RegisterValues>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors<RegisterValues>>({});
   const lastNameRef = useRef<TextInput>(null);

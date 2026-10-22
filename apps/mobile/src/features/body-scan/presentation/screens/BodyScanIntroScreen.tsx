@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
@@ -21,7 +22,7 @@ const TIPS = [
   'Use a plain background and good light.',
 ];
 
-export function BodyScanIntroScreen({ navigation }: Props) {
+export function BodyScanIntroScreen({ navigation }: Props): ReactElement {
   const consent = useBodyDataConsent();
 
   // The one gate in front of the camera. Anything but a known "allowed" (not allowed, not

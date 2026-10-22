@@ -27,12 +27,10 @@ module.exports = defineConfig([
     },
   },
   {
-    // AGENTS/AGENT_GUIDELINES.md §2.2: explicit return types on public functions. Older code has
-    // gaps, so this is a ratchet: it warns, and `pnpm lint` fails if the warning count ever rises
-    // above `--max-warnings` in package.json. Lower that number whenever you fix some.
+    // AGENTS/AGENT_GUIDELINES.md §2.2: explicit return types on public functions.
     files: ['src/**/*.{ts,tsx}'],
     rules: {
-      '@typescript-eslint/explicit-module-boundary-types': 'warn',
+      '@typescript-eslint/explicit-module-boundary-types': 'error',
     },
   },
   {

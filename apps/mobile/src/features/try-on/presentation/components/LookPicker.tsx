@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colours, radii, spacing, typography } from '../../../../design-system';
 import { GarmentImage, garmentName, type Garment } from '../../../wardrobe';
@@ -15,7 +16,7 @@ export function LookPicker({
   garments,
   selectedIds,
   onToggle,
-}: LookPickerProps) {
+}: LookPickerProps): ReactElement {
   return (
     <FlatList
       horizontal

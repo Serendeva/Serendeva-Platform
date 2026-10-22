@@ -1,4 +1,11 @@
-import { Suspense, useEffect, useMemo, useRef, type RefObject } from 'react';
+import {
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  type RefObject,
+  type ReactElement,
+} from 'react';
 import { Canvas, useFrame, useLoader } from '@react-three/fiber/native';
 import { Box3, type Group } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -62,7 +69,7 @@ function AvatarModel({ modelUri, rotation, onReady }: AvatarSceneProps) {
  * The WebGL part of the avatar viewer: camera, lights and the model. Kept apart from the rest
  * of the viewer because it needs a GPU (expo-gl); everything around it is plain React Native.
  */
-export function AvatarScene(props: AvatarSceneProps) {
+export function AvatarScene(props: AvatarSceneProps): ReactElement {
   return (
     <Canvas
       camera={{

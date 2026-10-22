@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { colours } from '../tokens/colours';
@@ -29,7 +30,7 @@ export function Chip({
   selected = false,
   count,
   accessibilityRole = 'button',
-}: ChipProps) {
+}: ChipProps): ReactElement {
   return (
     <Pressable
       onPress={onPress}

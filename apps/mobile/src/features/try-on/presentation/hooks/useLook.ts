@@ -5,7 +5,12 @@ import type { Garment } from '../../../wardrobe';
  * The garments chosen for a look. At most one per category: picking a second top replaces
  * the first. Items without a category yet are kept separately, one each.
  */
-export function useLook() {
+export function useLook(): {
+  readonly look: readonly Garment[];
+  readonly selectedIds: ReadonlySet<string>;
+  readonly toggle: (garment: Garment) => void;
+  readonly clear: () => void;
+} {
   const [look, setLook] = useState<readonly Garment[]>([]);
 
   const toggle = useCallback((garment: Garment) => {
