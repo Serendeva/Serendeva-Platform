@@ -1,5 +1,6 @@
 export { OutfitsScreen } from './presentation/screens/OutfitsScreen';
 export {
+  useOutfit,
   useSaveLook,
   useSavedOutfitCount,
   useTodaysOutfit,

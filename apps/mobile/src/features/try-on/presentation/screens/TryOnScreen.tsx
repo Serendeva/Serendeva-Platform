@@ -3,7 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   useNavigation,
+  useRoute,
   type CompositeNavigationProp,
+  type RouteProp,
 } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import RefreshCw from 'lucide-react-native/icons/refresh-cw';
@@ -29,6 +31,7 @@ import {
 import { useTodaysOutfit } from '../../../outfits';
 import { useGarments } from '../../../wardrobe';
 import { TRY_ON_PLACEHOLDERS } from '../../placeholders';
+import { ChosenOutfit } from '../components/ChosenOutfit';
 import { LookPicker } from '../components/LookPicker';
 import { YourLook } from '../components/YourLook';
 import { TodaysOutfitCard } from '../components/TodaysOutfitCard';
@@ -54,6 +57,8 @@ export function TryOnScreen(): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
   const navigation = useNavigation<TryOnNavigation>();
+  const chosenOutfitId =
+    useRoute<RouteProp<TabParamList, 'TryOn'>>().params?.outfitId;
   const avatar = useAvatar();
   const garments = useGarments();
   const { today, refresh, isRefreshing } = useTodaysOutfit();
@@ -156,6 +161,16 @@ export function TryOnScreen(): ReactElement {
             onPress={() => navigation.navigate('BodyScanResult')}
           />
         </View>
+
+        {chosenOutfitId !== undefined ? (
+          <View style={styles.padded}>
+            <ChosenOutfit
+              key={chosenOutfitId}
+              outfitId={chosenOutfitId}
+              onClose={() => navigation.setParams({ outfitId: undefined })}
+            />
+          </View>
+        ) : null}
 
         <View style={styles.padded}>
           <TodaysOutfitCard

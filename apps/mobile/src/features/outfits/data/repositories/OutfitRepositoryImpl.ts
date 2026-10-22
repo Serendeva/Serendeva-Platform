@@ -51,6 +51,10 @@ export class OutfitRepositoryImpl implements OutfitRepository {
     return toOutfit(await this.remote.save(outfitId));
   }
 
+  async getOutfit(outfitId: string, signal?: AbortSignal): Promise<Outfit> {
+    return toOutfit(await this.remote.get(outfitId, signal));
+  }
+
   async getSavedPage(
     page: number,
     signal?: AbortSignal,

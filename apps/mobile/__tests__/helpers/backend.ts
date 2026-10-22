@@ -505,6 +505,13 @@ export function fakeBackend(
       return respond(201, { success: true, data: created });
     }
     const outfitMatch = /^\/outfits\/([^/]+)$/.exec(path);
+    if (method === 'GET' && outfitMatch) {
+      const id = decodeURIComponent(outfitMatch[1] ?? '');
+      const found = state.suggestions.outfits.find(o => o.id === id);
+      return found
+        ? ok(found)
+        : fail(404, 'OUTFIT_NOT_FOUND', "Outfit doesn't exist or not owned.");
+    }
     if (method === 'DELETE' && outfitMatch) {
       const id = decodeURIComponent(outfitMatch[1] ?? '');
       if (!state.suggestions.outfits.some(o => o.id === id)) {

@@ -1,5 +1,8 @@
 import { useState, type ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
+import type { TabParamList } from '../../../../core/navigation/TabNavigator';
 import {
   Chip,
   makeStyles,
@@ -20,7 +23,12 @@ const SUBTITLES: Readonly<Record<OutfitsMode, string>> = {
 /** The Outfits tab: today's suggestions, and the outfits the person kept. */
 export function OutfitsScreen(): ReactElement {
   const styles = useStyles();
+  const navigation =
+    useNavigation<BottomTabNavigationProp<TabParamList, 'Outfits'>>();
   const [mode, setMode] = useState<OutfitsMode>('suggestions');
+  // The Avatar tab shows the outfit on the avatar and follows the render.
+  const handleTryOn = (outfitId: string) =>
+    navigation.navigate('TryOn', { outfitId });
 
   return (
     <Screen edges={['top']}>
@@ -38,7 +46,11 @@ export function OutfitsScreen(): ReactElement {
         />
       </View>
       <View style={styles.body}>
-        {mode === 'suggestions' ? <SuggestedOutfits /> : <SavedOutfits />}
+        {mode === 'suggestions' ? (
+          <SuggestedOutfits onTryOn={handleTryOn} />
+        ) : (
+          <SavedOutfits onTryOn={handleTryOn} />
+        )}
       </View>
     </Screen>
   );

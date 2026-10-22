@@ -7,6 +7,7 @@ import type {
 export interface OutfitRepository {
   getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions>;
   saveOutfit(outfitId: string): Promise<Outfit>;
+  getOutfit(outfitId: string, signal?: AbortSignal): Promise<Outfit>;
   /** The outfits the person kept, newest first, a page at a time. */
   getSavedPage(page: number, signal?: AbortSignal): Promise<SavedOutfitsPage>;
   /** Keeps a new outfit made of these wardrobe garments; the name is optional. */
