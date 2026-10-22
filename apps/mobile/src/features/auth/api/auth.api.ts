@@ -3,6 +3,9 @@ import type {
   DeleteAccountResponse,
   LoginInput,
   RegisterInput,
+  ResetPasswordInput,
+  ResetPasswordRequestInput,
+  VerifyEmailInput,
 } from '@serendeva/types';
 import { api } from '../../../core/api/client';
 
@@ -27,6 +30,17 @@ export const authApi = {
 
   logout: (refreshToken: string): Promise<void> =>
     api.post<void>('/auth/logout', { refreshToken }, { auth: false }),
+
+  /** Always answers 200, whether or not the email has an account. */
+  forgotPassword: (input: ResetPasswordRequestInput): Promise<void> =>
+    api.post<void>('/auth/forgot-password', input, { auth: false }),
+
+  /** Sets a new password from the emailed link's token; every session is ended. */
+  resetPassword: (input: ResetPasswordInput): Promise<void> =>
+    api.post<void>('/auth/reset-password', input, { auth: false }),
+
+  verifyEmail: (input: VerifyEmailInput): Promise<void> =>
+    api.post<void>('/auth/verify-email', input, { auth: false }),
 
   resendVerification: (): Promise<void> =>
     api.post<void>('/auth/resend-verification'),

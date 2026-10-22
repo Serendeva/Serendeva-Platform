@@ -1,5 +1,8 @@
 import { useEffect, type ReactElement } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  type LinkingOptions,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
@@ -18,6 +21,8 @@ import { BodyScanResultScreen } from '../../features/body-scan/presentation/scre
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
+import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
+import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
@@ -35,9 +40,27 @@ export type RootStackParamList = {
   BodyDataConsent: { resume: ConsentResumeTarget };
   /** Closing the account; the Profile tab's last row. */
   DeleteAccount: undefined;
+  /** Where the emailed reset link lands; its query carries `email` and `token`. */
+  ResetPassword: { email?: string; token?: string } | undefined;
+  /** Where the emailed verification link lands; its query carries `email` and `token`. */
+  VerifyEmail: { email?: string; token?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+/**
+ * The emailed links open the app (`serendeva://reset-password?email=…&token=…`). Those two
+ * screens sit outside the signed-in/signed-out split, so a link works in either state.
+ */
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: ['serendeva://'],
+  config: {
+    screens: {
+      ResetPassword: 'reset-password',
+      VerifyEmail: 'verify-email',
+    },
+  },
+};
 
 export function RootNavigator(): ReactElement {
   const status = useAuthStore(s => s.status);
@@ -52,7 +75,11 @@ export function RootNavigator(): ReactElement {
   if (status === 'bootstrapping') return <BootSplash />;
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navigationTheme}
+      linking={linking}
+    >
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {status === 'authenticated' ? (
           <>
@@ -88,6 +115,8 @@ export function RootNavigator(): ReactElement {
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />
         )}
+        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+        <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
       </Stack.Navigator>
       {status === 'authenticated' ? (
         <>
