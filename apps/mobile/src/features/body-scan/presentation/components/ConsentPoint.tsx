@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { colours, radii, spacing, typography } from '../../../../design-system';
@@ -17,7 +18,7 @@ export function ConsentPoint({
   icon: Icon,
   title,
   description,
-}: ConsentPointProps) {
+}: ConsentPointProps): ReactElement {
   return (
     <View
       accessible

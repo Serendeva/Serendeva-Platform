@@ -1,4 +1,4 @@
-import { useState, type Ref } from 'react';
+import { useState, type Ref, type ReactElement } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -28,7 +28,7 @@ export function Input({
   secureTextEntry,
   ref,
   ...textInputProps
-}: InputProps) {
+}: InputProps): ReactElement {
   // Password fields start hidden and can be revealed, so a typo is fixable without retyping.
   const [revealed, setRevealed] = useState(false);
 

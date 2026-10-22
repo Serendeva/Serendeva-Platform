@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import type { GarmentCategory } from '@serendeva/types';
 import { ScrollView, StyleSheet } from 'react-native';
 import { Chip, compactHitSlop, spacing } from '../../../design-system';
@@ -17,7 +18,7 @@ export function CategoryFilter({
   selected,
   onSelect,
   stats,
-}: CategoryFilterProps) {
+}: CategoryFilterProps): ReactElement {
   return (
     <ScrollView
       horizontal

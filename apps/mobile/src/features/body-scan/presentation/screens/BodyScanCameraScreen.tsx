@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   Image,
   Linking,
@@ -49,7 +49,7 @@ const SLOTS: readonly {
   },
 ];
 
-export function BodyScanCameraScreen({ navigation }: Props) {
+export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
   const [photos, setPhotos] = useState<Partial<Record<Slot, PreparedPhoto>>>(
     {},
   );

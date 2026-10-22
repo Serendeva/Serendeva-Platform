@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ReactNode, type ReactElement } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -64,7 +64,10 @@ const LARGE_TEXT_SCALE = 1.5;
  * Asks for consent to use body data (DESIGN_SYSTEM.md §7.3). "Allow and continue" records it
  * and carries on to where the person was headed; "Not now" just goes back, sending nothing.
  */
-export function BodyDataConsentScreen({ navigation, route }: Props) {
+export function BodyDataConsentScreen({
+  navigation,
+  route,
+}: Props): ReactElement {
   const { resume } = route.params;
   const grant = useGrantBodyDataConsent();
   const { fontScale } = useWindowDimensions();

@@ -1,5 +1,12 @@
 import { queryKeys } from '@serendeva/api-client';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseMutationResult,
+  type UseQueryResult,
+} from '@tanstack/react-query';
+import type { BodyDataConsentResponse } from '@serendeva/types';
 import { ConsentRepositoryImpl } from '../../data/repositories/ConsentRepositoryImpl';
 import {
   hasBodyDataConsent,
@@ -17,7 +24,7 @@ const withdrawConsent = new WithdrawBodyDataConsentUseCase(repository);
 const accountKey = queryKeys.auth.me();
 
 /** Whether body data is allowed: true/false once known, undefined while loading or if the check failed. */
-export function useBodyDataConsent() {
+export function useBodyDataConsent(): UseQueryResult<boolean> {
   return useQuery({
     queryKey: accountKey,
     queryFn: ({ signal }) => repository.getAccount(signal),
@@ -39,7 +46,11 @@ function useRememberConsent(): (granted: boolean) => void {
   };
 }
 
-export function useGrantBodyDataConsent() {
+export function useGrantBodyDataConsent(): UseMutationResult<
+  BodyDataConsentResponse,
+  Error,
+  void
+> {
   const remember = useRememberConsent();
   return useMutation({
     mutationFn: () => grantConsent.execute(),
@@ -47,7 +58,11 @@ export function useGrantBodyDataConsent() {
   });
 }
 
-export function useWithdrawBodyDataConsent() {
+export function useWithdrawBodyDataConsent(): UseMutationResult<
+  BodyDataConsentResponse,
+  Error,
+  void
+> {
   const remember = useRememberConsent();
   return useMutation({
     mutationFn: () => withdrawConsent.execute(),

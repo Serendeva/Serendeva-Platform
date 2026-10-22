@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import { colours } from '../tokens/colours';
@@ -28,7 +28,7 @@ export function ScreenHeader({
   subtitle,
   action,
   onBack,
-}: ScreenHeaderProps) {
+}: ScreenHeaderProps): ReactElement {
   return (
     <View>
       {onBack ? (

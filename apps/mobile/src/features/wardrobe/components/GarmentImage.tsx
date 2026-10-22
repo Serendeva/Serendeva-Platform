@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, View } from 'react-native';
 import { colours, radii, typography } from '../../../design-system';
 import type { Garment } from '../types';
@@ -23,7 +24,7 @@ export function GarmentImage({
   size = 'thumbnail',
   shape = 'square',
   showStatusText = true,
-}: GarmentImageProps) {
+}: GarmentImageProps): ReactElement {
   const portrait = shape === 'portrait';
   const frame = [styles.frame, portrait && styles.portrait];
   const imageUrl =
