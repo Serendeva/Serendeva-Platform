@@ -6,7 +6,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { OutfitRemoteDataSource } from '../../data/datasources/OutfitRemoteDataSource';
 import { OutfitRepositoryImpl } from '../../data/repositories/OutfitRepositoryImpl';
@@ -77,6 +77,39 @@ export function useSaveOutfit(): UseMutationResult<Outfit, Error, string> {
       );
     },
   });
+}
+
+/**
+ * Marks an outfit as worn today. The API does not say which outfits were worn today, so the ones
+ * marked in this visit are remembered here; marking one again is safe (one wear per outfit per day).
+ * The garments' wear counts change, so the wardrobe is read again.
+ */
+export function useWearOutfit(): {
+  readonly wear: (outfitId: string) => void;
+  readonly wornIds: ReadonlySet<string>;
+  /** The outfit being marked right now, if any. */
+  readonly pendingId: string | null;
+  readonly error: Error | null;
+} {
+  const queryClient = useQueryClient();
+  const [wornIds, setWornIds] = useState<ReadonlySet<string>>(new Set());
+  const mutation = useMutation({
+    mutationFn: (outfitId: string) => repository.markWorn(outfitId),
+    onSuccess: (_result, outfitId) => {
+      setWornIds(current => new Set(current).add(outfitId));
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+  });
+  return {
+    wear: outfitId => {
+      if (!mutation.isPending) mutation.mutate(outfitId);
+    },
+    wornIds,
+    pendingId: mutation.isPending ? mutation.variables : null,
+    error: mutation.error,
+  };
 }
 
 /** What another screen needs to know about the best of today's suggestions. */
