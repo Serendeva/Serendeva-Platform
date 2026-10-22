@@ -2,7 +2,9 @@ export { LoginScreen } from './screens/LoginScreen';
 export { RegisterScreen } from './screens/RegisterScreen';
 export {
   describeAuthError,
+  useAccountDeletionNotice,
   useAuth,
+  useDeleteAccount,
   useLogin,
   useLogout,
   useRegister,

@@ -2,6 +2,7 @@ import { ApiClientError } from '@serendeva/api-client';
 import {
   publicUserSchema,
   type AuthResponse,
+  type DeleteAccountResponse,
   type PublicUser,
 } from '@serendeva/types';
 import { create } from 'zustand';
@@ -26,18 +27,25 @@ interface AuthState {
    * stored session is trusted but not yet renewed, and the API client renews it on first use.
    */
   readonly accessToken: string | null;
+  /**
+   * Set when the person has just closed their account: signing in again before `purgeAt`
+   * (an ISO time) cancels it. The sign-in screen says so; any sign-in clears it.
+   */
+  readonly deletion: { readonly purgeAt: string } | null;
 }
 
 const SIGNED_OUT: AuthState = {
   status: 'unauthenticated',
   user: null,
   accessToken: null,
+  deletion: null,
 };
 
 export const useAuthStore = create<AuthState>(() => ({
   status: 'bootstrapping',
   user: null,
   accessToken: null,
+  deletion: null,
 }));
 
 async function readStoredUser(): Promise<PublicUser | null> {
@@ -71,6 +79,7 @@ export async function establishSession(auth: AuthResponse): Promise<void> {
     status: 'authenticated',
     user: auth.user,
     accessToken: auth.accessToken,
+    deletion: null,
   });
 }
 
@@ -156,6 +165,17 @@ export async function endSession(): Promise<void> {
   await clearSession();
 }
 
+/**
+ * The account has been closed: the server already ended every session, so only the local
+ * one is left to clear. The sign-in screen then tells the person how to undo it.
+ */
+export async function completeAccountDeletion(
+  response: DeleteAccountResponse,
+): Promise<void> {
+  await clearSession();
+  useAuthStore.setState({ deletion: { purgeAt: response.purgeAt } });
+}
+
 /** Test seam: forget the in-flight/launch state so each test starts from a cold app. */
 export function resetAuthForTests(): void {
   refreshInFlight = null;
@@ -164,6 +184,7 @@ export function resetAuthForTests(): void {
     status: 'bootstrapping',
     user: null,
     accessToken: null,
+    deletion: null,
   });
 }
 
