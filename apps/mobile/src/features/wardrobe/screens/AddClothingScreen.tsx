@@ -29,12 +29,13 @@ import {
   Card,
   Chip,
   Input,
+  makeStyles,
+  radii,
   Screen,
   ScreenHeader,
-  colours,
-  radii,
   spacing,
   typography,
+  useTheme,
 } from '../../../design-system';
 import { AddingNow } from '../components/AddingNow';
 import { useAddGarment } from '../hooks/useWardrobe';
@@ -54,6 +55,8 @@ const CAMERA_ICON_STROKE = 1.5;
 const ICON_DISC = 56;
 
 export function AddClothingScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
   const [photoProblem, setPhotoProblem] = useState<unknown>(null);
   const [isPreparing, setIsPreparing] = useState(false);
@@ -290,74 +293,76 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    padding: spacing.lg,
-    paddingTop: spacing.sm,
-    gap: spacing.lg,
-  },
-  capture: {
-    alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.lg,
-    borderStyle: 'dashed',
-    borderColor: colours.borderStrong,
-  },
-  captureError: {
-    borderColor: colours.error,
-  },
-  iconDisc: {
-    width: ICON_DISC,
-    height: ICON_DISC,
-    borderRadius: radii.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colours.surfaceMuted,
-  },
-  captureHeading: {
-    ...typography.heading,
-    color: colours.text,
-    textAlign: 'center',
-  },
-  captureTip: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-    textAlign: 'center',
-  },
-  preview: {
-    width: '100%',
-    aspectRatio: 4 / 5,
-    borderRadius: radii.lg,
-    backgroundColor: colours.surfaceMuted,
-  },
-  stack: {
-    gap: spacing.sm,
-  },
-  photoActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  photoMessage: {
-    gap: spacing.sm,
-    marginTop: -spacing.sm,
-  },
-  group: {
-    gap: spacing.sm,
-  },
-  groupLabel: {
-    ...typography.caption,
-    color: colours.textSecondary,
-  },
-  choices: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    content: {
+      padding: spacing.lg,
+      paddingTop: spacing.sm,
+      gap: spacing.lg,
+    },
+    capture: {
+      alignItems: 'center',
+      gap: spacing.sm,
+      padding: spacing.lg,
+      borderStyle: 'dashed',
+      borderColor: colours.borderStrong,
+    },
+    captureError: {
+      borderColor: colours.error,
+    },
+    iconDisc: {
+      width: ICON_DISC,
+      height: ICON_DISC,
+      borderRadius: radii.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colours.surfaceMuted,
+    },
+    captureHeading: {
+      ...typography.heading,
+      color: colours.text,
+      textAlign: 'center',
+    },
+    captureTip: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+      textAlign: 'center',
+    },
+    preview: {
+      width: '100%',
+      aspectRatio: 4 / 5,
+      borderRadius: radii.lg,
+      backgroundColor: colours.surfaceMuted,
+    },
+    stack: {
+      gap: spacing.sm,
+    },
+    photoActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    photoMessage: {
+      gap: spacing.sm,
+      marginTop: -spacing.sm,
+    },
+    group: {
+      gap: spacing.sm,
+    },
+    groupLabel: {
+      ...typography.caption,
+      color: colours.textSecondary,
+    },
+    choices: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

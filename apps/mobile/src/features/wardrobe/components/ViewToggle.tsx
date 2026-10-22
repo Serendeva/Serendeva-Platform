@@ -2,9 +2,9 @@ import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import {
   COMPACT_CONTROL_HEIGHT,
-  colours,
   compactHitSlop,
   fonts,
+  makeStyles,
   radii,
   spacing,
 } from '../../../design-system';
@@ -25,6 +25,7 @@ const OPTIONS: readonly {
 
 /** Two-way switch between the grid of tiles and the one-per-row list. */
 export function ViewToggle({ value, onChange }: ViewToggleProps): ReactElement {
+  const styles = useStyles();
   return (
     <View style={styles.track}>
       {OPTIONS.map(({ layout, label }) => {
@@ -49,32 +50,34 @@ export function ViewToggle({ value, onChange }: ViewToggleProps): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  track: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    // Room for the options' extra touch area, which a parent would otherwise cut off.
-    paddingVertical: compactHitSlop.top,
-  },
-  option: {
-    minHeight: COMPACT_CONTROL_HEIGHT,
-    paddingHorizontal: spacing.md,
-    justifyContent: 'center',
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  selected: {
-    backgroundColor: colours.primary,
-    borderColor: colours.primary,
-  },
-  label: {
-    color: colours.textSecondary,
-    fontSize: 14,
-    fontFamily: fonts.semiBold,
-  },
-  selectedLabel: {
-    color: colours.onPrimary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    track: {
+      flexDirection: 'row',
+      gap: spacing.xs,
+      // Room for the options' extra touch area, which a parent would otherwise cut off.
+      paddingVertical: compactHitSlop.top,
+    },
+    option: {
+      minHeight: COMPACT_CONTROL_HEIGHT,
+      paddingHorizontal: spacing.md,
+      justifyContent: 'center',
+      borderRadius: radii.full,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    selected: {
+      backgroundColor: colours.primary,
+      borderColor: colours.primary,
+    },
+    label: {
+      color: colours.textSecondary,
+      fontSize: 14,
+      fontFamily: fonts.semiBold,
+    },
+    selectedLabel: {
+      color: colours.onPrimary,
+    },
+  }),
+);
