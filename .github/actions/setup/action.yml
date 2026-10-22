@@ -1,5 +1,5 @@
 name: Set up the workspace
-description: Checkout, pnpm, Node and the frozen install, then generate the Prisma client. Shared by every CI job.
+description: pnpm, Node and the frozen install, then generate the Prisma client. Shared by every CI job.
 
 runs:
   using: composite
@@ -17,7 +17,6 @@ runs:
           echo 'INTERNAL_SERVICE_SECRET=ci-test-internal-secret'
         } >> "$GITHUB_ENV"
       shell: bash
-    - uses: actions/checkout@v5
     - uses: pnpm/action-setup@v5
     - uses: actions/setup-node@v5
       with:

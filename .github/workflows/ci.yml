@@ -15,6 +15,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # A local action can only be found after the checkout.
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
@@ -46,6 +48,8 @@ jobs:
           --health-cmd "redis-cli ping"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
+      # A local action can only be found after the checkout.
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
       - run: pnpm exec turbo run test --filter=@serendeva/api
@@ -54,6 +58,8 @@ jobs:
   test-others:
     runs-on: ubuntu-latest
     steps:
+      # A local action can only be found after the checkout.
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
 
@@ -62,6 +68,8 @@ jobs:
   mobile-bundle-check:
     runs-on: ubuntu-latest
     steps:
+      # A local action can only be found after the checkout.
+      - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/mobile bundle:check
 
