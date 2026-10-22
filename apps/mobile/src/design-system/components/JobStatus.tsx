@@ -11,12 +11,13 @@ import Animated, {
 } from 'react-native-reanimated';
 import CircleAlert from 'lucide-react-native/icons/circle-alert';
 import CircleCheck from 'lucide-react-native/icons/circle-check';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { fonts, typography } from '../tokens/typography';
 import { Button } from './Button';
 import { Card } from './Card';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 export type JobState = 'queued' | 'processing' | 'completed' | 'failed';
 
@@ -51,6 +52,8 @@ export function JobStatus({
   thumbnail,
   action,
 }: JobStatusProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const working = state === 'queued' || state === 'processing';
 
   return (
@@ -101,6 +104,7 @@ export function JobStatus({
 
 /** A 2 px track with a segment sweeping across it; the segment stands still under reduced motion. */
 function IndeterminateBar() {
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const [trackWidth, setTrackWidth] = useState(0);
 
@@ -122,6 +126,7 @@ function IndeterminateBar() {
 }
 
 function MovingSegment({ trackWidth }: { readonly trackWidth: number }) {
+  const styles = useStyles();
   const sweep = useSharedValue(0);
 
   useEffect(() => {
@@ -151,61 +156,63 @@ function MovingSegment({ trackWidth }: { readonly trackWidth: number }) {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    gap: spacing.sm,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  info: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  thumbnail: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.sm,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  text: {
-    flex: 1,
-    gap: spacing.xs / 2,
-  },
-  title: {
-    ...typography.bodySmall,
-    fontFamily: fonts.semiBold,
-    color: colours.text,
-  },
-  messageRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  message: {
-    ...typography.bodySmall,
-    color: colours.textSecondary,
-    flexShrink: 1,
-  },
-  track: {
-    height: BAR_HEIGHT,
-    overflow: 'hidden',
-    backgroundColor: colours.surfaceMuted,
-  },
-  segment: {
-    width: `${BAR_SEGMENT * 100}%`,
-    height: BAR_HEIGHT,
-    backgroundColor: colours.text,
-  },
-  stillSegment: {
-    width: `${BAR_SEGMENT * 100}%`,
-    height: BAR_HEIGHT,
-    marginLeft: `${((1 - BAR_SEGMENT) / 2) * 100}%`,
-    backgroundColor: colours.text,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    card: {
+      gap: spacing.sm,
+    },
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    info: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    thumbnail: {
+      width: 48,
+      height: 48,
+      borderRadius: radii.sm,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    text: {
+      flex: 1,
+      gap: spacing.xs / 2,
+    },
+    title: {
+      ...typography.bodySmall,
+      fontFamily: fonts.semiBold,
+      color: colours.text,
+    },
+    messageRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    message: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
+      flexShrink: 1,
+    },
+    track: {
+      height: BAR_HEIGHT,
+      overflow: 'hidden',
+      backgroundColor: colours.surfaceMuted,
+    },
+    segment: {
+      width: `${BAR_SEGMENT * 100}%`,
+      height: BAR_HEIGHT,
+      backgroundColor: colours.text,
+    },
+    stillSegment: {
+      width: `${BAR_SEGMENT * 100}%`,
+      height: BAR_HEIGHT,
+      marginLeft: `${((1 - BAR_SEGMENT) / 2) * 100}%`,
+      backgroundColor: colours.text,
+    },
+  }),
+);

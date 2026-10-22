@@ -1,4 +1,16 @@
-export { colours } from './tokens/colours';
+export {
+  colours,
+  darkColours,
+  lightColours,
+  type Colours,
+} from './tokens/colours';
+export {
+  ThemeProvider,
+  useTheme,
+  type AppearancePreference,
+  type Theme,
+} from './theme/ThemeProvider';
+export { makeStyles } from './theme/makeStyles';
 export { typography, fonts } from './tokens/typography';
 export { spacing } from './tokens/spacing';
 export { radii } from './tokens/radii';

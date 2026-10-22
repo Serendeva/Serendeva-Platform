@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
-import { Wordmark, colours, spacing } from '../../design-system';
+import { makeStyles, spacing, useTheme, Wordmark } from '../../design-system';
 
 /**
  * The launch loading screen (DESIGN_SYSTEM.md §13.2): the wordmark centred on `bg`, with a quiet
@@ -8,6 +8,8 @@ import { Wordmark, colours, spacing } from '../../design-system';
  * navigator mounts; it holds no data, so it can be left the instant the app is ready.
  */
 export function BootSplash(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <View style={styles.container} accessibilityLabel="Séréndeva">
       <Wordmark />
@@ -20,14 +22,16 @@ export function BootSplash(): ReactElement {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colours.background,
-  },
-  indicator: {
-    marginTop: spacing.lg,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: colours.background,
+    },
+    indicator: {
+      marginTop: spacing.lg,
+    },
+  }),
+);

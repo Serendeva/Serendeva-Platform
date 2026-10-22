@@ -7,7 +7,24 @@ import { StyleSheet } from 'react-native';
 import { queryClient } from './core/infrastructure/cache/queryClient';
 import { BootSplash } from './core/navigation/BootSplash';
 import { RootNavigator } from './core/navigation/RootNavigator';
-import { useAppFonts } from './design-system';
+import {
+  ThemeProvider,
+  useAppFonts,
+  useTheme,
+  type AppearancePreference,
+} from './design-system';
+
+/**
+ * How the app looks. Still light everywhere: screens move to the theme in steps, and one that has
+ * not would stay light on a dark background. The last step changes this to `system`.
+ */
+const APPEARANCE: AppearancePreference = 'light';
+
+/** Status-bar text must contrast with the page: dark text on light, light text on dark. */
+function ThemedStatusBar(): ReactElement {
+  const { isDark } = useTheme();
+  return <StatusBar style={isDark ? 'light' : 'dark'} />;
+}
 
 /** App root: global providers around the navigation tree. */
 export default function App(): ReactElement {
@@ -18,9 +35,10 @@ export default function App(): ReactElement {
     <GestureHandlerRootView style={styles.root}>
       <QueryClientProvider client={queryClient}>
         <SafeAreaProvider>
-          {/* The app is dark throughout; the default dark status-bar text would vanish on it. */}
-          <StatusBar style="dark" />
-          {fontsReady ? <RootNavigator /> : <BootSplash />}
+          <ThemeProvider preference={APPEARANCE}>
+            <ThemedStatusBar />
+            {fontsReady ? <RootNavigator /> : <BootSplash />}
+          </ThemeProvider>
         </SafeAreaProvider>
       </QueryClientProvider>
     </GestureHandlerRootView>

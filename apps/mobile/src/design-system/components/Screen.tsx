@@ -1,7 +1,7 @@
 import { type ReactNode, type ReactElement } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
-import { colours } from '../tokens/colours';
+import { makeStyles } from '../theme/makeStyles';
 
 interface ScreenProps {
   readonly children: ReactNode;
@@ -14,6 +14,7 @@ export function Screen({
   children,
   edges = ['top', 'bottom'],
 }: ScreenProps): ReactElement {
+  const styles = useStyles();
   return (
     <SafeAreaView style={styles.screen} edges={edges}>
       {children}
@@ -21,9 +22,11 @@ export function Screen({
   );
 }
 
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: colours.background,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      backgroundColor: colours.background,
+    },
+  }),
+);

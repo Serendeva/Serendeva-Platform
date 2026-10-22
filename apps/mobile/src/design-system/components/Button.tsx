@@ -5,11 +5,12 @@ import {
   Text,
   StyleSheet,
 } from 'react-native';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { typography } from '../tokens/typography';
 import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 interface ButtonProps {
   readonly title: string;
@@ -39,6 +40,8 @@ export function Button({
   size = 'md',
   accessibilityLabel,
 }: ButtonProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const isSecondary = variant === 'secondary';
   const isGhost = variant === 'ghost' || variant === 'danger';
   const isAccent = variant === 'accent';
@@ -90,46 +93,48 @@ export function Button({
   );
 }
 
-const styles = StyleSheet.create({
-  base: {
-    backgroundColor: colours.primary,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  small: {
-    minHeight: COMPACT_CONTROL_HEIGHT,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: spacing.md,
-  },
-  smallText: {
-    fontSize: 12,
-  },
-  secondary: {
-    backgroundColor: 'transparent',
-    borderWidth: 1,
-    borderColor: colours.text,
-  },
-  ghost: {
-    backgroundColor: 'transparent',
-  },
-  accent: {
-    backgroundColor: colours.accent,
-  },
-  inactive: {
-    opacity: 0.5,
-  },
-  text: {
-    ...typography.label,
-    color: colours.onPrimary,
-  },
-  secondaryText: {
-    color: colours.text,
-  },
-  dangerText: {
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    base: {
+      backgroundColor: colours.primary,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.lg,
+      alignItems: 'center',
+      justifyContent: 'center',
+      minHeight: 44,
+    },
+    small: {
+      minHeight: COMPACT_CONTROL_HEIGHT,
+      paddingVertical: spacing.xs,
+      paddingHorizontal: spacing.md,
+    },
+    smallText: {
+      fontSize: 12,
+    },
+    secondary: {
+      backgroundColor: 'transparent',
+      borderWidth: 1,
+      borderColor: colours.text,
+    },
+    ghost: {
+      backgroundColor: 'transparent',
+    },
+    accent: {
+      backgroundColor: colours.accent,
+    },
+    inactive: {
+      opacity: 0.5,
+    },
+    text: {
+      ...typography.label,
+      color: colours.onPrimary,
+    },
+    secondaryText: {
+      color: colours.text,
+    },
+    dangerText: {
+      color: colours.error,
+    },
+  }),
+);
