@@ -79,9 +79,15 @@ export function useAddGarment() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: NewGarment) => wardrobeApi.create(input),
-    // Every list and the tab counts can now be out of date.
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.wardrobe.all() }),
+    onSuccess: garment => {
+      // The upload's own response is the garment's first state, so whatever shows it (the
+      // "Adding now" row) has something to draw before its first read.
+      queryClient.setQueryData(queryKeys.wardrobe.detail(garment.id), garment);
+      // Every list and the tab counts can now be out of date.
+      return queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
   });
 }
 
