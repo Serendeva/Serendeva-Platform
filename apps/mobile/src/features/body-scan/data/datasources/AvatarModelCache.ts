@@ -10,13 +10,7 @@ const FOLDER = 'avatar-models';
  * deleted when a new one is stored — there is only ever one avatar per user.
  */
 export class AvatarModelCache {
-  private cachedFolder: Directory | null = null;
-
-  /** Created on first use, not at import: the file system is not available in the browser preview. */
-  private get folder(): Directory {
-    this.cachedFolder ??= new Directory(Paths.cache, FOLDER);
-    return this.cachedFolder;
-  }
+  private readonly folder = new Directory(Paths.cache, FOLDER);
 
   async fileFor(avatar: Avatar): Promise<string> {
     if (!avatar.meshUrl)
