@@ -58,3 +58,94 @@ jobs:
           pnpm --filter @serendeva/types generate:contract-schema
           git diff --exit-code packages/types/schema/contracts.schema.json
       - run: pnpm test
+
+  # Builds the production images and proves the API image actually starts: the migrator applies every
+  # migration to an empty database, then the API container must report healthy and ready.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build API runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          target: runtime
+          load: true
+          tags: serendeva/api:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Build migrator image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          target: migrate
+          load: true
+          tags: serendeva/migrate:ci
+          cache-from: type=gha,scope=api
+      - name: Build web image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/web.Dockerfile
+          load: true
+          tags: serendeva/web:ci
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
+      - name: Images run as a non-root user
+        run: |
+          for image in api migrate web; do
+            user=$(docker run --rm --entrypoint id "serendeva/$image:ci" -u)
+            echo "$image runs as uid $user"
+            test "$user" != "0"
+          done
+      - name: Migrate an empty database, then start the API
+        run: |
+          docker network create ci
+          docker run -d --name db --network ci -e POSTGRES_USER=serendeva -e POSTGRES_PASSWORD=serendeva \
+            -e POSTGRES_DB=serendeva postgres:17-alpine
+          docker run -d --name redis --network ci redis:7-alpine
+          # -h 127.0.0.1: the image's init server listens on the unix socket only, a bare pg_isready passes too early
+          timeout 90 bash -c 'until docker exec db pg_isready -h 127.0.0.1 -U serendeva; do sleep 1; done'
+          DB_URL='postgresql://serendeva:serendeva@db:5432/serendeva?schema=public'
+          docker run --rm --network ci -e DATABASE_URL="$DB_URL" serendeva/migrate:ci
+          docker run -d --name api --network ci -p 3001:3001 \
+            -e DATABASE_URL="$DB_URL" -e REDIS_URL=redis://redis:6379 \
+            -e JWT_ACCESS_SECRET=ci-access-secret-ci-access-secret-0000 \
+            -e JWT_REFRESH_SECRET=ci-refresh-secret-ci-refresh-secret-000 \
+            -e TOMBSTONE_HMAC_SECRET=ci-tombstone-secret-ci-tombstone-000 \
+            -e WEB_ORIGIN=http://localhost:3000 -e MOBILE_ORIGIN=http://localhost:8081 \
+            -e R2_ENDPOINT=http://localhost:9000 -e R2_ACCESS_KEY_ID=test -e R2_SECRET_ACCESS_KEY=test \
+            -e R2_BUCKET_NAME=test-bucket -e INTERNAL_SERVICE_SECRET=ci-internal-secret-ci-internal-00 \
+            serendeva/api:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' api)
+            echo "api health: $status"
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://localhost:3001/health/ready
+          test "$status" = healthy
+      - name: Start the web image and fetch a page and one of its static assets
+        run: |
+          docker run -d --name web --network ci -p 3000:3000 serendeva/web:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' web)
+            echo "web health: $status"
+            if [ "$status" = healthy ]; then break; fi
+            sleep 2
+          done
+          test "$status" = healthy
+          curl --fail --silent http://localhost:3000/login -o login.html
+          asset=$(grep -o '/_next/static/[^"]*\.js' login.html | head -1)
+          echo "static asset: $asset"
+          test -n "$asset"
+          curl --fail --silent --output /dev/null "http://localhost:3000$asset"
+      - name: Container logs
+        if: failure()
+        run: |
+          docker logs api 2>&1 | tail -50
+          docker logs web 2>&1 | tail -50
