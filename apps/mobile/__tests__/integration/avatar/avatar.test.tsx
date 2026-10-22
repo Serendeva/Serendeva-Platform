@@ -18,7 +18,7 @@ async function press(name: string): Promise<void> {
 }
 
 async function openTryOn(): Promise<void> {
-  await fireEvent.press(screen.getByText('Try On'));
+  await fireEvent.press(screen.getByRole('tab', { name: 'Avatar' }));
   await screen.findByRole('header', { name: 'Try on' });
 }
 
@@ -38,7 +38,7 @@ async function confirmAlert(alert: jest.SpyInstance): Promise<void> {
   );
 }
 
-// Avatar creation and the Try On tab in the real App, over HTTP to a fake backend.
+// Avatar creation and the Avatar tab in the real App, over HTTP to a fake backend.
 // Only the GPU scene is replaced (see jest.setup.ts).
 describe('avatar and try-on', () => {
   afterEach(() => {
@@ -46,7 +46,7 @@ describe('avatar and try-on', () => {
   });
 
   describe('creating an avatar', () => {
-    it('goes from the Try On tab through photos to a generated 3D avatar', async () => {
+    it('goes from the Avatar tab through photos to a generated 3D avatar', async () => {
       pickerReturns(3024, 4032);
       fakeManipulator(3024, 4032);
       const backend = await renderSignedInApp();
@@ -160,7 +160,7 @@ describe('avatar and try-on', () => {
     });
   });
 
-  describe('Try On tab', () => {
+  describe('Avatar tab', () => {
     it('shows progress while the avatar is being made', async () => {
       await renderSignedInApp({
         avatar: { ...READY_AVATAR, status: 'GENERATING', meshUrl: null },

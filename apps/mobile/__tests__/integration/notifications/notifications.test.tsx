@@ -54,7 +54,7 @@ describe('live updates and notifications', () => {
         buttons.find(b => b.style === 'destructive')?.onPress?.(),
       );
 
-      await screen.findByText('Welcome back');
+      await screen.findByText('Welcome back.');
       expect(socket.connected).toBe(false);
       expect(socket.active).toBe(false);
     });

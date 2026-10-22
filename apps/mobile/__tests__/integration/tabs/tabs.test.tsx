@@ -9,7 +9,7 @@ jest.mock('expo-constants', () => ({
 }));
 
 async function openTab(label: string): Promise<void> {
-  await fireEvent.press(screen.getByText(label));
+  await fireEvent.press(screen.getByRole('tab', { name: label }));
 }
 
 // The tabs that are not features of their own yet, and Profile, in the real App.
@@ -19,7 +19,7 @@ describe('tabs', () => {
 
     for (const [tab, title] of [
       ['Outfits', 'Outfits'],
-      ['Try On', 'Try on'],
+      ['Avatar', 'Try on'],
       ['Calendar', 'Calendar'],
       ['Profile', 'Profile'],
       ['Wardrobe', 'Wardrobe'],

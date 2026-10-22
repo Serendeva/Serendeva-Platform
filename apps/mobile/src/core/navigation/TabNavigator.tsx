@@ -1,7 +1,14 @@
-import type { ComponentProps } from 'react';
-// Per-family import: the package root would bundle every icon font, not just this one.
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarProps,
+} from '@react-navigation/bottom-tabs';
+// Per-icon imports: the package root would bundle every icon, not just these.
+import Calendar from 'lucide-react-native/icons/calendar';
+import PersonStanding from 'lucide-react-native/icons/person-standing';
+import Shirt from 'lucide-react-native/icons/shirt';
+import Sparkles from 'lucide-react-native/icons/sparkles';
+import User from 'lucide-react-native/icons/user';
+import { TabBar, type TabBarItem } from '../../design-system';
 import { WardrobeScreen } from '../../features/wardrobe/screens/WardrobeScreen';
 import { OutfitsScreen } from '../../features/outfits/presentation/screens/OutfitsScreen';
 import { TryOnScreen } from '../../features/try-on/presentation/screens/TryOnScreen';
@@ -16,71 +23,55 @@ export type TabParamList = {
   Profile: undefined;
 };
 
-type IconName = ComponentProps<typeof Ionicons>['name'];
-
-/** Filled icon for the open tab, outline for the rest. */
-function tabIcon(filled: IconName, outline: IconName) {
-  function TabIcon({
-    focused,
-    color,
-    size,
-  }: {
-    focused: boolean;
-    color: string;
-    size: number;
-  }) {
-    return (
-      <Ionicons name={focused ? filled : outline} color={color} size={size} />
-    );
-  }
-  return TabIcon;
-}
-
 const Tab = createBottomTabNavigator<TabParamList>();
+
+/** What each tab shows. The route stays `TryOn` (deep links); only its label is "Avatar". */
+const TAB_ITEMS: Record<keyof TabParamList, Omit<TabBarItem, 'key'>> = {
+  Wardrobe: { label: 'Wardrobe', icon: Shirt },
+  Outfits: { label: 'Outfits', icon: Sparkles },
+  TryOn: { label: 'Avatar', icon: PersonStanding },
+  Calendar: { label: 'Calendar', icon: Calendar },
+  Profile: { label: 'Profile', icon: User },
+};
+
+/** Hands the navigator's state to the kit `TabBar`, and turns a tap into a tab press. */
+function renderTabBar({ state, navigation }: BottomTabBarProps) {
+  const items = state.routes.map(route => ({
+    key: route.key,
+    ...TAB_ITEMS[route.name as keyof TabParamList],
+  }));
+
+  return (
+    <TabBar
+      items={items}
+      activeKey={state.routes[state.index]?.key ?? ''}
+      onSelect={key => {
+        const event = navigation.emit({
+          type: 'tabPress',
+          target: key,
+          canPreventDefault: true,
+        });
+        const route = state.routes.find(r => r.key === key);
+        if (
+          route &&
+          key !== state.routes[state.index]?.key &&
+          !event.defaultPrevented
+        ) {
+          navigation.navigate(route.name, route.params);
+        }
+      }}
+    />
+  );
+}
 
 export function TabNavigator() {
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }}>
-      <Tab.Screen
-        name="Wardrobe"
-        component={WardrobeScreen}
-        options={{
-          tabBarLabel: 'Wardrobe',
-          tabBarIcon: tabIcon('shirt', 'shirt-outline'),
-        }}
-      />
-      <Tab.Screen
-        name="Outfits"
-        component={OutfitsScreen}
-        options={{
-          tabBarLabel: 'Outfits',
-          tabBarIcon: tabIcon('sparkles', 'sparkles-outline'),
-        }}
-      />
-      <Tab.Screen
-        name="TryOn"
-        component={TryOnScreen}
-        options={{
-          tabBarLabel: 'Try On',
-          tabBarIcon: tabIcon('body', 'body-outline'),
-        }}
-      />
-      <Tab.Screen
-        name="Calendar"
-        component={CalendarScreen}
-        options={{
-          tabBarLabel: 'Calendar',
-          tabBarIcon: tabIcon('calendar', 'calendar-outline'),
-        }}
-      />
-      <Tab.Screen
-        name="Profile"
-        component={ProfileScreen}
-        options={{
-          tabBarLabel: 'Profile',
-          tabBarIcon: tabIcon('person-circle', 'person-circle-outline'),
-        }}
-      />
+    <Tab.Navigator tabBar={renderTabBar} screenOptions={{ headerShown: false }}>
+      <Tab.Screen name="Wardrobe" component={WardrobeScreen} />
+      <Tab.Screen name="Outfits" component={OutfitsScreen} />
+      <Tab.Screen name="TryOn" component={TryOnScreen} />
+      <Tab.Screen name="Calendar" component={CalendarScreen} />
+      <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );
 }

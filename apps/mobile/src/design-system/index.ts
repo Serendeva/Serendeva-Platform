@@ -11,3 +11,6 @@ export { EmptyState } from './components/EmptyState';
 export { Input } from './components/Input';
 export { Screen } from './components/Screen';
 export { ScreenHeader } from './components/ScreenHeader';
+export { Wordmark } from './components/Wordmark';
+export { TabBar, type TabBarItem } from './components/TabBar';
+export { useAppFonts } from './useAppFonts';
