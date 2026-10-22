@@ -10,7 +10,7 @@ import {
   typography,
 } from '../../../../design-system';
 import type { TodaysOutfit } from '../../../outfits';
-import { TodaysOutfitReady } from './TodaysOutfitReady';
+import { OutfitTryOn } from './OutfitTryOn';
 
 const PIECE_WIDTH = 64;
 const PIECE_HEIGHT = 80;
@@ -105,7 +105,7 @@ export function TodaysOutfitCard({
         </Card>
       );
     case 'ready':
-      return <TodaysOutfitReady key={today.outfit.id} outfit={today.outfit} />;
+      return <OutfitTryOn key={today.outfit.id} outfit={today.outfit} />;
   }
 }
 

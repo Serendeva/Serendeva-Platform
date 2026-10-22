@@ -73,6 +73,28 @@ export function useSavedOutfits(): UseInfiniteQueryResult<
   });
 }
 
+/**
+ * Keeps a look built from wardrobe garments as an outfit, so it can be tried on and found again.
+ * If the same garments are already a kept outfit, that one is used instead of making a second.
+ */
+export function useSaveLook(): UseMutationResult<
+  Outfit,
+  Error,
+  { readonly garmentIds: readonly string[]; readonly name?: string }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ garmentIds, name }) =>
+      (await repository.findSavedWithGarments(garmentIds)) ??
+      repository.createOutfit(garmentIds, name),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: savedListKey }),
+        queryClient.invalidateQueries({ queryKey: savedCountKey }),
+      ]),
+  });
+}
+
 /** Deletes a kept outfit; its card, the count on Profile and today's "Saved" marks are read again. */
 export function useDeleteOutfit(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();

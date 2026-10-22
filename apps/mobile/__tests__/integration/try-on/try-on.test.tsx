@@ -1,3 +1,4 @@
+import type { OutfitResponse } from '@serendeva/types';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderSignedInApp } from '../../helpers/app';
 import {
@@ -165,5 +166,110 @@ describe('try on today’s outfit', () => {
         'Your avatar or outfit changed while it was being made. Try again.',
       ),
     ).toBeOnTheScreen();
+  });
+  describe('a look built from the wardrobe', () => {
+    async function pickLook(): Promise<void> {
+      await press('Blue Oxford Shirt');
+      await press('Indigo Slim Jeans');
+    }
+
+    it('is kept as an outfit only when the person saves it, then can be tried on', async () => {
+      const backend = await renderOnAvatarTab(b => {
+        b.state.tryOn.isRendered = true;
+      });
+      await pickLook();
+
+      // Picking garments saves nothing.
+      expect(backend.requests('POST', '/outfits')).toHaveLength(0);
+      expect(screen.getByText('Tops · Blue Oxford Shirt')).toBeOnTheScreen();
+
+      fireEvent.changeText(
+        screen.getByLabelText('Name (optional)'),
+        '  Dinner  ',
+      );
+      await press('Save look');
+
+      expect(await screen.findByText('Dinner')).toBeOnTheScreen();
+      expect(backend.requests('POST', '/outfits')).toHaveLength(1);
+      expect(backend.requests('POST', '/outfits')[0]?.body).toEqual({
+        garmentIds: ['gar_oxford', 'gar_jeans'],
+        name: 'Dinner',
+      });
+
+      // Two Try on buttons: today's outfit and the saved look. The look's is the last.
+      const tryOn = screen.getAllByRole('button', { name: 'Try on' });
+      const last = tryOn.at(-1);
+      if (!last) throw new Error('There is no Try on button');
+      await fireEvent.press(last);
+
+      expect(
+        await screen.findByLabelText('Your avatar wearing Dinner'),
+      ).toBeOnTheScreen();
+      expect(backend.requests('POST', '/avatar/try-on')[0]?.body).toEqual({
+        outfitId: 'out_new_1',
+        output: 'PREVIEW',
+      });
+    });
+
+    it('uses the kept outfit with the same garments instead of making a second', async () => {
+      const backend = await renderOnAvatarTab(b => {
+        b.state.suggestions.outfits = [
+          ...b.state.suggestions.outfits,
+          {
+            ...(b.state.suggestions.outfits[0] as OutfitResponse),
+            id: 'out_kept',
+            name: 'Already kept',
+            isSaved: true,
+            items: ['gar_oxford', 'gar_jeans'].map(id => ({
+              id: `item_${id}`,
+              category: 'TOP' as const,
+              catalogItemId: null,
+              garment: {
+                id,
+                name: id,
+                status: 'READY' as const,
+                thumbnailUrl: null,
+                processedImageUrl: null,
+              },
+            })),
+          },
+        ];
+      });
+      await pickLook();
+
+      await press('Save look');
+
+      expect(await screen.findByText('Already kept')).toBeOnTheScreen();
+      expect(backend.requests('POST', '/outfits')).toHaveLength(0);
+    });
+
+    it('explains a refusal and lets the person save again', async () => {
+      const backend = await renderOnAvatarTab();
+      await pickLook();
+      backend.fail(
+        'POST /outfits',
+        fail(409, 'GARMENT_NOT_READY', 'A garment is not ready.'),
+      );
+
+      await press('Save look');
+
+      expect(
+        await screen.findByText('One of those pieces is still being prepared.'),
+      ).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Save look' })).toBeEnabled();
+    });
+
+    it('starts again when the garments change', async () => {
+      await renderOnAvatarTab();
+      await pickLook();
+      await press('Save look');
+      await screen.findByText('Your look');
+
+      await press('Indigo Slim Jeans');
+
+      expect(
+        await screen.findByRole('button', { name: 'Save look' }),
+      ).toBeOnTheScreen();
+    });
   });
 });
