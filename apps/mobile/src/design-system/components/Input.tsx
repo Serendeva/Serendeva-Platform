@@ -7,10 +7,11 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { fonts, typography } from '../tokens/typography';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 interface InputProps extends Omit<TextInputProps, 'style'> {
   readonly value: string;
@@ -29,6 +30,8 @@ export function Input({
   ref,
   ...textInputProps
 }: InputProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   // Password fields start hidden and can be revealed, so a typo is fixable without retyping.
   const [revealed, setRevealed] = useState(false);
 
@@ -73,44 +76,46 @@ export function Input({
   );
 }
 
-const styles = StyleSheet.create({
-  field: {
-    gap: spacing.xs,
-  },
-  label: {
-    ...typography.label,
-    color: colours.textSecondary,
-  },
-  box: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colours.surface,
-    borderWidth: 1,
-    borderColor: colours.borderStrong,
-    borderRadius: radii.md,
-  },
-  boxError: {
-    borderColor: colours.error,
-  },
-  input: {
-    flex: 1,
-    color: colours.text,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    minHeight: 48,
-  },
-  toggle: {
-    paddingHorizontal: spacing.md,
-  },
-  toggleText: {
-    color: colours.primary,
-    fontFamily: fonts.semiBold,
-    fontSize: 14,
-  },
-  error: {
-    ...typography.caption,
-    color: colours.error,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    field: {
+      gap: spacing.xs,
+    },
+    label: {
+      ...typography.label,
+      color: colours.textSecondary,
+    },
+    box: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      backgroundColor: colours.surface,
+      borderWidth: 1,
+      borderColor: colours.borderStrong,
+      borderRadius: radii.md,
+    },
+    boxError: {
+      borderColor: colours.error,
+    },
+    input: {
+      flex: 1,
+      color: colours.text,
+      paddingVertical: spacing.sm,
+      paddingHorizontal: spacing.md,
+      fontFamily: fonts.regular,
+      fontSize: 16,
+      minHeight: 48,
+    },
+    toggle: {
+      paddingHorizontal: spacing.md,
+    },
+    toggleText: {
+      color: colours.primary,
+      fontFamily: fonts.semiBold,
+      fontSize: 14,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
+    },
+  }),
+);

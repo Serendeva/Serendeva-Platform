@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { typography } from '../tokens/typography';
 import { Button } from './Button';
+import { makeStyles } from '../theme/makeStyles';
 
 interface EmptyStateProps {
   readonly title: string;
@@ -20,6 +20,7 @@ export function EmptyState({
   actionLabel,
   onAction,
 }: EmptyStateProps): ReactElement {
+  const styles = useStyles();
   return (
     <View style={styles.container}>
       <Text style={styles.title}>{title}</Text>
@@ -33,26 +34,28 @@ export function EmptyState({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl,
-    gap: spacing.sm,
-  },
-  title: {
-    ...typography.h2,
-    color: colours.text,
-    textAlign: 'center',
-  },
-  message: {
-    ...typography.body,
-    color: colours.textSecondary,
-    textAlign: 'center',
-  },
-  action: {
-    marginTop: spacing.md,
-    alignSelf: 'stretch',
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: spacing.xl,
+      gap: spacing.sm,
+    },
+    title: {
+      ...typography.h2,
+      color: colours.text,
+      textAlign: 'center',
+    },
+    message: {
+      ...typography.body,
+      color: colours.textSecondary,
+      textAlign: 'center',
+    },
+    action: {
+      marginTop: spacing.md,
+      alignSelf: 'stretch',
+    },
+  }),
+);

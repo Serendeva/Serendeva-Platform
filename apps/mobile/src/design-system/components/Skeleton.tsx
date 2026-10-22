@@ -9,8 +9,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { colours } from '../tokens/colours';
 import { radii } from '../tokens/radii';
+import { makeStyles } from '../theme/makeStyles';
 
 interface SkeletonProps {
   readonly width?: DimensionValue;
@@ -35,6 +35,7 @@ export function Skeleton({
   aspectRatio,
   radius = 'lg',
 }: SkeletonProps): ReactElement {
+  const styles = useStyles();
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(1);
 
@@ -67,8 +68,10 @@ export function Skeleton({
   );
 }
 
-const styles = StyleSheet.create({
-  block: {
-    backgroundColor: colours.surfaceMuted,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    block: {
+      backgroundColor: colours.surfaceMuted,
+    },
+  }),
+);

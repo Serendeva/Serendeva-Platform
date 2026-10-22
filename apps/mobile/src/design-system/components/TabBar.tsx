@@ -2,10 +2,11 @@ import type { ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { typography, fonts } from '../tokens/typography';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 export interface TabBarItem {
   readonly key: string;
@@ -36,6 +37,8 @@ export function TabBar({
   onSelect,
   onLongPress,
 }: TabBarProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const { bottom } = useSafeAreaInsets();
 
   return (
@@ -75,36 +78,38 @@ export function TabBar({
   );
 }
 
-const styles = StyleSheet.create({
-  bar: {
-    flexDirection: 'row',
-    backgroundColor: colours.background,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colours.border,
-  },
-  item: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs / 2,
-    minHeight: ITEM_MIN_HEIGHT,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  label: {
-    ...typography.caption,
-    fontFamily: fonts.medium,
-  },
-  labelActive: {
-    fontFamily: fonts.semiBold,
-  },
-  dot: {
-    width: DOT_SIZE,
-    height: DOT_SIZE,
-    borderRadius: radii.full,
-    backgroundColor: DOT_HIDDEN,
-  },
-  dotActive: {
-    backgroundColor: colours.accentText,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    bar: {
+      flexDirection: 'row',
+      backgroundColor: colours.background,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: colours.border,
+    },
+    item: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs / 2,
+      minHeight: ITEM_MIN_HEIGHT,
+      paddingTop: spacing.sm,
+      paddingBottom: spacing.xs,
+    },
+    label: {
+      ...typography.caption,
+      fontFamily: fonts.medium,
+    },
+    labelActive: {
+      fontFamily: fonts.semiBold,
+    },
+    dot: {
+      width: DOT_SIZE,
+      height: DOT_SIZE,
+      borderRadius: radii.full,
+      backgroundColor: DOT_HIDDEN,
+    },
+    dotActive: {
+      backgroundColor: colours.accentText,
+    },
+  }),
+);

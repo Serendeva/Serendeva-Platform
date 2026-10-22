@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { fonts } from '../tokens/typography';
 import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 interface ChipProps {
   readonly label: string;
@@ -31,6 +32,8 @@ export function Chip({
   count,
   accessibilityRole = 'button',
 }: ChipProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -63,36 +66,38 @@ export function Chip({
   );
 }
 
-const styles = StyleSheet.create({
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: COMPACT_CONTROL_HEIGHT,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  selected: {
-    backgroundColor: colours.primary,
-    borderColor: colours.primary,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  label: {
-    color: colours.text,
-    fontSize: 14,
-    fontFamily: fonts.semiBold,
-  },
-  count: {
-    color: colours.textSecondary,
-    fontSize: 12,
-    fontFamily: fonts.regular,
-  },
-  selectedLabel: {
-    color: colours.onPrimary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      minHeight: COMPACT_CONTROL_HEIGHT,
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.full,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    selected: {
+      backgroundColor: colours.primary,
+      borderColor: colours.primary,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    label: {
+      color: colours.text,
+      fontSize: 14,
+      fontFamily: fonts.semiBold,
+    },
+    count: {
+      color: colours.textSecondary,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+    },
+    selectedLabel: {
+      color: colours.onPrimary,
+    },
+  }),
+);
