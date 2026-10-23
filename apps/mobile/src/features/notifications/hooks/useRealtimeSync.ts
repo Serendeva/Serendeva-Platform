@@ -31,6 +31,18 @@ const JOB_MESSAGES: Readonly<
       body: 'Tap to see the item and try again.',
     },
   },
+  [JOB_TYPES.AVATAR_RENDER_TRY_ON]: {
+    // Its entity is an outfit, which the app has no screen for: the banner opens nothing.
+    action: 'outfit',
+    completed: {
+      title: 'Your outfit is on',
+      body: 'See it on your avatar in the Avatar tab.',
+    },
+    failed: {
+      title: 'We couldn’t try that outfit on',
+      body: 'Open the Avatar tab to try again.',
+    },
+  },
   [JOB_TYPES.AVATAR_GENERATE]: {
     action: 'avatar',
     completed: { title: 'Your avatar is ready', body: 'Tap to see it in 3D.' },
@@ -56,6 +68,9 @@ export function useRealtimeSync(): void {
         });
       } else if (jobType === JOB_TYPES.AVATAR_GENERATE) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+      } else if (jobType === JOB_TYPES.AVATAR_RENDER_TRY_ON) {
+        // A render being followed looks again now, instead of at its next poll.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tryOn.all() });
       } else if (jobType === JOB_TYPES.OUTFIT_RECOMMEND) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.outfits.all(),

@@ -420,11 +420,10 @@ apps/mobile/
 │   │   ├── try-on/                        Complex Feature
 │   │   │   ├── presentation/
 │   │   │   │   ├── screens/TryOnScreen.tsx
-│   │   │   │   ├── components/TryOnResultCard.tsx
-│   │   │   │   └── hooks/useVirtualTryOn.ts
+│   │   │   │   ├── components/TodaysOutfitReady.tsx   (Try on + render status)
+│   │   │   │   └── hooks/useTryOn.ts
 │   │   │   ├── domain/
 │   │   │   │   ├── entities/TryOnResult.ts
-│   │   │   │   ├── usecases/GenerateTryOnUseCase.ts
 │   │   │   │   └── repositories/TryOnRepository.ts
 │   │   │   └── data/
 │   │   │       ├── repositories/TryOnRepositoryImpl.ts
