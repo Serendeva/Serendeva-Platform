@@ -28,6 +28,7 @@ import { JobsModule } from './modules/jobs/jobs.module';
 import { AvatarModule } from './modules/avatar/avatar.module';
 import { OutfitModule } from './modules/outfit/outfit.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { ScheduleModule } from './modules/schedule/schedule.module';
 import { VendorModule } from './modules/vendor/vendor.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SizeModule } from './modules/size/size.module';
@@ -77,6 +78,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     AvatarModule,
     OutfitModule,
     CalendarModule,
+    ScheduleModule,
     VendorModule,
     AnalyticsModule,
     SizeModule,

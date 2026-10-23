@@ -29,7 +29,17 @@ export class CalendarEventResponseDto {
   }
 }
 
-/** An `OutfitSchedule` row joined to the outfit it plans, as selected by `CalendarService.listEventOutfits`. */
+/** What to select of an `OutfitSchedule` row so it can be shaped by {@link CalendarEventOutfitResponseDto}. */
+export const EVENT_OUTFIT_SELECT = {
+  id: true,
+  date: true,
+  notes: true,
+  outfit: {
+    select: { id: true, name: true, occasion: true, matchScore: true, previewKey: true },
+  },
+} as const;
+
+/** An `OutfitSchedule` row joined to the outfit it plans, as selected with {@link EVENT_OUTFIT_SELECT}. */
 export interface EventOutfitRow {
   readonly id: string;
   readonly date: Date;
