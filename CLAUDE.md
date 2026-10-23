@@ -86,6 +86,7 @@ Full rules: `AGENTS/AGENT_GUIDELINES.md` §2.5 and §8, `AGENTS/CODE_STANDARDS.m
 - **Verify, then claim.** `pnpm lint && pnpm typecheck && pnpm test`; for `apps/mobile` also `pnpm --filter @serendeva/mobile bundle:check` and open the app in Expo Go. A green CI does not prove the app starts. Say what you did **not** run ("Not verified"); never imply a visual check you did not do.
 - **Tests** wait for conditions (no sleeps), assert observable behaviour, and were seen failing without the change.
 - **Code:** explicit return types (`ReactElement` for components), no `any`, no `!`, tokens not raw colours, `is/has/can/should` booleans, `handle*` handlers, `readonly` props.
+- **CI minutes:** the free plan has 2000 a month and one full run bills about 20 (parallel jobs add up). Open a PR as a **draft** while iterating (CI does not run on drafts) and mark it ready once local `lint`, `typecheck` and tests pass; do not push a fix-up per CI failure, run the failing job's command locally. CI skips what a change cannot affect (`.github/scripts/classify-changes.sh`).
 - **Size:** PR ≤ 2000 changed lines (CI fails larger ones); stage explicit paths; Conventional Commits; update `PROGRESS.md` and the docs you changed.
 - **Ask before** adding a dependency, and above all a native module (mobile must stay runnable in Expo Go).
 

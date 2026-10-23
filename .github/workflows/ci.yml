@@ -1,9 +1,16 @@
 name: CI
 
+# GitHub bills every job by the minute, and parallel jobs add up (a full run is about 20 billed minutes
+# on the free plan's 2000 a month), so this workflow runs only what a change can affect:
+#   - a draft PR runs nothing until it is marked ready for review;
+#   - the `changes` job reads the PR's file list, and docs-only, backend-only and mobile/web-only PRs skip
+#     the jobs they cannot affect;
+#   - a push to develop runs nothing: the PR that merged there already ran the same checks.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main, develop]
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,6 +20,8 @@ jobs:
   # The checks run as parallel jobs on separate runners: the slowest one (the API tests) decides how
   # long a PR waits, instead of the sum of every step. Each job runs the same commands as before.
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
@@ -25,10 +34,19 @@ jobs:
         run: |
           pnpm --filter @serendeva/types generate:contract-schema
           git diff --exit-code packages/types/schema/contracts.schema.json
+      # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
+      # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
+      # A step here, not a job of its own: `pnpm build` above already built the shared packages Metro
+      # resolves, and a separate job would pay for a second checkout, install and build.
+      - name: mobile-bundle-check
+        if: needs.changes.outputs.mobile == 'true'
+        run: pnpm --filter @serendeva/mobile bundle:check
 
   # Needs Postgres and Redis: the e2e specs run against real ones. Alone on its runner, so the Jest
   # and Vitest suites of the other apps do not compete with it for two CPUs.
   test-api:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -56,6 +74,8 @@ jobs:
 
   # Every other workspace's tests (mobile, web, shared packages); none of them touches a database.
   test-others:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
@@ -63,28 +83,21 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
 
-  # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
-  # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
-  mobile-bundle-check:
-    runs-on: ubuntu-latest
-    steps:
-      # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
-      - uses: ./.github/actions/setup
-      # Metro resolves the shared packages from their built `dist`, so build what the app depends on first.
-      - run: pnpm exec turbo run build --filter='@serendeva/mobile^...'
-      - run: pnpm --filter @serendeva/mobile bundle:check
-
-  # Decides whether the images can have changed. apps/mobile, docs and AGENTS are in .dockerignore,
-  # so a PR that only touches those (and root Markdown) cannot change what the images contain.
-  # Pushes to main and develop always build them.
-  images-changed:
+  # Decides what a PR can affect from its file list. Pushes to main run everything. A path that is not
+  # listed here counts as code, so a new directory errs on the side of running the checks.
+  changes:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
     outputs:
-      changed: ${{ steps.diff.outputs.changed }}
+      code: ${{ steps.diff.outputs.code }}
+      backend: ${{ steps.diff.outputs.backend }}
+      frontend: ${{ steps.diff.outputs.frontend }}
+      mobile: ${{ steps.diff.outputs.mobile }}
+      docker: ${{ steps.diff.outputs.docker }}
     steps:
+      - uses: actions/checkout@v5
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -93,22 +106,21 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           if [ "$EVENT" != pull_request ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            exit 0
+            files=""
+          else
+            gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
+            echo "Changed files:"; cat changed-files.txt
           fi
-          relevant=$(gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' \
-            | grep -Ev '^(apps/mobile/|docs/|AGENTS/|[^/]+\.md$)' || true)
-          echo "Files that can change the images:"
-          echo "${relevant:-(none)}"
-          if [ -n "$relevant" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; else echo "changed=false" >> "$GITHUB_OUTPUT"; fi
+          bash .github/scripts/classify-changes.sh "$EVENT" changed-files.txt >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
 
   # No registry layer cache: `COPY . .` comes before the install, so any source change invalidates it,
   # and writing it took longer than the builds themselves. Builds in this job still share BuildKit's own cache.
   # Builds the production images and proves the API image actually starts: the migrator applies every
   # migration to an empty database, then the API container must report healthy and ready.
   docker:
-    needs: images-changed
-    if: needs.images-changed.outputs.changed == 'true'
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
