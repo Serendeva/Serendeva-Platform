@@ -1,6 +1,10 @@
 import { useEffect, type ReactElement } from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import {
+  NavigationContainer,
+  type LinkingOptions,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { env } from '../infrastructure/env/env';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
 import { navigationRef } from './navigationRef';
@@ -19,6 +23,8 @@ import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccoun
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
 import { EventFormScreen } from '../../features/calendar/presentation/screens/EventFormScreen';
+import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
+import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
@@ -38,9 +44,28 @@ export type RootStackParamList = {
   DeleteAccount: undefined;
   /** Adding an event on `day` (`YYYY-MM-DD`), or changing `eventId`. */
   EventForm: { eventId?: string; day?: string };
+  /** Where the emailed reset link lands; its query carries `email` and `token`. */
+  ResetPassword: { email?: string; token?: string } | undefined;
+  /** Where the emailed verification link lands; its query carries `email` and `token`. */
+  VerifyEmail: { email?: string; token?: string } | undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+/**
+ * The emailed links open the app. Their secret rides in the URL, so production opens only the
+ * web origin's verified links (`env.linkPrefixes`), never the custom scheme another app could claim.
+ * These two screens sit outside the signed-in/signed-out split, so a link works in either state.
+ */
+const linking: LinkingOptions<RootStackParamList> = {
+  prefixes: env.linkPrefixes,
+  config: {
+    screens: {
+      ResetPassword: 'reset-password',
+      VerifyEmail: 'verify-email',
+    },
+  },
+};
 
 export function RootNavigator(): ReactElement {
   const status = useAuthStore(s => s.status);
@@ -55,7 +80,11 @@ export function RootNavigator(): ReactElement {
   if (status === 'bootstrapping') return <BootSplash />;
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navigationTheme}
+      linking={linking}
+    >
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {status === 'authenticated' ? (
           <>
@@ -92,6 +121,8 @@ export function RootNavigator(): ReactElement {
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />
         )}
+        <Stack.Screen name="ResetPassword" component={ResetPasswordScreen} />
+        <Stack.Screen name="VerifyEmail" component={VerifyEmailScreen} />
       </Stack.Navigator>
       {status === 'authenticated' ? (
         <>

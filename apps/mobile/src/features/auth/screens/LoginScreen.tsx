@@ -96,6 +96,11 @@ export function LoginScreen({ navigation }: Props): ReactElement {
         onSubmitEditing={submit}
       />
       <Button title="Sign in" onPress={submit} loading={login.isPending} />
+      <Button
+        title="Forgot your password?"
+        variant="ghost"
+        onPress={() => navigation.navigate('ForgotPassword')}
+      />
     </AuthForm>
   );
 }

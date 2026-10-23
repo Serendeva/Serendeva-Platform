@@ -30,6 +30,13 @@ const envConfig: Record<
 
 const env = envConfig[APP_ENV];
 
+// The web app's host, set when building (e.g. WEB_HOST=app.example.com). The emailed reset and
+// verification links are `https://<host>/reset-password?...`; with a host here the app claims them as
+// verified links (iOS Universal Links, Android App Links, which also need the web host to serve
+// `apple-app-site-association` and `assetlinks.json`). Without one the app claims none.
+const WEB_HOST = process.env.WEB_HOST;
+const LINK_PATHS = ['/reset-password', '/verify-email'] as const;
+
 const config: ExpoConfig = {
   name: env.name,
   slug: 'serendeva-mobile',
@@ -44,6 +51,7 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: `com.serendeva.mobile${env.suffix}`,
     supportsTablet: false,
+    associatedDomains: WEB_HOST ? [`applinks:${WEB_HOST}`] : undefined,
   },
   android: {
     package: `com.serendeva.mobile${env.suffix}`,
@@ -51,6 +59,20 @@ const config: ExpoConfig = {
     permissions: ['android.permission.CAMERA'],
     // expo-image-picker declares this for video capture, which the app never does.
     blockedPermissions: ['android.permission.RECORD_AUDIO'],
+    intentFilters: WEB_HOST
+      ? [
+          {
+            action: 'VIEW',
+            autoVerify: true,
+            data: LINK_PATHS.map(pathPrefix => ({
+              scheme: 'https',
+              host: WEB_HOST,
+              pathPrefix,
+            })),
+            category: ['BROWSABLE', 'DEFAULT'],
+          },
+        ]
+      : undefined,
   },
   plugins: [
     'expo-dev-client',
@@ -73,6 +95,7 @@ const config: ExpoConfig = {
   ],
   extra: {
     appEnv: APP_ENV,
+    webOrigin: WEB_HOST ? `https://${WEB_HOST}` : undefined,
     apiBaseUrl: env.apiBaseUrl,
     eas: {
       projectId: '67cf0e89-cb3a-4adc-ba6d-a7c438d6062f',
