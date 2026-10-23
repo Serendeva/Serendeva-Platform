@@ -8,6 +8,7 @@ import {
   routeForAction,
 } from '../../../core/capabilities/notifications/handlers';
 import { useAuth } from '../../auth';
+import { hasLiveBanner } from '../hooks/useRealtimeSync';
 
 /**
  * Renders nothing; while signed in it registers this phone for pushes if the person already
@@ -27,7 +28,7 @@ export function PushBridge(): ReactElement | null {
       listenToPush(target => {
         const route = routeForAction(target);
         if (route) openRoute(route);
-      }),
+      }, hasLiveBanner),
     [],
   );
 

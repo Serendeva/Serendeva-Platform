@@ -17,6 +17,10 @@ type NotificationsModule = typeof import('expo-notifications');
 const TOKEN_KEY = 'serendeva.push.token';
 const OPT_OUT_KEY_PREFIX = 'serendeva.push.optout.';
 const CHANNEL_ID = 'default';
+/** Signing out must not wait on a slow network for this. */
+const UNREGISTER_TIMEOUT_MS = 5_000;
+/** If the phone never answers for a token (no APNs entitlement, say), give up rather than stay busy. */
+const TOKEN_TIMEOUT_MS = 15_000;
 
 export type PushPermission =
   | 'granted'
@@ -45,6 +49,14 @@ function load(): NotificationsModule | null {
   } catch {
     return null;
   }
+}
+
+function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('timed out')), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
 /** The EAS project Expo issues push tokens for. */
@@ -107,9 +119,10 @@ export async function registerPushToken(): Promise<PushRegistration> {
   const project = projectId();
   if (!notifications || project === null) return 'unavailable';
   try {
-    const { data: token } = await notifications.getExpoPushTokenAsync({
-      projectId: project,
-    });
+    const { data: token } = await withTimeout(
+      notifications.getExpoPushTokenAsync({ projectId: project }),
+      TOKEN_TIMEOUT_MS,
+    );
     await api.post('/notifications/push-tokens', {
       token,
       platform: Platform.OS === 'ios' ? 'IOS' : 'ANDROID',
@@ -140,7 +153,10 @@ export async function unregisterPushToken(): Promise<void> {
   const token = await secureStorage.get(TOKEN_KEY);
   if (token === null) return;
   try {
-    await api.delete('/notifications/push-tokens', { body: { token } });
+    await api.delete('/notifications/push-tokens', {
+      body: { token },
+      timeoutMs: UNREGISTER_TIMEOUT_MS,
+    });
   } catch {
     // See above.
   }
@@ -171,19 +187,20 @@ export async function syncPushRegistration(userId: string): Promise<void> {
 }
 
 /**
- * How a push that arrives while the app is open should look. The live connection already shows a
- * banner for the same event, so a second one would repeat it; only when that connection is down
- * does the OS show the push.
+ * How a push that arrives while the app is open should look. When the live connection has already
+ * shown a banner for the same event, a second one would repeat it, so the OS shows nothing; for
+ * anything the banner does not cover (today's outfits are ready), or with the connection down, the
+ * OS shows the push.
  */
-export function foregroundBehaviour(isLive: boolean): {
+export function foregroundBehaviour(isAlreadyShown: boolean): {
   readonly shouldShowBanner: boolean;
   readonly shouldShowList: boolean;
   readonly shouldPlaySound: boolean;
   readonly shouldSetBadge: boolean;
 } {
   return {
-    shouldShowBanner: !isLive,
-    shouldShowList: !isLive,
+    shouldShowBanner: !isAlreadyShown,
+    shouldShowList: !isAlreadyShown,
     shouldPlaySound: false,
     shouldSetBadge: false,
   };
@@ -194,15 +211,26 @@ export function parsePushTarget(data: unknown): PushTarget | null {
   if (typeof data !== 'object' || data === null) return null;
   const { type, targetId } = data as Record<string, unknown>;
   if (typeof type !== 'string' || type === '') return null;
-  if (targetId !== null && typeof targetId !== 'string') return null;
-  return { type, targetId };
+  // "Today's outfits" points at no one thing: the API sends null, and a missing id means the same.
+  if (
+    targetId !== undefined &&
+    targetId !== null &&
+    typeof targetId !== 'string'
+  ) {
+    return null;
+  }
+  return { type, targetId: targetId ?? null };
 }
 
 /**
- * Starts listening: pushes that arrive in the foreground follow `foregroundBehaviour`, and a tap
+ * Starts listening: pushes that arrive in the foreground follow `foregroundBehaviour` (the caller
+ * says which targets the live banner already covers), and a tap
  * (including the one that launched the app) is handed to `onTap`. Returns what stops it.
  */
-export function listenToPush(onTap: (target: PushTarget) => void): () => void {
+export function listenToPush(
+  onTap: (target: PushTarget) => void,
+  isShownByBanner: (target: PushTarget) => boolean,
+): () => void {
   let isStopped = false;
   let remove: (() => void) | null = null;
 
@@ -211,8 +239,12 @@ export function listenToPush(onTap: (target: PushTarget) => void): () => void {
     if (!notifications || isStopped) return;
 
     notifications.setNotificationHandler({
-      handleNotification: async () =>
-        foregroundBehaviour(realtime.isConnected()),
+      handleNotification: async notification => {
+        const target = parsePushTarget(notification.request.content.data);
+        return foregroundBehaviour(
+          realtime.isConnected() && target !== null && isShownByBanner(target),
+        );
+      },
     });
 
     const handle = (response: NotificationResponse): boolean => {

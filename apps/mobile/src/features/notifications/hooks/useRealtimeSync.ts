@@ -41,6 +41,16 @@ const JOB_MESSAGES: Readonly<
   },
 };
 
+/** The notification targets (`action.type`) a live event already shows a banner for. */
+const BANNER_TARGET_TYPES: ReadonlySet<string> = new Set(
+  Object.values(JOB_MESSAGES).map(messages => messages.action),
+);
+
+/** Whether a push for this target repeats a banner the live connection shows. */
+export function hasLiveBanner(target: { readonly type: string }): boolean {
+  return BANNER_TARGET_TYPES.has(target.type);
+}
+
 /**
  * Turns live events into what the person sees: the affected screens refresh (wardrobe,
  * avatar), and a banner says what happened. Mounted once while signed in.
