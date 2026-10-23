@@ -37,7 +37,7 @@ describe('toPushPermission', () => {
 });
 
 describe('foregroundBehaviour', () => {
-  it('shows nothing while the live connection is up: it already shows a banner for the same event', () => {
+  it('shows nothing when a banner has already been shown for the same event', () => {
     expect(foregroundBehaviour(true)).toEqual({
       shouldShowBanner: false,
       shouldShowList: false,
@@ -46,7 +46,7 @@ describe('foregroundBehaviour', () => {
     });
   });
 
-  it('lets the phone show the push when the live connection is down', () => {
+  it('lets the phone show the push when nothing else has', () => {
     expect(foregroundBehaviour(false)).toMatchObject({
       shouldShowBanner: true,
       shouldShowList: true,
@@ -61,6 +61,11 @@ describe('parsePushTarget', () => {
       targetId: 'av_1',
     });
     expect(parsePushTarget({ type: 'outfits', targetId: null })).toEqual({
+      type: 'outfits',
+      targetId: null,
+    });
+    // A missing id means the same as null.
+    expect(parsePushTarget({ type: 'outfits' })).toEqual({
       type: 'outfits',
       targetId: null,
     });

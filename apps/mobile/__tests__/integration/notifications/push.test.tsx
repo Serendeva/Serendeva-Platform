@@ -272,6 +272,27 @@ describe('push notifications', () => {
       ).toBeOnTheScreen();
     });
 
+    it('gives up, and says so, when the phone never answers for a token', async () => {
+      notifications.getExpoPushTokenAsync.mockReturnValue(
+        new Promise(() => undefined),
+      );
+      await renderSignedInApp();
+      await openProfile();
+      jest.useFakeTimers();
+
+      await press('Notifications, Off');
+      await act(async () => {
+        jest.advanceTimersByTime(15_000);
+      });
+
+      expect(
+        await screen.findByText(
+          /We couldn’t turn on notifications on this phone/,
+        ),
+      ).toBeOnTheScreen();
+      jest.useRealTimers();
+    });
+
     it('says it is not available where it cannot work, and does nothing when pressed', async () => {
       expoGo.mockReturnValue(true);
       await renderSignedInApp();
@@ -309,7 +330,31 @@ describe('push notifications', () => {
     });
   });
 
+  describe('signing out with no network', () => {
+    it('does not wait long for the API to hear that this phone is gone', async () => {
+      notifications.getPermissionsAsync.mockResolvedValue(GRANTED);
+      const backend = await renderSignedInApp();
+      await waitFor(() =>
+        expect(pushRequests(backend, 'POST')).toHaveLength(1),
+      );
+      await openProfile();
+      backend.fail('DELETE /notifications/push-tokens', 'hang');
+      jest.useFakeTimers();
+
+      await confirmSignOut();
+      await act(async () => {
+        jest.advanceTimersByTime(5_000);
+      });
+
+      expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
+      jest.useRealTimers();
+    });
+  });
+
   describe('a push that arrives while the app is open', () => {
+    const arriving = (data: unknown) =>
+      ({ request: { identifier: 'n1', content: { data } } }) as never;
+
     async function foregroundHandler() {
       await waitFor(() =>
         expect(notifications.setNotificationHandler).toHaveBeenCalled(),
@@ -320,14 +365,24 @@ describe('push notifications', () => {
       return handler.handleNotification;
     }
 
-    it('is not shown a second time while the live connection is up', async () => {
+    it('is not shown a second time when the live connection already showed a banner for it', async () => {
       await renderSignedInApp();
       await acceptConnection();
       const handle = await foregroundHandler();
 
-      await expect(handle({} as never)).resolves.toMatchObject({
-        shouldShowBanner: false,
-      });
+      await expect(
+        handle(arriving({ type: 'avatar', targetId: 'av_1' })),
+      ).resolves.toMatchObject({ shouldShowBanner: false });
+    });
+
+    it('is shown by the phone when the live connection shows nothing for it (today’s outfits)', async () => {
+      await renderSignedInApp();
+      await acceptConnection();
+      const handle = await foregroundHandler();
+
+      await expect(
+        handle(arriving({ type: 'outfits', targetId: null })),
+      ).resolves.toMatchObject({ shouldShowBanner: true });
     });
 
     it('is shown by the phone when the live connection is down', async () => {
@@ -336,9 +391,9 @@ describe('push notifications', () => {
       await dropConnection();
       const handle = await foregroundHandler();
 
-      await expect(handle({} as never)).resolves.toMatchObject({
-        shouldShowBanner: true,
-      });
+      await expect(
+        handle(arriving({ type: 'avatar', targetId: 'av_1' })),
+      ).resolves.toMatchObject({ shouldShowBanner: true });
     });
   });
 
