@@ -1,3 +1,5 @@
+// Sentry has to start before anything it instruments is loaded: keep this import first.
+import './instrument';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';

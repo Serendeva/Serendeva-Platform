@@ -52,8 +52,14 @@ deploy and an easy rollback (set the previous tag, `up -d`). Never run `prisma m
 destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.md` §10).
 
 ## Operating notes
-- Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`: that is
-  the alert hook until Sentry is wired.
+- Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
+  line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
+- Error tracking is optional. In `.env.prod` set `SENTRY_DSN` (empty = off), and optionally
+  `SENTRY_ENVIRONMENT` (default `production`), `SENTRY_RELEASE` (the git SHA you pinned the images to, so
+  events group by release) and `SENTRY_TRACES_SAMPLE_RATE` (0..1, default 0). Then `up -d` to recreate the API.
+  Only unexpected 5xx failures are sent, with bodies, headers, cookies, tokens, emails and measurements removed
+  (`AGENTS/OPERATIONS_AND_RELIABILITY.md` 3.3.1). The API container needs outbound HTTPS to `*.ingest.sentry.io`.
+  In the Sentry project, also switch on "Prevent Storing of IP Addresses".
 - Nightly R2 orphan sweep starts in `dry-run`; read its counts in the logs ("judged N, would delete M") for a few
   nights, then set `ORPHAN_SWEEP_MODE=delete`. Set it to `off` before restoring a database backup.
 - Only the exact word `delete` deletes files; anything else is a dry run.

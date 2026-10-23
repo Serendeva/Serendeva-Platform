@@ -89,6 +89,11 @@ services:
       MOBILE_ORIGIN: ${MOBILE_ORIGIN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       THROTTLE_STORAGE: redis
+      # Error tracking is optional: an empty SENTRY_DSN means it is off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
       # nginx is the only thing in front of the API: trust exactly its X-Forwarded-For (per-IP rate limits)
       TRUST_PROXY_HOPS: '1'
     expose:

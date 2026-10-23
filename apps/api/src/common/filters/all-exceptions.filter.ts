@@ -11,6 +11,7 @@ import type { Request, Response } from 'express';
 import type { ApiError, ErrorResponse } from '@serendeva/types';
 import { ERROR_CODES } from '../constants/error-codes.constant';
 import { hasErrorCode } from '../exceptions/has-error-code.interface';
+import { reportUnexpectedError } from '../../infrastructure/observability/sentry-report';
 
 /**
  * What the person is told when a rate limit stops them. The throttler's own text is its class name
@@ -45,6 +46,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         `${req.method} ${req.url} -> ${status}`,
         exception instanceof Error ? exception.stack : undefined,
       );
+      // Only failures that are our fault. Every 4xx (validation, auth, 404, 409, 429) is the caller's.
+      reportUnexpectedError(exception, req);
     }
 
     const body: ErrorResponse = {

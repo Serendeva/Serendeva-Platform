@@ -1,5 +1,5 @@
 // Consumer-private measurements — must never reach logs (SECURITY.md §4.2).
-const BODY_METRIC_FIELDS = [
+export const BODY_METRIC_FIELDS = [
   'height',
   'weight',
   'chest',
