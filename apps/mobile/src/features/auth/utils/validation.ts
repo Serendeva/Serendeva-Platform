@@ -1,8 +1,10 @@
 import {
+  changePasswordSchema,
   loginSchema,
   registerSchema,
   resetPasswordRequestSchema,
   resetPasswordSchema,
+  type ChangePasswordInput,
   type LoginInput,
   type RegisterInput,
   type ResetPasswordInput,
@@ -123,6 +125,46 @@ export function validateNewPassword(
       issue => issue.path[0] === 'newPassword',
     );
     if (newPasswordIssue) errors.newPassword = 'Use at least 8 characters.';
+  }
+  if (!errors.newPassword && values.confirmPassword !== values.newPassword) {
+    errors.confirmPassword = 'Passwords do not match.';
+  }
+  if (result.success && Object.keys(errors).length === 0) {
+    return { ok: true, input: result.data };
+  }
+  return { ok: false, errors };
+}
+
+export interface ChangePasswordValues {
+  readonly currentPassword: string;
+  readonly newPassword: string;
+  readonly confirmPassword: string;
+}
+
+/** The signed-in person's current password, the one they want, and the confirmation (client-side only). */
+export function validateChangePassword(
+  values: ChangePasswordValues,
+): Validation<ChangePasswordValues, ChangePasswordInput> {
+  const result = changePasswordSchema.safeParse({
+    currentPassword: values.currentPassword,
+    newPassword: values.newPassword,
+  });
+  const errors: FieldErrors<ChangePasswordValues> = {};
+  if (!result.success) {
+    for (const issue of result.error.issues) {
+      if (issue.path[0] === 'currentPassword') {
+        // Whatever is wrong with it (empty, absurdly long), it cannot be the password.
+        errors.currentPassword ??= 'Enter your current password.';
+      } else if (issue.path[0] === 'newPassword') {
+        errors.newPassword ??=
+          issue.code === 'too_big'
+            ? 'Use no more than 128 characters.'
+            : 'Use at least 8 characters.';
+      }
+    }
+  }
+  if (!errors.newPassword && values.newPassword === values.currentPassword) {
+    errors.newPassword = 'Choose a password different from your current one.';
   }
   if (!errors.newPassword && values.confirmPassword !== values.newPassword) {
     errors.confirmPassword = 'Passwords do not match.';

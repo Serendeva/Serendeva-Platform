@@ -56,7 +56,7 @@
 
 ## 2. Auth
 
-Response shape for register / login / google — `AuthResponse`:
+Response shape for register / login / google / change-password — `AuthResponse`:
 
 ```json
 {
@@ -119,6 +119,13 @@ Send a password reset email. **Always 200** (never reveals whether the account e
 **Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (8–128). Revokes **all** sessions. Returns bare `{ "success": true }`.
 Errors: `401 AUTH_RESET_TOKEN_INVALID`.
 
+### `POST /auth/change-password` 🔒
+
+Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 8–128, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
+The current password is confirmed first, exactly as for `DELETE /users/me`: a wrong one is `403 REAUTH_FAILED` (a `403`, not `401`, so the app does not treat it as an expired session) and counts toward the same per-account backoff as `POST /auth/login` (after 5 wrong guesses, further tries, here and at login, wait: `429 REAUTH_RATE_LIMITED` here, `401` at login). An account with **no password** (Google-only, `hasPassword: false` on `GET /users/me`) gets the same `403 REAUTH_FAILED`. A new password equal to the current one is `400 PASSWORD_UNCHANGED` (checked before the password is confirmed, so it costs no attempt).
+On success: **every refresh token of the account is revoked** (all other devices must sign in again; the one in the response is the only live session), the account's **push tokens are deleted** (as after a reset; the app must register its token again with the new session), an audit row (`PASSWORD_CHANGE`, with IP and user agent) is written and a "your password was changed" notice (no link, no secret) is emailed best-effort: a mail failure never fails the request. **Access tokens already issued, including those on other devices, stay valid until they expire (15 minutes, as for every endpoint).**
+Errors: `400 VALIDATION_ERROR`, `400 PASSWORD_UNCHANGED`, `401 UNAUTHORIZED`, `403 REAUTH_FAILED`, `429 REAUTH_RATE_LIMITED` (backoff), `429 RATE_LIMITED` (the 5/hour throttle).
+
 ---
 
 ## 3. Users (profile, consent, body metrics)
@@ -137,13 +144,14 @@ The caller's profile.
   "lastName": "Lovelace",
   "role": "CONSUMER",
   "isVerified": true,
+  "hasPassword": true,
   "skinTone": "#c68642",
   "bodyDataConsent": false,
   "createdAt": "2026-10-18T08:00:00.000Z"
 }
 ```
 
-Errors: `404 USER_NOT_FOUND`.
+`hasPassword` is `false` for an account that signed up with Google and never set a password (it cannot use `POST /auth/change-password`); the hash itself is never returned. Errors: `404 USER_NOT_FOUND`.
 
 ### `PATCH /users/me` 🔒
 
@@ -185,6 +193,23 @@ Errors: `404 BODY_METRICS_NOT_FOUND`.
 
 Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed.
 
+### `GET /users/me/preferences` 🔒
+
+The caller's style preferences, which the daily outfit suggestions are built from. Always `200`, never `404`: a user who has set nothing gets empty lists.
+
+```json
+{ "preferredStyles": ["SMART_CASUAL", "SPORTY"], "dislikedColors": ["#FF0000"], "updatedAt": "2026-10-23T08:00:00.000Z" }
+```
+
+`preferredStyles` are `GarmentStyle` values (`CASUAL` · `FORMAL` · `SMART_CASUAL` · `SPORTY` · `TRADITIONAL` · `STREETWEAR` · `BOHEMIAN` · `VINTAGE`) in the order the user ranked them; `dislikedColors` are upper-case `#RRGGBB`; `updatedAt` is when either list was last saved, `null` while nothing is stored. Private to the caller: never returned by vendor or analytics routes.
+
+### `PUT /users/me/preferences` 🔒
+
+Save style preferences. **Throttle: 20/min.** Status 200. A partial replace: a list that is **sent replaces the stored list wholesale** (it is not merged), a list that is **left out stays as it is**, and **an empty list clears it**. All changes are saved together or not at all. Returns the stored state (same shape as `GET`).
+Body (≥ 1 key; no other keys): `preferredStyles` — up to 8 distinct `GarmentStyle` values · `dislikedColors` — up to 12 distinct `#RRGGBB` colours (any case accepted, stored upper-case; `#ff0000` and `#FF0000` count as the same colour). **Duplicates are rejected, not silently merged.**
+Errors: `400 VALIDATION_ERROR` (empty body, unknown key, unknown style, bad hex, duplicate, too many entries).
+A change takes effect on the next daily suggestions request: if today's finished run was built from different preferences, `GET /outfits/suggestions/daily` starts a new run (`202`) instead of serving it.
+
 ---
 
 ## 4. Wardrobe
@@ -201,7 +226,10 @@ Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no co
 
 ### `GET /wardrobe/garments` 🔒
 
-List the caller's garments. Query: `category` · `style` · `season` (one value) · `isFavorite` (`true|false|1|0`) · `sort` (`createdAt` default | `lastWornAt`) · `order` (`desc` default | `asc`) · `page` · `pageSize`. Returns `GarmentResponse[]` + `meta.pagination`.
+List the caller's garments. Query: `category` · `style` · `season` (one value) · `isFavorite` (`true|false|1|0`) · `search` · `sort` (`createdAt` default | `lastWornAt` | `wearCount` | `name`) · `order` (`desc` default | `asc`) · `page` · `pageSize` (max 100). Returns `GarmentResponse[]` + `meta.pagination`.
+
+- **`search`**: a case-insensitive substring of the garment's name. The term is trimmed and must be 1–60 characters afterwards; an empty or whitespace-only term, a longer one, one with a NUL byte, or a repeated `search` parameter is `400 VALIDATION_ERROR` (it is not silently ignored, so a cleared search box should leave the parameter out). `%`, `_` and `\` match as themselves, not as wildcards. Garments without a name never match. It combines with the other filters, and `meta.pagination.total` counts matches only.
+- **`sort`**: rows that tie on the sort key are ordered by garment `id`, so paging through a sorted list never repeats or skips a garment. `lastWornAt` treats a never-worn garment as the oldest: they come **first** with `order=asc` and **last** with `order=desc`. `name` always puts unnamed garments last, and otherwise follows the database's text ordering (so do not rely on it to be strictly case-insensitive). An unknown `sort` is `400 VALIDATION_ERROR`.
 
 ### `POST /wardrobe/garments` 🔒
 
@@ -229,6 +257,26 @@ Delete a garment (its stored images are removed first). `204`. Any outfit items 
 ### `GET /wardrobe/stats` 🔒
 
 `{ "totalCount": 12, "byCategory": { "TOP": 5, "UNCATEGORIZED": 1 }, "mostWorn": GarmentResponse[] (up to 10) }`.
+
+### `GET /wardrobe/analysis` 🔒
+
+Closet insights computed from the caller's own garments (no AI). **Throttle: 30/min.**
+
+```json
+{ "totalCount": 12, "readyCount": 10, "favoriteCount": 3,
+  "wornLast30Days": 6, "neverWornCount": 2, "unwornForDays30": 4,
+  "byCategory": { "TOP": 5, "BOTTOM": 3, "UNCATEGORIZED": 2 },
+  "byStyle": { "CASUAL": 7, "FORMAL": 1, "UNSTYLED": 2 },
+  "mostWorn": GarmentResponse[] (up to 5), "forgotten": GarmentResponse[] (up to 10) }
+```
+
+Only `totalCount` includes garments that are still `UPLOADING`/`PROCESSING` or `FAILED`; every other figure and both lists cover `READY` garments only.
+
+- `wornLast30Days`: `READY` garments whose `lastWornAt` is within the last 30 days (a garment last worn exactly 30 days ago still counts). `unwornForDays30` is the rest (older, or never worn), so `wornLast30Days + unwornForDays30 = readyCount`. `neverWornCount`: `wearCount` is 0.
+- `byCategory` / `byStyle` list only the values that occur; a `READY` garment the AI has not classified is counted under `UNCATEGORIZED` / `UNSTYLED`.
+- `mostWorn`: garments with `wearCount` > 0, most worn first, then most recently worn, then `id`.
+- `forgotten`: garments never worn or not worn for 30 days or more. Never-worn first (oldest upload first), then the longest-unworn.
+- Garments carry signed image URLs like every `GarmentResponse`. An empty closet answers zeros, `{}` and `[]`.
 
 ---
 
@@ -299,7 +347,7 @@ Today's outfit suggestions built from the caller's own closet. **Throttle: 20/mi
 - **`202`** with `{ "jobId" }` when a run was started or is already in flight (only one runs at a time). Track it with `GET /jobs/:jobId`; you are also pushed `job:completed` and `outfit:suggested` over Socket.io (§7), then call this endpoint again for the `200`.
 
 Query: `refresh=true|false` — skip today's finished run and start a new one (still reuses a run already in flight; counts toward the daily limit). No other parameters (`400 VALIDATION_ERROR`).
-"Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
+"Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Changing your style preferences (`PUT /users/me/preferences`) starts a new run on the next call (it counts toward the daily limit; if the limit is already spent you are served the earlier set instead of an error). Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
 
 ### `GET /outfits/:id` 🔒
 
@@ -442,7 +490,7 @@ Errors: `400 VALIDATION_ERROR` (not an Expo token, unknown platform, extra key).
 
 Stop pushing to this phone (call it on sign-out, with the access token still valid). **Throttle: 10/min.** Status **204**. Body: `token`. Removes only the caller's own row; a token another account holds, or one never registered, gives the same `204`.
 
-**What is pushed.** Only after the work is done and committed, to every registered phone of the owner, and never for a deactivated account: your avatar is ready or failed · a try-on render is done or failed · a photo could not be processed (a _finished_ garment is not pushed: the app shows it) · today's outfit suggestions are ready. The text is generic (`AGENTS/CONTRACTS_AND_EVENTS.md` §5.5) and `data` is `{ type, targetId }` only: never a garment name, photo, measurement or error text, because a lock screen is public. Delivery is best effort and never affects the job; a phone Expo reports as gone is forgotten. **Tokens are also forgotten** when an account deletion is requested and when the password is reset.
+**What is pushed.** Only after the work is done and committed, to every registered phone of the owner, and never for a deactivated account: your avatar is ready or failed · a try-on render is done or failed · a photo could not be processed (a _finished_ garment is not pushed: the app shows it) · today's outfit suggestions are ready. The text is generic (`AGENTS/CONTRACTS_AND_EVENTS.md` §5.5) and `data` is `{ type, targetId }` only: never a garment name, photo, measurement or error text, because a lock screen is public. Delivery is best effort and never affects the job; a phone Expo reports as gone is forgotten. **Tokens are also forgotten** when an account deletion is requested and when the password is reset or changed (after a change the phone that made it registers again with its new session).
 
 **Server setting:** pushes are only really sent when `PUSH_ENABLED=true` (otherwise the API logs how many it would have sent). `EXPO_ACCESS_TOKEN` is optional ("enhanced security").
 
@@ -497,7 +545,8 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `USER_EMAIL_EXISTS`               | 409  | Email already registered                                                                     |
 | `USER_NOT_FOUND`                  | 404  | Account no longer exists                                                                     |
 | `ACCOUNT_DEACTIVATED`             | 403  | Account is pending deletion (second line of defence; its tokens normally get `401` first)    |
-| `REAUTH_FAILED`                   | 403  | Password / Google confirmation for a sensitive action failed (account deletion)              |
+| `REAUTH_FAILED`                   | 403  | Password / Google confirmation failed (account deletion, password change)                    |
+| `PASSWORD_UNCHANGED`              | 400  | New password is the same as the current one (`POST /auth/change-password`)                   |
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
 | `BODY_METRICS_NOT_FOUND`          | 404  | No body metrics on file                                                                      |

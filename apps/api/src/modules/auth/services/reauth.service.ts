@@ -15,9 +15,10 @@ import { PasswordService } from './password.service';
 export type ReauthCredentials = Pick<DeleteAccountInput, 'password' | 'googleIdToken'>;
 
 /**
- * Asks "is this really the account holder?" before an irreversible action, so a stolen access token is
- * not enough. Any one valid proof passes. Wrong password guesses share the login backoff, and every
- * failure looks the same (including a Google-only account sent a password) so the answer reveals nothing.
+ * Asks "is this really the account holder?" before a sensitive action (account deletion, password
+ * change), so a stolen access token is not enough. Any one valid proof passes. Wrong password guesses
+ * share the login backoff, and every failure looks the same (including a Google-only account sent a
+ * password) so the answer reveals nothing.
  */
 @Injectable()
 export class ReauthService {

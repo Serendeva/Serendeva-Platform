@@ -3,10 +3,13 @@ import type { Role } from './enums';
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #RRGGBB hex color');
 
+/** The rule for a password someone chooses: register, reset and change all hold it to the same one. */
+const newPasswordSchema = z.string().min(8).max(128);
+
 export const registerSchema = z
   .object({
     email: z.string().email().toLowerCase(),
-    password: z.string().min(8).max(128),
+    password: newPasswordSchema,
     firstName: z.string().min(1).max(80),
     lastName: z.string().min(1).max(80),
   })
@@ -47,10 +50,22 @@ export const resetPasswordSchema = z
   .object({
     email: z.string().email().toLowerCase(),
     token: z.string().min(32),
-    newPassword: z.string().min(8).max(128),
+    newPassword: newPasswordSchema,
   })
   .strict();
 export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+/**
+ * `POST /auth/change-password` body. The current password is capped (not length-checked like a new one:
+ * it only has to match what is stored) so a huge body is never hashed.
+ */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(128),
+    newPassword: newPasswordSchema,
+  })
+  .strict();
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
 export const verifyEmailSchema = z
   .object({
@@ -93,6 +108,8 @@ export interface UserProfileResponse {
   readonly lastName: string;
   readonly role: Role;
   readonly isVerified: boolean;
+  /** Whether the account has a password (false for Google-only accounts); never the hash itself. */
+  readonly hasPassword: boolean;
   readonly skinTone: string | null;
   readonly bodyDataConsent: boolean;
   readonly createdAt: string;

@@ -1,13 +1,14 @@
 import { Injectable } from '@nestjs/common';
-import type { OutfitRecommendData } from '@serendeva/types';
+import {
+  PREFERENCE_KEY,
+  parseStoredPreferences,
+  type OutfitRecommendData,
+  type SnapshotPreferences,
+} from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { MAX_RESULTS, RECENT_OUTFIT_DAYS, SNAPSHOT_GARMENT_CAP } from './recommendation.constants';
 
-/** DB key -> the name the registry gives it in the snapshot (CONTRACTS_AND_EVENTS.md 3.7). */
-const PREFERENCE_KEYS = {
-  preferred_styles: 'preferredStyles',
-  disliked_colors: 'dislikedColors',
-} as const;
+const PREFERENCE_KEYS: readonly string[] = Object.values(PREFERENCE_KEY);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface RecommendationInput {
@@ -29,10 +30,7 @@ export class RecommendationInputService {
     const since = new Date(now.getTime() - RECENT_OUTFIT_DAYS * DAY_MS);
     const [user, preferences, garments, worn] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { skinTone: true } }),
-      this.prisma.userPreference.findMany({
-        where: { userId, key: { in: Object.keys(PREFERENCE_KEYS) } },
-        select: { key: true, value: true },
-      }),
+      this.loadPreferences(userId),
       this.prisma.garment.findMany({
         where: { userId, status: 'READY' },
         orderBy: [{ lastWornAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
@@ -78,12 +76,7 @@ export class RecommendationInputService {
       user: {
         id: userId,
         skinTone: user?.skinTone ?? null,
-        preferences: Object.fromEntries(
-          preferences.flatMap((p) => {
-            const name = PREFERENCE_KEYS[p.key as keyof typeof PREFERENCE_KEYS];
-            return name ? [[name, p.value]] : [];
-          }),
-        ),
+        preferences,
       },
       garments: garments.map((g) => ({ ...g, lastWornAt: g.lastWornAt?.toISOString() ?? null })),
       recentOutfits: worn.map((w) => ({
@@ -94,5 +87,18 @@ export class RecommendationInputService {
       catalogCandidates: [],
     };
     return { data, garmentCount: garments.length };
+  }
+
+  /**
+   * The caller's stored style preferences in snapshot form (`preferredStyles`, `dislikedColors`; a list
+   * nobody set is absent). Read through the parser `PUT /users/me/preferences` shares, so what the user
+   * saved is exactly what the worker is told, and a malformed row is left out instead of forwarded.
+   */
+  async loadPreferences(userId: string): Promise<SnapshotPreferences> {
+    const rows = await this.prisma.userPreference.findMany({
+      where: { userId, key: { in: [...PREFERENCE_KEYS] } },
+      select: { key: true, value: true },
+    });
+    return parseStoredPreferences(rows);
   }
 }

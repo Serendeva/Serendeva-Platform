@@ -4,6 +4,7 @@ import {
   getPushPermission,
   hasRegisteredPushToken,
   isPushOptedOut,
+  PUSH_SETTING_KEY,
   registerPushToken,
   requestPushPermission,
   setPushOptedOut,
@@ -20,8 +21,6 @@ export type PushSetting =
   | { readonly status: 'off' }
   /** The person refused at the OS; only the phone's Settings can change that. */
   | { readonly status: 'blocked' };
-
-const PUSH_SETTING_KEY = ['push', 'setting'] as const;
 
 const TURN_ON_FAILED =
   'We couldn’t turn on notifications on this phone. Try again later.';

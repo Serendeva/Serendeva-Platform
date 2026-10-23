@@ -232,6 +232,8 @@ const DEFAULT_JOB_OPTIONS = {
 }
 ```
 
+> `user.preferences` is read through the shared parser in `@serendeva/types` (`preferences.ts`): `preferredStyles` holds `GarmentStyle` values, `dislikedColors` upper-case `#RRGGBB`, and a list the user has not set (or whose stored value is malformed) is **omitted** from the object. Colour case has never been significant; readers should compare case-insensitively.
+
 > `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
 
 ### 3.8 `catalog:process` *(Stage 2 — contract 1.2.0)*
