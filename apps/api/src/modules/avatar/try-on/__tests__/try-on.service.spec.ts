@@ -75,6 +75,10 @@ function makeDeps(
     avatar?: typeof AVATAR | null;
     outfit?: ReturnType<typeof outfitRow> | null;
     render?: Record<string, unknown> | null;
+    /** What each successive look at the render cache finds (the last answer repeats). Overrides `render`. */
+    renders?: Array<Record<string, unknown> | null>;
+    /** Makes deleting an unneeded job row fail. */
+    deleteFails?: boolean;
     activeCount?: number;
     staleJobs?: Array<{ id: string }>;
   } = {},
@@ -89,10 +93,20 @@ function makeDeps(
         opts.outfit === undefined ? outfitRow() : opts.outfit,
       ),
     },
-    tryOnRender: { findUnique: vi.fn(async (_args: unknown) => opts.render ?? null) },
+    tryOnRender: {
+      findUnique: vi.fn(async (_args: unknown) => {
+        if (!opts.renders) return opts.render ?? null;
+        const next = opts.renders.length > 1 ? opts.renders.shift() : opts.renders[0];
+        return next ?? null;
+      }),
+    },
     processingJob: {
       updateManyAndReturn: vi.fn(async (_args: unknown) => opts.staleJobs ?? []),
       updateMany: vi.fn(async (_args: unknown) => ({ count: 0 })),
+      deleteMany: vi.fn(async (_args: unknown) => {
+        if (opts.deleteFails) throw new Error('db down');
+        return { count: 1 };
+      }),
       count: vi.fn(async (_args: unknown) => opts.activeCount ?? 0),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const row = { id: `job_${jobs.length + 1}`, ...data };
@@ -289,6 +303,58 @@ describe('TryOnService.request', () => {
     it('treats a render made for a different avatar as a miss', async () => {
       const { service } = makeDeps({ render: { ...fresh(), avatarId: 'a_old' } });
       expect((await service.request(USER, REQUEST, 't')).kind).toBe('queued');
+    });
+
+    describe('a render that finishes while the slot is being claimed', () => {
+      // The first look finds nothing. The job that was making the render is then still "active" for as
+      // long as its result transaction is open; the claim waits for it, and goes ahead once it has just
+      // ended, with a snapshot older than that commit. Only a fresh read after the claim sees the render.
+      it('is served instead of being queued a second time, and the slot is given back', async () => {
+        const { service, queue, prisma } = makeDeps({ renders: [null, fresh()] });
+
+        const result = await service.request(USER, REQUEST, 't');
+
+        expect(result.kind).toBe('cached');
+        expect(queue.enqueue).not.toHaveBeenCalled();
+        expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+        expect(prisma.processingJob.deleteMany).toHaveBeenCalledWith({
+          where: { id: 'job_1', status: 'QUEUED' },
+        });
+      });
+
+      it('is looked for after the claim, not before it', async () => {
+        const { service, prisma } = makeDeps({ renders: [null, fresh()] });
+
+        await service.request(USER, REQUEST, 't');
+
+        const lookups = prisma.tryOnRender.findUnique.mock.invocationCallOrder;
+        const created = prisma.processingJob.create.mock.invocationCallOrder[0] ?? 0;
+        expect(lookups).toHaveLength(2);
+        expect(lookups[0]).toBeLessThan(created);
+        expect(lookups[1]).toBeGreaterThan(created);
+      });
+
+      it('fails the unneeded job instead, if it cannot be deleted, so the outfit is not blocked', async () => {
+        const { service, prisma } = makeDeps({ renders: [null, fresh()], deleteFails: true });
+
+        const result = await service.request(USER, REQUEST, 't');
+
+        expect(result.kind).toBe('cached');
+        expect(prisma.processingJob.updateMany).toHaveBeenCalledWith({
+          where: { id: 'job_1', status: { in: ['QUEUED', 'PROCESSING'] } },
+          data: expect.objectContaining({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' }),
+        });
+      });
+
+      it('queues as usual when the second look finds nothing either', async () => {
+        const { service, queue, prisma } = makeDeps({ renders: [null, null] });
+
+        const result = await service.request(USER, REQUEST, 't');
+
+        expect(result.kind).toBe('queued');
+        expect(queue.enqueue).toHaveBeenCalledTimes(1);
+        expect(prisma.processingJob.deleteMany).not.toHaveBeenCalled();
+      });
     });
 
     it('does not let a cached render satisfy a request with different options', async () => {

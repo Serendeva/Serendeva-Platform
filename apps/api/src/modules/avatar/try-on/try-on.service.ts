@@ -115,6 +115,25 @@ export class TryOnService {
 
     await this.failStaleJobs(userId);
     const jobId = await this.claimJob(userId, outfit.id, traceId, data, contentHash);
+
+    // Look once more, now that the slot is claimed. The first look can miss a render that is being
+    // written at that very moment: the job making it is still "active" for as long as its result
+    // transaction is open, and the claim above waits for that transaction (the unique index on active
+    // jobs), then goes ahead because the job has just ended. The claim's own snapshot is older than that
+    // commit, so only a fresh read sees the render. Without this, a request that lands as a render
+    // finishes would queue the same render a second time.
+    const finishedMeanwhile = await this.findFreshRender(
+      userId,
+      outfit.id,
+      avatar.id,
+      contentHash,
+      request,
+    );
+    if (finishedMeanwhile) {
+      await this.releaseClaim(jobId);
+      return { kind: 'cached', body: await this.toRenderResponse(finishedMeanwhile) };
+    }
+
     await this.enqueueOrFail(userId, jobId, traceId, data);
 
     return {
@@ -324,6 +343,19 @@ export class TryOnService {
     }
   }
 
+  /**
+   * Gives back a slot that turned out not to be needed. Nothing has been queued for it yet, so the row
+   * can simply go; if it cannot be deleted it is failed instead, which frees the outfit's one active slot too.
+   */
+  private async releaseClaim(jobId: string): Promise<void> {
+    try {
+      await this.prisma.processingJob.deleteMany({ where: { id: jobId, status: 'QUEUED' } });
+    } catch (err) {
+      this.logger.error(`Could not delete unneeded try-on job ${jobId}: ${String(err)}`);
+      await this.markFailed(jobId, 'ATTEMPT_ABORTED', 'The render was already available.');
+    }
+  }
+
   private async enqueueOrFail(
     userId: string,
     jobId: string,
@@ -339,22 +371,18 @@ export class TryOnService {
   }
 
   private async markEnqueueFailed(jobId: string): Promise<void> {
+    await this.markFailed(jobId, 'ENQUEUE_FAILED', 'Could not hand the job to the queue.');
+  }
+
+  /** Best effort: the caller already has what it needs, and the stale-job sweep frees the slot later. */
+  private async markFailed(jobId: string, errorCode: string, errorMessage: string): Promise<void> {
     try {
       await this.prisma.processingJob.updateMany({
         where: { id: jobId, status: { in: [...ACTIVE_STATUSES] } },
-        data: {
-          status: 'FAILED',
-          errorCode: 'ENQUEUE_FAILED',
-          errorMessage: 'Could not hand the job to the queue.',
-          completedAt: new Date(),
-        },
+        data: { status: 'FAILED', errorCode, errorMessage, completedAt: new Date() },
       });
     } catch (cleanupErr) {
-      // The caller still gets the original enqueue error; the stale-job sweep frees the slot later.
-      this.logger.error(
-        `Could not mark try-on job ${jobId} failed after enqueue error`,
-        cleanupErr,
-      );
+      this.logger.error(`Could not mark try-on job ${jobId} failed (${errorCode})`, cleanupErr);
     }
   }
 }
