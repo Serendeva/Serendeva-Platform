@@ -33,6 +33,7 @@ import {
 import { useSavedOutfitCount } from '../../outfits';
 import { useWardrobeStats } from '../../wardrobe';
 import { AppearanceRow } from '../components/AppearanceRow';
+import { NotificationsRow } from '../components/NotificationsRow';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { SettingRow } from '../components/SettingRow';
 import { StatsRow, type Stat } from '../components/StatsRow';
@@ -153,6 +154,7 @@ export function ProfileScreen(): ReactElement {
             value={appearance}
             onChange={preference => void setAppearance(preference)}
           />
+          <NotificationsRow />
           <SettingRow
             label="Body data & consent"
             value={consentState}

@@ -333,6 +333,11 @@ export function fakeBackend(
     if (method === 'POST' && path === '/auth/refresh') {
       return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
     }
+    if (path === '/notifications/push-tokens') {
+      // Registering and unregistering a phone: nothing comes back.
+      return respond(204);
+    }
+    if (method === 'POST' && path === '/auth/logout') return respond(204);
     if (method === 'GET' && path === '/users/me') {
       const profile: UserProfileResponse = {
         id: 'usr_1',
