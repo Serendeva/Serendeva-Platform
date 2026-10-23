@@ -132,6 +132,7 @@ model User {
   authEvents       AuthEvent[]
   oauthAccounts    OAuthAccount[]
   tryOnRenders     TryOnRender[]
+  pushTokens       PushToken[]
 
   // B2B (if vendor member)
   vendorMembership VendorMember?
@@ -581,6 +582,33 @@ model CalendarConnection {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("calendar_connections")
+}
+
+// ============================================
+// PUSH NOTIFICATIONS
+// ============================================
+
+enum PushPlatform {
+  IOS
+  ANDROID
+}
+
+/// One phone that may be sent push notifications. `token` is an Expo push token
+/// ("ExponentPushToken[...]"): whoever holds it can push to that phone, so it is treated like a
+/// credential -- never logged, never returned by any endpoint. A token belongs to ONE account at a
+/// time: signing in as someone else on the same phone moves the row (NotificationModule).
+model PushToken {
+  id         String       @id @default(cuid())
+  token      String       @unique
+  userId     String
+  platform   PushPlatform
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())  // last registration by the app
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
 }
 
 // ============================================
