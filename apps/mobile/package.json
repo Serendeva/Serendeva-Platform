@@ -4,7 +4,7 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "dev": "expo start",
+    "dev": "node scripts/dev.mjs",
     "start": "expo start",
     "go": "expo start --go",
     "android": "expo run:android",
