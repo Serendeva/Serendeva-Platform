@@ -447,9 +447,10 @@ export function fakeBackend(
           ? saved
           : [...state.suggestions.outfits];
       const pageSize = Number(query.get('pageSize') ?? 20);
-      return ok(matching.slice(0, pageSize), {
+      const page = Number(query.get('page') ?? 1);
+      return ok(matching.slice((page - 1) * pageSize, page * pageSize), {
         pagination: {
-          page: 1,
+          page,
           pageSize,
           total: matching.length,
           totalPages: Math.max(1, Math.ceil(matching.length / pageSize)),
@@ -505,6 +506,21 @@ export function fakeBackend(
         state.events = state.events.filter(e => e.id !== id);
         return respond(204);
       }
+    }
+    const outfitMatch = /^\/outfits\/([^/]+)$/.exec(path);
+    if (method === 'DELETE' && outfitMatch) {
+      const id = decodeURIComponent(outfitMatch[1] ?? '');
+      if (!state.suggestions.outfits.some(o => o.id === id)) {
+        return fail(
+          404,
+          'OUTFIT_NOT_FOUND',
+          "Outfit doesn't exist or not owned.",
+        );
+      }
+      state.suggestions.outfits = state.suggestions.outfits.filter(
+        o => o.id !== id,
+      );
+      return respond(204);
     }
     const wearMatch = /^\/outfits\/([^/]+)\/wear$/.exec(path);
     if (method === 'POST' && wearMatch) {
