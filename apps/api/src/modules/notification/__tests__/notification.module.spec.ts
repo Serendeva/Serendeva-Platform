@@ -7,15 +7,31 @@ import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JobsModule } from '../../jobs/jobs.module';
 import { JobsService } from '../../jobs/jobs.service';
 import { NotificationModule } from '../notification.module';
+import { ExpoPushTransport } from '../push/expo-push.transport';
+import { LoggerPushTransport } from '../push/logger-push.transport';
+import { PushCleanupListener } from '../push/push-cleanup.listener';
+import { PushTokenController } from '../push/push-token.controller';
+import { PUSH_TRANSPORT } from '../push/push.transport';
+import { PushService } from '../push/push.service';
 import { JobEventsListener } from '../realtime/job-events.listener';
 import { RealtimeEmitterService } from '../realtime/realtime-emitter.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
+
+/** What `PUSH_ENABLED` is in the test being run. */
+let pushEnabled = false;
 
 /** Stands in for the global ConfigModule and PrismaModule: the auth service needs the access secret and a database handle. */
 @Global()
 @Module({
   providers: [
-    { provide: ConfigService, useValue: { getOrThrow: (): string => 'test-access-secret' } },
+    {
+      provide: ConfigService,
+      useValue: {
+        getOrThrow: (): string => 'test-access-secret',
+        get: (key: string): unknown =>
+          ({ 'push.enabled': pushEnabled, 'push.expoAccessToken': 'expo-access' })[key],
+      },
+    },
     { provide: PrismaService, useValue: {} },
   ],
   exports: [ConfigService, PrismaService],
@@ -43,6 +59,32 @@ describe('NotificationModule wiring', () => {
     expect(moduleRef.get(RealtimeGateway)).toBeInstanceOf(RealtimeGateway);
     expect(moduleRef.get(RealtimeEmitterService)).toBeInstanceOf(RealtimeEmitterService);
     expect(moduleRef.get(JobEventsListener)).toBeInstanceOf(JobEventsListener);
+    expect(moduleRef.get(PushService)).toBeInstanceOf(PushService);
+    expect(moduleRef.get(PushCleanupListener)).toBeInstanceOf(PushCleanupListener);
+    expect(moduleRef.get(PushTokenController)).toBeInstanceOf(PushTokenController);
+  });
+
+  async function compile() {
+    return Test.createTestingModule({
+      imports: [FakeConfigModule, EventEmitterModule.forRoot(), NotificationModule],
+    })
+      .overrideModule(JobsModule)
+      .useModule(FakeJobsModule)
+      .compile();
+  }
+
+  it('sends nothing to Expo unless PUSH_ENABLED is true', async () => {
+    pushEnabled = false;
+    expect((await compile()).get(PUSH_TRANSPORT)).toBeInstanceOf(LoggerPushTransport);
+  });
+
+  it('sends through Expo when PUSH_ENABLED is true', async () => {
+    pushEnabled = true;
+    try {
+      expect((await compile()).get(PUSH_TRANSPORT)).toBeInstanceOf(ExpoPushTransport);
+    } finally {
+      pushEnabled = false;
+    }
   });
 
   it('exports the emitter so other modules can push events', () => {

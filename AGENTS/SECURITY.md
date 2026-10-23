@@ -269,6 +269,10 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
+### 5.4b Push tokens
+
+An Expo push token is a credential: anyone holding one can push to that phone through Expo (unless `EXPO_ACCESS_TOKEN` enhanced security is on, which production should set). So: the token is accepted only in a request **body** (a URL lands in access logs), never returned by any endpoint, never logged (errors from the sender carry the status code, not the request), and belongs to **one account at a time** — registering it under another account moves it, so a handed-over phone stops receiving the old owner's pushes. Tokens are deleted on account-deletion request and on password reset (all sessions ended), and the sender skips deactivated accounts. A push shows on a lock screen: its text is generic and its `data` is `{ type, targetId }`, never a name, photo, measurement or error text.
+
 ### 5.5 WebSocket (Socket.io) Security
 
 The realtime gateway (`CONTRACTS_AND_EVENTS.md` §5) follows the same trust model as REST:

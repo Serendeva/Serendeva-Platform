@@ -2,6 +2,7 @@ import { WS_EVENTS, type JobResponse } from '@serendeva/types';
 import { describe, expect, it, vi } from 'vitest';
 import { JobNotFoundException } from '../../../jobs/exceptions/jobs.exceptions';
 import type { JobsService } from '../../../jobs/jobs.service';
+import type { PushNotifierService } from '../../push/push-notifier.service';
 import { JobEventsListener } from '../job-events.listener';
 import type { RealtimeEmitterService } from '../realtime-emitter.service';
 
@@ -28,11 +29,16 @@ function make(found: JobResponse | Error) {
     }),
   };
   const emitter = { emitToUser: vi.fn() };
+  const pushes = {
+    jobEnded: vi.fn(async () => undefined),
+    suggestionsReady: vi.fn(async () => undefined),
+  };
   const listener = new JobEventsListener(
     jobs as unknown as JobsService,
     emitter as unknown as RealtimeEmitterService,
+    pushes as unknown as PushNotifierService,
   );
-  return { jobs, emitter, listener };
+  return { jobs, emitter, pushes, listener };
 }
 
 const recommended = (overrides: Partial<JobResponse> = {}): JobResponse =>
@@ -94,6 +100,39 @@ describe('JobEventsListener.onJobEnded - outfit suggestions', () => {
       WS_EVENTS.OUTFIT_SUGGESTED,
       expect.anything(),
     );
+  });
+});
+
+describe('JobEventsListener.onJobEnded - push', () => {
+  it('hands a finished job to the push notifier, which decides whether it is worth a push', async () => {
+    const done = make(job());
+    await done.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(done.pushes.jobEnded).toHaveBeenCalledWith('u_1', job());
+
+    const failedJob = job({ status: 'FAILED', result: null, error: { code: 'X', message: 'y' } });
+    const failed = make(failedJob);
+    await failed.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(failed.pushes.jobEnded).toHaveBeenCalledWith('u_1', failedJob);
+  });
+
+  it('does not push for a job that is not finished, or that could not be found', async () => {
+    const running = make(job({ status: 'PROCESSING', result: null }));
+    await running.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(running.pushes.jobEnded).not.toHaveBeenCalled();
+
+    const missing = make(new JobNotFoundException());
+    await missing.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(missing.pushes.jobEnded).not.toHaveBeenCalled();
+  });
+
+  it('tells the person their suggestions are ready only when the run stored outfits', async () => {
+    const withOutfits = make(recommended());
+    await withOutfits.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(withOutfits.pushes.suggestionsReady).toHaveBeenCalledWith('u_1');
+
+    const empty = make(recommended({ result: { outfitIds: [] } }));
+    await empty.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(empty.pushes.suggestionsReady).not.toHaveBeenCalled();
   });
 });
 
