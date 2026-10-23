@@ -24,7 +24,13 @@ import { occasionLabel } from '../utils/labels';
 const SKELETON_CARDS = 2;
 
 /** Today's AI suggestions: choose by occasion, keep one, or say it was worn. */
-export function SuggestedOutfits(): ReactElement {
+interface SuggestedOutfitsProps {
+  readonly onTryOn: (outfitId: string) => void;
+}
+
+export function SuggestedOutfits({
+  onTryOn,
+}: SuggestedOutfitsProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
   const navigation =
@@ -157,6 +163,7 @@ export function SuggestedOutfits(): ReactElement {
         renderItem={({ item }) => (
           <OutfitCard
             outfit={item}
+            onTryOn={onTryOn}
             isSaving={save.isPending && save.variables === item.id}
             onSave={outfitId => {
               if (!save.isPending) save.mutate(outfitId);

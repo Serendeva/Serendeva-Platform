@@ -26,7 +26,11 @@ import { OutfitCard, OutfitCardSkeleton } from './OutfitCard';
 const SKELETON_CARDS = 2;
 
 /** The outfits the person kept: wear one again, or delete it. */
-export function SavedOutfits(): ReactElement {
+interface SavedOutfitsProps {
+  readonly onTryOn: (outfitId: string) => void;
+}
+
+export function SavedOutfits({ onTryOn }: SavedOutfitsProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
   const saved = useSavedOutfits();
@@ -110,6 +114,7 @@ export function SavedOutfits(): ReactElement {
       renderItem={({ item }) => (
         <OutfitCard
           outfit={item}
+          onTryOn={onTryOn}
           onDelete={handleDelete}
           isDeleting={remove.isPending && remove.variables === item.id}
           onWear={wear.wear}

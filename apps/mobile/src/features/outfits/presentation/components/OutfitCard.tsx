@@ -18,6 +18,8 @@ const MAX_PIECES_SHOWN = 3;
 
 interface OutfitCardProps {
   readonly outfit: Outfit;
+  /** Offers "Try on": opens the outfit on the avatar. */
+  readonly onTryOn?: (outfitId: string) => void;
   /** Offers "Save outfit"; left out for an outfit that is already kept. */
   readonly onSave?: (outfitId: string) => void;
   /** True while this outfit's save is in flight. */
@@ -36,6 +38,7 @@ interface OutfitCardProps {
 /** One suggested outfit: its pieces, what it is for, how well it matches, and a way to keep it. */
 export function OutfitCard({
   outfit,
+  onTryOn,
   onSave,
   isSaving = false,
   onDelete,
@@ -103,6 +106,13 @@ export function OutfitCard({
         </Text>
       ) : null}
 
+      {onTryOn ? (
+        <Button
+          title="Try on"
+          variant="accent"
+          onPress={() => onTryOn(outfit.id)}
+        />
+      ) : null}
       {onSave ? (
         <Button
           title={outfit.isSaved ? 'Saved' : 'Save outfit'}

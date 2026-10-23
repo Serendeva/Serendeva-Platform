@@ -60,6 +60,14 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
 /** The cache key of the kept outfits' list; saving or deleting an outfit refreshes it. */
 const savedListKey = [...queryKeys.outfits.all(), 'saved'] as const;
 
+/** One outfit, for the screen that tries it on. */
+export function useOutfit(outfitId: string): UseQueryResult<Outfit> {
+  return useQuery({
+    queryKey: [...queryKeys.outfits.all(), 'detail', outfitId] as const,
+    queryFn: ({ signal }) => repository.getOutfit(outfitId, signal),
+  });
+}
+
 /** The outfits the person kept, a page at a time. */
 export function useSavedOutfits(): UseInfiniteQueryResult<
   InfiniteData<SavedOutfitsPage>
