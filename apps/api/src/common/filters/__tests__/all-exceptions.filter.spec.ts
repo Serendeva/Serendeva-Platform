@@ -1,4 +1,4 @@
-import type { ArgumentsHost } from '@nestjs/common';
+import { Logger, type ArgumentsHost } from '@nestjs/common';
 import {
   ConflictException,
   PayloadTooLargeException,
@@ -156,6 +156,24 @@ describe('AllExceptionsFilter', () => {
       filter.catch(new ConflictException('x'), host);
       const body = res.json.mock.calls[0]?.[0] as { error: Record<string, unknown> };
       expect(body.error).not.toHaveProperty('details');
+    });
+  });
+
+  describe('logging a server error', () => {
+    it('keeps the OAuth code and state of the request URL out of the log line', () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { host } = makeHost(
+        '/api/v1/calendar/sync/google/callback?code=SECRET-CODE&state=SECRET-STATE&scope=calendar',
+      );
+
+      filter.catch(new Error('boom'), host);
+
+      const logged = error.mock.calls.map((call) => String(call[0])).join('\n');
+      expect(logged).toContain('/api/v1/calendar/sync/google/callback');
+      expect(logged).toContain('scope=calendar');
+      expect(logged).not.toContain('SECRET-CODE');
+      expect(logged).not.toContain('SECRET-STATE');
+      error.mockRestore();
     });
   });
 
