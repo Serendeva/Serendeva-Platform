@@ -278,13 +278,17 @@ describe('Calendar (e2e)', () => {
     ]);
   });
 
-  it('keeps planned outfits (unlinked) when their event is deleted', async () => {
+  it("removes an event's planned outfit with the event, and leaves the day's own plan alone", async () => {
     const user = await signUp(app, 'unlink');
     const eventId = await createEvent(user, { title: 'Party', startAt: '2026-11-08T20:00:00Z' });
     const outfit = await prisma.outfit.create({
       data: { userId: user.userId, name: 'Party look' },
     });
-    const schedule = await prisma.outfitSchedule.create({
+    // The day's general plan is already taken, so unlinking the event's plan would clash with it.
+    const general = await prisma.outfitSchedule.create({
+      data: { userId: user.userId, outfitId: outfit.id, date: new Date('2026-11-08') },
+    });
+    const forEvent = await prisma.outfitSchedule.create({
       data: {
         userId: user.userId,
         outfitId: outfit.id,
@@ -295,9 +299,9 @@ describe('Calendar (e2e)', () => {
 
     await user.delete(`/calendar/events/${eventId}`).expect(204);
 
-    expect(await prisma.outfitSchedule.findUnique({ where: { id: schedule.id } })).toMatchObject({
-      calendarEventId: null,
-    });
+    expect(await prisma.outfitSchedule.findUnique({ where: { id: forEvent.id } })).toBeNull();
+    expect(await prisma.outfitSchedule.findUnique({ where: { id: general.id } })).not.toBeNull();
+    expect(await prisma.outfit.findUnique({ where: { id: outfit.id } })).not.toBeNull();
   });
 
   it('works without Google configured: reports not connected and answers 503 to a sync', async () => {

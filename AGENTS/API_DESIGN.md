@@ -582,18 +582,21 @@ Get outfit suggestions for a specific event.
 
 ## 8. Schedule Endpoints
 
-### `GET /schedule`
-Get outfit schedule for a date range.
+The caller's outfit plan. An entry sits in a **slot**: the day's *general* slot (no event) or one **calendar event's** slot, and a slot holds one outfit, so a day can have one general outfit plus one per event (gym in the morning, wedding in the evening). Per-user only; no body data is involved. Row shape (`ScheduleEntry` in `@serendeva/types`) = the `GET /calendar/events/:id/outfits` row plus `calendarEventId`:
 
+```json
+{ "scheduleId": "sch_1", "date": "2026-07-10", "notes": "Company dinner", "calendarEventId": "evt_789",
+  "outfit": { "id": "outfit_123", "name": "Navy suit", "occasion": "WEDDING", "matchScore": null, "previewUrl": "https://… (signed)" } }
 ```
-GET /schedule?from=2026-07-07&to=2026-07-14
-```
+
+### `GET /schedule`
+Entries between two dates, both **required** and inclusive: `from=2026-07-07&to=2026-07-14` (`YYYY-MM-DD`, real dates; `to` ≥ `from`; at most **92 days** counting both ends, else `400 VALIDATION_ERROR`). Oldest day first, then in the order planned; paginated (`page`, `pageSize` ≤ 100, `meta.pagination`).
 
 ### `POST /schedule`
 Schedule an outfit for a date.
 
 ```json
-// Request
+// Request (calendarEventId and notes optional; notes 1-500 chars; unknown keys are 400)
 {
   "outfitId": "outfit_123",
   "date": "2026-07-10",
@@ -602,8 +605,12 @@ Schedule an outfit for a date.
 }
 ```
 
+Rules, in order: the outfit and the event must be the caller's (`404 OUTFIT_NOT_FOUND` / `404 CALENDAR_EVENT_NOT_FOUND`, identical for someone else's and unknown ids); with an event, `date` must be one of the event's days read in the **event's own timezone** (UTC when it has none; an end at exactly midnight does not reach the next day, so Google all-day events, whose end is exclusive, cover exactly their days), else `400 SCHEDULE_DATE_OUTSIDE_EVENT`; at most **400 entries dated today (UTC) or later** per user (`409 SCHEDULE_LIMIT_EXCEEDED`, a soft cap).
+
+Slots: a general slot is `(user, date)`, an event slot is `(user, event)` whatever day inside the event. A taken slot is `409 SCHEDULE_SLOT_TAKEN`, **except** that the same outfit on the same date is the same plan again and answers `200` with the existing entry (a retry, a double tap; its notes are left as they were). Created: `201`. This is why the route needs no `Idempotency-Key`. The slot rule is enforced by two partial unique indexes (`DATABASE_SCHEMA.md` §4), so concurrent requests cannot both win. Rate limit 30/min.
+
 ### `DELETE /schedule/:id`
-Remove scheduled outfit.
+Remove a planned outfit. `204`; `404 SCHEDULE_NOT_FOUND` for someone else's and unknown ids alike. Rate limit 30/min. Deleting an outfit removes its entries; deleting a calendar event (including a Google sync or disconnect that removes it) removes the event's entry too, and never touches the day's general entry.
 
 ---
 
