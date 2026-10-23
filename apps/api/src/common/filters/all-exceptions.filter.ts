@@ -9,6 +9,7 @@ import {
 import { ZodValidationException } from 'nestjs-zod';
 import type { Request, Response } from 'express';
 import type { ApiError, ErrorResponse } from '@serendeva/types';
+import { redactSensitiveQuery } from '../../config/http-logger.config';
 import { ERROR_CODES } from '../constants/error-codes.constant';
 import { hasErrorCode } from '../exceptions/has-error-code.interface';
 
@@ -41,7 +42,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const { code, message } = this.describe(exception, status);
 
     if (status >= 500) {
-      this.logger.error(`${req.method} ${req.url} -> ${status}`, stackForLog(exception));
+      // The query can carry an OAuth `code` and `state`: log it through the same redaction as the request log.
+      this.logger.error(
+        `${req.method} ${redactSensitiveQuery(req.url)} -> ${status}`,
+        stackForLog(exception),
+      );
     }
 
     const body: ErrorResponse = {
