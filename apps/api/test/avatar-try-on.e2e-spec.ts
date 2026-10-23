@@ -81,6 +81,7 @@ describe('POST /avatar/try-on (e2e)', () => {
   async function isInQueue(jobId: string): Promise<boolean> {
     const url = new URL(redisUrl);
     const queue = new Queue('avatar', {
+      prefix: process.env.QUEUE_PREFIX,
       connection: { host: url.hostname, port: Number(url.port) || 6379 },
     });
     try {
@@ -206,6 +207,7 @@ describe('POST /avatar/try-on (e2e)', () => {
     // Nothing consumes the shared avatar queue in this suite: remove the jobs we enqueued.
     const url = new URL(redisUrl);
     const queue = new Queue('avatar', {
+      prefix: process.env.QUEUE_PREFIX,
       connection: {
         host: url.hostname,
         port: Number(url.port) || 6379,
@@ -296,6 +298,7 @@ describe('POST /avatar/try-on (e2e)', () => {
       // The job is really on the BullMQ queue, wrapped in the contract envelope.
       const url = new URL(redisUrl);
       const queue = new Queue('avatar', {
+        prefix: process.env.QUEUE_PREFIX,
         connection: { host: url.hostname, port: Number(url.port) || 6379 },
       });
       try {

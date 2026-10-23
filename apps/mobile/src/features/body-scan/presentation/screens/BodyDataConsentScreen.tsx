@@ -80,9 +80,10 @@ export function BodyDataConsentScreen({
     sending.current = true;
     grant.mutate(undefined, {
       onSuccess: () => {
-        // Replacing keeps one camera in the stack: back from it lands on the intro.
-        if (resume === 'BodyScanCamera') navigation.replace('BodyScanCamera');
-        else navigation.goBack();
+        // Replacing keeps one copy of the next screen in the stack: back from it lands where the
+        // person was before (the intro, or Profile). Profile itself is already underneath.
+        if (resume === 'Profile') navigation.goBack();
+        else navigation.replace(resume);
       },
       onSettled: () => {
         sending.current = false;

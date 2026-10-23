@@ -64,6 +64,11 @@ export function BodyScanIntroScreen({ navigation }: Props): ReactElement {
         </View>
 
         <Button title="Start" onPress={start} loading={consent.isPending} />
+        <Button
+          title="Use my measurements instead"
+          variant="secondary"
+          onPress={() => navigation.navigate('AvatarMeasurements')}
+        />
       </ScrollView>
     </Screen>
   );

@@ -79,6 +79,7 @@ describe('VerificationService', () => {
       deps.tokens as never,
       deps.email as never,
       deps.config as never,
+      { emit: vi.fn() } as never,
     );
   });
 

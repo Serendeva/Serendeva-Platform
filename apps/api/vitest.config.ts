@@ -20,6 +20,8 @@ export default defineConfig({
     // The platform worker (and its nightly schedules) would consume the shared `platform` queue from every
     // e2e file; `test/platform-jobs.e2e-spec.ts` switches it on for itself.
     env: { THROTTLE_STORAGE: 'memory', PLATFORM_WORKER_ENABLED: 'false' },
+    // A BullMQ namespace of its own for every test file (see the file).
+    setupFiles: ['./test/support/queue-prefix.setup.ts'],
     poolOptions: { forks: { maxForks: MAX_WORKERS, minForks: 1 } },
   },
   plugins: [swc.vite()],

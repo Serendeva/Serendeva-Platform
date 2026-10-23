@@ -182,6 +182,44 @@ jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn() },
 }));
 
+// The phone's date and time picker: a plain view carrying its props, so a test can read the
+// value and call `onChange` the way the native control would. Android's dialog is not exercised.
+jest.mock('@react-native-community/datetimepicker', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      React.createElement(View, props),
+    DateTimePickerAndroid: { open: jest.fn() },
+  };
+});
+// Push notifications: the module is loaded on demand and never in Expo Go. Tests decide what the
+// phone answers (`getPermissionsAsync`, `getExpoPushTokenAsync`) and fire taps through the captured
+// response listener (`global.mockPushResponseListeners`).
+const mockPushResponseListeners: ((response: unknown) => void)[] = [];
+(
+  global as unknown as { mockPushResponseListeners: unknown[] }
+).mockPushResponseListeners = mockPushResponseListeners;
+jest.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { DEFAULT: 3 },
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+  getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+  addNotificationResponseReceivedListener: jest.fn(
+    (listener: (response: unknown) => void) => {
+      mockPushResponseListeners.push(listener);
+      return { remove: jest.fn() };
+    },
+  ),
+}));
+
 // File system: an in-memory set of files under a fake cache directory, so tests can check
 // what was downloaded and that body photos were deleted.
 const mockFiles = new Set<string>();

@@ -1,5 +1,5 @@
 import { queryKeys } from '@serendeva/api-client';
-import { JOB_TYPES, WS_EVENTS } from '@serendeva/types';
+import { JOB_NOTIFICATION_COPY, JOB_TYPES, WS_EVENTS } from '@serendeva/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { notify } from '../../../core/capabilities/notifications/inAppNotifications';
@@ -9,37 +9,19 @@ import type {
 } from '../../../core/infrastructure/realtime/events';
 import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
 
-/** What each finished or failed job means to the person, and where tapping it goes. */
-const JOB_MESSAGES: Readonly<
-  Record<
-    string,
-    {
-      readonly action: string;
-      readonly completed: { readonly title: string; readonly body: string };
-      readonly failed: { readonly title: string; readonly body: string };
-    }
-  >
-> = {
-  [JOB_TYPES.GARMENT_PROCESS]: {
-    action: 'garment',
-    completed: {
-      title: 'Your item is ready',
-      body: 'We’ve finished analysing your photo. Tap to see it.',
-    },
-    failed: {
-      title: 'We couldn’t process a photo',
-      body: 'Tap to see the item and try again.',
-    },
-  },
-  [JOB_TYPES.AVATAR_GENERATE]: {
-    action: 'avatar',
-    completed: { title: 'Your avatar is ready', body: 'Tap to see it in 3D.' },
-    failed: {
-      title: 'We couldn’t make your avatar',
-      body: 'Tap to try again with new photos.',
-    },
-  },
-};
+/**
+ * The notification targets (`action.type`) a live event already shows a banner for. The words come
+ * from the table the API's push also uses (`JOB_NOTIFICATION_COPY`), so the banner, the push and
+ * this check cannot drift apart.
+ */
+const BANNER_TARGET_TYPES: ReadonlySet<string> = new Set(
+  Object.values(JOB_NOTIFICATION_COPY).map(copy => copy.entity),
+);
+
+/** Whether a push for this target repeats a banner the live connection shows. */
+export function hasLiveBanner(target: { readonly type: string }): boolean {
+  return BANNER_TARGET_TYPES.has(target.type);
+}
 
 /**
  * Turns live events into what the person sees: the affected screens refresh (wardrobe,
@@ -56,6 +38,9 @@ export function useRealtimeSync(): void {
         });
       } else if (jobType === JOB_TYPES.AVATAR_GENERATE) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+      } else if (jobType === JOB_TYPES.AVATAR_RENDER_TRY_ON) {
+        // A render being followed looks again now, instead of at its next poll.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tryOn.all() });
       } else if (jobType === JOB_TYPES.OUTFIT_RECOMMEND) {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.outfits.all(),
@@ -68,12 +53,12 @@ export function useRealtimeSync(): void {
       outcome: 'completed' | 'failed',
     ) => {
       refreshFor(event.type);
-      const messages = JOB_MESSAGES[event.type];
-      if (!messages) return;
+      const copy = JOB_NOTIFICATION_COPY[event.type];
+      if (!copy) return;
       notify({
         id: `${event.jobId}:${outcome}`,
-        ...messages[outcome],
-        action: { type: messages.action, targetId: event.entityId },
+        ...copy[outcome],
+        action: { type: copy.entity, targetId: event.entityId },
         tone: outcome === 'failed' ? 'error' : 'info',
       });
     };

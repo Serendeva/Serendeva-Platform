@@ -1,20 +1,19 @@
 import type { ReactElement } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   Button,
   Card,
   JobStatus,
   makeStyles,
-  radii,
   Skeleton,
   spacing,
   typography,
 } from '../../../../design-system';
 import type { TodaysOutfit } from '../../../outfits';
+import { OutfitTryOn } from './OutfitTryOn';
 
 const PIECE_WIDTH = 64;
 const PIECE_HEIGHT = 80;
-const MAX_PIECES_SHOWN = 4;
 
 interface TodaysOutfitCardProps {
   readonly today: TodaysOutfit;
@@ -49,11 +48,7 @@ function Notice({
   );
 }
 
-/**
- * Today's best outfit with a champagne "Try on" (DESIGN_SYSTEM.md §7.2). The API cannot dress an
- * avatar yet (`POST /avatar/try-on` has no contract), so the button is shown inactive and says
- * why, rather than pretending to fit anything.
- */
+/** Today's best outfit (DESIGN_SYSTEM.md §7.2), or why there is none to show yet. */
 export function TodaysOutfitCard({
   today,
   onRetry,
@@ -109,44 +104,8 @@ export function TodaysOutfitCard({
           />
         </Card>
       );
-    case 'ready': {
-      const { outfit } = today;
-      const pieceNames = outfit.pieces
-        .map(piece => piece.name)
-        .filter((name): name is string => name !== null);
-      return (
-        <Card style={styles.card}>
-          <Text style={styles.title}>{outfit.name ?? 'Suggested look'}</Text>
-          <View
-            accessible
-            accessibilityLabel={
-              pieceNames.length > 0
-                ? `Pieces: ${pieceNames.join(', ')}`
-                : 'Pieces from your wardrobe'
-            }
-            style={styles.pieces}
-          >
-            {outfit.pieces.slice(0, MAX_PIECES_SHOWN).map(piece => (
-              <View key={piece.id} style={styles.piece}>
-                {piece.thumbnailUrl ? (
-                  <Image
-                    source={{ uri: piece.thumbnailUrl }}
-                    style={styles.pieceImage}
-                    resizeMode="contain"
-                    accessibilityIgnoresInvertColors
-                  />
-                ) : null}
-              </View>
-            ))}
-          </View>
-          <Button title="Try on" variant="accent" disabled onPress={() => {}} />
-          <Text style={styles.message}>
-            Try on is coming soon: dressing your avatar in an outfit is still
-            being built.
-          </Text>
-        </Card>
-      );
-    }
+    case 'ready':
+      return <OutfitTryOn key={today.outfit.id} outfit={today.outfit} />;
   }
 }
 
@@ -158,17 +117,6 @@ const useStyles = makeStyles(colours =>
     pieces: {
       flexDirection: 'row',
       gap: spacing.sm,
-    },
-    piece: {
-      width: PIECE_WIDTH,
-      height: PIECE_HEIGHT,
-      borderRadius: radii.md,
-      overflow: 'hidden',
-      backgroundColor: colours.surfaceMuted,
-    },
-    pieceImage: {
-      width: '100%',
-      height: '100%',
     },
     notice: {
       gap: spacing.sm,

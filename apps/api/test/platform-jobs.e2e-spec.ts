@@ -41,8 +41,8 @@ describe('Platform queue (e2e)', () => {
     await app.init();
     prisma = app.get(PrismaService);
     expect(app.get(ConfigService).get('platform.workerEnabled')).toBe(true);
-    queue = new Queue('platform', { connection });
-    events = new QueueEvents('platform', { connection });
+    queue = new Queue('platform', { connection, prefix: process.env.QUEUE_PREFIX });
+    events = new QueueEvents('platform', { connection, prefix: process.env.QUEUE_PREFIX });
     await events.waitUntilReady();
   });
 

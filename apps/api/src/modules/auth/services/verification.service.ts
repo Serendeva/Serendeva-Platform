@@ -1,7 +1,12 @@
 import * as crypto from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AUTH_EVENT_TYPE } from '@serendeva/types';
+import {
+  PASSWORD_RESET_EVENT,
+  type PasswordResetEvent,
+} from '../../../common/events/password-reset.event';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PasswordService } from './password.service';
@@ -44,6 +49,7 @@ export class VerificationService {
     private readonly tokens: TokenService,
     @Inject(EMAIL_SERVICE) private readonly email: EmailService,
     config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {
     this.webOrigin = config.get<string>('app.webOrigin') ?? 'http://localhost:3000';
   }
@@ -120,5 +126,7 @@ export class VerificationService {
       data: { consumedAt: new Date() },
     });
     await this.tokens.revokeAllForUser(user.id); // SECURITY.md §2.4 -- revoke all refresh-token families
+    // Whoever reset the password may not be whoever held the phones signed in: they stop being pushed to.
+    this.events.emit(PASSWORD_RESET_EVENT, { userId: user.id } satisfies PasswordResetEvent);
   }
 }

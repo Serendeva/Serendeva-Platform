@@ -1,14 +1,20 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Plus from 'lucide-react-native/icons/plus';
+import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
   EmptyState,
   makeStyles,
+  MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
   Skeleton,
@@ -18,6 +24,7 @@ import {
 } from '../../../../design-system';
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
+import { GoogleCalendarCard } from '../components/GoogleCalendarCard';
 import { useUpcomingEvents } from '../hooks/useCalendar';
 import {
   dayHeading,
@@ -29,10 +36,14 @@ import {
 import { describeCalendarError } from '../utils/errors';
 
 const SKELETON_CARD_HEIGHT = 128;
+const ADD_ICON_SIZE = 24;
+const ADD_ICON_STROKE = 1.5;
 
 export function CalendarScreen(): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const today = new Date();
   const todayKey = dayKey(today);
   const events = useUpcomingEvents(today);
@@ -85,10 +96,17 @@ export function CalendarScreen(): ReactElement {
 
     if (events.data.length === 0) {
       return (
-        <EmptyState
-          title="Nothing coming up"
-          message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
-        />
+        <View style={styles.body}>
+          <EmptyState
+            title="Nothing coming up"
+            message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
+            actionLabel="Add event"
+            onAction={() => navigation.navigate('EventForm', { day: selected })}
+          />
+          <View style={styles.footer}>
+            <GoogleCalendarCard />
+          </View>
+        </View>
       );
     }
 
@@ -110,7 +128,17 @@ export function CalendarScreen(): ReactElement {
           <Text style={styles.empty}>Nothing planned for this day.</Text>
         ) : (
           dayEvents.map(event => (
-            <EventCard key={event.id} event={event} day={selected} />
+            <EventCard
+              key={event.id}
+              event={event}
+              day={selected}
+              onEdit={
+                event.isFromGoogle
+                  ? undefined
+                  : () =>
+                      navigation.navigate('EventForm', { eventId: event.id })
+              }
+            />
           ))
         )}
         {dayEvents.length > 0 ? (
@@ -118,6 +146,7 @@ export function CalendarScreen(): ReactElement {
             Choosing an outfit for an event is coming soon.
           </Text>
         ) : null}
+        <GoogleCalendarCard />
       </ScrollView>
     );
   };
@@ -126,7 +155,24 @@ export function CalendarScreen(): ReactElement {
 
   return (
     <Screen edges={['top']}>
-      <ScreenHeader title="Calendar" subtitle={monthAndYear(selectedDate)} />
+      <ScreenHeader
+        title="Calendar"
+        subtitle={monthAndYear(selectedDate)}
+        action={
+          <Pressable
+            onPress={() => navigation.navigate('EventForm', { day: selected })}
+            accessibilityRole="button"
+            accessibilityLabel="Add event"
+            style={styles.add}
+          >
+            <Plus
+              color={colours.text}
+              size={ADD_ICON_SIZE}
+              strokeWidth={ADD_ICON_STROKE}
+            />
+          </Pressable>
+        }
+      />
       {showStrip ? (
         <View style={styles.strip}>
           <DayStrip
@@ -147,8 +193,17 @@ const useStyles = makeStyles(colours =>
     body: {
       flex: 1,
     },
+    add: {
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     strip: {
       paddingVertical: spacing.sm,
+    },
+    footer: {
+      padding: spacing.lg,
     },
     skeletons: {
       padding: spacing.lg,

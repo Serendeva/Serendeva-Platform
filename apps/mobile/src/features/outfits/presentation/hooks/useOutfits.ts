@@ -1,16 +1,23 @@
 import { queryKeys } from '@serendeva/api-client';
 import {
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
+  type InfiniteData,
+  type UseInfiniteQueryResult,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { OutfitRemoteDataSource } from '../../data/datasources/OutfitRemoteDataSource';
 import { OutfitRepositoryImpl } from '../../data/repositories/OutfitRepositoryImpl';
-import type { DailySuggestions, Outfit } from '../../domain/entities/Outfit';
+import type {
+  DailySuggestions,
+  Outfit,
+  SavedOutfitsPage,
+} from '../../domain/entities/Outfit';
 import { describeOutfitError } from '../utils/errors';
 
 const repository = new OutfitRepositoryImpl(new OutfitRemoteDataSource());
@@ -50,6 +57,66 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
   });
 }
 
+/** The cache key of the kept outfits' list; saving or deleting an outfit refreshes it. */
+const savedListKey = [...queryKeys.outfits.all(), 'saved'] as const;
+
+/** One outfit, for the screen that tries it on. */
+export function useOutfit(outfitId: string): UseQueryResult<Outfit> {
+  return useQuery({
+    queryKey: [...queryKeys.outfits.all(), 'detail', outfitId] as const,
+    queryFn: ({ signal }) => repository.getOutfit(outfitId, signal),
+  });
+}
+
+/** The outfits the person kept, a page at a time. */
+export function useSavedOutfits(): UseInfiniteQueryResult<
+  InfiniteData<SavedOutfitsPage>
+> {
+  return useInfiniteQuery({
+    queryKey: savedListKey,
+    queryFn: ({ pageParam, signal }) =>
+      repository.getSavedPage(pageParam, signal),
+    initialPageParam: 1,
+    getNextPageParam: last => last.nextPage ?? undefined,
+  });
+}
+
+/**
+ * Keeps a look built from wardrobe garments as an outfit, so it can be tried on and found again.
+ * If the same garments are already a kept outfit, that one is used instead of making a second.
+ */
+export function useSaveLook(): UseMutationResult<
+  Outfit,
+  Error,
+  { readonly garmentIds: readonly string[]; readonly name?: string }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ garmentIds, name }) =>
+      (await repository.findSavedWithGarments(garmentIds)) ??
+      repository.createOutfit(garmentIds, name),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: savedListKey }),
+        queryClient.invalidateQueries({ queryKey: savedCountKey }),
+      ]),
+  });
+}
+
+/** Deletes a kept outfit; its card, the count on Profile and today's "Saved" marks are read again. */
+export function useDeleteOutfit(): UseMutationResult<void, Error, string> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (outfitId: string) => repository.deleteOutfit(outfitId),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: savedListKey }),
+        queryClient.invalidateQueries({ queryKey: savedCountKey }),
+        queryClient.invalidateQueries({ queryKey: dailyKey }),
+      ]),
+  });
+}
+
 /** How many outfits the person has kept, for the Profile's figures. */
 export function useSavedOutfitCount(): UseQueryResult<number> {
   return useQuery({
@@ -64,6 +131,7 @@ export function useSaveOutfit(): UseMutationResult<Outfit, Error, string> {
     mutationFn: (outfitId: string) => repository.saveOutfit(outfitId),
     onSuccess: saved => {
       void queryClient.invalidateQueries({ queryKey: savedCountKey });
+      void queryClient.invalidateQueries({ queryKey: savedListKey });
       // Show it saved at once, without asking the AI run for the list again.
       queryClient.setQueryData<DailySuggestions>(dailyKey, current =>
         current?.status === 'ready'
@@ -77,6 +145,39 @@ export function useSaveOutfit(): UseMutationResult<Outfit, Error, string> {
       );
     },
   });
+}
+
+/**
+ * Marks an outfit as worn today. The API does not say which outfits were worn today, so the ones
+ * marked in this visit are remembered here; marking one again is safe (one wear per outfit per day).
+ * The garments' wear counts change, so the wardrobe is read again.
+ */
+export function useWearOutfit(): {
+  readonly wear: (outfitId: string) => void;
+  readonly wornIds: ReadonlySet<string>;
+  /** The outfit being marked right now, if any. */
+  readonly pendingId: string | null;
+  readonly error: Error | null;
+} {
+  const queryClient = useQueryClient();
+  const [wornIds, setWornIds] = useState<ReadonlySet<string>>(new Set());
+  const mutation = useMutation({
+    mutationFn: (outfitId: string) => repository.markWorn(outfitId),
+    onSuccess: (_result, outfitId) => {
+      setWornIds(current => new Set(current).add(outfitId));
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+  });
+  return {
+    wear: outfitId => {
+      if (!mutation.isPending) mutation.mutate(outfitId);
+    },
+    wornIds,
+    pendingId: mutation.isPending ? mutation.variables : null,
+    error: mutation.error,
+  };
 }
 
 /** What another screen needs to know about the best of today's suggestions. */

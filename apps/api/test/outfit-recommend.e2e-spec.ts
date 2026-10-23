@@ -102,6 +102,7 @@ describe('Daily outfit suggestions (e2e)', () => {
       });
       const url = new URL(redisUrl);
       const queue = new Queue('outfit', {
+        prefix: process.env.QUEUE_PREFIX,
         connection: { host: url.hostname, port: Number(url.port) || 6379 },
       });
       await Promise.all(
@@ -312,7 +313,10 @@ describe('Daily outfit suggestions (e2e)', () => {
         finishedAt: new Date().toISOString(),
         workerVersion: 'e2e-worker@1.0.0',
       }),
-      { connection: { host: url.hostname, port: Number(url.port) || 6379 } },
+      {
+        connection: { host: url.hostname, port: Number(url.port) || 6379 },
+        prefix: process.env.QUEUE_PREFIX,
+      },
     );
     try {
       const jobId = await startRun(me);

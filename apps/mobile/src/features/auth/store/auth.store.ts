@@ -8,6 +8,12 @@ import {
 import { create } from 'zustand';
 import { setApiAuthHandlers } from '../../../core/api/client';
 import { clearNotifications } from '../../../core/capabilities/notifications/inAppNotifications';
+import {
+  clearStoredPushToken,
+  PUSH_SETTING_KEY,
+  restorePushRegistration,
+  unregisterPushToken,
+} from '../../../core/capabilities/notifications/push';
 import { queryClient } from '../../../core/infrastructure/cache/queryClient';
 import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
 import { secureStorage } from '../../../core/infrastructure/storage/secureStorage';
@@ -63,6 +69,8 @@ async function clearSession(): Promise<void> {
   await Promise.all([
     secureStorage.remove(REFRESH_TOKEN_KEY),
     secureStorage.remove(USER_KEY),
+    // Whoever signs in next on this phone registers their own.
+    clearStoredPushToken(),
   ]);
   useAuthStore.setState(SIGNED_OUT);
   // Cached queries belong to the account that just ended; the next one must never see them.
@@ -81,6 +89,27 @@ export async function establishSession(auth: AuthResponse): Promise<void> {
     accessToken: auth.accessToken,
     deletion: null,
   });
+}
+
+/**
+ * A password change ended every session and handed this phone a new one: it replaces the stored
+ * pair (the old refresh token is dead, so the next renewal would sign the person out) and the
+ * user. The API also dropped the account's push tokens, this phone's included, so that is put
+ * right in the background.
+ */
+export async function completePasswordChange(
+  auth: AuthResponse,
+): Promise<void> {
+  await establishSession(auth);
+  void restorePushRegistration(auth.user.id).finally(() =>
+    queryClient.invalidateQueries({ queryKey: PUSH_SETTING_KEY }),
+  );
+}
+
+/** The profile was edited: keep the name the app shows, here and after the next launch. */
+export async function updateStoredUser(user: PublicUser): Promise<void> {
+  await secureStorage.set(USER_KEY, JSON.stringify(user));
+  useAuthStore.setState({ user });
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -154,6 +183,8 @@ export function bootstrapSession(): Promise<void> {
 
 /** Signs out: revokes the refresh token server-side (best effort), then clears local state. */
 export async function endSession(): Promise<void> {
+  // First, while the access token still works: this phone stops getting this account's pushes.
+  await unregisterPushToken();
   const refreshToken = await secureStorage.get(REFRESH_TOKEN_KEY);
   if (refreshToken) {
     try {

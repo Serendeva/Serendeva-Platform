@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import {
   Badge,
+  Button,
   Card,
   fonts,
   makeStyles,
@@ -19,12 +20,18 @@ interface EventCardProps {
   readonly event: CalendarEvent;
   /** The day being looked at, `YYYY-MM-DD`: an outfit counts as planned if it is for this day. */
   readonly day: string;
+  /** Opens the form to change the event; absent for an event Google owns. */
+  readonly onEdit?: () => void;
 }
 
 const PREVIEW = { width: 48, height: 60 } as const;
 
 /** One event of the day: when and where, what to wear it for, and the outfit planned for it. */
-export function EventCard({ event, day }: EventCardProps): ReactElement {
+export function EventCard({
+  event,
+  day,
+  onEdit,
+}: EventCardProps): ReactElement {
   const styles = useStyles();
   const planned = usePlannedOutfits(event.id);
   const outfit = planned.data?.find(row => row.date === day);
@@ -40,6 +47,15 @@ export function EventCard({ event, day }: EventCardProps): ReactElement {
           ) : null}
         </View>
         <View style={styles.badges}>
+          {onEdit ? (
+            <Button
+              title="Edit"
+              variant="ghost"
+              size="sm"
+              accessibilityLabel={`Edit ${event.title}`}
+              onPress={onEdit}
+            />
+          ) : null}
           {event.occasion ? (
             <Badge label={occasionLabel(event.occasion)} tone="neutral" />
           ) : null}

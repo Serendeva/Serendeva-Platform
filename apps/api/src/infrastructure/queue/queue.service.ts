@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { type JobSchedulerJson, type JobsOptions, Queue } from 'bullmq';
-import { toBullConnection } from './redis-connection';
+import { bullPrefixOption, toBullConnection } from './redis-connection';
 import {
   CONTRACT_VERSION,
   DEFAULT_JOB_OPTIONS,
@@ -34,9 +34,11 @@ export class QueueService implements OnModuleDestroy {
   private readonly logger = new Logger(QueueService.name);
   private readonly queues = new Map<string, Queue>();
   private readonly url: string;
+  private readonly prefix: string | undefined;
 
   constructor(config: ConfigService) {
     this.url = config.get<string>('redis.url') ?? 'redis://localhost:6379';
+    this.prefix = config.get<string>('redis.queuePrefix');
   }
 
   private getQueue(name: QueueName): Queue {
@@ -44,6 +46,7 @@ export class QueueService implements OnModuleDestroy {
     if (!queue) {
       queue = new Queue(name, {
         connection: toBullConnection(this.url),
+        ...bullPrefixOption(this.prefix),
         defaultJobOptions: structuredClone(DEFAULT_JOB_OPTIONS) as JobsOptions,
       });
       this.queues.set(name, queue);
