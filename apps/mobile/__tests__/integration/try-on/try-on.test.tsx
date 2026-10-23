@@ -272,4 +272,74 @@ describe('try on today’s outfit', () => {
       ).toBeOnTheScreen();
     });
   });
+  describe('an outfit chosen on the Outfits tab', () => {
+    async function chooseLinenOnOutfitsTab(
+      prepare?: (backend: FakeBackend) => void,
+    ): Promise<FakeBackend> {
+      const backend = await renderSignedInApp({
+        avatar: READY_AVATAR,
+        prepare,
+      });
+      await fireEvent.press(
+        await screen.findByRole('tab', { name: 'Outfits' }),
+      );
+      await screen.findByText('Linen weekend');
+      // One Try on per outfit, best match first: the second is the linen one.
+      const buttons = screen.getAllByRole('button', { name: 'Try on' });
+      const linen = buttons[1];
+      if (!linen) throw new Error('There is no second Try on button');
+      await fireEvent.press(linen);
+      await screen.findByRole('header', { name: 'Today’s outfit' });
+      return backend;
+    }
+
+    it('opens that outfit on the Avatar tab, and puts it on the avatar', async () => {
+      const backend = await chooseLinenOnOutfitsTab(b => {
+        b.state.tryOn.isRendered = true;
+      });
+
+      expect(await screen.findByText('Linen weekend')).toBeOnTheScreen();
+      // Today's best outfit is still there below it: the first Try on is the chosen outfit's.
+      const [chosen] = screen.getAllByRole('button', { name: 'Try on' });
+      if (!chosen) throw new Error('There is no Try on button');
+      await fireEvent.press(chosen);
+
+      expect(
+        await screen.findByLabelText('Your avatar wearing Linen weekend'),
+      ).toBeOnTheScreen();
+      expect(backend.requests('POST', '/avatar/try-on')[0]?.body).toEqual({
+        outfitId: 'out_linen',
+        output: 'PREVIEW',
+      });
+    });
+
+    it('can be closed', async () => {
+      await chooseLinenOnOutfitsTab();
+      await screen.findByText('Linen weekend');
+
+      await press('Close');
+
+      expect(screen.queryByText('Linen weekend')).toBeNull();
+    });
+
+    it('explains when the outfit cannot be opened, and tries again', async () => {
+      const backend = await renderSignedInApp({ avatar: READY_AVATAR });
+      await fireEvent.press(
+        await screen.findByRole('tab', { name: 'Outfits' }),
+      );
+      await screen.findByText('Linen weekend');
+      backend.fail('GET /outfits/out_linen', 'network');
+      const buttons = screen.getAllByRole('button', { name: 'Try on' });
+      const linen = buttons[1];
+      if (!linen) throw new Error('There is no second Try on button');
+      await fireEvent.press(linen);
+
+      expect(
+        await screen.findByText('Couldn’t open that outfit'),
+      ).toBeOnTheScreen();
+      await press('Try again');
+
+      expect(await screen.findByText('Linen weekend')).toBeOnTheScreen();
+    });
+  });
 });
