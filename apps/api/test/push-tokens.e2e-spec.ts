@@ -231,10 +231,11 @@ describe('Push token registry and sending (e2e)', () => {
       const user = await registerUser();
       await register(user.token, tokenOf('e2')).expect(204);
       await prisma.user.update({ where: { id: user.id }, data: { isActive: false } });
-      const job = await createFinishedJob(user.id, 'COMPLETED');
+      const jobId = await createFinishedJob(user.id, 'COMPLETED');
 
-      events.emit(JOB_ENDED_EVENT, { jobId: job, userId: user.id });
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      // `emitAsync` resolves when every listener has finished, so "nothing was sent" is a fact
+      // about the finished handler, not about how long we waited.
+      await events.emitAsync(JOB_ENDED_EVENT, { jobId, userId: user.id });
 
       expect(sent).toEqual([]);
     });
@@ -305,11 +306,10 @@ describe('Push token registry and sending (e2e)', () => {
       const done = await createFinishedJob(user.id, 'COMPLETED', 'garment:process');
       const failed = await createFinishedJob(user.id, 'FAILED', 'garment:process');
 
-      events.emit(JOB_ENDED_EVENT, { jobId: done, userId: user.id });
-      events.emit(JOB_ENDED_EVENT, { jobId: failed, userId: user.id });
+      await events.emitAsync(JOB_ENDED_EVENT, { jobId: done, userId: user.id });
+      expect(sent).toEqual([]);
 
-      await until(async () => sent.length === 1);
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await events.emitAsync(JOB_ENDED_EVENT, { jobId: failed, userId: user.id });
       expect(sent).toHaveLength(1);
       expect(sent[0]?.[0]).toMatchObject({ title: 'We couldn’t process a photo' });
     });
