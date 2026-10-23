@@ -4,6 +4,9 @@ import type {
   LoginInput,
   PublicUser,
   RegisterInput,
+  ResetPasswordInput,
+  ResetPasswordRequestInput,
+  VerifyEmailInput,
 } from '@serendeva/types';
 import { useMutation, type UseMutationResult } from '@tanstack/react-query';
 import { describeApiError } from '../../../core/api/errors';
@@ -21,6 +24,10 @@ const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUTH_INVALID_CREDENTIALS: 'Incorrect email or password.',
   REAUTH_FAILED: 'That password isn’t right.',
   REAUTH_RATE_LIMITED: 'Too many tries. Wait a moment and try again.',
+  AUTH_RESET_TOKEN_INVALID:
+    'This link has expired or was already used. Ask for a new one.',
+  AUTH_VERIFICATION_TOKEN_INVALID:
+    'This link has expired or was already used. Ask for a new one from your profile.',
   USER_EMAIL_EXISTS:
     'An account with this email already exists. Try signing in instead.',
 };
@@ -61,6 +68,30 @@ export function useRegister(): UseMutationResult<
 
 export function useLogout(): UseMutationResult<void, Error, void> {
   return useMutation({ mutationFn: endSession });
+}
+
+export function useForgotPassword(): UseMutationResult<
+  void,
+  Error,
+  ResetPasswordRequestInput
+> {
+  return useMutation({ mutationFn: authApi.forgotPassword });
+}
+
+export function useResetPassword(): UseMutationResult<
+  void,
+  Error,
+  ResetPasswordInput
+> {
+  return useMutation({ mutationFn: authApi.resetPassword });
+}
+
+export function useVerifyEmail(): UseMutationResult<
+  void,
+  Error,
+  VerifyEmailInput
+> {
+  return useMutation({ mutationFn: authApi.verifyEmail });
 }
 
 export function useResendVerification(): UseMutationResult<void, Error, void> {
