@@ -8,7 +8,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { ApiExcludeController, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { createZodDto } from 'nestjs-zod';
 import { resultEnvelopeSchema } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
@@ -16,8 +16,11 @@ import { InternalCallbackGuard } from './guards/internal-callback.guard';
 
 export class ResultEnvelopeDto extends createZodDto(resultEnvelopeSchema) {}
 
-/** Internal-only worker callback (CONTRACTS_AND_EVENTS.md §4.1/§4.4) -- outside /api/v1. */
-@ApiTags('internal')
+/**
+ * Internal-only worker callback (CONTRACTS_AND_EVENTS.md §4.1/§4.4) -- outside /api/v1. Kept out of the
+ * public OpenAPI document (SECURITY.md §6.2); its contract is docs/API_REFERENCE.md §9.
+ */
+@ApiExcludeController()
 @Controller('internal/jobs')
 export class JobsController {
   constructor(private readonly jobResults: JobResultService) {}
