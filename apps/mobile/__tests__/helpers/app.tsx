@@ -26,6 +26,8 @@ export async function renderSignedInApp(
     garments?: Garment[];
     avatar?: AvatarResponse | null;
     prepare?: (backend: FakeBackend) => void;
+    /** False when the app is expected to open somewhere other than the wardrobe (a tapped push). */
+    landsOnWardrobe?: boolean;
   } = {},
 ): Promise<FakeBackend> {
   resetAuthForTests();
@@ -44,6 +46,8 @@ export async function renderSignedInApp(
   options.prepare?.(backend);
 
   await render(<App />);
-  await screen.findByRole('header', { name: 'Wardrobe' });
+  if (options.landsOnWardrobe !== false) {
+    await screen.findByRole('header', { name: 'Wardrobe' });
+  }
   return backend;
 }

@@ -8,6 +8,10 @@ import {
 import { create } from 'zustand';
 import { setApiAuthHandlers } from '../../../core/api/client';
 import { clearNotifications } from '../../../core/capabilities/notifications/inAppNotifications';
+import {
+  clearStoredPushToken,
+  unregisterPushToken,
+} from '../../../core/capabilities/notifications/push';
 import { queryClient } from '../../../core/infrastructure/cache/queryClient';
 import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
 import { secureStorage } from '../../../core/infrastructure/storage/secureStorage';
@@ -63,6 +67,8 @@ async function clearSession(): Promise<void> {
   await Promise.all([
     secureStorage.remove(REFRESH_TOKEN_KEY),
     secureStorage.remove(USER_KEY),
+    // Whoever signs in next on this phone registers their own.
+    clearStoredPushToken(),
   ]);
   useAuthStore.setState(SIGNED_OUT);
   // Cached queries belong to the account that just ended; the next one must never see them.
@@ -154,6 +160,8 @@ export function bootstrapSession(): Promise<void> {
 
 /** Signs out: revokes the refresh token server-side (best effort), then clears local state. */
 export async function endSession(): Promise<void> {
+  // First, while the access token still works: this phone stops getting this account's pushes.
+  await unregisterPushToken();
   const refreshToken = await secureStorage.get(REFRESH_TOKEN_KEY);
   if (refreshToken) {
     try {

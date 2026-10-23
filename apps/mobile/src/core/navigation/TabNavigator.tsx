@@ -19,7 +19,8 @@ import { ProfileScreen } from '../../features/profile/screens/ProfileScreen';
 export type TabParamList = {
   Wardrobe: undefined;
   Outfits: undefined;
-  TryOn: undefined;
+  /** `outfitId`: an outfit to show on the avatar, chosen from the Outfits tab. */
+  TryOn: { outfitId?: string } | undefined;
   Calendar: undefined;
   Profile: undefined;
 };

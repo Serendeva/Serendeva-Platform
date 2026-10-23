@@ -56,6 +56,10 @@ const config: ExpoConfig = {
     'expo-dev-client',
     'expo-secure-store',
     'expo-asset',
+    // Remote push needs credentials that are not in this repo: APNs (a paid Apple Developer account)
+    // and, on Android, FCM -- `android.googleServicesFile` from the Firebase project, via EAS. Until
+    // they exist the app asks Expo for no token successfully and simply runs without pushes.
+    'expo-notifications',
     [
       'expo-image-picker',
       {
