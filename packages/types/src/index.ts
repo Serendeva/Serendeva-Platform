@@ -19,3 +19,4 @@ export * from './size';
 export * from './calendar';
 export * from './schedule';
 export * from './analytics';
+export * from './data-export';

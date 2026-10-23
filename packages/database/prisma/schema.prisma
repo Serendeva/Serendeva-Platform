@@ -92,6 +92,12 @@ enum JobStatus {
   FAILED
 }
 
+enum DataExportStatus {
+  PENDING   // requested; the user:export job has not finished (or has not started)
+  READY     // the file is in R2 under objectKey; "expired" is derived from expiresAt, never stored
+  FAILED    // gave up or timed out; the user may ask again
+}
+
 enum CatalogEventType {
   IMPRESSION      // item shown inside a recommendation
   CLICK           // user clicked through to the vendor site
@@ -133,6 +139,7 @@ model User {
   oauthAccounts    OAuthAccount[]
   tryOnRenders     TryOnRender[]
   pushTokens       PushToken[]
+  dataExports      DataExport[]
 
   // B2B (if vendor member)
   vendorMembership VendorMember?
@@ -213,6 +220,27 @@ model OAuthAccount {
   @@unique([provider, providerAccountId])
   @@unique([userId, provider])
   @@map("oauth_accounts")
+}
+
+/// One "download my data" request (DATA_LIFECYCLE.md §4). The row is the record of the request and its
+/// state; the file itself is the R2 object `objectKey` (a key, never a URL: the signed link is minted when
+/// the export is read), deleted by the 7-day lifecycle rule on `tmp/exports/` and by account purge.
+/// At most one PENDING row per user: a partial unique index in the migration (Prisma cannot express it).
+model DataExport {
+  id          String           @id @default(cuid())  // == the BullMQ jobId of its user:export job
+  userId      String
+  status      DataExportStatus @default(PENDING)
+  objectKey   String?          // tmp/exports/{userId}/{id}.json, set when READY
+  sizeBytes   Int?
+  errorCode   String?          // TIMED_OUT | ENQUEUE_FAILED | EXPORT_FAILED
+  requestedAt DateTime         @default(now())
+  readyAt     DateTime?
+  expiresAt   DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("data_exports")
 }
 
 // ============================================
