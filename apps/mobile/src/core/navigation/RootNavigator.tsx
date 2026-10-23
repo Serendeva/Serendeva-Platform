@@ -22,6 +22,8 @@ import { BodyScanCameraScreen } from '../../features/body-scan/presentation/scre
 import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
 import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
 import { ChangePasswordScreen } from '../../features/profile/screens/ChangePasswordScreen';
+import { OnboardingGate, OnboardingScreen } from '../../features/onboarding';
+import { StylePreferencesScreen } from '../../features/style-preferences';
 import { EditProfileScreen } from '../../features/profile/screens/EditProfileScreen';
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
@@ -53,6 +55,10 @@ export type RootStackParamList = {
   DeleteAccount: undefined;
   /** Swapping the password while signed in; a Profile row. */
   ChangePassword: undefined;
+  /** First run, for a person with nothing yet; opened once by `OnboardingGate`, always skippable. */
+  Onboarding: undefined;
+  /** Styles to like and colours to avoid; a Profile row. */
+  StylePreferences: undefined;
   /** Name and skin tone; opened from the Profile header. */
   EditProfile: undefined;
   /** Adding an event on `day` (`YYYY-MM-DD`), or changing `eventId`. */
@@ -143,6 +149,16 @@ export function RootNavigator(): ReactElement {
               component={ChangePasswordScreen}
             />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+            <Stack.Screen
+              name="Onboarding"
+              component={OnboardingScreen}
+              // Not dismissed by a swipe; every step has "Skip for now" instead.
+              options={{ gestureEnabled: false }}
+            />
+            <Stack.Screen
+              name="StylePreferences"
+              component={StylePreferencesScreen}
+            />
           </>
         ) : (
           <Stack.Screen name="Auth" component={AuthNavigator} />
@@ -154,6 +170,7 @@ export function RootNavigator(): ReactElement {
         <>
           <RealtimeBridge />
           <PushBridge />
+          <OnboardingGate />
           <NotificationBanner />
         </>
       ) : null}

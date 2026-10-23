@@ -1,6 +1,7 @@
 import {
   changePasswordSchema,
   updateProfileSchema,
+  updatePreferencesSchema,
   upsertBodyMetricsSchema,
   type AuthResponse,
   type AvatarResponse,
@@ -9,6 +10,7 @@ import {
   type CalendarEventOutfit,
   type JobResponse,
   type OutfitResponse,
+  type PreferencesResponse,
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
@@ -349,6 +351,8 @@ export function fakeBackend(
     refreshTokens: { seen: Set<string>; revoked: Set<string> };
     /** Expo push tokens the API holds for this account (a password change deletes them all). */
     pushTokens: Set<string>;
+    /** `/users/me/preferences`: empty lists and `updatedAt: null` until the first save. */
+    preferences: PreferencesResponse;
     /** `GET /outfits/suggestions/daily`: ready with these, still being made (202), or ready and empty. */
     suggestions: {
       mode: 'ready' | 'generating' | 'empty';
@@ -387,6 +391,7 @@ export function fakeBackend(
       password: TEST_PASSWORD,
     },
     bodyMetrics: null,
+    preferences: { preferredStyles: [], dislikedColors: [], updatedAt: null },
     refreshTokens: { seen: new Set(['refresh-1']), revoked: new Set() },
     pushTokens: new Set(),
     suggestions: { mode: 'ready', outfits: seedOutfits() },
@@ -532,6 +537,37 @@ export function fakeBackend(
         bodyDataConsent: granted,
         grantedAt: granted ? '2026-10-22T08:00:00.000Z' : null,
       });
+    }
+    if (path === '/users/me/preferences') {
+      if (method === 'GET') return ok(state.preferences);
+      if (method === 'PUT') {
+        // Like the API: an empty body, an unknown key, an unknown style, a bad or repeated colour
+        // or too many entries are all refused, and nothing is saved.
+        const input = updatePreferencesSchema.safeParse(body);
+        if (!input.success) {
+          return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+        }
+        // A list that is sent replaces the stored one; one that is left out stays.
+        const next = {
+          preferredStyles:
+            input.data.preferredStyles ?? state.preferences.preferredStyles,
+          dislikedColors:
+            input.data.dislikedColors ?? state.preferences.dislikedColors,
+        };
+        const isChange =
+          JSON.stringify(next) !==
+          JSON.stringify({
+            preferredStyles: state.preferences.preferredStyles,
+            dislikedColors: state.preferences.dislikedColors,
+          });
+        state.preferences = { ...next, updatedAt: '2026-10-23T09:00:00.000Z' };
+        // The next daily request starts a new run (202) when the stored preferences differ from
+        // the ones today's finished run was built from; it stays that way until the test lets it finish.
+        if (isChange && state.suggestions.mode === 'ready') {
+          state.suggestions.mode = 'generating';
+        }
+        return ok(state.preferences);
+      }
     }
     if (path === '/users/me/body-metrics') {
       if (method === 'GET') {
