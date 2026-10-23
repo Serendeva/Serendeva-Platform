@@ -1,4 +1,5 @@
 import {
+  validateChangePassword,
   validateLogin,
   validateRegister,
 } from '../../../../src/features/auth/utils/validation';
@@ -125,6 +126,102 @@ describe('validateRegister', () => {
         email: 'Enter a valid email address.',
         password: 'Use at least 8 characters.',
       },
+    });
+  });
+});
+
+describe('validateChangePassword', () => {
+  const VALID = {
+    currentPassword: 'old-passphrase',
+    newPassword: 'new-passphrase',
+    confirmPassword: 'new-passphrase',
+  };
+
+  it('accepts a complete form and sends only the two passwords', () => {
+    expect(validateChangePassword(VALID)).toEqual({
+      ok: true,
+      input: {
+        currentPassword: 'old-passphrase',
+        newPassword: 'new-passphrase',
+      },
+    });
+  });
+
+  it('never trims or alters a password', () => {
+    expect(
+      validateChangePassword({
+        currentPassword: '  old  ',
+        newPassword: '  new-passphrase  ',
+        confirmPassword: '  new-passphrase  ',
+      }),
+    ).toMatchObject({
+      ok: true,
+      input: { currentPassword: '  old  ', newPassword: '  new-passphrase  ' },
+    });
+  });
+
+  it('asks for the current password, and a long enough new one', () => {
+    expect(
+      validateChangePassword({
+        currentPassword: '',
+        newPassword: 'short',
+        confirmPassword: 'short',
+      }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        currentPassword: 'Enter your current password.',
+        newPassword: 'Use at least 8 characters.',
+      },
+    });
+  });
+
+  it('holds the new password to the shared 128-character limit', () => {
+    const long = 'x'.repeat(129);
+
+    expect(
+      validateChangePassword({
+        ...VALID,
+        newPassword: long,
+        confirmPassword: long,
+      }),
+    ).toEqual({
+      ok: false,
+      errors: { newPassword: 'Use no more than 128 characters.' },
+    });
+  });
+
+  it('wants the new password to differ from the current one', () => {
+    expect(
+      validateChangePassword({
+        currentPassword: 'same-passphrase',
+        newPassword: 'same-passphrase',
+        confirmPassword: 'same-passphrase',
+      }),
+    ).toEqual({
+      ok: false,
+      errors: {
+        newPassword: 'Choose a password different from your current one.',
+      },
+    });
+  });
+
+  it('wants the confirmation to match, but only once the new password is fine', () => {
+    expect(
+      validateChangePassword({ ...VALID, confirmPassword: 'different' }),
+    ).toEqual({
+      ok: false,
+      errors: { confirmPassword: 'Passwords do not match.' },
+    });
+    expect(
+      validateChangePassword({
+        ...VALID,
+        newPassword: 'short',
+        confirmPassword: 'x',
+      }),
+    ).toEqual({
+      ok: false,
+      errors: { newPassword: 'Use at least 8 characters.' },
     });
   });
 });

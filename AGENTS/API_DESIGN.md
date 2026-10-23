@@ -137,12 +137,31 @@ Send password reset email. **Always responds 200** whether or not the email exis
 ### `POST /auth/reset-password`
 Reset password with token from email. On success, revokes **all** refresh-token families for the user.
 
+### `POST /auth/change-password`
+Change the password while signed in (JWT required). Rate-limited 5/hour. The current password is proven first through the same re-auth step as account deletion (`SECURITY.md` §2.4): wrong → `403 REAUTH_FAILED`, counted toward the login backoff; an account with no password (Google-only) gets the same 403.
+
+```json
+// Request
+{ "currentPassword": "OldSecureP@ss1", "newPassword": "NewSecureP@ss1" }
+
+// Response (200) — same shape as login's `data`: a fresh session for the calling device
+{
+  "success": true,
+  "data": {
+    "user": { "id": "clxyz...", "email": "user@example.com", "firstName": "Dimath", "lastName": "Jayasinghe", "role": "CONSUMER", "isVerified": true },
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ..."
+  }
+}
+```
+`newPassword` follows the registration rule (8–128 chars) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
+
 ---
 
 ## 3. User Endpoints
 
 ### `GET /users/me`
-Get current user's profile. Never includes body metrics.
+Get current user's profile. Never includes body metrics. `hasPassword` says whether the account has a password (`false` for Google-only accounts); the hash is never returned.
 
 ```json
 // Response (200)
@@ -150,7 +169,7 @@ Get current user's profile. Never includes body metrics.
   "success": true,
   "data": {
     "id": "clxyz...", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
-    "role": "CONSUMER", "isVerified": true, "skinTone": "#c68642",
+    "role": "CONSUMER", "isVerified": true, "hasPassword": true, "skinTone": "#c68642",
     "bodyDataConsent": false, "createdAt": "2026-07-07T08:00:00Z"
   }
 }
@@ -203,6 +222,23 @@ Get current body measurements (own data only; no consent needed to read). `404 B
 ### `DELETE /users/me/body-metrics`
 Delete current body measurements. `204`, idempotent, no consent needed.
 
+### `GET /users/me/preferences`
+Get the caller's style preferences (own data only; consumer-private, never on vendor/analytics routes). Always `200`; no stored rows means empty lists and `updatedAt: null`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "preferredStyles": ["SMART_CASUAL", "SPORTY"],
+    "dislikedColors": ["#FF0000"],
+    "updatedAt": "2026-10-23T08:00:00.000Z"
+  }
+}
+```
+
+### `PUT /users/me/preferences`
+Partial replace. Body: `preferredStyles` (≤ 8 distinct `GarmentStyle` values) and/or `dislikedColors` (≤ 12 distinct `#RRGGBB`, normalised to upper-case). A list that is sent replaces the stored one wholesale, a list left out is unchanged, an empty list removes it; at least one key is required, unknown keys and duplicates are `400 VALIDATION_ERROR`. Stored in `UserPreference` under `preferred_styles` / `disliked_colors` (`DATABASE_SCHEMA.md` §3.5), in one transaction. Returns the stored state (same shape as `GET`). Rate limit 20/min. A change makes today's cached daily suggestions stale: the next `GET /outfits/suggestions/daily` starts a new run.
+
 ### `POST /users/me/body-metrics/detect`
 Upload front + side photos for AI body detection.
 
@@ -247,8 +283,10 @@ Export all user data (GDPR data portability). Responds **202** with a `jobId`; w
 List user's garments with filtering and pagination.
 
 ```
-GET /wardrobe/garments?category=TOP&style=CASUAL&page=1&limit=20&sort=createdAt&order=desc
+GET /wardrobe/garments?category=TOP&style=CASUAL&search=oxford&page=1&pageSize=20&sort=createdAt&order=desc
 ```
+
+Filters: `category`, `style`, `season`, `isFavorite`, and `search` (case-insensitive substring of the name; trimmed, 1–60 chars, empty or whitespace-only is `400`; `%` and `_` are matched literally). `sort` is `createdAt` (default), `lastWornAt`, `wearCount` or `name`; `order` is `desc` (default) or `asc`. Ordering always ends on `id`, so pages never repeat or skip a row. A never-worn garment sorts as the oldest for `lastWornAt` (first ascending, last descending); unnamed garments always sort last for `name`.
 
 ```json
 // Response (200)
@@ -303,7 +341,24 @@ Get 3D asset URLs for a garment.
 Get wardrobe statistics (counts by category, most worn, etc.).
 
 ### `GET /wardrobe/analysis`
-Wardrobe composition analysis — dominant colors, category/style distribution (SRS FR-23, Story 3.1).
+Closet insights computed from existing garment rows (no AI, no new tables); own garments only, rate limit 30/min. Built so far: counts (`totalCount`, `readyCount`, `favoriteCount`), usage (`wornLast30Days`, `unwornForDays30`, `neverWornCount`), the category and style mix (`byCategory`, `byStyle`), and two lists, `mostWorn` (up to 5) and `forgotten` (up to 10, never worn or unworn for 30+ days). Only `totalCount` includes garments that are not `READY`. The garments are normal `GarmentResponse` objects with signed image URLs. Field-by-field contract: `docs/API_REFERENCE.md` §4; shape shared as `wardrobeAnalysisResponseSchema` in `@serendeva/types`.
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "totalCount": 12, "readyCount": 10, "favoriteCount": 3,
+    "wornLast30Days": 6, "neverWornCount": 2, "unwornForDays30": 4,
+    "byCategory": { "TOP": 5, "UNCATEGORIZED": 2 },
+    "byStyle": { "CASUAL": 7, "UNSTYLED": 2 },
+    "mostWorn": [ /* GarmentResponse */ ],
+    "forgotten": [ /* GarmentResponse */ ]
+  }
+}
+```
+
+Not built yet: dominant colours (SRS FR-23 asks for them), which need a colour-aggregation decision.
 
 ### `GET /wardrobe/gaps`
 Wardrobe gap report — missing essential categories with suggested items (SRS FR-25, Story 3.3).
@@ -764,6 +819,9 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401 | Email verification token invalid or expired |
 | `AUTH_RESET_TOKEN_INVALID` | 401 | Password reset token invalid or expired |
+| `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion, password change) |
+| `REAUTH_RATE_LIMITED` | 429 | Too many failed confirmations on this account; wait before retrying |
+| `PASSWORD_UNCHANGED` | 400 | New password equals the current one (`POST /auth/change-password`) |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |

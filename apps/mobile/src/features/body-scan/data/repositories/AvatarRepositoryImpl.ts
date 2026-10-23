@@ -17,6 +17,10 @@ export class AvatarRepositoryImpl implements AvatarRepository {
     return this.remote.create(photos);
   }
 
+  createFromMeasurements(idempotencyKey: string): Promise<Avatar> {
+    return this.remote.createFromMeasurements(idempotencyKey);
+  }
+
   async remove(): Promise<void> {
     await this.remote.remove();
     this.models.clear();

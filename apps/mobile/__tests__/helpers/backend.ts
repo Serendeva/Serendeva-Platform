@@ -1,10 +1,17 @@
-import type {
-  AvatarResponse,
-  CalendarEvent,
-  CalendarEventOutfit,
-  JobResponse,
-  OutfitResponse,
-  UserProfileResponse,
+import {
+  changePasswordSchema,
+  updateProfileSchema,
+  updatePreferencesSchema,
+  upsertBodyMetricsSchema,
+  type AuthResponse,
+  type AvatarResponse,
+  type BodyMetricsResponse,
+  type CalendarEvent,
+  type CalendarEventOutfit,
+  type JobResponse,
+  type OutfitResponse,
+  type PreferencesResponse,
+  type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
@@ -16,6 +23,8 @@ export interface RecordedRequest {
   readonly path: string;
   readonly query: URLSearchParams;
   readonly body: unknown;
+  /** The request headers as the client sent them (bearer token, Idempotency-Key). */
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 function ready(
@@ -286,6 +295,27 @@ function seedPlans(): Record<string, CalendarEventOutfit[]> {
     ],
   };
 }
+/** Measurements a person has saved: height and weight (with a decimal), and an inseam from the extra ones. */
+export function savedMetrics(): BodyMetricsResponse {
+  return {
+    id: 'bm_1',
+    height: 172,
+    weight: 64.5,
+    chest: null,
+    waist: null,
+    hips: null,
+    shoulderWidth: null,
+    armLength: null,
+    inseam: 78,
+    neckCirc: null,
+    footLength: null,
+    footWidth: null,
+    source: 'manual',
+    confidence: null,
+    updatedAt: '2026-10-22T09:00:00.000Z',
+  };
+}
+
 /** The password the fake backend accepts when an action asks for the account password again. */
 export const TEST_PASSWORD = 'correct-horse';
 
@@ -304,6 +334,25 @@ export function fakeBackend(
     avatar: AvatarResponse | null;
     /** Whether the person has allowed body data; defaults to true so avatar tests start unblocked. */
     bodyDataConsent: boolean;
+    /**
+     * The signed-in account as `GET /users/me` shows it and `PATCH /users/me` edits it.
+     * `hasPassword: false` is a Google-only account; `password` is what the API accepts as the current one.
+     */
+    account: {
+      firstName: string;
+      lastName: string;
+      skinTone: string | null;
+      hasPassword: boolean;
+      password: string;
+    };
+    /** `/users/me/body-metrics`: null until the person has saved some. */
+    bodyMetrics: BodyMetricsResponse | null;
+    /** Refresh tokens the API has seen, and the ones it has revoked (a password change revokes them all). */
+    refreshTokens: { seen: Set<string>; revoked: Set<string> };
+    /** Expo push tokens the API holds for this account (a password change deletes them all). */
+    pushTokens: Set<string>;
+    /** `/users/me/preferences`: empty lists and `updatedAt: null` until the first save. */
+    preferences: PreferencesResponse;
     /** `GET /outfits/suggestions/daily`: ready with these, still being made (202), or ready and empty. */
     suggestions: {
       mode: 'ready' | 'generating' | 'empty';
@@ -334,6 +383,17 @@ export function fakeBackend(
     nextId: 1,
     avatar,
     bodyDataConsent: true,
+    account: {
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      skinTone: null,
+      hasPassword: true,
+      password: TEST_PASSWORD,
+    },
+    bodyMetrics: null,
+    preferences: { preferredStyles: [], dislikedColors: [], updatedAt: null },
+    refreshTokens: { seen: new Set(['refresh-1']), revoked: new Set() },
+    pushTokens: new Set(),
     suggestions: { mode: 'ready', outfits: seedOutfits() },
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     events: seedEvents(),
@@ -348,6 +408,21 @@ export function fakeBackend(
     return state.garments.find(g => g.id === id);
   }
 
+  function profile(): UserProfileResponse {
+    return {
+      id: 'usr_1',
+      email: 'ada@example.com',
+      firstName: state.account.firstName,
+      lastName: state.account.lastName,
+      role: 'CONSUMER',
+      isVerified: true,
+      hasPassword: state.account.hasPassword,
+      skinTone: state.account.skinTone,
+      bodyDataConsent: state.bodyDataConsent,
+      createdAt: '2026-10-18T08:00:00.000Z',
+    };
+  }
+
   function route(
     method: string,
     path: string,
@@ -355,10 +430,65 @@ export function fakeBackend(
     body: unknown,
   ): FakeResponse {
     if (method === 'POST' && path === '/auth/refresh') {
-      return ok({ accessToken: 'access-2', refreshToken: 'refresh-2' });
+      const { refreshToken } = body as { refreshToken: string };
+      if (state.refreshTokens.revoked.has(refreshToken)) {
+        return fail(
+          401,
+          'AUTH_REFRESH_TOKEN_INVALID',
+          'Refresh token invalid, expired or already used.',
+        );
+      }
+      // Tokens rotate: each answer is a new pair (the first is access-2 / refresh-2).
+      const number = state.refreshTokens.seen.size + 1;
+      state.refreshTokens.seen.add(`refresh-${number}`);
+      return ok({
+        accessToken: `access-${number}`,
+        refreshToken: `refresh-${number}`,
+      });
+    }
+    if (method === 'POST' && path === '/auth/change-password') {
+      const input = changePasswordSchema.safeParse(body);
+      if (!input.success) {
+        return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+      }
+      const { currentPassword, newPassword } = input.data;
+      // Settled first, before the password is checked, so it costs no attempt.
+      if (newPassword === currentPassword) {
+        return fail(400, 'PASSWORD_UNCHANGED', 'Choose a different password.');
+      }
+      if (
+        !state.account.hasPassword ||
+        currentPassword !== state.account.password
+      ) {
+        return fail(403, 'REAUTH_FAILED', 'Could not confirm your identity.');
+      }
+      state.account.password = newPassword;
+      // Every session ends, the account's push tokens go, and the caller gets one fresh session.
+      for (const token of state.refreshTokens.seen) {
+        state.refreshTokens.revoked.add(token);
+      }
+      state.pushTokens.clear();
+      const number = state.refreshTokens.seen.size + 1;
+      state.refreshTokens.seen.add(`refresh-${number}`);
+      const response: AuthResponse = {
+        user: {
+          id: 'usr_1',
+          email: 'ada@example.com',
+          firstName: state.account.firstName,
+          lastName: state.account.lastName,
+          role: 'CONSUMER',
+          isVerified: true,
+        },
+        accessToken: `access-${number}`,
+        refreshToken: `refresh-${number}`,
+      };
+      return ok(response);
     }
     if (path === '/notifications/push-tokens') {
       // Registering and unregistering a phone: nothing comes back.
+      const token = (body as { token?: string } | undefined)?.token ?? '';
+      if (method === 'POST') state.pushTokens.add(token);
+      else state.pushTokens.delete(token);
       return respond(204);
     }
     if (method === 'POST' && path === '/auth/logout') return respond(204);
@@ -373,23 +503,22 @@ export function fakeBackend(
       // These answer with a bare { success: true }: no envelope data.
       return respond(200, { success: true });
     }
-    if (method === 'GET' && path === '/users/me') {
-      const profile: UserProfileResponse = {
-        id: 'usr_1',
-        email: 'ada@example.com',
-        firstName: 'Ada',
-        lastName: 'Lovelace',
-        role: 'CONSUMER',
-        isVerified: true,
-        skinTone: null,
-        bodyDataConsent: state.bodyDataConsent,
-        createdAt: '2026-10-18T08:00:00.000Z',
-      };
-      return ok(profile);
+    if (method === 'GET' && path === '/users/me') return ok(profile());
+    if (method === 'PATCH' && path === '/users/me') {
+      // Like the API: unknown keys (role, email...) are ignored, the rest is validated.
+      const input = updateProfileSchema.safeParse(body);
+      if (!input.success) {
+        return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+      }
+      const { firstName, lastName, skinTone } = input.data;
+      if (firstName !== undefined) state.account.firstName = firstName;
+      if (lastName !== undefined) state.account.lastName = lastName;
+      if (skinTone !== undefined) state.account.skinTone = skinTone;
+      return ok(profile());
     }
     if (method === 'DELETE' && path === '/users/me') {
       const { password } = body as { password?: string };
-      if (password !== TEST_PASSWORD) {
+      if (password !== state.account.password) {
         return fail(403, 'REAUTH_FAILED', 'Could not confirm your identity.');
       }
       return respond(202, {
@@ -409,6 +538,85 @@ export function fakeBackend(
         grantedAt: granted ? '2026-10-22T08:00:00.000Z' : null,
       });
     }
+    if (path === '/users/me/preferences') {
+      if (method === 'GET') return ok(state.preferences);
+      if (method === 'PUT') {
+        // Like the API: an empty body, an unknown key, an unknown style, a bad or repeated colour
+        // or too many entries are all refused, and nothing is saved.
+        const input = updatePreferencesSchema.safeParse(body);
+        if (!input.success) {
+          return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+        }
+        // A list that is sent replaces the stored one; one that is left out stays.
+        const next = {
+          preferredStyles:
+            input.data.preferredStyles ?? state.preferences.preferredStyles,
+          dislikedColors:
+            input.data.dislikedColors ?? state.preferences.dislikedColors,
+        };
+        const isChange =
+          JSON.stringify(next) !==
+          JSON.stringify({
+            preferredStyles: state.preferences.preferredStyles,
+            dislikedColors: state.preferences.dislikedColors,
+          });
+        state.preferences = { ...next, updatedAt: '2026-10-23T09:00:00.000Z' };
+        // The next daily request starts a new run (202) when the stored preferences differ from
+        // the ones today's finished run was built from; it stays that way until the test lets it finish.
+        if (isChange && state.suggestions.mode === 'ready') {
+          state.suggestions.mode = 'generating';
+        }
+        return ok(state.preferences);
+      }
+    }
+    if (path === '/users/me/body-metrics') {
+      if (method === 'GET') {
+        return state.bodyMetrics
+          ? ok(state.bodyMetrics)
+          : fail(404, 'BODY_METRICS_NOT_FOUND', 'No body metrics on file.');
+      }
+      if (method === 'DELETE') {
+        // Idempotent, and needs no consent.
+        state.bodyMetrics = null;
+        return respond(204);
+      }
+      if (method === 'PUT') {
+        if (!state.bodyDataConsent) {
+          return fail(403, 'CONSENT_REQUIRED', 'Body-data consent required.');
+        }
+        const input = upsertBodyMetricsSchema.safeParse(body);
+        if (!input.success) {
+          return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+        }
+        // Omitted = unchanged, null = cleared; a first write needs at least one value.
+        const given = Object.entries(input.data).filter(
+          ([, value]) => value !== undefined,
+        );
+        if (!state.bodyMetrics && given.every(([, value]) => value === null)) {
+          return fail(400, 'VALIDATION_ERROR', 'Validation failed');
+        }
+        state.bodyMetrics = {
+          id: state.bodyMetrics?.id ?? 'bm_1',
+          height: null,
+          weight: null,
+          chest: null,
+          waist: null,
+          hips: null,
+          shoulderWidth: null,
+          armLength: null,
+          inseam: null,
+          neckCirc: null,
+          footLength: null,
+          footWidth: null,
+          ...state.bodyMetrics,
+          ...Object.fromEntries(given),
+          source: 'manual',
+          confidence: null,
+          updatedAt: '2026-10-23T09:00:00.000Z',
+        };
+        return ok(state.bodyMetrics);
+      }
+    }
     if (path === '/avatar') {
       if (method === 'GET') {
         return state.avatar
@@ -420,9 +628,14 @@ export function fakeBackend(
         if (!state.bodyDataConsent) {
           return fail(403, 'CONSENT_REQUIRED', 'Body-data consent required.');
         }
-        const form = body as { get(name: string): unknown };
-        if (!form.get('frontPhoto')) {
-          return fail(400, 'VALIDATION_ERROR', 'frontPhoto is required');
+        // No photos is allowed: the avatar is then built from the saved body metrics.
+        const form = body as { get(name: string): unknown } | undefined;
+        if (!form?.get('frontPhoto') && !state.bodyMetrics) {
+          return fail(
+            400,
+            'VALIDATION_ERROR',
+            'frontPhoto is required when no existing body metrics are on file',
+          );
         }
         if (
           state.avatar &&
@@ -788,7 +1001,13 @@ export function fakeBackend(
       typeof init.body === 'string'
         ? (JSON.parse(init.body) as unknown)
         : init.body;
-    requests.push({ method, path, query: parsed.searchParams, body });
+    requests.push({
+      method,
+      path,
+      query: parsed.searchParams,
+      body,
+      headers: (init.headers ?? {}) as Record<string, string>,
+    });
 
     const key = `${method} ${path}`;
     const held = holds.get(key);

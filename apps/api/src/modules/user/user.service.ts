@@ -16,6 +16,8 @@ const PROFILE_SELECT = {
   lastName: true,
   role: true,
   isVerified: true,
+  // Read only to tell whether there is a password (toProfile maps it to `hasPassword`); never returned.
+  passwordHash: true,
   skinTone: true,
   bodyDataConsentAt: true,
   createdAt: true,
@@ -28,6 +30,7 @@ type ProfileRow = {
   lastName: string;
   role: Role;
   isVerified: boolean;
+  passwordHash: string | null;
   skinTone: string | null;
   bodyDataConsentAt: Date | null;
   createdAt: Date;
@@ -45,6 +48,7 @@ function toProfile(row: ProfileRow): UserProfileResponse {
     lastName: row.lastName,
     role: row.role,
     isVerified: row.isVerified,
+    hasPassword: row.passwordHash !== null,
     skinTone: row.skinTone,
     bodyDataConsent: row.bodyDataConsentAt !== null,
     createdAt: row.createdAt.toISOString(),
