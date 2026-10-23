@@ -908,6 +908,15 @@ Not every garment or catalog item will have a 3D asset (especially in Stage 1). 
 
 Preferences evolve rapidly during development. Using a flexible JSON key-value structure allows us to add new preference types without database migrations. Once stable, we can normalize specific preferences into their own columns.
 
+**Known keys (written by `PUT /users/me/preferences`, read by the recommender snapshot, one shared parser in `@serendeva/types`):**
+
+| `key` | `value` (JSON) | Snapshot name (`CONTRACTS_AND_EVENTS.md` §3.7) |
+|---|---|---|
+| `preferred_styles` | array of 1–8 distinct `GarmentStyle` values, ranked order kept | `preferences.preferredStyles` |
+| `disliked_colors` | array of 1–12 distinct upper-case `#RRGGBB` strings | `preferences.dislikedColors` |
+
+"No preference" is *no row*: an empty list is never stored (the API deletes the row). A value that is not in the shape above is ignored by the reader (left out of the snapshot), never forwarded. `favorite_brands` is reserved and unused. Rows cascade with the user (`onDelete: Cascade`), so account purge removes them.
+
 ### 3.6 Asset Columns Store R2 **Keys**, Never URLs
 
 Every `*Key` column (`meshKey`, `originalImageKey`, …) holds an R2 **object key** (e.g. `users/usr_1/garments/gar_1/processed.png`), not a URL. Reasons:

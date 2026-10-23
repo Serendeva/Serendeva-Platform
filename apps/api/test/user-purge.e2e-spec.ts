@@ -104,6 +104,9 @@ describe('user:purge (e2e)', () => {
     await prisma.processingJob.create({
       data: { type: 'garment:process', contractVersion: '1.2.0', payload: {}, userId: user.id },
     });
+    await prisma.userPreference.create({
+      data: { userId: user.id, key: 'preferred_styles', value: ['CASUAL'] },
+    });
     await redis.set(`rl:login-fail:${user.id}`, '3', 'EX', 60);
     await redis.set(`auth:pwreset:${user.id}`, 'h', 'EX', 60);
     await redis.set(`auth:verify:${user.id}`, 'h', 'EX', 60);
@@ -140,6 +143,7 @@ describe('user:purge (e2e)', () => {
     expect(await prisma.garment.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.refreshToken.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.processingJob.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.userPreference.count({ where: { userId: user.id } })).toBe(0);
 
     // Vendor aggregates keep the event, but it no longer points at anyone.
     const kept = await prisma.catalogEvent.findUniqueOrThrow({ where: { id: event.id } });

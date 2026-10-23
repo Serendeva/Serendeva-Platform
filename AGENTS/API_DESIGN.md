@@ -222,6 +222,23 @@ Get current body measurements (own data only; no consent needed to read). `404 B
 ### `DELETE /users/me/body-metrics`
 Delete current body measurements. `204`, idempotent, no consent needed.
 
+### `GET /users/me/preferences`
+Get the caller's style preferences (own data only; consumer-private, never on vendor/analytics routes). Always `200`; no stored rows means empty lists and `updatedAt: null`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "preferredStyles": ["SMART_CASUAL", "SPORTY"],
+    "dislikedColors": ["#FF0000"],
+    "updatedAt": "2026-10-23T08:00:00.000Z"
+  }
+}
+```
+
+### `PUT /users/me/preferences`
+Partial replace. Body: `preferredStyles` (≤ 8 distinct `GarmentStyle` values) and/or `dislikedColors` (≤ 12 distinct `#RRGGBB`, normalised to upper-case). A list that is sent replaces the stored one wholesale, a list left out is unchanged, an empty list removes it; at least one key is required, unknown keys and duplicates are `400 VALIDATION_ERROR`. Stored in `UserPreference` under `preferred_styles` / `disliked_colors` (`DATABASE_SCHEMA.md` §3.5), in one transaction. Returns the stored state (same shape as `GET`). Rate limit 20/min. A change makes today's cached daily suggestions stale: the next `GET /outfits/suggestions/daily` starts a new run.
+
 ### `POST /users/me/body-metrics/detect`
 Upload front + side photos for AI body detection.
 

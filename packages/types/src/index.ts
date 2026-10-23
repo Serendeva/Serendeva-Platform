@@ -4,6 +4,7 @@ export * from './api';
 export * from './contracts';
 export * from './user';
 export * from './body-metrics';
+export * from './preferences';
 export * from './try-on';
 export * from './jobs';
 export * from './realtime';
