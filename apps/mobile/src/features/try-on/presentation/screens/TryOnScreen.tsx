@@ -43,12 +43,12 @@ const REFRESH_ICON_STROKE = 1.5;
 const STAGE_ASPECT = 3 / 4;
 
 /**
- * The Avatar tab: today's outfit and the avatar it would go on (DESIGN_SYSTEM.md §7.2, §13.2),
- * with a way to build a look from the wardrobe.
+ * The Avatar tab: today's outfit, which can be tried on the avatar (`POST /avatar/try-on`), and
+ * a way to build a look from the wardrobe (DESIGN_SYSTEM.md §7.2, §13.2).
  *
- * Dressing the avatar in the chosen garments needs the API's try-on render
- * (`POST /avatar/try-on`), whose contract has not been defined yet. Until it lands the screen
- * says so plainly rather than faking a fit.
+ * Dressing the avatar in a look built here would first have to save it as an outfit, which adds
+ * to the person's outfits (`POST /outfits` keeps what it creates). That is a product decision
+ * not made yet, so the screen says it is coming rather than saving outfits behind the person's back.
  */
 export function TryOnScreen(): ReactElement {
   const styles = useStyles();
@@ -201,8 +201,8 @@ export function TryOnScreen(): ReactElement {
               </Text>
             ))}
             <Text style={styles.muted}>
-              Seeing it on your avatar is coming soon: fitting clothes onto
-              avatars is still being built.
+              Seeing a look you build here on your avatar is coming soon. You
+              can already try on today’s outfit above.
             </Text>
           </View>
         ) : null}

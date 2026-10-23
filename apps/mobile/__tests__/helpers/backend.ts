@@ -2,6 +2,7 @@ import type {
   AvatarResponse,
   CalendarEvent,
   CalendarEventOutfit,
+  JobResponse,
   OutfitResponse,
   UserProfileResponse,
 } from '@serendeva/types';
@@ -288,6 +289,10 @@ function seedPlans(): Record<string, CalendarEventOutfit[]> {
 /** The password the fake backend accepts when an action asks for the account password again. */
 export const TEST_PASSWORD = 'correct-horse';
 
+export const TRY_ON_JOB_ID = 'job_try_1';
+export const TRY_ON_PREVIEW_URL =
+  'https://r2.example.test/users/usr_1/outfits/out_smart/try-on/preview.webp?X-Amz-Signature=abc';
+
 export function fakeBackend(
   fetchMock: FetchMock,
   garments: Garment[] = seedGarments(),
@@ -303,6 +308,14 @@ export function fakeBackend(
     suggestions: {
       mode: 'ready' | 'generating' | 'empty';
       outfits: OutfitResponse[];
+    };
+    /**
+     * `POST /avatar/try-on`: a render that is already made answers 200, otherwise a job is
+     * queued (202) and `GET /jobs/:jobId` reports `job`.
+     */
+    tryOn: {
+      isRendered: boolean;
+      job: Pick<JobResponse, 'status' | 'error'>;
     };
     /** `GET /calendar/events`, and the outfits planned for each event by id. */
     events: CalendarEvent[];
@@ -322,6 +335,7 @@ export function fakeBackend(
     avatar,
     bodyDataConsent: true,
     suggestions: { mode: 'ready', outfits: seedOutfits() },
+    tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     events: seedEvents(),
     plans: seedPlans(),
     google: { connected: false, allowed: false, lastSyncedAt: null },
@@ -491,6 +505,51 @@ export function fakeBackend(
         state.events = state.events.filter(e => e.id !== id);
         return respond(204);
       }
+    }
+    if (method === 'POST' && path === '/avatar/try-on') {
+      const { outfitId } = body as { outfitId: string };
+      if (!state.suggestions.outfits.some(o => o.id === outfitId)) {
+        return fail(
+          404,
+          'OUTFIT_NOT_FOUND',
+          "Outfit doesn't exist or not owned.",
+        );
+      }
+      if (state.tryOn.isRendered) {
+        return ok({
+          avatarId: 'av_1',
+          outfitId,
+          previewUrl: TRY_ON_PREVIEW_URL,
+          sceneUrl: null,
+          thumbnailUrl: null,
+          cached: true,
+        });
+      }
+      return respond(202, {
+        success: true,
+        data: { jobId: TRY_ON_JOB_ID, status: 'QUEUED', estimatedSeconds: 30 },
+      });
+    }
+    const jobMatch = /^\/jobs\/([^/]+)$/.exec(path);
+    if (method === 'GET' && jobMatch) {
+      const id = decodeURIComponent(jobMatch[1] ?? '');
+      if (id !== TRY_ON_JOB_ID) {
+        return fail(404, 'JOB_NOT_FOUND', 'No such job.');
+      }
+      const job: JobResponse = {
+        id,
+        type: 'avatar:render-try-on',
+        status: state.tryOn.job.status,
+        progress: state.tryOn.job.status === 'COMPLETED' ? 100 : 0,
+        entityId: 'out_smart',
+        entityType: 'outfit',
+        result: null,
+        error: state.tryOn.job.error,
+        queuedAt: '2026-10-23T08:00:00.000Z',
+        startedAt: null,
+        completedAt: null,
+      };
+      return ok(job);
     }
     if (method === 'GET' && path === '/calendar/events') {
       return ok(state.events, {
