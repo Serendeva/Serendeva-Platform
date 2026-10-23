@@ -27,9 +27,10 @@ import {
   useAvatar,
 } from '../../../body-scan';
 import { useTodaysOutfit } from '../../../outfits';
-import { categoryLabel, garmentName, useGarments } from '../../../wardrobe';
+import { useGarments } from '../../../wardrobe';
 import { TRY_ON_PLACEHOLDERS } from '../../placeholders';
 import { LookPicker } from '../components/LookPicker';
+import { YourLook } from '../components/YourLook';
 import { TodaysOutfitCard } from '../components/TodaysOutfitCard';
 import { useLook } from '../hooks/useLook';
 
@@ -43,12 +44,11 @@ const REFRESH_ICON_STROKE = 1.5;
 const STAGE_ASPECT = 3 / 4;
 
 /**
- * The Avatar tab: today's outfit, which can be tried on the avatar (`POST /avatar/try-on`), and
- * a way to build a look from the wardrobe (DESIGN_SYSTEM.md §7.2, §13.2).
+ * The Avatar tab: today's outfit, and a way to build a look from the wardrobe, each of which can
+ * be tried on the avatar (`POST /avatar/try-on`) (DESIGN_SYSTEM.md §7.2, §13.2).
  *
- * Dressing the avatar in a look built here would first have to save it as an outfit, which adds
- * to the person's outfits (`POST /outfits` keeps what it creates). That is a product decision
- * not made yet, so the screen says it is coming rather than saving outfits behind the person's back.
+ * A look built here is first saved as an outfit (`POST /outfits` keeps what it creates), which is
+ * an explicit "Save look" step, so nothing is added to the person's outfits behind their back.
  */
 export function TryOnScreen(): ReactElement {
   const styles = useStyles();
@@ -193,17 +193,8 @@ export function TryOnScreen(): ReactElement {
         </View>
 
         {look.length > 0 ? (
-          <View style={[styles.padded, styles.stack]}>
-            <Text style={styles.sectionTitle}>Your look</Text>
-            {look.map(garment => (
-              <Text key={garment.id} style={styles.lookItem}>
-                {categoryLabel(garment.category)} · {garmentName(garment)}
-              </Text>
-            ))}
-            <Text style={styles.muted}>
-              Seeing a look you build here on your avatar is coming soon. You
-              can already try on today’s outfit above.
-            </Text>
+          <View style={styles.padded}>
+            <YourLook key={look.map(g => g.id).join()} look={look} />
           </View>
         ) : null}
       </ScrollView>
@@ -247,10 +238,6 @@ const useStyles = makeStyles(colours =>
     muted: {
       ...typography.body,
       color: colours.textSecondary,
-    },
-    lookItem: {
-      ...typography.body,
-      color: colours.text,
     },
   }),
 );

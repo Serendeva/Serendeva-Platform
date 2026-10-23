@@ -6,6 +6,8 @@ import type {
 import { api, type Page } from '../../../../core/api/client';
 
 const SAVED_PAGE_SIZE = 20;
+/** The API's largest page: one request covers the newest hundred kept outfits. */
+export const LOOKUP_PAGE_SIZE = 100;
 
 /** `GET /outfits/suggestions/daily` answers 200 with the outfits, or 202 with the job making them. */
 export type DailyAnswer =
@@ -22,11 +24,23 @@ export class OutfitRemoteDataSource {
     );
   }
 
-  savedPage(page: number, signal?: AbortSignal): Promise<Page<OutfitResponse>> {
+  savedPage(
+    page: number,
+    signal?: AbortSignal,
+    pageSize = SAVED_PAGE_SIZE,
+  ): Promise<Page<OutfitResponse>> {
     return api.getPage<OutfitResponse>('/outfits', {
-      query: { isSaved: true, page, pageSize: SAVED_PAGE_SIZE },
+      query: { isSaved: true, page, pageSize },
       signal,
     });
+  }
+
+  /** `POST /outfits` keeps what it creates (`isSaved: true`). */
+  create(
+    garmentIds: readonly string[],
+    name: string | undefined,
+  ): Promise<OutfitResponse> {
+    return api.post<OutfitResponse>('/outfits', { garmentIds, name });
   }
 
   remove(outfitId: string): Promise<void> {

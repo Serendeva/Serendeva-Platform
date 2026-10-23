@@ -198,7 +198,7 @@ describe('avatar and try-on', () => {
       expect(await screen.findByText('Create your avatar')).toBeOnTheScreen();
     });
 
-    it('builds a look from ready garments, one per category, and is honest about fitting', async () => {
+    it('builds a look from ready garments, one per category, and offers to save it', async () => {
       await renderSignedInApp({ avatar: READY_AVATAR });
       await openTryOn();
       await screen.findByLabelText(
@@ -218,11 +218,7 @@ describe('avatar and try-on', () => {
       await press('Indigo Slim Jeans');
       expect(screen.getByText('Tops · Blue Oxford Shirt')).toBeOnTheScreen();
       expect(screen.getByText('Bottoms · Indigo Slim Jeans')).toBeOnTheScreen();
-      expect(
-        screen.getByText(
-          /Seeing a look you build here on your avatar is coming soon/,
-        ),
-      ).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Save look' })).toBeEnabled();
 
       await press('Black Crew Tee');
       expect(screen.queryByText('Tops · Blue Oxford Shirt')).toBeNull();

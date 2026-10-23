@@ -17,19 +17,22 @@ const PIECE_HEIGHT = 80;
 const MAX_PIECES_SHOWN = 4;
 const RENDER_ASPECT = 3 / 4;
 
-interface TodaysOutfitReadyProps {
+interface OutfitTryOnProps {
   readonly outfit: Outfit;
+  /** The title for an outfit with no name of its own. */
+  readonly fallbackTitle?: string;
 }
 
 /**
- * Today's outfit with its pieces and a champagne "Try on" (DESIGN_SYSTEM.md §7.2). Trying it on
+ * An outfit with its pieces and a champagne "Try on" (DESIGN_SYSTEM.md §7.2). Trying it on
  * asks for a render of the avatar in the outfit: while it is made a `JobStatus` shows below the
  * card, and the picture replaces the button once it is there. Key it by outfit id so each outfit
  * keeps its own try-on.
  */
-export function TodaysOutfitReady({
+export function OutfitTryOn({
   outfit,
-}: TodaysOutfitReadyProps): ReactElement {
+  fallbackTitle = 'Suggested look',
+}: OutfitTryOnProps): ReactElement {
   const styles = useStyles();
   const { state, start, checkAgain } = useTryOn(outfit.id);
   const pieceNames = outfit.pieces
@@ -39,7 +42,7 @@ export function TodaysOutfitReady({
   return (
     <View style={styles.stack}>
       <Card style={styles.card}>
-        <Text style={styles.title}>{outfit.name ?? 'Suggested look'}</Text>
+        <Text style={styles.title}>{outfit.name ?? fallbackTitle}</Text>
         <View
           accessible
           accessibilityLabel={
