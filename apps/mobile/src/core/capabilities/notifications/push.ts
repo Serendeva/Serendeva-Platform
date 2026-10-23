@@ -15,6 +15,8 @@ import { secureStorage } from '../../infrastructure/storage/secureStorage';
 type NotificationsModule = typeof import('expo-notifications');
 
 const TOKEN_KEY = 'serendeva.push.token';
+/** The cached answer to "are pushes on for this phone?" (the Profile row); `[..., userId]` follows it. */
+export const PUSH_SETTING_KEY = ['push', 'setting'] as const;
 const OPT_OUT_KEY_PREFIX = 'serendeva.push.optout.';
 const CHANNEL_ID = 'default';
 /** Signing out must not wait on a slow network for this. */
@@ -184,6 +186,16 @@ export async function syncPushRegistration(userId: string): Promise<void> {
   if (await isPushOptedOut(userId)) return;
   if ((await getPushPermission()) !== 'granted') return;
   await registerPushToken();
+}
+
+/**
+ * After the API dropped every push token of the account (a password change does): forget this
+ * phone's stale one and register again, quietly, on the same terms as at launch: only if the
+ * person allowed pushes and has not switched them off here.
+ */
+export async function restorePushRegistration(userId: string): Promise<void> {
+  await clearStoredPushToken();
+  await syncPushRegistration(userId);
 }
 
 /**

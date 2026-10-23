@@ -1,5 +1,6 @@
 import type {
   AuthResponse,
+  ChangePasswordInput,
   DeleteAccountResponse,
   LoginInput,
   PublicUser,
@@ -13,6 +14,7 @@ import { describeApiError } from '../../../core/api/errors';
 import { authApi } from '../api/auth.api';
 import {
   completeAccountDeletion,
+  completePasswordChange,
   endSession,
   establishSession,
   useAuthStore,
@@ -34,6 +36,23 @@ const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
 
 export function describeAuthError(err: unknown): string {
   return describeApiError(err, AUTH_ERROR_MESSAGES);
+}
+
+/**
+ * Wording for changing the password. A wrong current password is a 403, not a session ending:
+ * the person is still signed in and only has to type it again.
+ */
+const CHANGE_PASSWORD_MESSAGES: Readonly<Record<string, string>> = {
+  ...AUTH_ERROR_MESSAGES,
+  REAUTH_FAILED: 'That isn’t your current password.',
+  PASSWORD_UNCHANGED: 'Choose a password different from your current one.',
+  // The hourly limit on this route (a few wrong guesses is REAUTH_RATE_LIMITED, above).
+  RATE_LIMITED:
+    'You’ve tried too many times. Please wait an hour, then try again.',
+};
+
+export function describeChangePasswordError(err: unknown): string {
+  return describeApiError(err, CHANGE_PASSWORD_MESSAGES);
 }
 
 /** The signed-in user and where the app is in its session lifecycle. */
@@ -68,6 +87,18 @@ export function useRegister(): UseMutationResult<
 
 export function useLogout(): UseMutationResult<void, Error, void> {
   return useMutation({ mutationFn: endSession });
+}
+
+/** Changes the password and takes the new session the API hands back. */
+export function useChangePassword(): UseMutationResult<
+  AuthResponse,
+  Error,
+  ChangePasswordInput
+> {
+  return useMutation({
+    mutationFn: authApi.changePassword,
+    onSuccess: completePasswordChange,
+  });
 }
 
 export function useForgotPassword(): UseMutationResult<

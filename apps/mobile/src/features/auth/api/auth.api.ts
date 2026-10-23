@@ -1,5 +1,6 @@
 import type {
   AuthResponse,
+  ChangePasswordInput,
   DeleteAccountResponse,
   LoginInput,
   RegisterInput,
@@ -38,6 +39,13 @@ export const authApi = {
   /** Sets a new password from the emailed link's token; every session is ended. */
   resetPassword: (input: ResetPasswordInput): Promise<void> =>
     api.post<void>('/auth/reset-password', input, { auth: false }),
+
+  /**
+   * Swaps the password of the signed-in account. The current one is confirmed first. The answer
+   * is a whole new session: every other session has ended and the old refresh token is dead.
+   */
+  changePassword: (input: ChangePasswordInput): Promise<AuthResponse> =>
+    api.post<AuthResponse>('/auth/change-password', input),
 
   verifyEmail: (input: VerifyEmailInput): Promise<void> =>
     api.post<void>('/auth/verify-email', input, { auth: false }),

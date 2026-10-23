@@ -1,6 +1,7 @@
 export { BodyScanIntroScreen } from './presentation/screens/BodyScanIntroScreen';
 export { BodyScanCameraScreen } from './presentation/screens/BodyScanCameraScreen';
 export { BodyDataConsentScreen } from './presentation/screens/BodyDataConsentScreen';
+export { BodyMeasurementsScreen } from './presentation/screens/BodyMeasurementsScreen';
 export { BodyScanResultScreen } from './presentation/screens/BodyScanResultScreen';
 export {
   useBodyDataConsent,
