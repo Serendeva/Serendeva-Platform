@@ -107,6 +107,22 @@ describe('user:purge (e2e)', () => {
     await prisma.userPreference.create({
       data: { userId: user.id, key: 'preferred_styles', value: ['CASUAL'] },
     });
+    // A day's general plan and an event's plan on the same date: the slot indexes must not get in the way.
+    const planned = await prisma.outfit.create({ data: { userId: user.id, name: 'Planned' } });
+    const plannedEvent = await prisma.calendarEvent.create({
+      data: { userId: user.id, title: 'Dinner', startAt: new Date('2026-11-08T19:00:00Z') },
+    });
+    await prisma.outfitSchedule.createMany({
+      data: [
+        { userId: user.id, outfitId: planned.id, date: new Date('2026-11-08') },
+        {
+          userId: user.id,
+          outfitId: planned.id,
+          date: new Date('2026-11-08'),
+          calendarEventId: plannedEvent.id,
+        },
+      ],
+    });
     await redis.set(`rl:login-fail:${user.id}`, '3', 'EX', 60);
     await redis.set(`auth:pwreset:${user.id}`, 'h', 'EX', 60);
     await redis.set(`auth:verify:${user.id}`, 'h', 'EX', 60);
@@ -144,6 +160,8 @@ describe('user:purge (e2e)', () => {
     expect(await prisma.refreshToken.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.processingJob.count({ where: { userId: user.id } })).toBe(0);
     expect(await prisma.userPreference.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.outfitSchedule.count({ where: { userId: user.id } })).toBe(0);
+    expect(await prisma.calendarEvent.count({ where: { userId: user.id } })).toBe(0);
 
     // Vendor aggregates keep the event, but it no longer points at anyone.
     const kept = await prisma.catalogEvent.findUniqueOrThrow({ where: { id: event.id } });

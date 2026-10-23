@@ -9,7 +9,7 @@
 ## Contents
 
 1. [Conventions](#1-conventions)
-2. [Auth](#2-auth) · 3. [Users](#3-users-profile-consent-body-metrics) · 4. [Wardrobe](#4-wardrobe) · 5. [Avatar & try-on](#5-avatar--try-on) · 6. [Outfits](#6-outfits) · 7. [Jobs](#7-jobs) · 8. [Calendar](#8-calendar) · [Push notifications](#push-notifications)
+2. [Auth](#2-auth) · 3. [Users](#3-users-profile-consent-body-metrics) · 4. [Wardrobe](#4-wardrobe) · 5. [Avatar & try-on](#5-avatar--try-on) · 6. [Outfits](#6-outfits) · 7. [Jobs](#7-jobs) · 8. [Calendar](#8-calendar) · [Schedule](#schedule) · [Push notifications](#push-notifications)
 3. [Operational endpoints](#9-operational-endpoints-not-for-clients) · 10. [Enums](#10-enum-reference) · 11. [Error codes](#11-error-codes) · 12. [Not implemented yet](#12-documented-but-not-implemented-yet)
 
 ---
@@ -449,7 +449,7 @@ Partial update (same fields as create, all optional). Errors: `404 CALENDAR_EVEN
 
 ### `DELETE /calendar/events/:id` 🔒
 
-`204`. Errors: `404 CALENDAR_EVENT_NOT_FOUND`, `409 CALENDAR_EVENT_READ_ONLY` (Google-synced events cannot be deleted here).
+`204`. Errors: `404 CALENDAR_EVENT_NOT_FOUND`, `409 CALENDAR_EVENT_READ_ONLY` (Google-synced events cannot be deleted here). The outfit planned for the event (see _Schedule_) is deleted with it; the day's own planned outfit stays.
 
 ### `GET /calendar/events/:id/outfits` 🔒
 
@@ -468,11 +468,40 @@ Errors: `502 CALENDAR_SYNC_FAILED`, `503 SERVICE_UNAVAILABLE` (Google sync not c
 
 ### `DELETE /calendar/sync/google` 🔒
 
-Disconnect Google Calendar (revokes the grant, removes imported events). `204`.
+Disconnect Google Calendar (revokes the grant, removes imported events and the outfits planned for them). `204`.
 
 ### `GET /calendar/sync/google/callback`
 
 OAuth redirect target loaded by the user's **browser** (no bearer token; the signed `state` authenticates it). **Throttle: 10/min.** Query: `code`, `state`, `error`. Responds **302** redirecting back to the app (default `serendeva://calendar/google`). Not called by API clients.
+
+---
+
+## Schedule
+
+Plan which outfit to wear. An entry sits in a **slot**: the day's _general_ slot (no event) or one calendar **event's** slot, and a slot holds **one** outfit, so a day can have one general outfit plus one per event. Per-user only. `ScheduleEntry`, the same row as `GET /calendar/events/:id/outfits` plus `calendarEventId`:
+
+```json
+{ "scheduleId": "…", "date": "2026-11-08", "notes": "Brunch" | null, "calendarEventId": "…" | null,
+  "outfit": { "id": "…", "name": "Navy suit" | null, "occasion": "WEDDING" | null, "matchScore": null, "previewUrl": "https://…" | null } }
+```
+
+`previewUrl` is a signed URL minted at read time. `date` is a calendar day, not an instant.
+
+### `POST /schedule` 🔒
+
+**Throttle: 30/min.** Body (unknown keys are `400`): `outfitId` (**required**, the caller's outfit) · `date` (**required**, `YYYY-MM-DD`, a real date: `2026-02-30` is `400`) · `calendarEventId` (the caller's event; omit or `null` for the day's general outfit) · `notes` (1–500).
+
+With an event, `date` must be one of the event's days **read in the event's own timezone** (UTC when it has none). An event with no end covers its start day; an end that falls exactly on midnight does not reach the next day (Google all-day events end at the midnight after their last day, so they cover exactly their days).
+
+Status **201** with the `ScheduleEntry` when planned. Status **200** with the **existing** entry when the very same outfit is already planned for the same slot and date (a retry or double tap; the stored notes are kept), so no `Idempotency-Key` is needed. Errors: `404 OUTFIT_NOT_FOUND`, `404 CALENDAR_EVENT_NOT_FOUND` (someone else's and unknown ids look the same), `400 SCHEDULE_DATE_OUTSIDE_EVENT`, `409 SCHEDULE_SLOT_TAKEN` (another outfit already holds the day or the event, or the same outfit is planned for another day of that event; remove the entry first), `409 SCHEDULE_LIMIT_EXCEEDED` (400 entries dated today (UTC) or later; a soft cap), `400 VALIDATION_ERROR`. Two simultaneous requests for one slot: exactly one is created.
+
+### `GET /schedule` 🔒
+
+Query: `from` and `to` (**both required**, `YYYY-MM-DD`, inclusive, `to` ≥ `from`, at most **92 days** counting both ends, else `400 VALIDATION_ERROR`) · `page` · `pageSize`. Sorted oldest day first, then in the order planned. Returns `ScheduleEntry[]` + `meta.pagination`.
+
+### `DELETE /schedule/:id` 🔒
+
+**Throttle: 30/min.** Remove one of the caller's entries. `204`. Errors: `404 SCHEDULE_NOT_FOUND` (someone else's and unknown ids look the same). Deleting an outfit removes its entries; deleting a calendar event removes the event's entry.
 
 ---
 
@@ -569,6 +598,10 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `CALENDAR_EVENT_NOT_FOUND`        | 404  | Event missing or not the caller's                                                            |
 | `CALENDAR_EVENT_READ_ONLY`        | 409  | Google-synced event field cannot be edited                                                   |
 | `CALENDAR_SYNC_FAILED`            | 502  | Google Calendar request failed                                                               |
+| `SCHEDULE_NOT_FOUND`              | 404  | Schedule entry missing or not the caller's                                                   |
+| `SCHEDULE_DATE_OUTSIDE_EVENT`     | 400  | `date` is not one of the event's days                                                        |
+| `SCHEDULE_SLOT_TAKEN`             | 409  | The day (or event) already has a different outfit planned                                    |
+| `SCHEDULE_LIMIT_EXCEEDED`         | 409  | 400 upcoming planned outfits reached                                                         |
 
 ---
 
