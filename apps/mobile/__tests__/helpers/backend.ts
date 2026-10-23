@@ -362,6 +362,17 @@ export function fakeBackend(
       return respond(204);
     }
     if (method === 'POST' && path === '/auth/logout') return respond(204);
+    if (
+      method === 'POST' &&
+      [
+        '/auth/verify-email',
+        '/auth/forgot-password',
+        '/auth/reset-password',
+      ].includes(path)
+    ) {
+      // These answer with a bare { success: true }: no envelope data.
+      return respond(200, { success: true });
+    }
     if (method === 'GET' && path === '/users/me') {
       const profile: UserProfileResponse = {
         id: 'usr_1',

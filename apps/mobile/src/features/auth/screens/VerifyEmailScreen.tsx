@@ -4,6 +4,7 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import { Button } from '../../../design-system';
 import { AuthForm } from '../components/AuthForm';
 import { describeAuthError, useAuth, useVerifyEmail } from '../hooks/useAuth';
+import { leaveEmailLinkScreen } from '../utils/emailLink';
 import { isUsableLink } from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'VerifyEmail'>;
@@ -25,8 +26,7 @@ export function VerifyEmailScreen({ navigation, route }: Props): ReactElement {
     mutate({ email, token });
   }, [email, token, mutate]);
 
-  const leave = () =>
-    isAuthenticated ? navigation.navigate('Main') : navigation.navigate('Auth');
+  const leave = () => leaveEmailLinkScreen(navigation, isAuthenticated);
   const continueButton = <Button title="Continue" onPress={leave} />;
 
   if (!isUsable) {

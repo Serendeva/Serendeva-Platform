@@ -5,6 +5,7 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import { Button, Input } from '../../../design-system';
 import { AuthForm } from '../components/AuthForm';
 import { describeAuthError, useAuth, useResetPassword } from '../hooks/useAuth';
+import { leaveEmailLinkScreen } from '../utils/emailLink';
 import {
   isUsableLink,
   validateNewPassword,
@@ -33,8 +34,7 @@ export function ResetPasswordScreen({
   const confirmRef = useRef<TextInput>(null);
   const reset = useResetPassword();
 
-  const leave = () =>
-    isAuthenticated ? navigation.navigate('Main') : navigation.navigate('Auth');
+  const leave = () => leaveEmailLinkScreen(navigation, isAuthenticated);
 
   if (!isUsableLink(link)) {
     return (
