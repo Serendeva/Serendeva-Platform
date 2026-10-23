@@ -31,6 +31,7 @@ import {
   useWithdrawBodyDataConsent,
 } from '../../body-scan';
 import { useSavedOutfitCount } from '../../outfits';
+import { summarize, usePreferences } from '../../style-preferences';
 import { useWardrobeStats } from '../../wardrobe';
 import { AppearanceRow } from '../components/AppearanceRow';
 import { NotificationsRow } from '../components/NotificationsRow';
@@ -62,6 +63,7 @@ export function ProfileScreen(): ReactElement {
   const avatar = useAvatar();
   const consent = useBodyDataConsent();
   const account = useAccount();
+  const preferences = usePreferences();
   const withdraw = useWithdrawBodyDataConsent();
   // A second tap before the first re-renders the row as busy must not send a second request.
   const withdrawing = useRef(false);
@@ -165,6 +167,11 @@ export function ProfileScreen(): ReactElement {
               onPress={() => navigation.navigate('ChangePassword')}
             />
           )}
+          <SettingRow
+            label="Style preferences"
+            value={preferences.data ? summarize(preferences.data) : null}
+            onPress={() => navigation.navigate('StylePreferences')}
+          />
           <SettingRow
             label="Body data & consent"
             value={consentState}

@@ -10,6 +10,7 @@ export { typography, fonts } from './tokens/typography';
 export { spacing } from './tokens/spacing';
 export { radii } from './tokens/radii';
 export { SKIN_TONES, type SkinTone } from './tokens/skinTones';
+export { SWATCH_COLOURS, type SwatchColour } from './tokens/swatchColours';
 export { elevation1, elevation2 } from './tokens/elevation';
 export {
   MIN_TOUCH_TARGET,
