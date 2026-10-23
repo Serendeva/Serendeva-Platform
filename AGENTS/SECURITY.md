@@ -151,6 +151,8 @@ export class RolesGuard implements CanActivate {
 }
 ```
 
+**Status (audited 2026-10-23, `docs/SECURITY_AUDIT_2026-10.md`):** there is no global JWT guard: each controller opts in, and `test/route-inventory.e2e-spec.ts` fails when a route is neither guarded nor in its reviewed public list. `@Roles` / `RolesGuard` are used by no route yet (vendor, analytics and admin are stubs), so the matrix above is not enforced anywhere; a route that uses `@Roles` without `RolesGuard` fails the same test.
+
 ---
 
 ## 4. Data Protection
@@ -217,6 +219,8 @@ export class RolesGuard implements CanActivate {
 | **Sensitive Fields** | Node's built-in `crypto` (AES-256-GCM, key from env `FIELD_ENCRYPTION_KEY`, per-value random IV) — applied to **OAuth tokens** (`CalendarConnection`) at MVP. *(There is no official `@nestjs/crypto` package — earlier drafts citing it were wrong.)* |
 | **Body metrics** | **Deliberate decision:** stored as plain numeric columns, protected by disk-level encryption + strict app-layer scoping + the vendor-isolation boundary — NOT app-layer encrypted at MVP, because encrypted floats can't be range-queried (size matching is the core feature) and the key would sit in the same process anyway. Revisit if compliance demands it; the mitigation is isolation, not ciphertext. |
 | **File Access** | Pre-signed URLs with 1-hour expiry for private assets; DB stores object keys only (`DATABASE_SCHEMA.md` §3.6) |
+
+**Evidence (2026-10-23):** `test/idor-sweep.e2e-spec.ts` asserts, for every id-taking route, that another user's id is answered exactly like an unknown id and changes nothing; `test/data-isolation.e2e-spec.ts` asserts that measurements, credentials and tokens stay out of logs (incl. failing writes and the OAuth `code`/`state`), responses, job payloads, Socket.io and push payloads. Request URLs are logged with credential query parameters redacted, and a Prisma error's message (which quotes the call arguments) is never logged for a 5xx.
 
 **Row-Level Security (honest status):** true Postgres RLS doesn't compose naturally with Prisma (single DB role, no per-request `SET`). MVP relies on **mandatory app-layer scoping** — every consumer-data query filters by the authenticated `userId`, enforced by code review + tests that assert cross-user access returns 404. Real RLS (via a session GUC set per transaction) is a Stage-2 hardening item, not something we claim today.
 
@@ -305,7 +309,7 @@ Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and r
 | Concern | Control |
 |---|---|
 | **Queue access** | Both droplets authenticate to **Upstash Redis** with its TLS endpoint + token; the token is never shipped to clients. Rotate on staff change. |
-| **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs and is IP/network-restricted where possible. |
+| **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs (`@ApiExcludeController`, asserted by the route-inventory test) and is IP/network-restricted where possible. |
 | **No direct DB access from worker** | The worker does **not** hold database credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
 | **Asset access** | The worker uses **scoped R2 credentials** limited to the asset prefixes it needs (`garments/*`, `avatars/*`), not full-bucket admin keys. |
 | **Least privilege** | Worker droplet firewall: outbound to Upstash/R2/API only; inbound SSH (key-only) from admin IPs. No public inbound app port unless the signed callback model is inverted. |
