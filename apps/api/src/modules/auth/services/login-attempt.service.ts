@@ -8,8 +8,9 @@ const BACKOFF_THRESHOLD = 5;
 
 /**
  * Counts failed password checks per account and makes further attempts wait (2^n seconds after the
- * fifth). Shared by login and by every action that asks for the password again (account deletion), so
- * a stolen access token cannot be used to guess the password without the same slowdown.
+ * fifth). Shared by login and by every action that asks for the password again (account deletion,
+ * password change), so a stolen access token cannot be used to guess the password without the same
+ * slowdown.
  */
 @Injectable()
 export class LoginAttemptService {

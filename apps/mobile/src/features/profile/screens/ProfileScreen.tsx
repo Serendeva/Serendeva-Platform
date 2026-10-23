@@ -31,11 +31,14 @@ import {
   useWithdrawBodyDataConsent,
 } from '../../body-scan';
 import { useSavedOutfitCount } from '../../outfits';
+import { summarize, usePreferences } from '../../style-preferences';
 import { useWardrobeStats } from '../../wardrobe';
 import { AppearanceRow } from '../components/AppearanceRow';
+import { NotificationsRow } from '../components/NotificationsRow';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { SettingRow } from '../components/SettingRow';
 import { StatsRow, type Stat } from '../components/StatsRow';
+import { useAccount } from '../hooks/useAccount';
 
 const WITHDRAW_MESSAGE =
   'Your existing measurements are kept. You won’t be able to make a new avatar until you allow it again. Your avatar stays viewable and deletable.';
@@ -59,6 +62,8 @@ export function ProfileScreen(): ReactElement {
   const savedOutfits = useSavedOutfitCount();
   const avatar = useAvatar();
   const consent = useBodyDataConsent();
+  const account = useAccount();
+  const preferences = usePreferences();
   const withdraw = useWithdrawBodyDataConsent();
   // A second tap before the first re-renders the row as busy must not send a second request.
   const withdrawing = useRef(false);
@@ -144,6 +149,7 @@ export function ProfileScreen(): ReactElement {
           firstName={user?.firstName ?? null}
           lastName={user?.lastName ?? null}
           email={user?.email ?? null}
+          onEdit={() => navigation.navigate('EditProfile')}
         />
 
         <StatsRow stats={stats} />
@@ -153,11 +159,28 @@ export function ProfileScreen(): ReactElement {
             value={appearance}
             onChange={preference => void setAppearance(preference)}
           />
+          <NotificationsRow />
+          {/* A Google-only account has no password to change; until the account is read, assume it has one. */}
+          {account.data?.hasPassword === false ? null : (
+            <SettingRow
+              label="Change password"
+              onPress={() => navigation.navigate('ChangePassword')}
+            />
+          )}
+          <SettingRow
+            label="Style preferences"
+            value={preferences.data ? summarize(preferences.data) : null}
+            onPress={() => navigation.navigate('StylePreferences')}
+          />
           <SettingRow
             label="Body data & consent"
             value={consentState}
             onPress={openConsent}
             isBusy={withdraw.isPending}
+          />
+          <SettingRow
+            label="Body measurements"
+            onPress={() => navigation.navigate('BodyMeasurements')}
           />
           {withdraw.isError ? (
             <Text style={styles.noticeError} accessibilityRole="alert">

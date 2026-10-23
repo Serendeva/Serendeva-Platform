@@ -12,6 +12,12 @@ import type { ApiError, ErrorResponse } from '@serendeva/types';
 import { ERROR_CODES } from '../constants/error-codes.constant';
 import { hasErrorCode } from '../exceptions/has-error-code.interface';
 
+/**
+ * What the person is told when a rate limit stops them. The throttler's own text is its class name
+ * ("ThrottlerException: Too Many Requests"), which is an implementation detail, not a message.
+ */
+const RATE_LIMITED_MESSAGE = 'Too many requests. Please wait a moment and try again.';
+
 /** Global filter — shapes every error into the standard { success: false, error } envelope. */
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -61,9 +67,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof resp === 'string'
           ? resp
           : ((resp as { message?: string | string[] }).message ?? exception.message);
+      const text = Array.isArray(raw) ? raw.join(', ') : raw;
       return {
         code: hasErrorCode(exception) ? exception.code : this.codeFor(status, raw),
-        message: Array.isArray(raw) ? raw.join(', ') : raw,
+        // Only the throttler's bare 429; a domain 429 (queue full, daily limit) keeps its own wording.
+        message: status === 429 && !hasErrorCode(exception) ? RATE_LIMITED_MESSAGE : text,
       };
     }
     return { code: ERROR_CODES.INTERNAL, message: 'Internal server error' };

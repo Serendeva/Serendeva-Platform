@@ -18,16 +18,34 @@ const MAX_PIECES_SHOWN = 3;
 
 interface OutfitCardProps {
   readonly outfit: Outfit;
-  readonly onSave: (outfitId: string) => void;
+  /** Offers "Try on": opens the outfit on the avatar. */
+  readonly onTryOn?: (outfitId: string) => void;
+  /** Offers "Save outfit"; left out for an outfit that is already kept. */
+  readonly onSave?: (outfitId: string) => void;
   /** True while this outfit's save is in flight. */
   readonly isSaving?: boolean;
+  /** Offers "Delete"; for the kept outfits. */
+  readonly onDelete?: (outfitId: string) => void;
+  /** True while this outfit's deletion is in flight. */
+  readonly isDeleting?: boolean;
+  readonly onWear: (outfitId: string) => void;
+  /** True once this outfit has been marked as worn today. */
+  readonly isWorn?: boolean;
+  /** True while this outfit's wear is being recorded. */
+  readonly isWearing?: boolean;
 }
 
 /** One suggested outfit: its pieces, what it is for, how well it matches, and a way to keep it. */
 export function OutfitCard({
   outfit,
+  onTryOn,
   onSave,
   isSaving = false,
+  onDelete,
+  isDeleting = false,
+  onWear,
+  isWorn = false,
+  isWearing = false,
 }: OutfitCardProps): ReactElement {
   const styles = useStyles();
   const shown = outfit.pieces.slice(0, MAX_PIECES_SHOWN);
@@ -88,13 +106,37 @@ export function OutfitCard({
         </Text>
       ) : null}
 
+      {onTryOn ? (
+        <Button
+          title="Try on"
+          variant="accent"
+          onPress={() => onTryOn(outfit.id)}
+        />
+      ) : null}
+      {onSave ? (
+        <Button
+          title={outfit.isSaved ? 'Saved' : 'Save outfit'}
+          variant="secondary"
+          onPress={() => onSave(outfit.id)}
+          disabled={outfit.isSaved}
+          loading={isSaving}
+        />
+      ) : null}
       <Button
-        title={outfit.isSaved ? 'Saved' : 'Save outfit'}
-        variant="secondary"
-        onPress={() => onSave(outfit.id)}
-        disabled={outfit.isSaved}
-        loading={isSaving}
+        title={isWorn ? 'Worn today' : 'I wore this'}
+        variant="ghost"
+        onPress={() => onWear(outfit.id)}
+        disabled={isWorn}
+        loading={isWearing}
       />
+      {onDelete ? (
+        <Button
+          title="Delete"
+          variant="danger"
+          onPress={() => onDelete(outfit.id)}
+          loading={isDeleting}
+        />
+      ) : null}
     </Card>
   );
 }

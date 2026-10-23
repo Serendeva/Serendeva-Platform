@@ -4,7 +4,7 @@
   "private": true,
   "main": "index.ts",
   "scripts": {
-    "dev": "expo start",
+    "dev": "node scripts/dev.mjs",
     "start": "expo start",
     "go": "expo start --go",
     "android": "expo run:android",
@@ -18,6 +18,7 @@
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/playfair-display": "^0.4.2",
+    "@react-native-community/datetimepicker": "9.1.0",
     "@react-navigation/bottom-tabs": "^7.x",
     "@react-navigation/native": "^7.x",
     "@react-navigation/native-stack": "^7.x",
@@ -35,6 +36,7 @@
     "expo-gl": "~57.0.2",
     "expo-image-manipulator": "~57.0.21",
     "expo-image-picker": "~57.0.20",
+    "expo-notifications": "~57.0.24",
     "expo-secure-store": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "lucide-react-native": "^1.61.0",

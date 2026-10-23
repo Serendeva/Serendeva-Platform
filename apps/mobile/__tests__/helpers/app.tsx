@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
 import App from '../../App';
+import {
+  onboardingKey,
+  resetOnboardingForTests,
+} from '../../src/features/onboarding';
 import { resetAppearanceForTests } from '../../src/core/infrastructure/appearance/appearanceStore';
 import { resetAuthForTests } from '../../src/features/auth/store/auth.store';
 import type { AvatarResponse } from '@serendeva/types';
@@ -26,15 +30,27 @@ export async function renderSignedInApp(
     garments?: Garment[];
     avatar?: AvatarResponse | null;
     prepare?: (backend: FakeBackend) => void;
+    /**
+     * Whether this phone has already shown the first-run flow to the account. Defaults to true:
+     * most suites are about a returning person, and some start from an empty wardrobe.
+     */
+    hasSeenOnboarding?: boolean;
+    /** False when the app is expected to open somewhere other than the wardrobe (a tapped push). */
+    landsOnWardrobe?: boolean;
   } = {},
 ): Promise<FakeBackend> {
   resetAuthForTests();
   resetAppearanceForTests();
+  resetOnboardingForTests();
   await SecureStore.setItemAsync('serendeva.auth.refreshToken', 'refresh-1');
   await SecureStore.setItemAsync(
     'serendeva.auth.user',
     JSON.stringify(TEST_USER),
   );
+
+  if (options.hasSeenOnboarding !== false) {
+    await SecureStore.setItemAsync(onboardingKey(TEST_USER.id), '1');
+  }
 
   const backend = fakeBackend(
     mockFetch(),
@@ -44,6 +60,8 @@ export async function renderSignedInApp(
   options.prepare?.(backend);
 
   await render(<App />);
-  await screen.findByRole('header', { name: 'Wardrobe' });
+  if (options.landsOnWardrobe !== false) {
+    await screen.findByRole('header', { name: 'Wardrobe' });
+  }
   return backend;
 }

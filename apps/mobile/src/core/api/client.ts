@@ -38,6 +38,8 @@ export interface RequestOptions {
   readonly auth?: boolean;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  /** Extra request headers, e.g. `Idempotency-Key`. They never replace the ones the client sets itself. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 interface InternalRequest extends RequestOptions {
@@ -86,6 +88,7 @@ async function send(
     return await fetch(url, {
       method: request.method,
       headers: {
+        ...request.headers,
         Accept: 'application/json',
         // For multipart the runtime must set Content-Type itself (it carries the boundary).
         ...(request.body !== undefined &&

@@ -1,9 +1,14 @@
 import type { OutfitResponse } from '@serendeva/types';
-import type { DailySuggestions, Outfit } from '../../domain/entities/Outfit';
-import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
 import type {
-  DailyAnswer,
-  OutfitRemoteDataSource,
+  DailySuggestions,
+  Outfit,
+  SavedOutfitsPage,
+} from '../../domain/entities/Outfit';
+import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
+import {
+  LOOKUP_PAGE_SIZE,
+  type DailyAnswer,
+  type OutfitRemoteDataSource,
 } from '../datasources/OutfitRemoteDataSource';
 
 /** The 200 answer is a list; the 202 answer is an object, which is never one. */
@@ -23,6 +28,7 @@ function toOutfit(response: OutfitResponse): Outfit {
     reasoning: response.reasoning ?? null,
     pieces: response.items.map(item => ({
       id: item.id,
+      garmentId: item.garment?.id ?? null,
       name: item.garment?.name ?? null,
       thumbnailUrl:
         item.garment?.thumbnailUrl ?? item.garment?.processedImageUrl ?? null,
@@ -43,6 +49,55 @@ export class OutfitRepositoryImpl implements OutfitRepository {
 
   async saveOutfit(outfitId: string): Promise<Outfit> {
     return toOutfit(await this.remote.save(outfitId));
+  }
+
+  async getOutfit(outfitId: string, signal?: AbortSignal): Promise<Outfit> {
+    return toOutfit(await this.remote.get(outfitId, signal));
+  }
+
+  async getSavedPage(
+    page: number,
+    signal?: AbortSignal,
+  ): Promise<SavedOutfitsPage> {
+    const { items, pagination } = await this.remote.savedPage(page, signal);
+    return {
+      outfits: items.map(toOutfit),
+      nextPage:
+        pagination && pagination.page < pagination.totalPages
+          ? pagination.page + 1
+          : null,
+    };
+  }
+
+  async createOutfit(
+    garmentIds: readonly string[],
+    name?: string,
+  ): Promise<Outfit> {
+    return toOutfit(await this.remote.create(garmentIds, name));
+  }
+
+  async findSavedWithGarments(
+    garmentIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Outfit | null> {
+    const wanted = new Set(garmentIds);
+    const { items } = await this.remote.savedPage(1, signal, LOOKUP_PAGE_SIZE);
+    const match = items.find(outfit => {
+      const ids = outfit.items.map(item => item.garment?.id ?? null);
+      return (
+        ids.length === wanted.size &&
+        ids.every(id => id !== null && wanted.has(id))
+      );
+    });
+    return match ? toOutfit(match) : null;
+  }
+
+  deleteOutfit(outfitId: string): Promise<void> {
+    return this.remote.remove(outfitId);
+  }
+
+  async markWorn(outfitId: string): Promise<void> {
+    await this.remote.wear(outfitId);
   }
 
   countSaved(signal?: AbortSignal): Promise<number> {

@@ -1,5 +1,10 @@
 import type { RedisOptions } from 'ioredis';
 
+/** `{ prefix }` for a BullMQ Queue / Worker / QueueEvents when one is configured, else nothing (BullMQ's own "bull"). */
+export function bullPrefixOption(prefix: string | undefined): { prefix?: string } {
+  return prefix ? { prefix } : {};
+}
+
 /**
  * BullMQ connection options from a Redis URL. Plain host/port options let BullMQ own (and duplicate)
  * the connection. `rediss://` switches TLS on, which managed Redis (Upstash) requires; the path is the

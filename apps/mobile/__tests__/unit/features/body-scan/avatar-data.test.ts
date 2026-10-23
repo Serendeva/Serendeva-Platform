@@ -10,6 +10,7 @@ import { localFiles } from '../../../helpers/files';
 import {
   call,
   fail,
+  headersOf,
   mockFetch,
   ok,
   respond,
@@ -37,6 +38,23 @@ describe('AvatarRemoteDataSource', () => {
       getAccessToken: () => 'access-1',
       refreshAccessToken: async () => null,
     });
+  });
+
+  it('asks for an avatar from the saved measurements with no body, and the key the caller gave', async () => {
+    fetchMock.mockResolvedValue(
+      respond(202, { success: true, data: { id: 'av_1' } }),
+    );
+
+    await remote.createFromMeasurements('key-1234-abcd');
+
+    const { url, init } = call(fetchMock);
+    expect(new URL(url).pathname).toBe('/api/v1/avatar');
+    expect(init.method).toBe('POST');
+    expect(init.body).toBeUndefined();
+    // No body means no content type either: the API reads it as "no photos".
+    expect(headersOf(init)['Content-Type']).toBeUndefined();
+    expect(headersOf(init)['Idempotency-Key']).toBe('key-1234-abcd');
+    expect(headersOf(init).Authorization).toBe('Bearer access-1');
   });
 
   it('treats "no avatar yet" (404 AVATAR_NOT_FOUND) as null, not an error', async () => {
@@ -154,6 +172,7 @@ describe('CreateAvatarUseCase', () => {
     return {
       get: jest.fn(),
       create: jest.fn(create),
+      createFromMeasurements: jest.fn(),
       remove: jest.fn(),
       modelFile: jest.fn(),
     };

@@ -1,4 +1,5 @@
 import { queryKeys } from '@serendeva/api-client';
+import { useRef } from 'react';
 import {
   useMutation,
   useQuery,
@@ -6,6 +7,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import { newIdempotencyKey } from '../../../../core/api/idempotency';
 import { discardLocalFile } from '../../../../core/capabilities/images/photoCapture';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { AvatarRepositoryImpl } from '../../data/repositories/AvatarRepositoryImpl';
@@ -15,6 +17,7 @@ import {
   type Avatar,
   type BodyPhotos,
 } from '../../domain/entities/Avatar';
+import { summarize, type BodyMetrics } from '../../domain/entities/BodyMetrics';
 import { CreateAvatarUseCase } from '../../domain/usecases/CreateAvatarUseCase';
 import { GetAvatarModelUseCase } from '../../domain/usecases/GetAvatarModelUseCase';
 
@@ -54,6 +57,36 @@ export function useCreateAvatar(): UseMutationResult<
     meta: { consentResume: 'BodyScanCamera' },
     // The API answers with the avatar already GENERATING; show that straight away (polling starts).
     onSuccess: avatar => queryClient.setQueryData(avatarKey, avatar),
+  });
+}
+
+/**
+ * Makes the avatar from the given (saved) measurements. One key per attempt: if the answer is lost
+ * and the person tries again, the API returns the first result instead of starting a second
+ * generation. The request has no body, so the key is all that says which numbers it is for:
+ * it is renewed when they change, and after an attempt that worked.
+ */
+export function useCreateAvatarFromMeasurements(): UseMutationResult<
+  Avatar,
+  Error,
+  BodyMetrics
+> {
+  const queryClient = useQueryClient();
+  const attempt = useRef<{ measurements: string; key: string } | null>(null);
+  return useMutation({
+    mutationFn: (metrics: BodyMetrics) => {
+      const measurements = summarize(metrics);
+      if (attempt.current?.measurements !== measurements) {
+        attempt.current = { measurements, key: newIdempotencyKey() };
+      }
+      return repository.createFromMeasurements(attempt.current.key);
+    },
+    // A 403 CONSENT_REQUIRED sends the person to the consent screen, then back here.
+    meta: { consentResume: 'AvatarMeasurements' },
+    onSuccess: avatar => {
+      attempt.current = null;
+      queryClient.setQueryData(avatarKey, avatar);
+    },
   });
 }
 

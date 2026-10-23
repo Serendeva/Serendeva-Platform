@@ -103,6 +103,12 @@ export function eventTimes(event: CalendarEvent): string {
     : `${clock(event.startsAt)} to ${clock(event.endsAt)}`;
 }
 
+/** The local date a `YYYY-MM-DD` key names, at midnight. */
+export function parseDayKey(key: string): Date {
+  const [year = 0, month = 1, day = 1] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
+}
+
 /** The device's IANA time zone, so the API reads the requested days the way the person lives them. */
 export function deviceTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;

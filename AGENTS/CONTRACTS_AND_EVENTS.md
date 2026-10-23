@@ -38,6 +38,8 @@
 
 **Platform queue as built** (`apps/api/src/modules/platform/`): `PlatformWorker` consumes the queue (concurrency 4) and routes a job to the `PlatformJobHandler` whose `jobType` equals the BullMQ job name; an unknown name fails at once (`UnrecoverableError`, no retries). Platform jobs do **not** create `ProcessingJob` rows (that table is the user-visible job record, and `QueueEventsListener` does not listen to this queue); their record is BullMQ's own (failed jobs kept 7 days) plus the log. **Envelope:** the platform queue is internal, so it is not bound by the cross-repo envelope rule. Scheduled jobs carry an empty `data` (BullMQ generates their ids); jobs a request enqueues (`email:send`) go through `QueueService.enqueue`, so they carry the normal envelope (`traceId`, `userId`). Recurring jobs are BullMQ job schedulers keyed by a fixed id (`PLATFORM_SCHEDULES`, cron in UTC); `QueueService.syncSchedules` runs at every API start, in the background (startup never waits for Redis): it adds missing schedules, updates changed ones, leaves unchanged ones alone (re-upserting would push an overdue run to tomorrow) and removes schedules no longer declared, so N instances still produce one job per tick. **Rules for handlers:** (1) safe to re-run, because delivery is at-least-once and a job cut off at shutdown is re-delivered; (2) return only counts, because BullMQ keeps the return value in Redis; (3) **re-derivable**: a job that is lost (for example an old instance in a rolling deploy rejects a type it does not know, which fails permanently) must be re-found by the next nightly scan of database state, never be the only record that work is owed. `PLATFORM_WORKER_ENABLED=false` turns the worker and the schedule sync off for an instance. Implemented: `assets:sweep-orphans` (nightly 02:30 UTC, before the prune), `jobs:prune` (nightly 03:00 UTC) and `user:purge` (nightly 03:30 UTC). `user:purge` is a **scan job, not a per-user job**: it carries no payload, finds every account whose `deletionRequestedAt` is more than 30 days old, and erases each one (rule 3 above: the scan, not a queued message, is the record that an erasure is owed).
 
+**Key prefix.** Queues live under BullMQ's default prefix (`bull`) unless the API is started with `QUEUE_PREFIX`; a worker must then be given the same prefix to see its jobs. Production leaves it unset, so the cross-repo contract is unchanged. It exists so that several processes sharing one Redis do not share queues: the API's e2e files each get their own, because a stub worker in one file used to take the jobs another file had just queued.
+
 ### 2.2 Default job options (set once in `QueueService`, override per job type only with a reason)
 
 ```ts
@@ -230,6 +232,8 @@ const DEFAULT_JOB_OPTIONS = {
 }
 ```
 
+> `user.preferences` is read through the shared parser in `@serendeva/types` (`preferences.ts`): `preferredStyles` holds `GarmentStyle` values, `dislikedColors` upper-case `#RRGGBB`, and a list the user has not set (or whose stored value is malformed) is **omitted** from the object. Colour case has never been significant; readers should compare case-insensitively.
+
 > `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
 
 ### 3.8 `catalog:process` *(Stage 2 — contract 1.2.0)*
@@ -354,6 +358,8 @@ WS is a *hint*, not a source of truth. **Missed events are never replayed** — 
 ### 5.5 How a push is produced (backend)
 
 `JobResultService.handle` (and the try-on reaper) announce a terminal job with the internal `job.ended` event `{ jobId, userId }` **after** the database commit, and only for the delivery that won the transition — a replayed callback or a lost race announces nothing. `JobEventsListener` loads the owner's job view and `RealtimeEmitterService` validates the payload against its schema and emits to the room. Emitting is best effort: a socket failure is logged and never affects job processing.
+
+**Phone push (Expo) follows the same event.** `JobEventsListener` also hands the finished job to `PushNotifierService`, which decides from one shared table (`JOB_NOTIFICATION_COPY` in `@serendeva/types`, also used by the app's banner so the two never differ) whether it is worth a push: avatar and try-on, done or failed; a garment only when it fails; and `outfit:suggested` when a run stored outfits (`OUTFIT_SUGGESTIONS_COPY`). `PushService` sends to every `PushToken` of the owner (active accounts only) through the `PUSH_TRANSPORT` port — `ExpoPushTransport` (plain `fetch` to Expo, 10 s timeout, 100 per request) when `PUSH_ENABLED=true`, otherwise a logging stub. It is best effort like the socket emit: a failure is logged without any token and never touches the job; a ticket with `DeviceNotRegistered` deletes that token. **Payload:** `{ title, body, data: { type, targetId } }` where `type` is `garment | avatar | outfit | outfits` — nothing that names a garment, a photo, a measurement or an error, because a lock screen is public. Receipts (late delivery errors) are not read yet.
 
 ---
 

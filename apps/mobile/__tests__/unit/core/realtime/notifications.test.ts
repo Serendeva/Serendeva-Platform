@@ -48,8 +48,20 @@ describe('routeForAction', () => {
     });
   });
 
-  it('opens nothing for an action it does not know, or none', () => {
-    expect(routeForAction({ type: 'outfit', targetId: 'out_1' })).toBeNull();
+  it('opens the Avatar tab on the outfit that was tried on, and the Outfits tab for suggestions', () => {
+    expect(routeForAction({ type: 'outfit', targetId: 'out_1' })).toEqual({
+      name: 'Main',
+      params: { screen: 'TryOn', params: { outfitId: 'out_1' } },
+    });
+    expect(routeForAction({ type: 'outfits', targetId: null })).toEqual({
+      name: 'Main',
+      params: { screen: 'Outfits' },
+    });
+  });
+
+  it('opens nothing for an action it does not know, or none, or a garment with no id', () => {
+    expect(routeForAction({ type: 'size', targetId: 'x' })).toBeNull();
+    expect(routeForAction({ type: 'garment', targetId: null })).toBeNull();
     expect(routeForAction(undefined)).toBeNull();
   });
 });

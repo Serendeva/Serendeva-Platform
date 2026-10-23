@@ -5,10 +5,12 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { ZodValidationException } from 'nestjs-zod';
 import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
 import { AllExceptionsFilter } from '../all-exceptions.filter';
+import { JobQueueLimitException } from '../../exceptions/job-queue-limit.exception';
 import { EmailAlreadyRegisteredException } from '../../../modules/auth/exceptions/auth.exceptions';
 
 function makeHost(url = '/api/v1/auth/register'): {
@@ -40,6 +42,36 @@ describe('AllExceptionsFilter', () => {
       expect.objectContaining({
         success: false,
         error: expect.objectContaining({ code: 'USER_EMAIL_EXISTS' }),
+      }),
+    );
+  });
+
+  it('tells a rate-limited caller to wait, without naming the throttler class', () => {
+    const { host, res } = makeHost();
+    filter.catch(new ThrottlerException(), host);
+
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: 'RATE_LIMITED',
+          message: 'Too many requests. Please wait a moment and try again.',
+        }),
+      }),
+    );
+  });
+
+  it('keeps the own wording of a domain 429', () => {
+    const { host, res } = makeHost();
+    filter.catch(new JobQueueLimitException(), host);
+
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          code: 'JOB_QUEUE_LIMIT',
+          message: new JobQueueLimitException().message,
+        }),
       }),
     );
   });
