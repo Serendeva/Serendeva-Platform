@@ -85,7 +85,37 @@ describe('RecommendationInputService.build', () => {
       id: USER,
       skinTone: '#c68642',
       // the registry (CONTRACTS_AND_EVENTS.md 3.7) names these camelCase; the DB keys are snake_case
-      preferences: { preferredStyles: ['CASUAL'], dislikedColors: ['#ff0000'] },
+      preferences: { preferredStyles: ['CASUAL'], dislikedColors: ['#FF0000'] },
+    });
+    expect(prisma.userPreference.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: USER, key: { in: ['preferred_styles', 'disliked_colors'] } },
+      }),
+    );
+  });
+
+  it('leaves out a preference whose stored value is not in the shape the API writes, instead of forwarding it', async () => {
+    const { service } = make({
+      prefs: [
+        { key: 'preferred_styles', value: 'CASUAL' },
+        { key: 'disliked_colors', value: ['#00ff00'] },
+      ],
+    });
+    const { data } = await service.build(USER, NOW);
+    expect(data.user).toMatchObject({ preferences: { dislikedColors: ['#00FF00'] } });
+    expect(data.user.preferences).not.toHaveProperty('preferredStyles');
+  });
+
+  it('loadPreferences reads the same two keys through the same parser', async () => {
+    const { service, prisma } = make({
+      prefs: [
+        { key: 'preferred_styles', value: ['SPORTY'] },
+        { key: 'disliked_colors', value: ['#aabbcc'] },
+      ],
+    });
+    await expect(service.loadPreferences(USER)).resolves.toEqual({
+      preferredStyles: ['SPORTY'],
+      dislikedColors: ['#AABBCC'],
     });
     expect(prisma.userPreference.findMany).toHaveBeenCalledWith(
       expect.objectContaining({

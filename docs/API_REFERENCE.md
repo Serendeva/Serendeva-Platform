@@ -193,6 +193,23 @@ Errors: `404 BODY_METRICS_NOT_FOUND`.
 
 Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed.
 
+### `GET /users/me/preferences` 🔒
+
+The caller's style preferences, which the daily outfit suggestions are built from. Always `200`, never `404`: a user who has set nothing gets empty lists.
+
+```json
+{ "preferredStyles": ["SMART_CASUAL", "SPORTY"], "dislikedColors": ["#FF0000"], "updatedAt": "2026-10-23T08:00:00.000Z" }
+```
+
+`preferredStyles` are `GarmentStyle` values (`CASUAL` · `FORMAL` · `SMART_CASUAL` · `SPORTY` · `TRADITIONAL` · `STREETWEAR` · `BOHEMIAN` · `VINTAGE`) in the order the user ranked them; `dislikedColors` are upper-case `#RRGGBB`; `updatedAt` is when either list was last saved, `null` while nothing is stored. Private to the caller: never returned by vendor or analytics routes.
+
+### `PUT /users/me/preferences` 🔒
+
+Save style preferences. **Throttle: 20/min.** Status 200. A partial replace: a list that is **sent replaces the stored list wholesale** (it is not merged), a list that is **left out stays as it is**, and **an empty list clears it**. All changes are saved together or not at all. Returns the stored state (same shape as `GET`).
+Body (≥ 1 key; no other keys): `preferredStyles` — up to 8 distinct `GarmentStyle` values · `dislikedColors` — up to 12 distinct `#RRGGBB` colours (any case accepted, stored upper-case; `#ff0000` and `#FF0000` count as the same colour). **Duplicates are rejected, not silently merged.**
+Errors: `400 VALIDATION_ERROR` (empty body, unknown key, unknown style, bad hex, duplicate, too many entries).
+A change takes effect on the next daily suggestions request: if today's finished run was built from different preferences, `GET /outfits/suggestions/daily` starts a new run (`202`) instead of serving it.
+
 ---
 
 ## 4. Wardrobe
@@ -307,7 +324,7 @@ Today's outfit suggestions built from the caller's own closet. **Throttle: 20/mi
 - **`202`** with `{ "jobId" }` when a run was started or is already in flight (only one runs at a time). Track it with `GET /jobs/:jobId`; you are also pushed `job:completed` and `outfit:suggested` over Socket.io (§7), then call this endpoint again for the `200`.
 
 Query: `refresh=true|false` — skip today's finished run and start a new one (still reuses a run already in flight; counts toward the daily limit). No other parameters (`400 VALIDATION_ERROR`).
-"Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
+"Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Changing your style preferences (`PUT /users/me/preferences`) starts a new run on the next call (it counts toward the daily limit; if the limit is already spent you are served the earlier set instead of an error). Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
 
 ### `GET /outfits/:id` 🔒
 
