@@ -191,6 +191,26 @@ model DeletedAccount {
   @@map("deleted_accounts")
 }
 
+/// One "download my data" request (DATA_LIFECYCLE.md §4). The row is the record and the state
+/// (PENDING | READY | FAILED; "expired" is derived from expiresAt); the file is the R2 object `objectKey`
+/// (a key, never a URL). A hand-written partial unique index allows one PENDING row per user.
+model DataExport {
+  id          String           @id @default(cuid())  // == BullMQ jobId of its user:export job
+  userId      String
+  status      DataExportStatus @default(PENDING)
+  objectKey   String?          // tmp/exports/{userId}/{id}.json, set when READY
+  sizeBytes   Int?
+  errorCode   String?          // TIMED_OUT | ENQUEUE_FAILED | EXPORT_FAILED | ACCOUNT_INACTIVE
+  requestedAt DateTime         @default(now())
+  readyAt     DateTime?
+  expiresAt   DateTime?        // readyAt + 7 days
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("data_exports")
+}
+
 model PushToken {
   id         String       @id @default(cuid())
   token      String       @unique   // Expo push token; credential-like -- never logged or returned. One account at a time: registering it elsewhere MOVES the row

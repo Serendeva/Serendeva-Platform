@@ -15,6 +15,7 @@ export const S3_CLIENT = Symbol('S3_CLIENT');
 
 const SIGNED_URL_TTL_SECONDS = 3600;
 const KEY_PREFIX_PATTERN = /^[a-zA-Z0-9/_-]+$/;
+const JSON_KEY_PATTERN = /^[a-zA-Z0-9/_-]+\.json$/;
 const LIST_PAGE_SIZE = 1000;
 const DELETE_BATCH_SIZE = 1000;
 
@@ -83,6 +84,27 @@ export class StorageService {
     );
 
     return key;
+  }
+
+  /**
+   * Writes `json` (text the caller has already serialised and validated) as one private object.
+   * A single PutObject is atomic -- the object is complete or not there at all -- so a failure
+   * leaves no half-written file. Writing the same key again replaces it, which is what makes a
+   * retried job idempotent.
+   */
+  async putJson(key: string, json: string): Promise<void> {
+    if (!JSON_KEY_PATTERN.test(key) || key.includes('//')) {
+      throw new Error('Invalid key: expected a plain `.json` object path');
+    }
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: Buffer.from(json, 'utf8'),
+        ContentType: 'application/json',
+        CacheControl: 'private, max-age=0',
+      }),
+    );
   }
 
   async getSignedUrl(
