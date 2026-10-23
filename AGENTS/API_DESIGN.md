@@ -723,6 +723,15 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 
 > **Reconnect contract:** WebSocket is a hint, not a source of truth. After (re)connecting, clients must reconcile via `GET /jobs?status=active` — a `job:completed` missed while offline must not strand a spinner.
 
+### Push notifications (Expo)
+
+| Endpoint | Description |
+|---|---|
+| `POST /notifications/push-tokens` | Register this phone (`{ token, platform }`); idempotent; moves a token another account holds to the caller; 10 phones per account |
+| `DELETE /notifications/push-tokens` | Stop pushing to this phone (`{ token }` in the body, never the URL) |
+
+Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily suggestions are ready; the text is generic and `data` is `{ type, targetId }` only. Full behaviour: `docs/API_REFERENCE.md` (Push notifications), `CONTRACTS_AND_EVENTS.md` §5.5, `SECURITY.md` §5.4b.
+
 ---
 
 ## 12. Error Codes

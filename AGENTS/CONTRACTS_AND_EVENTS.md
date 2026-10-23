@@ -355,6 +355,8 @@ WS is a *hint*, not a source of truth. **Missed events are never replayed** — 
 
 `JobResultService.handle` (and the try-on reaper) announce a terminal job with the internal `job.ended` event `{ jobId, userId }` **after** the database commit, and only for the delivery that won the transition — a replayed callback or a lost race announces nothing. `JobEventsListener` loads the owner's job view and `RealtimeEmitterService` validates the payload against its schema and emits to the room. Emitting is best effort: a socket failure is logged and never affects job processing.
 
+**Phone push (Expo) follows the same event.** `JobEventsListener` also hands the finished job to `PushNotifierService`, which decides from one shared table (`JOB_NOTIFICATION_COPY` in `@serendeva/types`, also used by the app's banner so the two never differ) whether it is worth a push: avatar and try-on, done or failed; a garment only when it fails; and `outfit:suggested` when a run stored outfits (`OUTFIT_SUGGESTIONS_COPY`). `PushService` sends to every `PushToken` of the owner (active accounts only) through the `PUSH_TRANSPORT` port — `ExpoPushTransport` (plain `fetch` to Expo, 10 s timeout, 100 per request) when `PUSH_ENABLED=true`, otherwise a logging stub. It is best effort like the socket emit: a failure is logged without any token and never touches the job; a ticket with `DeviceNotRegistered` deletes that token. **Payload:** `{ title, body, data: { type, targetId } }` where `type` is `garment | avatar | outfit | outfits` — nothing that names a garment, a photo, a measurement or an error, because a lock screen is public. Receipts (late delivery errors) are not read yet.
+
 ---
 
 ## 6. R2 Object Key Scheme

@@ -191,6 +191,20 @@ model DeletedAccount {
   @@map("deleted_accounts")
 }
 
+model PushToken {
+  id         String       @id @default(cuid())
+  token      String       @unique   // Expo push token; credential-like -- never logged or returned. One account at a time: registering it elsewhere MOVES the row
+  userId     String
+  platform   PushPlatform           // IOS | ANDROID
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
 model RefreshToken {
   id        String   @id @default(cuid())
   tokenHash String   @unique   // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
