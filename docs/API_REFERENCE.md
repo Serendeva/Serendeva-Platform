@@ -226,7 +226,10 @@ A change takes effect on the next daily suggestions request: if today's finished
 
 ### `GET /wardrobe/garments` 🔒
 
-List the caller's garments. Query: `category` · `style` · `season` (one value) · `isFavorite` (`true|false|1|0`) · `sort` (`createdAt` default | `lastWornAt`) · `order` (`desc` default | `asc`) · `page` · `pageSize`. Returns `GarmentResponse[]` + `meta.pagination`.
+List the caller's garments. Query: `category` · `style` · `season` (one value) · `isFavorite` (`true|false|1|0`) · `search` · `sort` (`createdAt` default | `lastWornAt` | `wearCount` | `name`) · `order` (`desc` default | `asc`) · `page` · `pageSize` (max 100). Returns `GarmentResponse[]` + `meta.pagination`.
+
+- **`search`**: a case-insensitive substring of the garment's name. The term is trimmed and must be 1–60 characters afterwards; an empty or whitespace-only term, a longer one, one with a NUL byte, or a repeated `search` parameter is `400 VALIDATION_ERROR` (it is not silently ignored, so a cleared search box should leave the parameter out). `%`, `_` and `\` match as themselves, not as wildcards. Garments without a name never match. It combines with the other filters, and `meta.pagination.total` counts matches only.
+- **`sort`**: rows that tie on the sort key are ordered by garment `id`, so paging through a sorted list never repeats or skips a garment. `lastWornAt` treats a never-worn garment as the oldest: they come **first** with `order=asc` and **last** with `order=desc`. `name` always puts unnamed garments last, and otherwise follows the database's text ordering (so do not rely on it to be strictly case-insensitive). An unknown `sort` is `400 VALIDATION_ERROR`.
 
 ### `POST /wardrobe/garments` 🔒
 
@@ -254,6 +257,26 @@ Delete a garment (its stored images are removed first). `204`. Any outfit items 
 ### `GET /wardrobe/stats` 🔒
 
 `{ "totalCount": 12, "byCategory": { "TOP": 5, "UNCATEGORIZED": 1 }, "mostWorn": GarmentResponse[] (up to 10) }`.
+
+### `GET /wardrobe/analysis` 🔒
+
+Closet insights computed from the caller's own garments (no AI). **Throttle: 30/min.**
+
+```json
+{ "totalCount": 12, "readyCount": 10, "favoriteCount": 3,
+  "wornLast30Days": 6, "neverWornCount": 2, "unwornForDays30": 4,
+  "byCategory": { "TOP": 5, "BOTTOM": 3, "UNCATEGORIZED": 2 },
+  "byStyle": { "CASUAL": 7, "FORMAL": 1, "UNSTYLED": 2 },
+  "mostWorn": GarmentResponse[] (up to 5), "forgotten": GarmentResponse[] (up to 10) }
+```
+
+Only `totalCount` includes garments that are still `UPLOADING`/`PROCESSING` or `FAILED`; every other figure and both lists cover `READY` garments only.
+
+- `wornLast30Days`: `READY` garments whose `lastWornAt` is within the last 30 days (a garment last worn exactly 30 days ago still counts). `unwornForDays30` is the rest (older, or never worn), so `wornLast30Days + unwornForDays30 = readyCount`. `neverWornCount`: `wearCount` is 0.
+- `byCategory` / `byStyle` list only the values that occur; a `READY` garment the AI has not classified is counted under `UNCATEGORIZED` / `UNSTYLED`.
+- `mostWorn`: garments with `wearCount` > 0, most worn first, then most recently worn, then `id`.
+- `forgotten`: garments never worn or not worn for 30 days or more. Never-worn first (oldest upload first), then the longest-unworn.
+- Garments carry signed image URLs like every `GarmentResponse`. An empty closet answers zeros, `{}` and `[]`.
 
 ---
 
