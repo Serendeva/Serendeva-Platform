@@ -58,9 +58,23 @@ The SRS's blanket "≤ 300 ms" (NFR-01) is refined into per-class p95 budgets. M
 
 | Stage | Tooling |
 |---|---|
-| MVP | **Sentry** (API + worker + mobile), structured logs, **bull-board** mounted at `/admin/queues` behind `ADMIN` role — queue depth, failures, retries at a glance |
+| MVP | **Sentry** (API wired, see 3.3.1; worker + mobile pending), structured logs, **bull-board** mounted at `/admin/queues` behind `ADMIN` role — queue depth, failures, retries at a glance |
 | Early production | Uptime monitor (BetterStack/UptimeRobot) on `/health`; Sentry cron-monitor on nightly sweeps; alert on: queue depth > 100, failed-job rate > 5%/15 min, p95 breach, Upstash daily command count > 80% of budget |
 | Stage 2 | Prometheus + Grafana only when someone will actually watch it — dashboards nobody reads are cost, not observability |
+
+#### 3.3.1 Sentry in the API (implemented)
+
+**Enable:** set `SENTRY_DSN` (Compose passes it through; empty = off). With no DSN nothing starts: no client, no network, no process hooks, so dev and tests are unaffected. Also: `SENTRY_ENVIRONMENT` (default `NODE_ENV`), `SENTRY_RELEASE` (optional, for example the git SHA of the images), `SENTRY_TRACES_SAMPLE_RATE` (0..1, default 0 = no performance traces; junk reads as 0). `apps/api/src/instrument.ts` starts it and is the first import of `main.ts`, because Sentry patches modules as they load.
+
+**What is reported (capture policy):** only unexpected errors, from `AllExceptionsFilter`: any non-`HttpException` and any `HttpException` with status >= 500. Never 4xx (validation, auth, 404, 409, 429) and never the `/health` probes (a failing readiness check would flood Sentry). Reporting is wrapped so it can never change the response or throw into the request. Each event carries one tag, `request_id` (pino-http's `req.id`, the same id as the log lines, so an event can be matched to logs) and `user.id` when signed in. **Limit:** pino-http's default id is a per-process counter, so it is not unique across restarts or instances; match on id plus time window and container until a real request-id generator (section 3.1) exists.
+
+**What is sent:** exception type and scrubbed message, stack frames (file, function, line, and the surrounding source lines), breadcrumbs reduced to category, scrubbed message and (for HTTP) method/URL/status, request method and URL without query values, `Content-Type` and `User-Agent`, `release`, `environment`, runtime and OS name/version, trace ids, `user.id`, `request_id`.
+
+**What is never sent** (`sentry-scrub.ts`, an allow-list, unit-tested per rule): request/response bodies, cookies, all other headers (`Authorization`, `Cookie`, `X-Forwarded-For`...), query-string values (keys are kept), `user` email/IP/username, `extra`, custom contexts, device/culture contexts, hostname, local variables, span data/tags. Strings that survive are scrubbed of JWTs, `Bearer`/`Basic` credentials, `X-Amz-*` signed-URL parameters and every `?a=b` value, emails, 40+ character hex strings, `password`/`token`/`secret`/`signature`/... key-value pairs, body-measurement keys (`height`, `chest`, ...), `tmp/body-photos/` keys, and anything longer than 8192 characters is cut. Depth, circular references and non-JSON values are handled; if scrubbing itself throws, the event is dropped, not sent raw. Logs and metrics are blocked outright.
+
+**Not scrubbed (by design or limit):** server IPs in connection errors (`ECONNREFUSED 10.0.0.5:5432`), file paths and source code in stack frames, error text that holds a secret in a shape no rule knows (a bare 20-character token with no key or scheme before it), SQL text in span descriptions when tracing is on, and the names (not values) of keys. Do not put secrets or personal data in error messages; the scrubber is the second line, not the first.
+
+**Shutdown:** `SentryLifecycle` flushes with `Sentry.close(2000)` on `SIGTERM` (`enableShutdownHooks`), so the failure that restarts a container is still delivered; a no-op without a DSN. Sentry's `OnUncaughtException` integration exits the process after reporting an uncaught exception, as Node would.
 
 ---
 
