@@ -56,6 +56,7 @@ const config: ExpoConfig = {
     'expo-dev-client',
     'expo-secure-store',
     'expo-asset',
+    '@react-native-community/datetimepicker',
     [
       'expo-image-picker',
       {
