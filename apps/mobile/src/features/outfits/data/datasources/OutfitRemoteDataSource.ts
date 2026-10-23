@@ -1,6 +1,7 @@
 import type {
   DailySuggestionsQueuedResponse,
   OutfitResponse,
+  WearEntryResponse,
 } from '@serendeva/types';
 import { api } from '../../../../core/api/client';
 
@@ -16,6 +17,13 @@ export class OutfitRemoteDataSource {
   save(outfitId: string): Promise<OutfitResponse> {
     return api.post<OutfitResponse>(
       `/outfits/${encodeURIComponent(outfitId)}/save`,
+    );
+  }
+
+  /** 201 for a new wear, 200 for the one already recorded today: either way it is recorded once. */
+  wear(outfitId: string): Promise<WearEntryResponse> {
+    return api.post<WearEntryResponse>(
+      `/outfits/${encodeURIComponent(outfitId)}/wear`,
     );
   }
 

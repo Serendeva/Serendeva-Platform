@@ -203,4 +203,45 @@ describe('outfits', () => {
       ).toHaveLength(3);
     });
   });
+  describe('wearing', () => {
+    it('records the outfit as worn once, and shows it worn today', async () => {
+      const backend = await renderSignedInApp();
+      await openOutfits();
+      await screen.findByText('Smart casual');
+      const [first] = screen.getAllByRole('button', { name: 'I wore this' });
+      if (!first) throw new Error('There is no I wore this button');
+
+      await fireEvent.press(first);
+
+      expect(
+        await screen.findByRole('button', { name: 'Worn today' }),
+      ).toBeDisabled();
+      expect(backend.requests('POST', '/outfits/out_smart/wear')).toHaveLength(
+        1,
+      );
+      // The other outfits are still to be marked.
+      expect(
+        screen.getAllByRole('button', { name: 'I wore this' }),
+      ).toHaveLength(2);
+    });
+
+    it('stays unmarked and explains when it cannot be recorded', async () => {
+      const backend = await renderSignedInApp();
+      await openOutfits();
+      await screen.findByText('Smart casual');
+      backend.fail('POST /outfits/out_smart/wear', 'network');
+      const [first] = screen.getAllByRole('button', { name: 'I wore this' });
+      if (!first) throw new Error('There is no I wore this button');
+
+      await fireEvent.press(first);
+
+      expect(
+        await screen.findByText(/Can't reach Séréndeva/),
+      ).toBeOnTheScreen();
+      expect(
+        screen.getAllByRole('button', { name: 'I wore this' }),
+      ).toHaveLength(3);
+      expect(screen.queryByRole('button', { name: 'Worn today' })).toBeNull();
+    });
+  });
 });

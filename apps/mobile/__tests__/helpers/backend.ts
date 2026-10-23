@@ -506,6 +506,27 @@ export function fakeBackend(
         return respond(204);
       }
     }
+    const wearMatch = /^\/outfits\/([^/]+)\/wear$/.exec(path);
+    if (method === 'POST' && wearMatch) {
+      const id = decodeURIComponent(wearMatch[1] ?? '');
+      if (!state.suggestions.outfits.some(o => o.id === id)) {
+        return fail(
+          404,
+          'OUTFIT_NOT_FOUND',
+          "Outfit doesn't exist or not owned.",
+        );
+      }
+      return respond(201, {
+        success: true,
+        data: {
+          id: 'wear_1',
+          outfitId: id,
+          wornAt: '2026-10-23T08:00:00.000Z',
+          rating: null,
+          notes: null,
+        },
+      });
+    }
     if (method === 'POST' && path === '/avatar/try-on') {
       const { outfitId } = body as { outfitId: string };
       if (!state.suggestions.outfits.some(o => o.id === outfitId)) {
