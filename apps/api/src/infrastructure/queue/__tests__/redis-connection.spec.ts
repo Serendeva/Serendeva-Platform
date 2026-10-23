@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { toBullConnection } from '../redis-connection';
+import { bullPrefixOption, toBullConnection } from '../redis-connection';
 
 describe('toBullConnection', () => {
   it('turns a plain redis:// URL into host and port, with no TLS', () => {
@@ -35,5 +35,16 @@ describe('toBullConnection', () => {
 
   it('never gives up on a command, which BullMQ requires of its connections', () => {
     expect(toBullConnection('redis://host').maxRetriesPerRequest).toBeNull();
+  });
+});
+
+describe('bullPrefixOption', () => {
+  it('adds nothing when no prefix is configured, so BullMQ keeps its own "bull" and a worker finds the jobs', () => {
+    expect(bullPrefixOption(undefined)).toEqual({});
+    expect(bullPrefixOption('')).toEqual({});
+  });
+
+  it('passes a configured prefix on', () => {
+    expect(bullPrefixOption('staging')).toEqual({ prefix: 'staging' });
   });
 });

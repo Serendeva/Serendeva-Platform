@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import { ConfigService } from '@nestjs/config';
 import { type Job, UnrecoverableError, Worker } from 'bullmq';
 import { QUEUE_NAMES } from '@serendeva/types';
-import { toBullConnection } from '../../infrastructure/queue/redis-connection';
+import { bullPrefixOption, toBullConnection } from '../../infrastructure/queue/redis-connection';
 import { withTimeout } from '../../infrastructure/cache/with-timeout';
 import { PLATFORM_QUEUE_CONCURRENCY } from './platform.constants';
 import { PLATFORM_JOB_HANDLERS, type PlatformJobHandler } from './platform-job-handler.interface';
@@ -39,6 +39,7 @@ export class PlatformWorker implements OnModuleInit, OnModuleDestroy {
       connection: toBullConnection(
         this.config.get<string>('redis.url') ?? 'redis://localhost:6379',
       ),
+      ...bullPrefixOption(this.config.get<string>('redis.queuePrefix')),
       concurrency: PLATFORM_QUEUE_CONCURRENCY,
     });
     // An 'error' event with no listener would crash the process on a Redis blip.

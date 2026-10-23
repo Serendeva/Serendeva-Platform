@@ -169,6 +169,7 @@ describe('Wardrobe (e2e)', () => {
         workerVersion: 'e2e-stub@1.0.0',
       }),
       {
+        prefix: process.env.QUEUE_PREFIX,
         connection: {
           host: url.hostname,
           port: Number(url.port) || 6379,
