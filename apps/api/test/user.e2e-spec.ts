@@ -93,6 +93,26 @@ describe('User (e2e)', () => {
     for (const key of BODY_METRIC_KEYS) expect(res.body.data).not.toHaveProperty(key);
   });
 
+  it('reports hasPassword without ever exposing the hash, for password and Google-only accounts alike', async () => {
+    const { token, email } = await registerAndLogin();
+    const withPassword = await http().get('/api/v1/users/me').set(bearer(token)).expect(200);
+    expect(withPassword.body.data.hasPassword).toBe(true);
+
+    await prisma.user.update({ where: { email }, data: { passwordHash: null } });
+    const googleOnly = await http().get('/api/v1/users/me').set(bearer(token)).expect(200);
+    expect(googleOnly.body.data.hasPassword).toBe(false);
+
+    const patched = await http()
+      .patch('/api/v1/users/me')
+      .set(bearer(token))
+      .send({ firstName: 'Grace' })
+      .expect(200);
+    expect(patched.body.data.hasPassword).toBe(false);
+    for (const body of [withPassword.body, googleOnly.body, patched.body]) {
+      expect(JSON.stringify(body)).not.toMatch(/passwordHash|argon2/);
+    }
+  });
+
   it('PATCH updates names and skin tone but ignores role/email/isVerified', async () => {
     const { token, email } = await registerAndLogin();
     const res = await http()

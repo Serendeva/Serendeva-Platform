@@ -56,7 +56,7 @@
 
 ## 2. Auth
 
-Response shape for register / login / google — `AuthResponse`:
+Response shape for register / login / google / change-password — `AuthResponse`:
 
 ```json
 {
@@ -119,6 +119,13 @@ Send a password reset email. **Always 200** (never reveals whether the account e
 **Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (8–128). Revokes **all** sessions. Returns bare `{ "success": true }`.
 Errors: `401 AUTH_RESET_TOKEN_INVALID`.
 
+### `POST /auth/change-password` 🔒
+
+Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 8–128, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
+The current password is confirmed first, exactly as for `DELETE /users/me`: a wrong one is `403 REAUTH_FAILED` (a `403`, not `401`, so the app does not treat it as an expired session) and counts toward the same per-account backoff as `POST /auth/login` (after 5 wrong guesses, further tries, here and at login, wait: `429 REAUTH_RATE_LIMITED` here, `401` at login). An account with **no password** (Google-only, `hasPassword: false` on `GET /users/me`) gets the same `403 REAUTH_FAILED`. A new password equal to the current one is `400 PASSWORD_UNCHANGED` (checked before the password is confirmed, so it costs no attempt).
+On success: **every refresh token of the account is revoked** (all other devices must sign in again; the one in the response is the only live session), the account's **push tokens are deleted** (as after a reset; the app must register its token again with the new session), an audit row (`PASSWORD_CHANGE`, with IP and user agent) is written and a "your password was changed" notice (no link, no secret) is emailed best-effort: a mail failure never fails the request. **Access tokens already issued, including those on other devices, stay valid until they expire (15 minutes, as for every endpoint).**
+Errors: `400 VALIDATION_ERROR`, `400 PASSWORD_UNCHANGED`, `401 UNAUTHORIZED`, `403 REAUTH_FAILED`, `429 REAUTH_RATE_LIMITED` (backoff), `429 RATE_LIMITED` (the 5/hour throttle).
+
 ---
 
 ## 3. Users (profile, consent, body metrics)
@@ -137,13 +144,14 @@ The caller's profile.
   "lastName": "Lovelace",
   "role": "CONSUMER",
   "isVerified": true,
+  "hasPassword": true,
   "skinTone": "#c68642",
   "bodyDataConsent": false,
   "createdAt": "2026-10-18T08:00:00.000Z"
 }
 ```
 
-Errors: `404 USER_NOT_FOUND`.
+`hasPassword` is `false` for an account that signed up with Google and never set a password (it cannot use `POST /auth/change-password`); the hash itself is never returned. Errors: `404 USER_NOT_FOUND`.
 
 ### `PATCH /users/me` 🔒
 
@@ -442,7 +450,7 @@ Errors: `400 VALIDATION_ERROR` (not an Expo token, unknown platform, extra key).
 
 Stop pushing to this phone (call it on sign-out, with the access token still valid). **Throttle: 10/min.** Status **204**. Body: `token`. Removes only the caller's own row; a token another account holds, or one never registered, gives the same `204`.
 
-**What is pushed.** Only after the work is done and committed, to every registered phone of the owner, and never for a deactivated account: your avatar is ready or failed · a try-on render is done or failed · a photo could not be processed (a _finished_ garment is not pushed: the app shows it) · today's outfit suggestions are ready. The text is generic (`AGENTS/CONTRACTS_AND_EVENTS.md` §5.5) and `data` is `{ type, targetId }` only: never a garment name, photo, measurement or error text, because a lock screen is public. Delivery is best effort and never affects the job; a phone Expo reports as gone is forgotten. **Tokens are also forgotten** when an account deletion is requested and when the password is reset.
+**What is pushed.** Only after the work is done and committed, to every registered phone of the owner, and never for a deactivated account: your avatar is ready or failed · a try-on render is done or failed · a photo could not be processed (a _finished_ garment is not pushed: the app shows it) · today's outfit suggestions are ready. The text is generic (`AGENTS/CONTRACTS_AND_EVENTS.md` §5.5) and `data` is `{ type, targetId }` only: never a garment name, photo, measurement or error text, because a lock screen is public. Delivery is best effort and never affects the job; a phone Expo reports as gone is forgotten. **Tokens are also forgotten** when an account deletion is requested and when the password is reset or changed (after a change the phone that made it registers again with its new session).
 
 **Server setting:** pushes are only really sent when `PUSH_ENABLED=true` (otherwise the API logs how many it would have sent). `EXPO_ACCESS_TOKEN` is optional ("enhanced security").
 
@@ -497,7 +505,8 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `USER_EMAIL_EXISTS`               | 409  | Email already registered                                                                     |
 | `USER_NOT_FOUND`                  | 404  | Account no longer exists                                                                     |
 | `ACCOUNT_DEACTIVATED`             | 403  | Account is pending deletion (second line of defence; its tokens normally get `401` first)    |
-| `REAUTH_FAILED`                   | 403  | Password / Google confirmation for a sensitive action failed (account deletion)              |
+| `REAUTH_FAILED`                   | 403  | Password / Google confirmation failed (account deletion, password change)                    |
+| `PASSWORD_UNCHANGED`              | 400  | New password is the same as the current one (`POST /auth/change-password`)                   |
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
 | `BODY_METRICS_NOT_FOUND`          | 404  | No body metrics on file                                                                      |

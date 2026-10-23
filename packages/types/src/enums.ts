@@ -107,5 +107,6 @@ export type CatalogEventType = (typeof CATALOG_EVENT_TYPE)[keyof typeof CATALOG_
 export const AUTH_EVENT_TYPE = {
   EMAIL_VERIFICATION: 'EMAIL_VERIFICATION',
   PASSWORD_RESET: 'PASSWORD_RESET',
+  PASSWORD_CHANGE: 'PASSWORD_CHANGE',
 } as const;
 export type AuthEventType = (typeof AUTH_EVENT_TYPE)[keyof typeof AUTH_EVENT_TYPE];
