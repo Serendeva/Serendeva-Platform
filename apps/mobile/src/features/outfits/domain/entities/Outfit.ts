@@ -19,6 +19,12 @@ export interface Outfit {
   readonly pieces: readonly OutfitPiece[];
 }
 
+/** One page of the outfits the person kept; `nextPage` is null on the last. */
+export interface SavedOutfitsPage {
+  readonly outfits: readonly Outfit[];
+  readonly nextPage: number | null;
+}
+
 /** Today's suggestions are either ready, or still being made by the AI worker. */
 export type DailySuggestions =
   | { readonly status: 'ready'; readonly outfits: readonly Outfit[] }

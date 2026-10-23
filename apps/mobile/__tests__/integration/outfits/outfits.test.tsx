@@ -1,5 +1,7 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Alert, type AlertButton } from 'react-native';
 import { renderSignedInApp } from '../../helpers/app';
+import type { FakeBackend } from '../../helpers/backend';
 import { fail } from '../../helpers/http';
 import { acceptConnection, serverEmits } from '../../helpers/socket';
 
@@ -242,6 +244,112 @@ describe('outfits', () => {
         screen.getAllByRole('button', { name: 'I wore this' }),
       ).toHaveLength(3);
       expect(screen.queryByRole('button', { name: 'Worn today' })).toBeNull();
+    });
+  });
+  describe('saved outfits', () => {
+    /** The seed has no kept outfit: keep the second one. */
+    const keepLinen = (backend: FakeBackend): void => {
+      backend.state.suggestions.outfits = backend.state.suggestions.outfits.map(
+        outfit =>
+          outfit.id === 'out_linen' ? { ...outfit, isSaved: true } : outfit,
+      );
+    };
+
+    async function openSaved(): Promise<void> {
+      await openOutfits();
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Saved outfits' }),
+      );
+    }
+
+    async function confirmDelete(alert: jest.SpyInstance): Promise<void> {
+      const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
+      await act(async () =>
+        buttons.find(b => b.style === 'destructive')?.onPress?.(),
+      );
+    }
+
+    it('lists the kept outfits with what can be done to them, and no Save button', async () => {
+      await renderSignedInApp({ prepare: keepLinen });
+      await openSaved();
+
+      expect(await screen.findByText('Linen weekend')).toBeOnTheScreen();
+      expect(screen.queryByText('Smart casual')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Delete' })).toBeOnTheScreen();
+      expect(
+        screen.getByRole('button', { name: 'I wore this' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Save outfit' })).toBeNull();
+    });
+
+    it('says plainly when nothing is kept yet', async () => {
+      await renderSignedInApp();
+      await openSaved();
+
+      expect(await screen.findByText('Nothing saved yet')).toBeOnTheScreen();
+    });
+
+    it('shows an outfit kept from the suggestions when the list is opened', async () => {
+      await renderSignedInApp();
+      await openOutfits();
+      await screen.findByText('Smart casual');
+      await fireEvent.press(firstSaveButton());
+      await screen.findByRole('button', { name: 'Saved' });
+
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Saved outfits' }),
+      );
+
+      expect(await screen.findByText('Smart casual')).toBeOnTheScreen();
+      expect(screen.queryByText('Linen weekend')).toBeNull();
+    });
+
+    it('deletes an outfit only after confirmation', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      const backend = await renderSignedInApp({ prepare: keepLinen });
+      await openSaved();
+      await screen.findByText('Linen weekend');
+
+      await press('Delete');
+      expect(backend.requests('DELETE', '/outfits/out_linen')).toHaveLength(0);
+
+      await confirmDelete(alert);
+
+      expect(await screen.findByText('Nothing saved yet')).toBeOnTheScreen();
+      expect(backend.requests('DELETE', '/outfits/out_linen')).toHaveLength(1);
+    });
+
+    it('keeps the outfit and explains when deleting fails', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      const backend = await renderSignedInApp({ prepare: keepLinen });
+      await openSaved();
+      await screen.findByText('Linen weekend');
+      backend.fail('DELETE /outfits/out_linen', 'network');
+
+      await press('Delete');
+      await confirmDelete(alert);
+
+      expect(
+        await screen.findByText(/Can't reach Séréndeva/),
+      ).toBeOnTheScreen();
+      expect(screen.getByText('Linen weekend')).toBeOnTheScreen();
+    });
+
+    it('explains a failure to load and recovers on retry', async () => {
+      const backend = await renderSignedInApp({ prepare: keepLinen });
+      backend.fail('GET /outfits', 'network');
+      await openSaved();
+
+      expect(
+        await screen.findByText('Couldn’t load your saved outfits'),
+      ).toBeOnTheScreen();
+      await press('Try again');
+
+      expect(await screen.findByText('Linen weekend')).toBeOnTheScreen();
     });
   });
 });
