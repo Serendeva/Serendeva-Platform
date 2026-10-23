@@ -179,7 +179,7 @@ describe('live updates and notifications', () => {
         id: 'ntf_2',
         title: 'Outfit ideas',
         body: 'Three new looks.',
-        action: { type: 'outfit', targetId: 'out_1' },
+        action: { type: 'size', targetId: 'chart_1' },
       });
 
       await fireEvent.press(await screen.findByText('Three new looks.'));

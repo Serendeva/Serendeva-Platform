@@ -2,6 +2,7 @@ import { useEffect, type ReactElement } from 'react';
 import {
   NavigationContainer,
   type LinkingOptions,
+  type NavigatorScreenParams,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { env } from '../infrastructure/env/env';
@@ -9,7 +10,7 @@ import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
 import { navigationRef } from './navigationRef';
 import type { ConsentResumeTarget } from './consent';
-import { TabNavigator } from './TabNavigator';
+import { TabNavigator, type TabParamList } from './TabNavigator';
 import { useNavigationTheme } from './theme';
 import {
   bootstrapSession,
@@ -21,6 +22,7 @@ import { BodyScanIntroScreen } from '../../features/body-scan/presentation/scree
 import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
+import { PushBridge } from '../../features/notifications/components/PushBridge';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
 import { EventFormScreen } from '../../features/calendar/presentation/screens/EventFormScreen';
 import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
@@ -30,7 +32,7 @@ import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDeta
 
 export type RootStackParamList = {
   Auth: undefined;
-  Main: undefined;
+  Main: NavigatorScreenParams<TabParamList> | undefined;
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
   AddClothing: undefined;
@@ -127,6 +129,7 @@ export function RootNavigator(): ReactElement {
       {status === 'authenticated' ? (
         <>
           <RealtimeBridge />
+          <PushBridge />
           <NotificationBanner />
         </>
       ) : null}

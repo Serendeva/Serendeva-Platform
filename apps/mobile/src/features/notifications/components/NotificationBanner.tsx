@@ -1,12 +1,14 @@
 import { useEffect, type ReactElement } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { routeForAction } from '../../../core/capabilities/notifications/handlers';
+import {
+  openRoute,
+  routeForAction,
+} from '../../../core/capabilities/notifications/handlers';
 import {
   dismiss,
   useNotificationQueue,
 } from '../../../core/capabilities/notifications/inAppNotifications';
-import { navigationRef } from '../../../core/navigation/navigationRef';
 import {
   elevation2,
   makeStyles,
@@ -35,10 +37,7 @@ export function NotificationBanner(): ReactElement | null {
   const route = routeForAction(current.action);
   const open = () => {
     dismiss(current.id);
-    if (!route || !navigationRef.isReady()) return;
-    if (route.name === 'GarmentDetail')
-      navigationRef.navigate(route.name, route.params);
-    else navigationRef.navigate(route.name);
+    if (route) openRoute(route);
   };
 
   return (
