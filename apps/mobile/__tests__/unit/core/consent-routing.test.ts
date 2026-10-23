@@ -8,7 +8,10 @@ const REFUSED = new ApiClientError('CONSENT_REQUIRED', 'consent', 403);
 /** Runs a mutation that fails with `error`, through the app's real mutation cache. */
 async function failWith(
   error: unknown,
-  meta?: { consentResume?: 'BodyScanCamera' },
+  meta?: {
+    consentResume?:
+      'BodyScanCamera' | 'BodyMeasurements' | 'AvatarMeasurements';
+  },
 ): Promise<void> {
   const mutation = queryClient.getMutationCache().build(queryClient, {
     mutationFn: async () => {
@@ -54,6 +57,27 @@ describe('routing a CONSENT_REQUIRED refusal to the consent screen', () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.auth.me(),
     });
+  });
+
+  it.each(['BodyMeasurements', 'AvatarMeasurements'] as const)(
+    'brings the person back to %s itself, not to another screen',
+    async screen => {
+      currentRoute = screen;
+
+      await failWith(REFUSED, { consentResume: screen });
+
+      expect(dispatch).toHaveBeenCalledWith(
+        StackActions.replace('BodyDataConsent', { resume: screen }),
+      );
+    },
+  );
+
+  it('does not send someone on the plain measurements to the avatar form, or the reverse', async () => {
+    currentRoute = 'AvatarMeasurements';
+
+    await failWith(REFUSED, { consentResume: 'BodyMeasurements' });
+
+    expect(dispatch).not.toHaveBeenCalled();
   });
 
   it('does nothing for a mutation that did not opt in', async () => {

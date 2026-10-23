@@ -35,6 +35,13 @@ export class AvatarRemoteDataSource {
     return api.post<Avatar>('/avatar', form, { timeoutMs: UPLOAD_TIMEOUT_MS });
   }
 
+  createFromMeasurements(idempotencyKey: string): Promise<Avatar> {
+    // With no photos the API builds the avatar from the saved body metrics, and needs no body.
+    return api.post<Avatar>('/avatar', undefined, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+  }
+
   async remove(): Promise<void> {
     await api.delete('/avatar');
   }

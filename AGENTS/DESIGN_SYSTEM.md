@@ -169,6 +169,10 @@ Cards that sit on a white section carry a 1 px `border` hairline in addition to 
 
 **Imagery** — Editorial photography, warm neutral palette (creams, beiges, charcoals) — see the prompts in the Figma frame's image layer names. Landing images are 20 px-radius frames with level 1 shadow, `object-fit: cover`, always with intrinsic size + `surfaceMuted` placeholder. Garment cards 4:5, avatar stage 3:4, catalogue thumbnails 1:1. Alt text from content (never "image").
 
+### 3.4 Swatch palettes (user data, outside `Colours`)
+
+A person's own colours are not chrome, so they are not in the theme and do not change with light/dark. The one palette today is the **skin tones** offered by Edit profile (mobile: `SKIN_TONES` in `design-system/tokens/skinTones.ts`, which is why feature code needs no colour literal): eight named swatches from light to deep (Porcelain `#F3DFD0`, Fair `#E8C4A8`, Light `#D9A67D`, Medium `#C68642`, Tan `#A6693A`, Brown `#7F4F2B`, Deep `#5A3820`, Ebony `#3A2416`) plus "Not set" (sends `null`). A saved tone that is not in the list is shown as "Current" so it is never lost silently. Swatches are 44 pt radio targets; the selected one is a thick ring (never colour alone); each has its name as accessible label. The copy says what the tone is for: colour-matching the avatar and suggestions. A new palette gets the same treatment: a named const beside the tokens, its own test (valid `#RRGGBB`, accepted by the API schema), and a line here.
+
 ---
 
 ## 4. Layout patterns
