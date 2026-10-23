@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   ForbiddenException,
@@ -58,6 +59,15 @@ export class InvalidPasswordResetTokenException
 
   constructor() {
     super('Password reset token is invalid or expired.');
+  }
+}
+
+/** A password change whose new password is the current one: nothing would change, so say so instead of ending every session for nothing. */
+export class PasswordUnchangedException extends BadRequestException implements HasErrorCode {
+  readonly code = 'PASSWORD_UNCHANGED';
+
+  constructor() {
+    super('The new password must be different from the current one.');
   }
 }
 

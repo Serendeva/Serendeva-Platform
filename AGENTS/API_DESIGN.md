@@ -137,12 +137,31 @@ Send password reset email. **Always responds 200** whether or not the email exis
 ### `POST /auth/reset-password`
 Reset password with token from email. On success, revokes **all** refresh-token families for the user.
 
+### `POST /auth/change-password`
+Change the password while signed in (JWT required). Rate-limited 5/hour. The current password is proven first through the same re-auth step as account deletion (`SECURITY.md` §2.4): wrong → `403 REAUTH_FAILED`, counted toward the login backoff; an account with no password (Google-only) gets the same 403.
+
+```json
+// Request
+{ "currentPassword": "OldSecureP@ss1", "newPassword": "NewSecureP@ss1" }
+
+// Response (200) — same shape as login's `data`: a fresh session for the calling device
+{
+  "success": true,
+  "data": {
+    "user": { "id": "clxyz...", "email": "user@example.com", "firstName": "Dimath", "lastName": "Jayasinghe", "role": "CONSUMER", "isVerified": true },
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ..."
+  }
+}
+```
+`newPassword` follows the registration rule (8–128 chars) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
+
 ---
 
 ## 3. User Endpoints
 
 ### `GET /users/me`
-Get current user's profile. Never includes body metrics.
+Get current user's profile. Never includes body metrics. `hasPassword` says whether the account has a password (`false` for Google-only accounts); the hash is never returned.
 
 ```json
 // Response (200)
@@ -150,7 +169,7 @@ Get current user's profile. Never includes body metrics.
   "success": true,
   "data": {
     "id": "clxyz...", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
-    "role": "CONSUMER", "isVerified": true, "skinTone": "#c68642",
+    "role": "CONSUMER", "isVerified": true, "hasPassword": true, "skinTone": "#c68642",
     "bodyDataConsent": false, "createdAt": "2026-07-07T08:00:00Z"
   }
 }
@@ -764,6 +783,9 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401 | Email verification token invalid or expired |
 | `AUTH_RESET_TOKEN_INVALID` | 401 | Password reset token invalid or expired |
+| `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion, password change) |
+| `REAUTH_RATE_LIMITED` | 429 | Too many failed confirmations on this account; wait before retrying |
+| `PASSWORD_UNCHANGED` | 400 | New password equals the current one (`POST /auth/change-password`) |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |

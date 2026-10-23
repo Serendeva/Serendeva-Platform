@@ -381,6 +381,7 @@ export function fakeBackend(
         lastName: 'Lovelace',
         role: 'CONSUMER',
         isVerified: true,
+        hasPassword: true,
         skinTone: null,
         bodyDataConsent: state.bodyDataConsent,
         createdAt: '2026-10-18T08:00:00.000Z',

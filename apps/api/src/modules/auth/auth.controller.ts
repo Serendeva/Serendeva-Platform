@@ -1,10 +1,11 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AuthService } from './services/auth.service';
 import { TokenService } from './services/token.service';
 import { GoogleAuthService } from './services/google-auth.service';
+import { PasswordChangeService } from './services/password-change.service';
 import { VerificationService } from './services/verification.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -14,6 +15,7 @@ import { AuthResponseDto } from './dto/auth-response.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { ResetPasswordRequestDto } from './dto/reset-password-request.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { RefreshCsrfGuard } from './guards/refresh-csrf.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -34,6 +36,7 @@ export class AuthController {
     private readonly tokens: TokenService,
     private readonly googleAuth: GoogleAuthService,
     private readonly verification: VerificationService,
+    private readonly passwordChange: PasswordChangeService,
   ) {}
 
   @Post('register')
@@ -155,5 +158,35 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ success: true }> {
     await this.verification.consumePasswordReset(dto.email, dto.token, dto.newPassword);
     return { success: true };
+  }
+
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 3_600_000 } })
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Change the password of the signed-in account; ends every session and starts a new one',
+    description:
+      'Confirms the current password (a wrong one is a 403, counted toward the same per-account ' +
+      'backoff as login), stores the new one, revokes every refresh token and returns a fresh token ' +
+      'pair for this device. Access tokens already issued on other devices expire on their own ' +
+      'schedule (15 minutes). Accounts with no password (Google-only) get the same 403.',
+  })
+  @ApiResponse({ status: 200, type: AuthResponseDto })
+  async changePassword(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: ChangePasswordDto,
+    @Req() req: RequestWithCookies,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResponseDto> {
+    const result = await this.passwordChange.change(user.id, dto, {
+      ip: req.ip,
+      userAgent: req.get('user-agent') ?? undefined,
+    });
+    // The old refresh token is revoked, so a browser holding it in its cookie needs the new one.
+    setRefreshCookie(res, result.refreshToken, this.tokens.refreshTokenTtlSeconds);
+    return result;
   }
 }

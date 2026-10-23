@@ -25,6 +25,7 @@ describe('Push token registry and sending (e2e)', () => {
   const spyEmail: EmailService = {
     sendVerificationEmail: vi.fn(async () => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
+    sendPasswordChangedEmail: vi.fn(async () => undefined),
   };
   let nextTickets: (envelopes: readonly PushEnvelope[]) => { ok: boolean; error?: string }[] = (
     envelopes,
@@ -254,6 +255,37 @@ describe('Push token registry and sending (e2e)', () => {
         .expect(200);
 
       await until(async () => (await tokensOf(user.id)).length === 0);
+    });
+
+    it('forgets them when the password is changed (every other session ended, so the phones are no longer vouched for)', async () => {
+      const user = await registerUser();
+      await register(user.token, tokenOf('e4')).expect(204);
+      await register(user.token, tokenOf('e5'), 'ANDROID').expect(204);
+
+      const changed = await http()
+        .post('/api/v1/auth/change-password')
+        .set(bearer(user.token))
+        .send({ currentPassword: PASSWORD, newPassword: 'AnotherP@ss456' })
+        .expect(200);
+
+      // Already gone when the answer arrives (no waiting): the phone that asked registers again at
+      // once with its new session, and a cleanup still running would delete that token.
+      expect(await tokensOf(user.id)).toEqual([]);
+      await register(changed.body.data.accessToken as string, tokenOf('e4')).expect(204);
+      expect(await tokensOf(user.id)).toEqual([tokenOf('e4')]);
+    });
+
+    it('keeps them when the change is refused', async () => {
+      const user = await registerUser();
+      await register(user.token, tokenOf('e6')).expect(204);
+
+      await http()
+        .post('/api/v1/auth/change-password')
+        .set(bearer(user.token))
+        .send({ currentPassword: 'not-the-password', newPassword: 'AnotherP@ss456' })
+        .expect(403);
+
+      expect(await tokensOf(user.id)).toEqual([tokenOf('e6')]);
     });
   });
 

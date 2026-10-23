@@ -224,12 +224,15 @@ model RefreshToken {
 enum AuthEventType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  PASSWORD_CHANGE
 }
 
-/// Append-only audit trail for verify-email / password-reset requests.
-/// One row per REQUEST (not per token) — consumedAt is set when that
-/// request's token is successfully used. The live, single-use token
-/// itself lives in Redis (auth:verify:{userId} / auth:pwreset:{userId}),
+/// Append-only audit trail for verify-email / password-reset requests and
+/// completed password changes. One row per REQUEST (not per token) —
+/// consumedAt is set when that request's token is successfully used. A
+/// PASSWORD_CHANGE row has no token: it records that the change happened
+/// (requestedAt, ip, userAgent) and its consumedAt stays null. The live,
+/// single-use token itself lives in Redis (auth:verify:{userId} / auth:pwreset:{userId}),
 /// never here (SECURITY.md — never store the raw/hashed secret alongside
 /// the audit trail; this table is metadata only). AuthEvent rows
 /// cascade-delete with the user. See CONTRACTS_AND_EVENTS.md §7 for the
