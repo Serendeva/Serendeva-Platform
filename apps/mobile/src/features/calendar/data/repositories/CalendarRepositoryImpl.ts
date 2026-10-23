@@ -2,6 +2,8 @@ import type { CalendarEvent as EventResponse } from '@serendeva/types';
 import type {
   CalendarEvent,
   EventRange,
+  GoogleConnection,
+  GoogleSyncOutcome,
   PlannedOutfit,
 } from '../../domain/entities/CalendarEvent';
 import type { CalendarRepository } from '../../domain/repositories/CalendarRepository';
@@ -29,6 +31,31 @@ export class CalendarRepositoryImpl implements CalendarRepository {
     signal?: AbortSignal,
   ): Promise<readonly CalendarEvent[]> {
     return (await this.remote.events(range, signal)).map(toEvent);
+  }
+
+  async getGoogleConnection(signal?: AbortSignal): Promise<GoogleConnection> {
+    const status = await this.remote.googleStatus(signal);
+    return {
+      isConnected: status.connected,
+      lastSyncedAt:
+        status.lastSyncedAt === null ? null : new Date(status.lastSyncedAt),
+    };
+  }
+
+  async syncGoogle(): Promise<GoogleSyncOutcome> {
+    const result = await this.remote.googleSync();
+    return result.status === 'AUTHORIZATION_REQUIRED'
+      ? { kind: 'authorize', authorizationUrl: result.authorizationUrl }
+      : {
+          kind: 'synced',
+          imported: result.imported,
+          updated: result.updated,
+          removed: result.removed,
+        };
+  }
+
+  disconnectGoogle(): Promise<void> {
+    return this.remote.googleDisconnect();
   }
 
   async listPlannedOutfits(
