@@ -34,6 +34,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SizeModule } from './modules/size/size.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { DataExportModule } from './modules/data-export/data-export.module';
 import { PlatformModule } from './modules/platform/platform.module';
 
 @Module({
@@ -73,6 +74,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     HealthModule,
     AuthModule,
     UserModule,
+    DataExportModule,
     WardrobeModule,
     JobsModule,
     AvatarModule,
