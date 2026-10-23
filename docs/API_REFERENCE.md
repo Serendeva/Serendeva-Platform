@@ -4,7 +4,7 @@
 >
 > **Keeping it current:** a test (`apps/api/src/docs/__tests__/api-reference.spec.ts`) fails if a controller route is missing from this file, or this file documents a route that no longer exists. Every PR that adds, removes or changes an endpoint updates this file (see the PR checklist).
 
-**Last verified against the code:** 2026-10-18
+**Last verified against the code:** 2026-10-23
 
 ## Contents
 
@@ -192,6 +192,31 @@ Errors: `404 BODY_METRICS_NOT_FOUND`.
 ### `DELETE /users/me/body-metrics` 🔒
 
 Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed.
+
+### `POST /users/me/data-export` 🔒
+
+Start an export of **your own data** ("download my data"). **Throttle: 5 per 10 min.** Status **202**; no body. The export is built in the background (a `user:export` job on the platform queue), so poll `GET /users/me/data-export` for the link. **Limits:** one export at a time (`409 EXPORT_ALREADY_RUNNING`) and **3 per rolling 24 hours** (`429 RATE_LIMIT_EXCEEDED`); an export that failed on our side does not count. An export still `PENDING` after 15 minutes is failed (`TIMED_OUT`) the next time you call `POST` or `GET`, so you can always ask again. Returns the new export (same shape as `GET`, `status: "PENDING"`).
+Errors: `409 EXPORT_ALREADY_RUNNING` · `429 RATE_LIMIT_EXCEEDED`.
+
+### `GET /users/me/data-export` 🔒
+
+Your newest export.
+
+```json
+{
+  "id": "…",
+  "status": "READY",
+  "requestedAt": "2026-10-23T08:00:00.000Z",
+  "readyAt": "2026-10-23T08:00:04.000Z",
+  "expiresAt": "2026-10-30T08:00:04.000Z",
+  "downloadUrl": "https://…/tmp/exports/…/….json?X-Amz-Expires=3600&…"
+}
+```
+
+`status` is `PENDING` (being built), `READY` (`downloadUrl` is a signed link to the JSON file, **valid for 1 hour**; call `GET` again for a fresh one), `FAILED` (ask again) or `EXPIRED` (the file is deleted 7 days after it was made). `readyAt`, `expiresAt` and `downloadUrl` are `null` when they do not apply. The storage key never appears in a response. Errors: `404 EXPORT_NOT_FOUND` (nothing was ever requested).
+
+**The file** (`exportVersion: 1`, UTF-8 JSON): `generatedAt`, `truncated` (sections cut at 20,000 rows; empty for every real account), then your `user` (profile, no password hash; linked sign-in providers by name), `consents`, `bodyMetrics` (your own values, `null` if none), `preferences`, `avatar` (status and model keys), `garments` (attributes, `wearCount`, `lastWornAt`, measurements, 3D keys), `outfits` with their items, `outfitHistory`, `outfitSchedules`, `calendarEvents`, `calendarConnection` (provider and dates only), `authEvents` (kind and times only) and `processingJobs` (type, status and times only). **Never in it:** password hash, refresh or push tokens, Google tokens, IP addresses or user agents, job payloads and results, other accounts' data, and body photos (those are transient and never stored). **Images are listed as storage keys** (`originalImageKey`, `processedImageKey`, `thumbnailKey`, `meshKey`...), not links: a link inside a stored file would outlive its hour. Fetch the pictures from the wardrobe endpoints, which sign them on request.
+Cancelling is not needed: the file disappears by itself, and deleting the account removes it (and the record) when the account is purged.
 
 ### `GET /users/me/preferences` 🔒
 
@@ -589,7 +614,9 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `OUTFIT_NOT_FOUND`                | 404  | Outfit missing or not the caller's                                                           |
 | `OUTFIT_NOT_READY`                | 409  | Outfit has nothing renderable                                                                |
 | `OUTFIT_LIMIT_EXCEEDED`           | 400  | ~500-outfit limit reached                                                                    |
-| `RATE_LIMIT_EXCEEDED`             | 429  | Daily outfit-suggestion runs used up                                                         |
+| `RATE_LIMIT_EXCEEDED`             | 429  | Daily outfit-suggestion runs or data exports used up                                         |
+| `EXPORT_ALREADY_RUNNING`          | 409  | A data export is already being prepared                                                      |
+| `EXPORT_NOT_FOUND`                | 404  | No data export was ever requested                                                            |
 | `IDEMPOTENCY_CONFLICT`            | 409  | `Idempotency-Key` already used for a different request                                       |
 | `IDEMPOTENCY_IN_PROGRESS`         | 409  | First request with this `Idempotency-Key` is still running; retry shortly (`Retry-After: 5`) |
 | `JOB_NOT_FOUND`                   | 404  | Job missing or not the caller's                                                              |
@@ -607,4 +634,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · `POST /users/me/body-metrics/detect` · `GET /users/me/data-export` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · `POST /users/me/body-metrics/detect` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
