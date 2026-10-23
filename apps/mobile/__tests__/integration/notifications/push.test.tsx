@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { Alert, Linking, type AlertButton } from 'react-native';
 import { renderSignedInApp } from '../../helpers/app';
-import type { FakeBackend } from '../../helpers/backend';
+import { READY_AVATAR, type FakeBackend } from '../../helpers/backend';
 import { acceptConnection, dropConnection } from '../../helpers/socket';
 
 // The tests run without an app config; a build has the EAS project Expo issues push tokens for.
@@ -426,16 +426,17 @@ describe('push notifications', () => {
       expect(screen.queryByRole('header', { name: 'Wardrobe' })).toBeNull();
     });
 
-    it('opens the Avatar tab for a try-on that finished', async () => {
-      await ready();
+    it('opens the Avatar tab on the outfit whose try-on finished', async () => {
+      await renderSignedInApp({ avatar: READY_AVATAR });
+      await waitFor(() => expect(listeners()).toHaveLength(1));
 
       await act(async () =>
-        listeners()[0]?.(tapOn({ type: 'outfit', targetId: 'out_smart' })),
+        listeners()[0]?.(tapOn({ type: 'outfit', targetId: 'out_linen' })),
       );
 
-      expect(
-        await screen.findByRole('header', { name: 'Today’s outfit' }),
-      ).toBeOnTheScreen();
+      // Not just the tab: the outfit itself, which is not today's best match.
+      expect(await screen.findByText('Linen weekend')).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Close' })).toBeOnTheScreen();
     });
 
     it('ignores a tap that is not on the push itself, and data that is not ours', async () => {
