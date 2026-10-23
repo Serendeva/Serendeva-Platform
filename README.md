@@ -54,6 +54,8 @@ pnpm db:seed          # optional — seed data
 | `pnpm dev:api-mobile` | API + Mobile (no Web) |
 | `pnpm dev:web-mobile` | Web + Mobile (no API) |
 
+If a Metro is already running on `:8081` (for example one you started with `pnpm dev:mobile` in another terminal), the mobile task says so and leaves it alone instead of failing, so the API and web keep running. A second API on `:3001` stops with "Port 3001 is already in use".
+
 All `dev` tasks are **persistent** (they don't exit) and run in parallel in one terminal, interleaved output prefixed by package name. Ctrl+C stops all of them together.
 
 For any other combination, pass Turbo filters directly:
