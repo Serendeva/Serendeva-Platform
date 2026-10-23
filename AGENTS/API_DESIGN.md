@@ -283,8 +283,10 @@ Export all user data (GDPR data portability). Responds **202** with a `jobId`; w
 List user's garments with filtering and pagination.
 
 ```
-GET /wardrobe/garments?category=TOP&style=CASUAL&page=1&limit=20&sort=createdAt&order=desc
+GET /wardrobe/garments?category=TOP&style=CASUAL&search=oxford&page=1&pageSize=20&sort=createdAt&order=desc
 ```
+
+Filters: `category`, `style`, `season`, `isFavorite`, and `search` (case-insensitive substring of the name; trimmed, 1–60 chars, empty or whitespace-only is `400`; `%` and `_` are matched literally). `sort` is `createdAt` (default), `lastWornAt`, `wearCount` or `name`; `order` is `desc` (default) or `asc`. Ordering always ends on `id`, so pages never repeat or skip a row. A never-worn garment sorts as the oldest for `lastWornAt` (first ascending, last descending); unnamed garments always sort last for `name`.
 
 ```json
 // Response (200)
@@ -339,7 +341,24 @@ Get 3D asset URLs for a garment.
 Get wardrobe statistics (counts by category, most worn, etc.).
 
 ### `GET /wardrobe/analysis`
-Wardrobe composition analysis — dominant colors, category/style distribution (SRS FR-23, Story 3.1).
+Closet insights computed from existing garment rows (no AI, no new tables); own garments only, rate limit 30/min. Built so far: counts (`totalCount`, `readyCount`, `favoriteCount`), usage (`wornLast30Days`, `unwornForDays30`, `neverWornCount`), the category and style mix (`byCategory`, `byStyle`), and two lists, `mostWorn` (up to 5) and `forgotten` (up to 10, never worn or unworn for 30+ days). Only `totalCount` includes garments that are not `READY`. The garments are normal `GarmentResponse` objects with signed image URLs. Field-by-field contract: `docs/API_REFERENCE.md` §4; shape shared as `wardrobeAnalysisResponseSchema` in `@serendeva/types`.
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "totalCount": 12, "readyCount": 10, "favoriteCount": 3,
+    "wornLast30Days": 6, "neverWornCount": 2, "unwornForDays30": 4,
+    "byCategory": { "TOP": 5, "UNCATEGORIZED": 2 },
+    "byStyle": { "CASUAL": 7, "UNSTYLED": 2 },
+    "mostWorn": [ /* GarmentResponse */ ],
+    "forgotten": [ /* GarmentResponse */ ]
+  }
+}
+```
+
+Not built yet: dominant colours (SRS FR-23 asks for them), which need a colour-aggregation decision.
 
 ### `GET /wardrobe/gaps`
 Wardrobe gap report — missing essential categories with suggested items (SRS FR-25, Story 3.3).
