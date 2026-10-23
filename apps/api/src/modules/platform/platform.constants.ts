@@ -4,6 +4,8 @@ import type { JobType, QueueName } from '@serendeva/types';
 export const PROCESSING_JOB_RETENTION_DAYS = 30;
 /** Refresh-token rows are pruned this long after they expired (DATA_LIFECYCLE.md §3). */
 export const REFRESH_TOKEN_GRACE_DAYS = 7;
+/** A `DataExport` record is pruned this long after it was requested; its file is gone after 7 days (DATA_LIFECYCLE.md §3). */
+export const DATA_EXPORT_RECORD_RETENTION_DAYS = 30;
 /** Rows deleted per statement, so a large backlog never holds one long lock. */
 export const JOBS_PRUNE_BATCH_SIZE = 1_000;
 

@@ -348,9 +348,9 @@ R2_ENDPOINT=...
 
 | Right | Implementation |
 |---|---|
-| **Right to Access** | `GET /user/data-export` — returns all user data as JSON |
+| **Right to Access** | `POST` + `GET /users/me/data-export` — an async export of the user's own data as one JSON file behind a 1-hour signed link (`DATA_LIFECYCLE.md` §4; never credentials, tokens, IPs or body photos) |
 | **Right to Deletion** | `DELETE /user/account` — cascading delete of all data + R2 assets |
-| **Right to Portability** | Export wardrobe, outfits, measurements as standardized format |
+| **Right to Portability** | The same export: wardrobe, outfits, measurements and history as versioned JSON (`exportVersion`) |
 | **Consent Management** | Explicit opt-in for body metric collection, photo processing. Stored as `User.bodyDataConsentAt` (null = no consent); set via `PUT /users/me/consents/body-data`; enforced by `BodyDataConsentGuard` on body-data write routes and on `POST /avatar` (photos and metrics-built avatars; it runs before the upload is parsed). Viewing/deleting an avatar and try-on need no consent. Revoking blocks further writes; existing data is deleted via `DELETE /users/me/body-metrics` |
 
 ---

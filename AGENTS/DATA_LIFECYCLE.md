@@ -45,6 +45,7 @@ Order matters — this sequence also fixes the DB↔R2 orphaning flaw in the old
 | `BodyMetrics`, avatar mesh | job completion | account deletion, or user clears them | Cascade + prefix purge |
 | Garment photos + records | upload | garment delete or account deletion | API deletes R2 objects then the row |
 | Outfits, schedules, history | user/AI action | account deletion (history is user-clearable in settings) | Cascade |
+| `DataExport` rows ("download my data") | `POST /users/me/data-export` | **pruned 30 days after the request** (`jobs:prune`); the file itself goes after 7 days (see `tmp/exports/*` below); both go with the account (cascade + prefix purge) | `platform` queue job + `ON DELETE CASCADE` |
 | `ProcessingJob` rows | enqueue | **pruned after 30 days** (`jobs:prune`, nightly) — `payload`/`result` JSON can reference sensitive context; keep aggregate counts only | `platform` queue job |
 | Refresh-token rows | login | **7 d after expiry**, then pruned (revoked rows too: a revoked row is the evidence that makes a replayed rotated token revoke its whole family, so it must live as long as the token could still be presented) | `jobs:prune` |
 | `tmp/jobs/*`, `tmp/exports/*` | job/export | 7 d | R2 lifecycle rule |
@@ -72,7 +73,8 @@ Deleting a user touches hundreds of R2 objects and every table — it cannot be 
    Steps c, d and f run in **one database transaction** together with `ProcessingJob` row deletion (those rows have no foreign key to the user), and the user row is deleted last. Order differs from the list above in one place: R2 (b) is deleted before the rows, as §5 requires, and Redis before the transaction.
 4. Purge failures alert (Sentry) and retry; a half-purged account is a compliance incident, not a warning.
 
-**Data export** (`GET /users/me/data-export`): assembled async into `tmp/exports/{userId}/{exportId}.json` (profile, metrics values, garment metadata + signed originals, outfits, history, events), delivered as a signed URL, auto-deleted after 7 days.
+**Data export** (`POST` + `GET /users/me/data-export`; **as built**): `POST` writes a `DataExport` row (`PENDING`; a partial unique index allows one `PENDING` row per user) and queues `user:export` on the `platform` queue (jobId = the export id). The job loads the row (the account comes from the row, never from the payload; an account pending deletion gets nothing written), assembles the file in id-ordered pages of 200 rows (no unbounded query; a section stops at 20,000 rows and is named in `truncated`), parses it through the strict `dataExportFileSchema` (a column that slipped into a query fails the export instead of reaching the file), writes it with one atomic PutObject to `tmp/exports/{userId}/{exportId}.json` and flips the row `PENDING -> READY` in one conditional update (`expiresAt = readyAt + 7 d`). Idempotent: one fixed key, so a retry overwrites; a row that is no longer `PENDING` is left alone (terminal states are immutable); if the conditional update matches nothing (timed out meanwhile) the file just written is deleted. The last BullMQ attempt marks the row `FAILED` (`EXPORT_FAILED`) and deletes any file. A `PENDING` row older than 15 minutes is failed (`TIMED_OUT`) when its owner next calls `POST` or `GET`, so a lost job never blocks the user. Quota: 3 non-failed exports per rolling 24 h. The DB stores the **key**; `GET` mints a 1-hour signed link while the status is `READY` (`EXPIRED` is derived once `expiresAt` has passed). The file is auto-deleted after 7 days (R2 lifecycle rule) and by `user:purge` (`tmp/exports/{userId}/`); rows go with the user (cascade) or after 30 days (`jobs:prune`).
+**What the file holds** (own data only, `exportVersion: 1`): profile (no password hash, no verification or reset secrets), linked sign-in providers by name, body-data consent and its time, body-metrics values, style preferences, avatar status and model keys (never a body photo: those are transient and never stored), garments with attributes, wear counts, measurements and 3D keys, outfits and their items, outfit history and schedules, calendar events, calendar-connection status (provider and dates; **never** the Google tokens), auth events (kind and time only; no IP or user agent), and processing-job history (type, status, times; no payload or result). **Never exported:** password hash, refresh tokens, push tokens, Google credentials, other users' data, vendor catalog data. **Images are listed as R2 keys, not links** (keys-not-URLs, and a link baked into a stored file would outlive its 1-hour life); the original wording "signed originals" is therefore not done in v1: picture URLs come from the wardrobe endpoints, which sign on request. Not included in v1: try-on renders (derived images) and per-device push registrations.
 
 ---
 
@@ -102,9 +104,11 @@ The B2B dashboard must be **irreversibly aggregate**. Pipeline:
 
 ## 7. Practical Constraints on the "Prisma only" Rule
 
-Two lifecycle requirements need SQL that Prisma's schema DSL cannot express. **Carve-out:** hand-written SQL is permitted **inside generated migration files only** (`prisma migrate dev --create-only`, then edit) — never at query time:
+Three lifecycle requirements need SQL that Prisma's schema DSL cannot express. **Carve-out:** hand-written SQL is permitted **inside generated migration files only** (`prisma migrate dev --create-only`, then edit) — never at query time:
 
 1. **`OutfitItem` XOR constraint:** `CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))` — exactly one source per item, enforced by the DB, not just the service.
 2. **Case-insensitive email uniqueness:** unique index on `lower(email)` (plus normalize-to-lowercase at the API boundary — `User@X.com` and `user@x.com` must be one account).
+
+3. **Partial unique indexes** (Prisma has no `WHERE` on `@@unique`): "at most one in-flight X" rules that must hold under concurrent requests, e.g. one active try-on render per outfit and one `PENDING` `DataExport` per user. Terminal rows fall out of the index.
 
 Every such migration gets a comment linking to this section. Application code still never issues raw SQL.

@@ -272,8 +272,8 @@ Request account deletion (GDPR compliance). Requires the current password in the
 }
 ```
 
-### `GET /users/me/data-export`
-Export all user data (GDPR data portability). Responds **202** with a `jobId`; when ready, the client receives `job:completed` with a signed download URL (export file auto-deletes after 7 days).
+### `POST /users/me/data-export` and `GET /users/me/data-export`
+Export all of the user's own data (GDPR access and portability). **As built, this is two calls instead of the original single `GET`** (a `GET` must not start work): `POST` answers **202** with the new export and queues the `user:export` platform job; `GET` returns the newest export `{ id, status: PENDING|READY|FAILED|EXPIRED, requestedAt, readyAt, expiresAt, downloadUrl }`, where `downloadUrl` is a signed link (1 h) to `tmp/exports/{userId}/{exportId}.json` while the status is `READY`. It is polled rather than pushed: the export is not a `ProcessingJob` (platform jobs have no row there, so no `job:completed` event), its record is the `DataExport` row. One active export per user (`409 EXPORT_ALREADY_RUNNING`), 3 per rolling 24 h (`429 RATE_LIMIT_EXCEEDED`); the file auto-deletes after 7 days and with the account. Contents and exclusions: `DATA_LIFECYCLE.md` §4; field-level contract: `docs/API_REFERENCE.md`.
 
 ---
 
@@ -856,5 +856,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |
 | `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion; granting body-data consent or writing body metrics is refused until the user logs in again |
-| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
+| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests (also: daily outfit-suggestion runs or data exports used up) |
+| `EXPORT_ALREADY_RUNNING` | 409 | A data export is already being prepared |
+| `EXPORT_NOT_FOUND` | 404 | No data export was ever requested |
 | `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |
