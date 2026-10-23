@@ -1201,7 +1201,8 @@
         "user:purge",
         "assets:sweep-orphans",
         "jobs:prune",
-        "email:send"
+        "email:send",
+        "user:export"
       ]
     },
     "queueNames": {
