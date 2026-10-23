@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import App from '../../../App';
+import { navigationRef } from '../../../src/core/navigation/navigationRef';
+import { renderSignedInApp } from '../../helpers/app';
 import { resetAuthForTests } from '../../../src/features/auth/store/auth.store';
 import {
   bodyOf,
@@ -149,6 +151,57 @@ describe('password reset and email verification', () => {
       expect(await screen.findByText('Welcome back.')).toBeOnTheScreen();
     });
 
+    it('goes on into the app after signing in with the new password, and not back to the reset screen', async () => {
+      openedFrom(link);
+      serve(fetchMock, {
+        'POST /auth/reset-password': () => ok(undefined),
+        'POST /auth/login': () =>
+          ok({
+            user: {
+              id: 'usr_1',
+              email: 'ada@example.com',
+              firstName: 'Ada',
+              lastName: 'Lovelace',
+              role: 'CONSUMER',
+              isVerified: true,
+            },
+            accessToken: 'access-1',
+            refreshToken: 'refresh-1',
+          }),
+        'GET /wardrobe/garments': () =>
+          ok([], {
+            pagination: { page: 1, pageSize: 20, total: 0, totalPages: 1 },
+          }),
+        'GET /wardrobe/stats': () =>
+          ok({ totalCount: 0, byCategory: {}, mostWorn: [] }),
+      });
+      await render(<App />);
+      await screen.findByText('Choose a new password.');
+      await type('New password', 'NewSecureP@ss1');
+      await type('Confirm new password', 'NewSecureP@ss1');
+      await press('Change password');
+      await screen.findByText('Password changed.');
+
+      await press('Sign in');
+      await screen.findByText('Welcome back.');
+      // The reset screen is gone from the stack, not just covered by the sign-in screen.
+      expect(navigationRef.getRootState().routes.map(r => r.name)).toEqual([
+        'Auth',
+      ]);
+
+      await type('Email', 'ada@example.com');
+      await type('Password', 'NewSecureP@ss1');
+      await press('Sign in');
+
+      expect(
+        await screen.findByRole('header', { name: 'Wardrobe' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Password changed.')).toBeNull();
+      expect(navigationRef.getRootState().routes.map(r => r.name)).toEqual([
+        'Main',
+      ]);
+    });
+
     it('does not send a password that is too short or not confirmed', async () => {
       openedFrom(link);
       await render(<App />);
@@ -201,6 +254,25 @@ describe('password reset and email verification', () => {
         await screen.findByText('This link isn’t complete.'),
       ).toBeOnTheScreen();
       expect(screen.queryByLabelText('New password')).toBeNull();
+    });
+  });
+
+  describe('the verification link when signed in', () => {
+    const link = `serendeva://verify-email?email=ada%40example.com&token=${TOKEN}`;
+
+    it('confirms the address, and Continue replaces that screen with the app instead of piling the app on top of it', async () => {
+      openedFrom(link);
+      await renderSignedInApp({ landsOnWardrobe: false });
+
+      expect(await screen.findByText('Email confirmed.')).toBeOnTheScreen();
+      await press('Continue');
+
+      expect(
+        await screen.findByRole('header', { name: 'Wardrobe' }),
+      ).toBeOnTheScreen();
+      expect(navigationRef.getRootState().routes.map(r => r.name)).toEqual([
+        'Main',
+      ]);
     });
   });
 
