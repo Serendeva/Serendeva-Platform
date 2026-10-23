@@ -1,6 +1,8 @@
 /** One garment in an outfit. `thumbnailUrl` is a signed URL that expires, so it is never stored. */
 export interface OutfitPiece {
   readonly id: string;
+  /** The wardrobe garment this piece is; null for a vendor catalog item. */
+  readonly garmentId: string | null;
   /** Null for a piece with no garment of ours (a vendor catalog item). */
   readonly name: string | null;
   readonly thumbnailUrl: string | null;

@@ -507,6 +507,46 @@ export function fakeBackend(
         return respond(204);
       }
     }
+    if (method === 'POST' && path === '/outfits') {
+      const { garmentIds, name } = body as {
+        garmentIds: string[];
+        name?: string;
+      };
+      const chosen = garmentIds.map(id => find(id));
+      if (chosen.some(garment => !garment)) {
+        return fail(404, 'GARMENT_NOT_FOUND', 'No such garment.');
+      }
+      if (chosen.some(garment => garment?.status !== 'READY')) {
+        return fail(409, 'GARMENT_NOT_READY', 'A garment is not ready.');
+      }
+      const created: OutfitResponse = {
+        id: `out_new_${state.nextId++}`,
+        name: name ?? null,
+        occasion: null,
+        source: 'WARDROBE',
+        matchScore: null,
+        isSaved: true,
+        isGenerated: false,
+        previewUrl: null,
+        createdAt: '2026-10-23T08:00:00.000Z',
+        reasoning: null,
+        modelVersion: null,
+        items: garmentIds.map(id => ({
+          id: `item_${id}`,
+          category: find(id)?.category ?? 'TOP',
+          catalogItemId: null,
+          garment: {
+            id,
+            name: find(id)?.name ?? null,
+            status: 'READY' as const,
+            thumbnailUrl: null,
+            processedImageUrl: null,
+          },
+        })),
+      };
+      state.suggestions.outfits = [...state.suggestions.outfits, created];
+      return respond(201, { success: true, data: created });
+    }
     const outfitMatch = /^\/outfits\/([^/]+)$/.exec(path);
     if (method === 'DELETE' && outfitMatch) {
       const id = decodeURIComponent(outfitMatch[1] ?? '');

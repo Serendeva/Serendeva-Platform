@@ -10,5 +10,9 @@ export function describeOutfitError(err: unknown): string {
     RATE_LIMIT_EXCEEDED:
       'You’ve used today’s outfit suggestions. Come back tomorrow for more.',
     OUTFIT_NOT_FOUND: 'That outfit is no longer there.',
+    GARMENT_NOT_FOUND: 'One of those pieces is no longer in your wardrobe.',
+    GARMENT_NOT_READY: 'One of those pieces is still being prepared.',
+    OUTFIT_LIMIT_EXCEEDED:
+      'You’ve reached the limit of saved outfits. Delete one to save another.',
   });
 }
