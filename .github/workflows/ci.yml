@@ -71,6 +71,18 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
       - run: pnpm exec turbo run test --filter=@serendeva/api
+      # Backup scripts against this job's Postgres (throwaway backup_test_src_* / restore_drill_* databases only).
+      # The runner's own client is older than the server: pg_dump refuses a newer server, so install 17.
+      - name: Backup and restore-drill scripts
+        env:
+          PGHOST: localhost
+          PGUSER: serendeva
+          PGPASSWORD: serendeva
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+          export PATH="/usr/lib/postgresql/17/bin:$PATH"
+          scripts/backup/test-backup-restore.sh
 
   # Every other workspace's tests (mobile, web, shared packages); none of them touches a database.
   test-others:
