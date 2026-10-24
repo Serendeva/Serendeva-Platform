@@ -1560,8 +1560,8 @@
     "semantic_hash": ""
   },
   "AGENTS/API_DESIGN.md": {
-    "mtime": 1792813530.0549831,
-    "ast_hash": "3d196ecc7c44b26507c4580c786a11ea",
+    "mtime": 1792847709.4868026,
+    "ast_hash": "1abfcf7e1273c70bd46da1b2c709a1a3",
     "semantic_hash": ""
   },
   "AGENTS/CODE_STANDARDS.md": {
@@ -2420,8 +2420,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/jobs/__tests__/job-view.service.spec.ts": {
-    "mtime": 1792847126.6025636,
-    "ast_hash": "435ad86395b9ff1ef155fe4e87656ed2",
+    "mtime": 1792848195.6439524,
+    "ast_hash": "0a674f9bd691a665633b49ba6b05fe73",
     "semantic_hash": ""
   },
   "apps/api/src/modules/jobs/__tests__/jobs.service.spec.ts": {
@@ -2450,8 +2450,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/jobs/job-view.service.ts": {
-    "mtime": 1792846856.8138998,
-    "ast_hash": "e27ff52949141eac4e313f39422cac55",
+    "mtime": 1792848182.2923477,
+    "ast_hash": "d60e13f8693f99da3d4da945ab89f54b",
     "semantic_hash": ""
   },
   "apps/api/src/modules/jobs/jobs.service.ts": {
@@ -2835,8 +2835,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/exceptions/user.exceptions.ts": {
-    "mtime": 1792846782.009534,
-    "ast_hash": "4201cf5f2bc9c10ac0d9bff5bc998530",
+    "mtime": 1792848182.288091,
+    "ast_hash": "529e0df3fb7556ed7be34895fcd2d22f",
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/guards/body-data-consent.guard.ts": {
@@ -3985,8 +3985,8 @@
     "semantic_hash": ""
   },
   "docs/API_REFERENCE.md": {
-    "mtime": 1792847377.0749352,
-    "ast_hash": "22108e695948d634e7074aa3c3696c8e",
+    "mtime": 1792848263.1257536,
+    "ast_hash": "8b0c2d7067c1cb7ff0fff71d90e39022",
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT.md": {
@@ -4705,8 +4705,8 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/__tests__/body-detect.service.spec.ts": {
-    "mtime": 1792847139.7943022,
-    "ast_hash": "e5eb1aa35d9c2abe42f8b657d36d82a4",
+    "mtime": 1792848212.5130095,
+    "ast_hash": "10c2ee283515e7005d4dbe683441ddd3",
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/__tests__/body-measure-result.handler.spec.ts": {
@@ -4730,12 +4730,12 @@
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/body-detect/body-detect.service.ts": {
-    "mtime": 1792847325.66353,
-    "ast_hash": "a0fc81ca653f05b05728e0a9125088ee",
+    "mtime": 1792848255.4357526,
+    "ast_hash": "d721bf9608e4ea937361e12efd3a2128",
     "semantic_hash": ""
   },
   "apps/api/src/modules/user/body-detect/body-measure-result.handler.ts": {
-    "mtime": 1792847333.209319,
+    "mtime": 1792848182.2912967,
     "ast_hash": "4795e226aa071ef0e0cad2fd7adf9dd1",
     "semantic_hash": ""
   },
@@ -4755,8 +4755,8 @@
     "semantic_hash": ""
   },
   "apps/api/test/body-detect.e2e-spec.ts": {
-    "mtime": 1792847388.4488323,
-    "ast_hash": "472e9ad558a303697c8e185040e1aff7",
+    "mtime": 1792848232.6269572,
+    "ast_hash": "755165ef697466e9a48996c6a6fbc84c",
     "semantic_hash": ""
   },
   "packages/database/prisma/migrations/20261024100000_body_measure_active_job/migration.sql": {
