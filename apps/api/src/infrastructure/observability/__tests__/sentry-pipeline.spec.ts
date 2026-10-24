@@ -98,6 +98,9 @@ describe('Sentry pipeline (real SDK, fake transport)', () => {
         SENTRY_DSN: 'https://public@o0.ingest.sentry.io/0',
         NODE_ENV: 'test',
         SENTRY_TRACES_SAMPLE_RATE: '1',
+        // A release switches on release-health sessions, whose items carry the client IP and user agent;
+        // CI has one (the git SHA), a laptop does not, which hid this once.
+        SENTRY_RELEASE: 'test-release-1',
       },
       (options) =>
         Sentry.createTransport(options, (req) => {
@@ -167,6 +170,8 @@ describe('Sentry pipeline (real SDK, fake transport)', () => {
     for (const [name, secret] of Object.entries(SENTINELS)) {
       expect(sent, `${name} leaked`).not.toContain(secret);
     }
+    // Release health ("sessions") is not used: its items carry the client IP and user agent and skip beforeSend.
+    expect(sent, 'a session item was sent').not.toMatch(/"type":"sessions?"/);
     for (const field of [
       '"authorization"',
       '"cookie"',

@@ -79,7 +79,9 @@ jobs:
           PGUSER: serendeva
           PGPASSWORD: serendeva
         run: |
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          pgdg=/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
+          if [ ! -x "$pgdg" ]; then sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-common; fi
+          sudo "$pgdg" -y
           sudo apt-get install -y --no-install-recommends postgresql-client-17
           export PATH="/usr/lib/postgresql/17/bin:$PATH"
           scripts/backup/test-backup-restore.sh
