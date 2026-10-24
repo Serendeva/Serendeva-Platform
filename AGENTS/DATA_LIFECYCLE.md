@@ -13,12 +13,13 @@ There are **two different kinds of photos** with opposite lifecycles. Conflating
 | **Garment photos** (flat-lay clothing) | An object the user owns — not biometric | **Persistent.** Stored under `users/{userId}/garments/…`; they *are* the digital wardrobe. Deleted with the garment or the account. |
 | **Body photos** (full-body, front/side) | The user's body — biometric-adjacent, Critical class | **Transient. Never persisted.** Uploaded only to `tmp/body-photos/{userId}/{jobId}/`, consumed by exactly one `body:measure` / `avatar:generate` job, then destroyed. |
 
-**Body-photo destruction is defense-in-depth (three layers):**
+**Body-photo destruction is defense-in-depth (four layers):**
 1. **Worker deletes** the input objects immediately after inference and attests with `photosDeleted: true` in the result (`CONTRACTS_AND_EVENTS.md` §3.4).
 2. **R2 lifecycle rule** deletes anything under `tmp/body-photos/` after 24 h — catches crashed jobs and worker bugs.
-3. **No schema column** may reference a body photo. The `Avatar` model stores no `frontPhotoUrl`/`sidePhotoUrl` (removed — see `DATABASE_SCHEMA.md`); only derived outputs (measurements, mesh) persist.
+3. **The API deletes the folder itself the moment a `body:measure` job ends** (completed, failed, timed out or cancelled), whatever `photosDeleted` says (`BodyPhotoCleanupListener`, on `job.ended`), so a misbehaving worker can no longer keep photos for a day.
+4. **No schema column** may reference a body photo. The `Avatar` model stores no `frontPhotoUrl`/`sidePhotoUrl` (removed — see `DATABASE_SCHEMA.md`); only derived outputs (measurements, mesh) persist.
 
-What persists from a body photo: numeric measurements (`BodyMetrics`), detected body type, the generated avatar mesh. What never persists: the pixels.
+What persists from a body photo: numeric measurements (`BodyMetrics`), the generated avatar mesh. (The worker's detected `bodyType` is **not stored yet**: `BodyMetrics` has no column for it; add one with its own migration when a screen needs it.) What never persists: the pixels.
 
 ---
 
