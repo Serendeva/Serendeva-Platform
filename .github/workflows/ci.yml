@@ -100,7 +100,9 @@ jobs:
   changes:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
+    # Naming a permission drops all the others: checkout needs `contents: read` as well.
     permissions:
+      contents: read
       pull-requests: read
     outputs:
       code: ${{ steps.diff.outputs.code }}
