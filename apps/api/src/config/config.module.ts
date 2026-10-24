@@ -7,6 +7,7 @@ import { jwtConfig } from './jwt.config';
 import { platformConfig } from './platform.config';
 import { pushConfig } from './push.config';
 import { redisConfig } from './redis.config';
+import { sentryConfig } from './sentry.config';
 import { storageConfig } from './storage.config';
 import { throttleConfig } from './throttle.config';
 
@@ -25,6 +26,7 @@ import { throttleConfig } from './throttle.config';
         throttleConfig,
         platformConfig,
         pushConfig,
+        sentryConfig,
       ],
     }),
   ],

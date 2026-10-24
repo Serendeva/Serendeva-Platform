@@ -14,6 +14,7 @@ import {
   createThrottleRedis,
   RedisThrottlerStorage,
 } from './infrastructure/cache/redis-throttler.storage';
+import { ObservabilityModule } from './infrastructure/observability/observability.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -69,6 +70,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     QueueModule,
     StorageModule,
     IdempotencyModule,
+    ObservabilityModule,
 
     // Feature modules
     HealthModule,

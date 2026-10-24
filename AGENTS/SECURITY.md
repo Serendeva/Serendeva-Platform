@@ -218,6 +218,10 @@ export class RolesGuard implements CanActivate {
 | **Body metrics** | **Deliberate decision:** stored as plain numeric columns, protected by disk-level encryption + strict app-layer scoping + the vendor-isolation boundary — NOT app-layer encrypted at MVP, because encrypted floats can't be range-queried (size matching is the core feature) and the key would sit in the same process anyway. Revisit if compliance demands it; the mitigation is isolation, not ciphertext. |
 | **File Access** | Pre-signed URLs with 1-hour expiry for private assets; DB stores object keys only (`DATABASE_SCHEMA.md` §3.6) |
 
+### 4.4 Error tracking (Sentry)
+
+Sentry is a third party, so it receives **no consumer data**: no request or response bodies, no cookies, no headers except `Content-Type` and `User-Agent`, no query-string values, no emails or IP addresses, no tokens or passwords, no body measurements, no local variables, no `extra` data or custom contexts. A signed-in user appears only as their opaque id. This is enforced in code, twice: the SDK's `dataCollection` options switch every category off (`sendDefaultPii` no longer exists in `@sentry/nestjs` v11, whose defaults collect everything), and `sentry-scrub.ts` rebuilds every event from an allow-list of fields and pattern-scrubs the strings that survive (JWTs, bearer tokens, signed-URL signatures, emails, `password=`/`token=` pairs, measurement keys, `tmp/body-photos/` keys). Only unexpected failures (non-HTTP errors and 5xx) are sent, never 4xx. Details and limits: `OPERATIONS_AND_RELIABILITY.md` section 3.3. Turn the project's "Prevent Storing of IP Addresses" setting on in Sentry as well.
+
 **Row-Level Security (honest status):** true Postgres RLS doesn't compose naturally with Prisma (single DB role, no per-request `SET`). MVP relies on **mandatory app-layer scoping** — every consumer-data query filters by the authenticated `userId`, enforced by code review + tests that assert cross-user access returns 404. Real RLS (via a session GUC set per transaction) is a Stage-2 hardening item, not something we claim today.
 
 ---
