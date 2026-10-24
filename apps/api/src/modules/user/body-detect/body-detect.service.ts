@@ -13,6 +13,7 @@ import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
+import { ScanCancelledException } from '../exceptions/user.exceptions';
 import {
   BODY_DETECT_ESTIMATED_SECONDS,
   BODY_DETECT_STALE_PROCESSING_MS,
@@ -79,10 +80,13 @@ export class BodyDetectService {
         referenceObject: input.referenceObject,
         declaredHeightCm: await this.declaredHeight(userId),
       };
-      await this.prisma.processingJob.update({
-        where: { id: jobId },
+      // Conditional on the job still being active: if the user withdrew consent or deleted their metrics
+      // while the photos were uploading, the job is already FAILED and must not be queued.
+      const stored = await this.prisma.processingJob.updateMany({
+        where: { id: jobId, status: { in: [...ACTIVE_STATUSES] } },
         data: { payload: payload as unknown as Prisma.InputJsonValue },
       });
+      if (stored.count === 0) throw new ScanCancelledException();
       await this.queue.enqueue(
         QUEUE_NAMES.BODY,
         BODY_MEASURE_JOB_TYPE,
@@ -91,6 +95,10 @@ export class BodyDetectService {
         userId,
         payload,
       );
+      // A cancel can also land between the write above and the enqueue: its own cleanup then found
+      // nothing in the queue. Look once more; if it happened, take the job back out (abandonAttempt
+      // below) rather than let the worker process photos nobody consents to any more.
+      if (await this.wasCancelled(jobId)) throw new ScanCancelledException();
     } catch (err) {
       await this.abandonAttempt(userId, jobId);
       throw err;
@@ -166,6 +174,15 @@ export class BodyDetectService {
     } catch (err) {
       this.logger.error(`A "${JOB_ENDED_EVENT}" listener failed for job ${jobId}: ${String(err)}`);
     }
+  }
+
+  /** Only a cancel counts: a result that already came back (a very fast worker) is a finished scan, not a cancelled one. */
+  private async wasCancelled(jobId: string): Promise<boolean> {
+    const row = await this.prisma.processingJob.findFirst({
+      where: { id: jobId, status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' },
+      select: { id: true },
+    });
+    return row !== null;
   }
 
   /** The partial unique index on active `body:measure` jobs makes "one scan in flight per user" atomic. */

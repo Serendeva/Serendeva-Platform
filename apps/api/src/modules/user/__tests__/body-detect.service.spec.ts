@@ -7,6 +7,7 @@ import { JOB_ENDED_EVENT } from '../../../infrastructure/queue/job-ended.event';
 import type { QueueService } from '../../../infrastructure/queue/queue.service';
 import type { StorageService } from '../../../infrastructure/storage/storage.service';
 import { BodyDetectService } from '../body-detect/body-detect.service';
+import { ScanCancelledException } from '../exceptions/user.exceptions';
 
 const USER = 'usr_1';
 const JOB = 'job_1';
@@ -31,7 +32,7 @@ function makeDeps() {
   const prisma = {
     processingJob: {
       create: track('create', { id: JOB }),
-      update: track('update', {}),
+      findFirst: track('findFirst', null as { id: string } | null),
       updateMany: track('updateMany', { count: 1 }),
       updateManyAndReturn: track('updateManyAndReturn', [] as { id: string }[]),
     },
@@ -85,8 +86,9 @@ describe('BodyDetectService.detect', () => {
       'create',
       'upload front',
       'upload side',
-      'update',
+      'updateMany',
       'enqueue',
+      'findFirst',
     ]);
     expect(deps.queue.enqueue).toHaveBeenCalledWith('body', 'body:measure', JOB, 'trace_1', USER, {
       frontPhotoKey: `${FOLDER}front.jpg`,
@@ -139,7 +141,7 @@ describe('BodyDetectService.detect', () => {
   describe('when a step after the claim fails', () => {
     const expectUndone = (): void => {
       // the job is closed so it stops holding the user's slot...
-      expect(deps.prisma.processingJob.updateMany.mock.calls[0]?.[0]).toMatchObject({
+      expect(deps.prisma.processingJob.updateMany.mock.calls.at(-1)?.[0]).toMatchObject({
         where: { id: JOB, status: { in: ['QUEUED', 'PROCESSING'] } },
         data: { status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' },
       });
@@ -168,10 +170,40 @@ describe('BodyDetectService.detect', () => {
     it('still reports the original error, and runs every cleanup step, when cleanup itself fails', async () => {
       const original = new Error('redis down');
       deps.queue.enqueue.mockRejectedValueOnce(original);
+      // 1st updateMany = the payload write (succeeds), 2nd = closing the job during cleanup (fails)
+      deps.prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 1 });
       deps.prisma.processingJob.updateMany.mockRejectedValueOnce(new Error('db down'));
       deps.queue.removeJob.mockRejectedValueOnce(new Error('redis down too'));
       await expect(detect()).rejects.toBe(original);
       expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+    });
+  });
+
+  describe('when the user cancels while the scan is being started', () => {
+    it('during the upload: the payload is not written to the failed job, nothing is queued, the photos go', async () => {
+      // the payload write is conditional on the job still being active; the cancel already failed it
+      deps.prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 0 });
+      await expect(detect()).rejects.toBeInstanceOf(ScanCancelledException);
+      expect(deps.queue.enqueue).not.toHaveBeenCalled();
+      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+      expect(deps.queue.removeJob).toHaveBeenCalledWith('body', JOB);
+    });
+
+    it('just after the enqueue: the job is taken back out of the queue and the photos go', async () => {
+      deps.prisma.processingJob.findFirst.mockResolvedValueOnce({ id: JOB });
+      await expect(detect()).rejects.toBeInstanceOf(ScanCancelledException);
+      expect(deps.prisma.processingJob.findFirst.mock.calls[0]?.[0]).toMatchObject({
+        where: { id: JOB, status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' },
+      });
+      expect(deps.queue.removeJob).toHaveBeenCalledWith('body', JOB);
+      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+    });
+
+    it('a worker that already answered (a finished scan, not a cancel) is not treated as cancelled', async () => {
+      // findFirst only matches FAILED + ATTEMPT_ABORTED; a COMPLETED job does not
+      deps.prisma.processingJob.findFirst.mockResolvedValueOnce(null);
+      await expect(detect()).resolves.toMatchObject({ jobId: JOB });
+      expect(deps.storage.deletePrefix).not.toHaveBeenCalled();
     });
   });
 

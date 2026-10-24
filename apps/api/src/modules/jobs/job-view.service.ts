@@ -40,6 +40,7 @@ const PLATFORM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   LOW_CONFIDENCE:
     'We could not measure you reliably. Retake both photos in good light, standing straight, with the reference object fully visible.',
   INVALID_MEASUREMENTS: 'The measurements looked wrong. Retake both photos and try again.',
+  INVALID_RESULT: 'The scan result could not be used. Please try again.',
   CONSENT_REVOKED: 'Body-data consent is needed to store the result. Nothing was saved.',
 };
 const GENERIC_FAILURE = 'Processing failed. Please try again.';

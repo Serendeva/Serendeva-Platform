@@ -207,7 +207,7 @@ Returns `{ "jobId", "status": "QUEUED", "estimatedSeconds": 20 }`. Track it with
 **Photos are transient:** they are stored only under a temporary folder, never referenced from any record, and deleted as soon as the job ends, whatever the outcome (the worker deletes them too, and a nightly sweep is the last resort).
 
 **One scan at a time per user.** Withdrawing consent (`PUT .../consents/body-data`) or `DELETE /users/me/body-metrics` **cancels** a scan in flight (its job ends `FAILED` / `ATTEMPT_ABORTED`, its photos are deleted and a late result is ignored). A scan that never gets an answer is failed `TIMED_OUT` (after 15 min running or 60 min waiting) the next time you start one, so you can always scan again.
-Errors: `403 CONSENT_REQUIRED` · `403 EMAIL_NOT_VERIFIED` · `400 VALIDATION_ERROR` (a missing photo, a missing or unknown `referenceObject`, an unknown field) · `400 FILE_INVALID_TYPE` / `413 FILE_TOO_LARGE` (a photo that is not a usable image; nothing is kept and you can retry) · `409 JOB_ALREADY_ACTIVE` (a scan is already running) · `409 IDEMPOTENCY_*`.
+Errors: `403 CONSENT_REQUIRED` · `403 EMAIL_NOT_VERIFIED` · `400 VALIDATION_ERROR` (a missing photo, a missing or unknown `referenceObject`, an unknown field) · `400 FILE_INVALID_TYPE` / `413 FILE_TOO_LARGE` (a photo that is not a usable image; nothing is kept and you can retry) · `409 JOB_ALREADY_ACTIVE` (a scan is already running) · `409 SCAN_CANCELLED` (consent was withdrawn, or the metrics deleted, while this request was still uploading; nothing was kept, start again if wanted) · `409 IDEMPOTENCY_*`.
 
 ### `POST /users/me/data-export` 🔒
 
@@ -620,6 +620,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
 | `EMAIL_NOT_VERIFIED`              | 403  | The route needs a verified email address (`POST /users/me/body-metrics/detect`)              |
+| `SCAN_CANCELLED`                  | 409  | A body scan was cancelled (consent withdrawn / metrics deleted) while it was being started   |
 | `BODY_METRICS_NOT_FOUND`          | 404  | No body metrics on file                                                                      |
 | `FILE_TOO_LARGE`                  | 413  | Upload over the 10 MB limit                                                                  |
 | `FILE_INVALID_TYPE`               | 400  | Upload is not a supported image                                                              |

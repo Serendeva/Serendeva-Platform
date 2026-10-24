@@ -10,6 +10,7 @@ import sharp from 'sharp';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
+import { QueueService } from '../src/infrastructure/queue/queue.service';
 import { S3_CLIENT } from '../src/infrastructure/storage/storage.service';
 
 const DOMAIN = '@e2e-body-detect.test';
@@ -584,6 +585,53 @@ describe('POST /users/me/body-metrics/detect (e2e)', () => {
 
       await callback(job, envelope(job, workerResult()));
       expect(await prisma.bodyMetrics.count({ where: { userId: who.id } })).toBe(0);
+    });
+
+    it('withdrawing consent while the photos are still uploading: 409 SCAN_CANCELLED, nothing is queued, the photos go', async () => {
+      const who = await account('revoke-midupload');
+      // hold the first photo upload open so the cancel lands inside the request
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let uploading: () => void = () => undefined;
+      const firstUpload = new Promise<void>((resolve) => {
+        uploading = resolve;
+      });
+      s3SendMock.mockImplementation(async (command: { constructor: { name: string } }) => {
+        if (command.constructor.name === 'PutObjectCommand') {
+          uploading();
+          await gate;
+        }
+        return { Contents: [], IsTruncated: false };
+      });
+      try {
+        const pending = detect(who).then((response) => response);
+        await firstUpload;
+        await request(app.getHttpServer())
+          .put(`${API}/users/me/consents/body-data`)
+          .set('Authorization', `Bearer ${who.token}`)
+          .send({ granted: false })
+          .expect(200);
+        release();
+
+        const res = await pending;
+        expect(res.status).toBe(409);
+        expect(res.body.error.code).toBe('SCAN_CANCELLED');
+      } finally {
+        release();
+        s3SendMock.mockImplementation(async () => ({ Contents: [], IsTruncated: false }));
+      }
+
+      const [job] = await jobsOf(who);
+      expect(job).toMatchObject({ status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' });
+      expect(job?.payload).toEqual({}); // the payload was never written to the cancelled job
+      expect(await app.get(QueueService).inspectJob('body', job?.id ?? '')).toEqual({
+        state: 'missing',
+      });
+      await vi.waitFor(() =>
+        expect(listedPrefixes()).toContain(`tmp/body-photos/${who.id}/${job?.id}/`),
+      );
     });
 
     it('a result that still arrives for an account without consent is refused (CONSENT_REVOKED)', async () => {
