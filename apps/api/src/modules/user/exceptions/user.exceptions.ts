@@ -32,3 +32,11 @@ export class AccountDeactivatedException extends ForbiddenException implements H
     super('This account is pending deletion. Log in again to cancel deletion first.');
   }
 }
+
+export class EmailNotVerifiedException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'EMAIL_NOT_VERIFIED';
+
+  constructor() {
+    super('Verify your email address before using this feature.');
+  }
+}

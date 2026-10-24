@@ -243,7 +243,7 @@ describe('JobViewService - result projection', () => {
     },
   );
 
-  it.each(['body:measure', 'garment:generate-3d', 'outfit:recommend', 'catalog:process'] as const)(
+  it.each(['garment:generate-3d', 'outfit:recommend', 'catalog:process'] as const)(
     'never leaks the raw result of the not-yet-projected type %s',
     async (type) => {
       const { service } = makeService();
@@ -254,6 +254,34 @@ describe('JobViewService - result projection', () => {
       expect(JSON.stringify(view)).not.toContain('secretKey');
     },
   );
+
+  it('projects a body scan to the id of the stored metrics and the score, never the measurements', async () => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      row({
+        type: 'body:measure',
+        entityType: 'user',
+        entityId: 'u_1',
+        result: { bodyMetricsId: 'bm_1', confidence: 0.83 },
+      }),
+    );
+    expect(view.result).toEqual({ bodyMetricsId: 'bm_1', confidence: 0.83 });
+  });
+
+  it('never projects a raw worker body result (measurements, body type) that was not rewritten', async () => {
+    const { service } = makeService();
+    const raw = {
+      measurements: { heightCm: 175 },
+      confidence: 0.9,
+      bodyType: 'X',
+      photosDeleted: true,
+    };
+    const view = await service.toResponse(
+      row({ type: 'body:measure', entityType: 'user', entityId: 'u_1', result: raw }),
+    );
+    expect(view.result).toBeNull();
+    expect(JSON.stringify(view)).not.toContain('175');
+  });
 
   it.each(['QUEUED', 'PROCESSING', 'FAILED'] as const)(
     'returns no result for a %s job even if one is stored',
@@ -285,6 +313,20 @@ describe('JobViewService - errors', () => {
       expect(view.error?.message.length).toBeGreaterThan(10);
     },
   );
+
+  it.each([
+    ['LOW_CONFIDENCE', 'Retake both photos'],
+    ['INVALID_MEASUREMENTS', 'Retake both photos'],
+    ['CONSENT_REVOKED', 'consent'],
+  ])('shows the written text for the scan outcome %s, not the stored one', async (code, text) => {
+    const { service } = makeService();
+    const view = await service.toResponse(
+      failed({ type: 'body:measure', errorCode: code, errorMessage: code }),
+    );
+    expect(view.error?.code).toBe(code);
+    expect(view.error?.message).toContain(text);
+    expect(view.error?.message).not.toBe(code);
+  });
 
   it('passes a worker domain error message through, capped at 300 characters', async () => {
     const { service } = makeService();
