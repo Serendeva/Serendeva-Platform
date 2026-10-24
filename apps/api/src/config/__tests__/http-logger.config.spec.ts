@@ -4,7 +4,11 @@ import { Writable } from 'node:stream';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { describe, expect, it } from 'vitest';
-import { getHttpLogRedactPaths } from '../http-logger.config';
+import {
+  getHttpLogRedact,
+  getHttpLogRedactPaths,
+  redactSensitiveQuery,
+} from '../http-logger.config';
 
 describe('HTTP logger redaction', () => {
   it('redacts refresh cookies from serialized response headers', async () => {
@@ -108,5 +112,28 @@ describe('HTTP logger body-metric redaction', () => {
     expect(output).toContain('body-metrics');
     expect(output).not.toContain('175.25');
     expect(output).not.toContain('80.75');
+  });
+});
+
+describe('redactSensitiveQuery', () => {
+  it('replaces the OAuth code and state and keeps the other parameters', () => {
+    const out = redactSensitiveQuery(
+      '/api/v1/calendar/sync/google/callback?code=4%2Fabc&state=jwt.x.y&scope=cal',
+    );
+    expect(out).not.toContain('abc');
+    expect(out).not.toContain('jwt.x.y');
+    expect(out).toContain('scope=cal');
+    expect(out.startsWith('/api/v1/calendar/sync/google/callback?')).toBe(true);
+  });
+
+  it('leaves a URL without a query string, or without sensitive parameters, alone', () => {
+    expect(redactSensitiveQuery('/api/v1/jobs')).toBe('/api/v1/jobs');
+    expect(redactSensitiveQuery('/api/v1/jobs?status=active')).toBe('/api/v1/jobs?status=active');
+  });
+
+  it('censors only the URL by shape; any other redacted value becomes [Redacted]', () => {
+    const { censor } = getHttpLogRedact();
+    expect(censor('/cb?code=abc&x=1', ['req', 'url'])).toBe('/cb?code=%5BRedacted%5D&x=1');
+    expect(censor('abc', ['req', 'headers', 'cookie'])).toBe('[Redacted]');
   });
 });
