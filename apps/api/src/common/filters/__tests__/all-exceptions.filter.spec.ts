@@ -1,4 +1,4 @@
-import type { ArgumentsHost } from '@nestjs/common';
+import { Logger, type ArgumentsHost } from '@nestjs/common';
 import {
   ConflictException,
   PayloadTooLargeException,
@@ -9,7 +9,7 @@ import { ThrottlerException } from '@nestjs/throttler';
 import { ZodValidationException } from 'nestjs-zod';
 import { z } from 'zod';
 import { describe, expect, it, vi } from 'vitest';
-import { AllExceptionsFilter } from '../all-exceptions.filter';
+import { AllExceptionsFilter, stackForLog } from '../all-exceptions.filter';
 import { JobQueueLimitException } from '../../exceptions/job-queue-limit.exception';
 import { EmailAlreadyRegisteredException } from '../../../modules/auth/exceptions/auth.exceptions';
 
@@ -159,6 +159,24 @@ describe('AllExceptionsFilter', () => {
     });
   });
 
+  describe('logging a server error', () => {
+    it('keeps the OAuth code and state of the request URL out of the log line', () => {
+      const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      const { host } = makeHost(
+        '/api/v1/calendar/sync/google/callback?code=SECRET-CODE&state=SECRET-STATE&scope=calendar',
+      );
+
+      filter.catch(new Error('boom'), host);
+
+      const logged = error.mock.calls.map((call) => String(call[0])).join('\n');
+      expect(logged).toContain('/api/v1/calendar/sync/google/callback');
+      expect(logged).toContain('scope=calendar');
+      expect(logged).not.toContain('SECRET-CODE');
+      expect(logged).not.toContain('SECRET-STATE');
+      error.mockRestore();
+    });
+  });
+
   describe('health probes', () => {
     const report = { status: 'degraded', checks: { database: true, redis: false } };
 
@@ -179,5 +197,39 @@ describe('AllExceptionsFilter', () => {
         }),
       );
     });
+  });
+});
+
+describe('stackForLog', () => {
+  it('keeps the stack of an ordinary error', () => {
+    const err = new Error('boom');
+    expect(stackForLog(err)).toBe(err.stack);
+  });
+
+  it('withholds a Prisma client error message, which quotes the call arguments', () => {
+    class PrismaClientValidationError extends Error {
+      override name = 'PrismaClientValidationError';
+    }
+    const err = new PrismaClientValidationError(
+      'create({ data: { height: 187.31 } }) Unknown argument',
+    );
+    const logged = stackForLog(err) ?? '';
+    expect(logged).toContain('PrismaClientValidationError');
+    expect(logged).toContain('    at ');
+    expect(logged).not.toContain('187.31');
+  });
+
+  it('keeps the error code of a Prisma request error', () => {
+    class PrismaClientKnownRequestError extends Error {
+      override name = 'PrismaClientKnownRequestError';
+      readonly code = 'P2002';
+    }
+    expect(
+      stackForLog(new PrismaClientKnownRequestError('Unique constraint (email=a@b.c)')),
+    ).toContain('(P2002)');
+  });
+
+  it('has nothing to log for a thrown non-error', () => {
+    expect(stackForLog('just a string')).toBeUndefined();
   });
 });
