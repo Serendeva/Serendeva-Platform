@@ -685,7 +685,7 @@ Check async job status (owner only — a job id from another user, an unknown id
 | `avatar:render-try-on` | `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` — URLs signed from the stored keys, and only if every key lies inside the job's own folder (otherwise `null`) |
 | anything else | `null` until the type is given a projection |
 
-`error` (FAILED jobs) is `{ code, message }`. Platform codes (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`) get a fixed generic message because their stored text can contain infrastructure detail; only the closed set of worker domain codes (`WORKER_ERROR_CODES`, e.g. `LANDMARKS_NOT_FOUND`) passes its user-facing message through (max 300 chars, and withheld if it mentions a storage path); every other code — including a missing, malformed or API-assigned `UNKNOWN` one — is reported with the generic message. A try-on `result` is also withheld unless the stored result is for the job's own outfit.
+`error` (FAILED jobs) is `{ code, message }`. Platform codes (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`; and for `body:measure` results the API refused to store: `LOW_CONFIDENCE`, `INVALID_MEASUREMENTS`, `INVALID_RESULT`, `CONSENT_REVOKED`) get a fixed message because their stored text can contain infrastructure detail; only the closed set of worker domain codes (`WORKER_ERROR_CODES`, e.g. `LANDMARKS_NOT_FOUND`) passes its user-facing message through (max 300 chars, and withheld if it mentions a storage path); every other code — including a missing, malformed or API-assigned `UNKNOWN` one — is reported with the generic message. A try-on `result` is also withheld unless the stored result is for the job's own outfit.
 
 ```json
 // Response (200)
