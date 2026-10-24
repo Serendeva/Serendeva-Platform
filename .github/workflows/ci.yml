@@ -228,6 +228,10 @@ jobs:
           R2_SECRET_ACCESS_KEY=test
           R2_BUCKET_NAME=test-bucket
           WEB_ORIGIN=https://ci.example.test
+          BACKUP_DEST=file:///backups
+          BACKUP_R2_ACCESS_KEY_ID=test
+          BACKUP_R2_SECRET_ACCESS_KEY=test
+          BACKUP_PASSPHRASE=ci-backup-passphrase-ci-backup-0000
           ENV
           docker compose --env-file .env.ci -f docker-compose.prod.yml config --quiet
           # a forgotten secret must stop the deploy
