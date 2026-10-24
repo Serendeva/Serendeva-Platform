@@ -317,6 +317,7 @@ describe('JobViewService - errors', () => {
   it.each([
     ['LOW_CONFIDENCE', 'Retake both photos'],
     ['INVALID_MEASUREMENTS', 'Retake both photos'],
+    ['INVALID_RESULT', 'could not be used'],
     ['CONSENT_REVOKED', 'consent'],
   ])('shows the written text for the scan outcome %s, not the stored one', async (code, text) => {
     const { service } = makeService();
