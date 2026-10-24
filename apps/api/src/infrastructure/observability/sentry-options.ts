@@ -1,6 +1,9 @@
-import type { NodeOptions } from '@sentry/nestjs';
+import { httpIntegration, type NodeOptions } from '@sentry/nestjs';
 import { parseSentryEnv } from '../../config/sentry.config';
 import { scrubBreadcrumbOrDrop, scrubEventOrDrop } from './sentry-scrub';
+
+/** The default integrations that start release-health sessions (the HTTP one is added back without them). */
+const SESSION_INTEGRATIONS: ReadonlySet<string> = new Set(['ProcessSession', 'Http']);
 
 /**
  * The Sentry client options, or `undefined` when `SENTRY_DSN` is not set (then nothing may be started:
@@ -36,6 +39,12 @@ export function buildSentryOptions(
     // Logs and metrics are ours (pino), not Sentry's: nothing of either may leave.
     beforeSendLog: () => null,
     beforeSendMetric: () => null,
+    // Release health ("sessions") is switched off at its two sources. Its items carry the client IP and
+    // user agent, are built from the request scope rather than the event, and so never pass beforeSend.
+    integrations: (defaults) => [
+      ...defaults.filter((integration) => !SESSION_INTEGRATIONS.has(integration.name)),
+      httpIntegration({ sessions: false }),
+    ],
     maxBreadcrumbs: 50,
     beforeSend: scrubEventOrDrop,
     beforeSendTransaction: scrubEventOrDrop,
