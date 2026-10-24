@@ -7,7 +7,7 @@ import { LoggerModule } from 'nestjs-pino';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import { ConfigModule } from './config/config.module';
-import { getHttpLogRedactPaths } from './config/http-logger.config';
+import { getHttpLogRedact } from './config/http-logger.config';
 import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
 import {
@@ -46,7 +46,7 @@ import { PlatformModule } from './modules/platform/platform.module';
       pinoHttp: {
         transport: process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
         // Never log secrets or consumer-private data (SECURITY.md).
-        redact: getHttpLogRedactPaths(),
+        redact: getHttpLogRedact(),
       },
     }),
     // Default rate limit: 100 req / 60s (per-route overrides in modules). Counters live in Redis so all
