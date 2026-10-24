@@ -6,7 +6,7 @@ import { bullPrefixOption, toBullConnection } from '../../infrastructure/queue/r
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
-const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar', 'outfit'];
+const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'body', 'avatar', 'outfit'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
