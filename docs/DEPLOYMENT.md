@@ -16,6 +16,7 @@ another host (`serendeva-ai`) and talks to the API only through Redis, R2 and th
 - nginx terminates TLS, redirects HTTP, forwards WebSockets (`/socket.io/`), applies coarse per-IP limits
   (tighter on `/api/v1/auth/`), sets `X-Forwarded-For` to the connecting address (the API trusts exactly one
   hop), hides `/docs` and `/health/ready`, and exposes `/internal/jobs/` for the worker's callbacks.
+- The `backup` container (below) dumps the database nightly; it runs non-root with a read-only filesystem.
 
 ## One-time server setup
 1. Docker + the compose plugin on the droplet; point `DOMAIN` at it (DNS A/AAAA record).
@@ -52,8 +53,77 @@ deploy and an easy rollback (set the previous tag, `up -d`). Never run `prisma m
 destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.md` §10).
 
 ## Operating notes
-- Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`: that is
-  the alert hook until Sentry is wired.
+- Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
+  line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
+- Error tracking is optional. In `.env.prod` set `SENTRY_DSN` (empty = off), and optionally
+  `SENTRY_ENVIRONMENT` (default `production`), `SENTRY_RELEASE` (the git SHA you pinned the images to, so
+  events group by release) and `SENTRY_TRACES_SAMPLE_RATE` (0..1, default 0). Then `up -d` to recreate the API.
+  Only unexpected 5xx failures are sent, with bodies, headers, cookies, tokens, emails and measurements removed
+  (`AGENTS/OPERATIONS_AND_RELIABILITY.md` 3.3.1). The API container needs outbound HTTPS to `*.ingest.sentry.io`.
+  In the Sentry project, also switch on "Prevent Storing of IP Addresses".
 - Nightly R2 orphan sweep starts in `dry-run`; read its counts in the logs ("judged N, would delete M") for a few
   nights, then set `ORPHAN_SWEEP_MODE=delete`. Set it to `off` before restoring a database backup.
 - Only the exact word `delete` deletes files; anything else is a dry run.
+
+## Backups
+The `backup` service dumps the database once a day at `BACKUP_AT_UTC` (default 04:30 UTC, after the API's 02:30
+sweep, 03:00 prune and 03:30 account purge), encrypts the dump while it streams (AES-256-CBC, PBKDF2) and uploads
+it to R2 as `pg/serendeva-YYYYMMDDTHHMMSSZ.dump.enc` plus `...dump.enc.sha256` (checksum of the encrypted file,
+uploaded last: an object without its sidecar is not a complete backup). A dump under 10 KiB, a failed `pg_dump`
+or a failed upload exits non-zero and uploads nothing. The container logs one line per run and is `unhealthy`
+when the last success is over 26 h old (`$C ps`).
+
+| Variable (`.env.prod`) | Meaning |
+|---|---|
+| `BACKUP_DEST` (required) | `s3://BUCKET/PREFIX`. Use a bucket of its own, not `R2_BUCKET_NAME` |
+| `BACKUP_R2_ACCESS_KEY_ID`, `BACKUP_R2_SECRET_ACCESS_KEY` (required) | R2 API token limited to the backup bucket; `R2_ENDPOINT` is shared |
+| `BACKUP_PASSPHRASE` (required) | Encrypts every dump. Keep a copy offline; lose it and every backup is unreadable |
+| `BACKUP_AT_UTC`, `BACKUP_RETENTION_DAYS` | `HH:MM` (default `04:30`) and days to keep (default `30`) |
+
+**Retention.** After each upload, backups older than `BACKUP_RETENTION_DAYS` are deleted, but never while fewer than
+three newer ones exist and never the one just made. A backup can therefore outlive an erased account by up to
+that many days: see `AGENTS/DATA_LIFECYCLE.md` "Backups and erasure". Also set an R2 lifecycle rule on the bucket
+(expire after 35 days) in case the job stops. Changing the passphrase does not re-encrypt old backups; keep the old
+one until they have expired.
+
+First run and checks:
+```sh
+C="docker compose --env-file /opt/serendeva/.env.prod -f docker-compose.prod.yml"
+$C build backup && $C up -d backup
+$C run --rm backup pg-backup.sh          # one backup now: prints "backup ok name=... bytes=..."
+$C ps backup                              # healthy
+```
+The image has no registry copy yet, so `$C pull` fails for it; use `$C pull --ignore-buildable`.
+
+### Restore drill (quarterly, and after any change to backups)
+A backup nobody restored is a hope. The drill restores the newest backup into a throwaway database and drops it.
+Run it against a scratch Postgres, not production (a restore loads CPU and disk):
+```sh
+docker run -d --name drill-pg --network serendeva_default -e POSTGRES_PASSWORD=drill postgres:17-alpine
+$C run --rm -v "$PWD/packages/database/prisma/migrations:/migrations:ro" \
+  -e PGHOST=drill-pg -e PGUSER=postgres -e PGPASSWORD=drill -e PGDATABASE=postgres \
+  backup pg-restore-drill.sh --migrations-dir /migrations      # add --backup NAME for an older one
+docker rm -f drill-pg
+```
+It verifies the checksum, decrypts, restores into `restore_drill_*` (any other database name is refused), checks the
+newest migration against the checkout, prints `users` / `garments` counts (numbers only, never rows) and timings, and
+always drops the database. A passing run ends with `drill ok`. Checklist: (1) run it, (2) compare the counts with
+the live ones, (3) note the `total` seconds (RTO target: under 3600 s; it excludes provisioning the server),
+(4) check the newest backup is under 26 h old, (5) confirm the passphrase held offline still decrypts (the drill
+uses the one in `.env.prod`; once per drill add `-v /path/to/offline-copy:/key:ro -e BACKUP_PASSPHRASE_FILE=/key`), (6) record the
+date and timings in `PROGRESS.md`. Not covered: the R2 asset bucket and signed URLs.
+
+### Restoring for real
+1. Set `ORPHAN_SWEEP_MODE=off` in `.env.prod` and `$C up -d api` (rows created after the backup are gone while their
+   files are not; the sweep would delete those files). Keep it off until the restore is verified.
+2. Stop the API: `$C stop api web`. Provision a fresh Postgres (or empty the broken one).
+3. Decrypt and restore by hand, newest backup first: fetch both objects, check `sha256sum` against the sidecar, then
+   `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:PASSFILE -in X.dump.enc -out X.dump` and
+   `pg_restore --no-owner --no-acl --dbname=NEW_DB X.dump`. (`pg-restore-drill.sh` shows each step.)
+4. Point `DATABASE_URL` and the `POSTGRES_*` values at it, `$C up -d` (the `migrate` step brings an older backup up
+   to the current schema), and check `curl -fsS https://$DOMAIN/health`.
+5. Re-apply account deletions requested after the backup (they are not in it, see `DATA_LIFECYCLE.md`); deletions
+   requested before it are erased again by the nightly purge on its own.
+6. After reading a few nights of `dry-run` counts, set `ORPHAN_SWEEP_MODE` back to `dry-run`, then `delete`.
+
+Not built: WAL archiving (point-in-time recovery); until then the RPO is the 24 h between dumps.

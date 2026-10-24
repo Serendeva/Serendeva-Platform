@@ -7,13 +7,14 @@ import { LoggerModule } from 'nestjs-pino';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import { ConfigModule } from './config/config.module';
-import { getHttpLogRedactPaths } from './config/http-logger.config';
+import { getHttpLogRedact } from './config/http-logger.config';
 import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
 import {
   createThrottleRedis,
   RedisThrottlerStorage,
 } from './infrastructure/cache/redis-throttler.storage';
+import { ObservabilityModule } from './infrastructure/observability/observability.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -45,7 +46,7 @@ import { PlatformModule } from './modules/platform/platform.module';
       pinoHttp: {
         transport: process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
         // Never log secrets or consumer-private data (SECURITY.md).
-        redact: getHttpLogRedactPaths(),
+        redact: getHttpLogRedact(),
       },
     }),
     // Default rate limit: 100 req / 60s (per-route overrides in modules). Counters live in Redis so all
@@ -69,6 +70,7 @@ import { PlatformModule } from './modules/platform/platform.module';
     QueueModule,
     StorageModule,
     IdempotencyModule,
+    ObservabilityModule,
 
     // Feature modules
     HealthModule,
