@@ -235,7 +235,7 @@ jest.mock('expo-file-system', () => {
       })
       .join('/');
   class MockFile {
-    readonly uri: string;
+    uri: string;
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = join(parts);
     }
@@ -244,6 +244,25 @@ jest.mock('expo-file-system', () => {
     }
     delete(): void {
       mockFiles.delete(this.uri);
+    }
+    get size(): number {
+      return this.exists ? 24 : 0;
+    }
+    open(): { readBytes: (length: number) => Uint8Array; close: () => void } {
+      if (!this.exists) throw new Error('File does not exist');
+      return {
+        readBytes: length =>
+          new Uint8Array([
+            0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 24, 0, 0, 0,
+          ]).slice(0, length),
+        close: () => undefined,
+      };
+    }
+    moveSync(target: MockFile): void {
+      if (!this.exists) throw new Error('File does not exist');
+      mockFiles.delete(this.uri);
+      this.uri = target.uri;
+      mockFiles.add(this.uri);
     }
     static downloadFileAsync = jest.fn(
       async (_url: string, destination: MockFile) => {
@@ -271,7 +290,12 @@ jest.mock('expo-file-system', () => {
         .map(uri => new MockFile(uri));
     }
   }
-  return { File: MockFile, Directory: MockDirectory, Paths: { cache } };
+  return {
+    File: MockFile,
+    Directory: MockDirectory,
+    Paths: { cache },
+    FileMode: { ReadOnly: 'r' },
+  };
 });
 
 /** Test access to the fake file system's contents (see __tests__/helpers/files.ts). */

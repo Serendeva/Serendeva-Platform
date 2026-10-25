@@ -58,7 +58,7 @@ export function WardrobeScreen(): ReactElement {
 
   const garments = useGarments({
     category: category ?? undefined,
-    favoritesOnly: favoritesOnly || undefined,
+    isFavorite: favoritesOnly || undefined,
   });
   const stats = useWardrobeStats();
 

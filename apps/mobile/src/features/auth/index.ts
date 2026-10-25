@@ -27,3 +27,5 @@ export {
   type FieldErrors,
 } from './utils/validation';
 export type { AuthStatus } from './store/auth.store';
+export { ResetPasswordScreen } from './screens/ResetPasswordScreen';
+export { VerifyEmailScreen } from './screens/VerifyEmailScreen';

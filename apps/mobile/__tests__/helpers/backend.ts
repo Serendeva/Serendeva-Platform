@@ -335,6 +335,7 @@ export function fakeBackend(
     garments: Garment[];
     nextId: number;
     avatar: AvatarResponse | null;
+    activeJobs: JobResponse[];
     /** Whether the person has allowed body data; defaults to true so avatar tests start unblocked. */
     bodyDataConsent: boolean;
     /**
@@ -387,6 +388,7 @@ export function fakeBackend(
     garments: [...garments],
     nextId: 1,
     avatar,
+    activeJobs: [],
     bodyDataConsent: true,
     account: {
       firstName: 'Ada',
@@ -852,6 +854,21 @@ export function fakeBackend(
       return respond(202, {
         success: true,
         data: { jobId: TRY_ON_JOB_ID, status: 'QUEUED', estimatedSeconds: 30 },
+      });
+    }
+    if (method === 'GET' && path === '/jobs') {
+      const page = Number(query.get('page') ?? 1);
+      const pageSize = Math.min(100, Number(query.get('pageSize') ?? 20));
+      const jobs = state.activeJobs.filter(
+        job => job.status === 'QUEUED' || job.status === 'PROCESSING',
+      );
+      return ok(jobs.slice((page - 1) * pageSize, page * pageSize), {
+        pagination: {
+          page,
+          pageSize,
+          total: jobs.length,
+          totalPages: Math.ceil(jobs.length / pageSize),
+        },
       });
     }
     const jobMatch = /^\/jobs\/([^/]+)$/.exec(path);

@@ -30,6 +30,41 @@ async function settle(): Promise<void> {
 }
 
 describe('live session recovery', () => {
+  it('does not refresh for unrelated token or jwt messages', async () => {
+    jest.useFakeTimers();
+    const { socket, refresh } = start();
+    socket.active = false;
+    socket.fire('connect_error', new Error('token service unavailable'));
+    await settle();
+    expect(refresh).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(socket.connectCalls).toBe(2);
+  });
+
+  it('backs off repeated refusals and caps a burst at three refreshes', async () => {
+    jest.useFakeTimers();
+    const { socket, refresh } = start();
+    socket.active = false;
+    const refuse = () => {
+      socket.active = false;
+      socket.fire('connect_error', new Error('Unauthorized'));
+    };
+    refuse();
+    await settle();
+    refuse();
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(1000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    refuse();
+    await jest.advanceTimersByTimeAsync(2000);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    refuse();
+    await jest.advanceTimersByTimeAsync(29999);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(refresh).toHaveBeenCalledTimes(4);
+  });
   it('renews and reconnects after the server ends the expired access token', async () => {
     const { socket, refresh } = start();
     socket.fire('disconnect', 'io server disconnect');
