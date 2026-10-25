@@ -5,14 +5,23 @@ import {
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
+  ScrollView,
+  Text,
   type LayoutChangeEvent,
   View,
 } from 'react-native';
-// Per-icon import: the package root would bundle every icon, not just this one.
+// Per-icon imports: the package root would bundle every icon, not just these.
+import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
 import Heart from 'lucide-react-native/icons/heart';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { GarmentCategory } from '@serendeva/types';
+import {
+  GARMENT_SEARCH_MAX_LENGTH,
+  type GarmentCategory,
+  type GarmentStyle,
+  type Season,
+} from '@serendeva/types';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
@@ -21,17 +30,26 @@ import {
   makeStyles,
   Screen,
   ScreenHeader,
+  SearchField,
+  compactHitSlop,
+  fonts,
   spacing,
+  typography,
   useTheme,
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingCard } from '../components/ClothingCard';
+import { FilterSheet } from '../components/FilterSheet';
+import { SortSheet } from '../components/SortSheet';
 import { ViewToggle } from '../components/ViewToggle';
 import { WardrobeSkeleton } from '../components/WardrobeSkeleton';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useGarments, useWardrobeStats } from '../hooks/useWardrobe';
 import type { Garment, WardrobeLayout } from '../types';
 import { describeWardrobeError } from '../utils/errors';
+import { activeFilterCount, searchTermOf, toListQuery } from '../utils/filters';
 import { CATEGORY_LABELS } from '../utils/labels';
+import { DEFAULT_SORT_ID, sortOption, type SortId } from '../utils/sort';
 import {
   GRID_COLUMNS,
   GRID_GAP,
@@ -43,6 +61,11 @@ function pieceCount(count: number): string {
   return count === 1 ? '1 piece' : `${count} pieces`;
 }
 
+/** A pause in typing this long means the person has finished the word. */
+const SEARCH_DEBOUNCE_MS = 300;
+
+type OpenSheet = 'sort' | 'filter' | null;
+
 export function WardrobeScreen(): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
@@ -52,15 +75,40 @@ export function WardrobeScreen(): ReactElement {
 
   const [category, setCategory] = useState<GarmentCategory | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [style, setStyle] = useState<GarmentStyle | null>(null);
+  const [season, setSeason] = useState<Season | null>(null);
+  const [sortId, setSortId] = useState<SortId>(DEFAULT_SORT_ID);
+  const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
   const [layout, setLayout] = useState<WardrobeLayout>('grid');
   const [pulling, setPulling] = useState(false);
   const [footerHeight, setFooterHeight] = useState(0);
 
-  const garments = useGarments({
-    category: category ?? undefined,
-    isFavorite: favoritesOnly || undefined,
-  });
+  // The search, sort and filters live in this screen's state, not in navigation params
+  // (DESIGN_SYSTEM.md §6): the Wardrobe is a tab, which stays mounted, so they survive a
+  // switch to another tab, and a tab has no params to put them in.
+  const debouncedSearch = useDebouncedValue(searchText, SEARCH_DEBOUNCE_MS);
+  // Clearing the box applies at once; only typing waits for a pause.
+  const search = searchText.trim() === '' ? '' : debouncedSearch;
+  const find = { category, favoritesOnly, search, style, season, sortId };
+  const searchTerm = searchTermOf(search);
+  const filterCount = activeFilterCount(find);
+  const isSearching = searchTerm !== undefined;
+  const isFiltering = filterCount > 0;
+  const isNarrowed = isSearching || isFiltering;
+
+  const garments = useGarments(toListQuery(find));
   const stats = useWardrobeStats();
+
+  // What was last on screen for a finished request. If the next one fails there is nothing
+  // for the new search, so these stay in place (with a note) instead of an empty error.
+  const current =
+    garments.data && !garments.isPlaceholderData ? garments.data : undefined;
+  const [earlier, setEarlier] = useState(current);
+  // Remembered while rendering (not in an effect), so the very next render already has it.
+  if (current && current !== earlier) setEarlier(current);
+  const shown = garments.data ?? earlier;
+  const isShowingEarlier = !garments.data && garments.isError && !!earlier;
 
   const openGarment = (garment: Garment) =>
     navigation.navigate('GarmentDetail', { garmentId: garment.id });
@@ -69,6 +117,13 @@ export function WardrobeScreen(): ReactElement {
   const measureFooter = (event: LayoutChangeEvent) =>
     setFooterHeight(event.nativeEvent.layout.height);
 
+  const clearSearch = () => setSearchText('');
+  const clearFilters = () => {
+    setStyle(null);
+    setSeason(null);
+  };
+  const closeSheet = () => setOpenSheet(null);
+
   const refresh = async () => {
     setPulling(true);
     await Promise.all([garments.refetch(), stats.refetch()]);
@@ -76,22 +131,32 @@ export function WardrobeScreen(): ReactElement {
   };
 
   const tileWidth = gridTileWidth(width);
-  const items = garments.data?.pages.flatMap(page => page.items) ?? [];
-  // The failed-load, empty-wardrobe and empty-category states already offer their own action;
-  // a second button would make two primary actions on one screen (and the floating footer
-  // would sit over the centred message). Every other state keeps the footer.
-  const loadFailed = !garments.data && !garments.isPending;
+  const items = shown?.pages.flatMap(page => page.items) ?? [];
+  // How many match, once the answer for the current search and filters is in.
+  const foundCount = garments.isPlaceholderData
+    ? undefined
+    : garments.data?.pages[0]?.pagination?.total;
+  // The failed-load, empty-wardrobe, empty-category and no-match states already offer their own
+  // action; a second button would make two primary actions on one screen (and the floating
+  // footer would sit over the centred message). "Nothing favourite yet" has none, so keeps it.
+  // Earlier rows are only worth showing if there were some: "no matches" would be untrue
+  // when the request that failed is the one that could have found them.
+  const hasEarlierRows = isShowingEarlier && items.length > 0;
+  const loadFailed =
+    (!shown && !garments.isPending) || (isShowingEarlier && !hasEarlierRows);
   const showAddFooter = !(
     loadFailed ||
-    (garments.data && items.length === 0 && !favoritesOnly)
+    (shown && items.length === 0 && (!favoritesOnly || isNarrowed))
   );
 
   const renderContent = () => {
-    if (garments.isPending) return <WardrobeSkeleton layout={layout} />;
+    if (garments.isPending && !shown) {
+      return <WardrobeSkeleton layout={layout} />;
+    }
 
     // Only when there is nothing to show: a failed next page or background refresh keeps
     // `isError` set alongside the items already loaded, and those must stay on screen.
-    if (!garments.data) {
+    if (loadFailed) {
       return (
         <EmptyState
           title="Couldn’t load your wardrobe"
@@ -103,6 +168,26 @@ export function WardrobeScreen(): ReactElement {
     }
 
     if (items.length === 0) {
+      if (isSearching) {
+        return (
+          <EmptyState
+            title={`No matches for “${searchTerm}”`}
+            message="Try another word, or clear the search."
+            actionLabel="Clear search"
+            onAction={clearSearch}
+          />
+        );
+      }
+      if (isFiltering) {
+        return (
+          <EmptyState
+            title="Nothing matches these filters"
+            message="Try fewer filters, or clear them to see everything."
+            actionLabel="Clear filters"
+            onAction={clearFilters}
+          />
+        );
+      }
       if (favoritesOnly) {
         return (
           <EmptyState
@@ -137,6 +222,10 @@ export function WardrobeScreen(): ReactElement {
         // FlatList cannot change its column count in place; a new key remounts it.
         key={layout}
         testID="wardrobe-list"
+        accessibilityState={{ busy: garments.isPlaceholderData }}
+        style={garments.isPlaceholderData ? styles.updating : undefined}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         data={items}
         keyExtractor={garment => garment.id}
         numColumns={isGrid ? GRID_COLUMNS : 1}
@@ -158,7 +247,11 @@ export function WardrobeScreen(): ReactElement {
         // Load the next page a screen-height before the end, so scrolling rarely waits.
         onEndReachedThreshold={1}
         onEndReached={() => {
-          if (garments.hasNextPage && !garments.isFetchingNextPage) {
+          if (
+            garments.hasNextPage &&
+            !garments.isFetchingNextPage &&
+            !garments.isPlaceholderData
+          ) {
             void garments.fetchNextPage();
           }
         }}
@@ -191,29 +284,85 @@ export function WardrobeScreen(): ReactElement {
     );
   };
 
+  const sortLabel = sortOption(sortId).shortLabel;
+
   return (
     <Screen edges={['top']}>
       <ScreenHeader
         title="Wardrobe"
-        subtitle={stats.data ? pieceCount(stats.data.totalCount) : undefined}
+        subtitle={
+          isNarrowed && foundCount !== undefined
+            ? `${foundCount} found`
+            : stats.data
+              ? pieceCount(stats.data.totalCount)
+              : undefined
+        }
       />
+
+      <View style={styles.search}>
+        <SearchField
+          value={searchText}
+          onChangeText={setSearchText}
+          accessibilityLabel="Search your wardrobe"
+          placeholder="Search your wardrobe"
+          maxLength={GARMENT_SEARCH_MAX_LENGTH}
+        />
+      </View>
 
       <View style={styles.filters}>
         <CategoryFilter
           selected={category}
           onSelect={setCategory}
-          stats={stats.data}
+          // The totals are for the whole wardrobe, so would mislead beside a narrowed list.
+          stats={isNarrowed ? undefined : stats.data}
         />
         <View style={styles.toolbar}>
-          <Chip
-            label="Favourites"
-            icon={Heart}
-            selected={favoritesOnly}
-            onPress={() => setFavoritesOnly(current => !current)}
-          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chips}
+            contentContainerStyle={styles.chipsContent}
+          >
+            <Chip
+              label="Favourites"
+              icon={Heart}
+              selected={favoritesOnly}
+              onPress={() => setFavoritesOnly(current => !current)}
+            />
+            <Chip
+              label={sortLabel}
+              icon={ArrowUpDown}
+              accessibilityLabel={`Sort: ${sortLabel}`}
+              onPress={() => setOpenSheet('sort')}
+            />
+            <Chip
+              label="Filter"
+              icon={SlidersHorizontal}
+              selected={isFiltering}
+              count={isFiltering ? filterCount : undefined}
+              accessibilityLabel={
+                isFiltering ? `Filter: ${filterCount} active` : 'Filter'
+              }
+              onPress={() => setOpenSheet('filter')}
+            />
+          </ScrollView>
           <ViewToggle value={layout} onChange={setLayout} />
         </View>
       </View>
+
+      {hasEarlierRows ? (
+        <View style={styles.notice} accessibilityRole="alert">
+          <Text style={styles.noticeText}>
+            Couldn’t refresh. Showing earlier results.
+          </Text>
+          <Button
+            title="Try again"
+            variant="ghost"
+            size="sm"
+            onPress={() => void garments.refetch()}
+          />
+        </View>
+      ) : null}
 
       <View style={styles.content}>
         {renderContent()}
@@ -223,20 +372,66 @@ export function WardrobeScreen(): ReactElement {
           </View>
         ) : null}
       </View>
+
+      <SortSheet
+        visible={openSheet === 'sort'}
+        selected={sortId}
+        onSelect={setSortId}
+        onClose={closeSheet}
+      />
+      <FilterSheet
+        visible={openSheet === 'filter'}
+        style={style}
+        season={season}
+        onStyleChange={setStyle}
+        onSeasonChange={setSeason}
+        onClear={clearFilters}
+        onClose={closeSheet}
+      />
     </Screen>
   );
 }
 
 const useStyles = makeStyles(colours =>
   StyleSheet.create({
+    search: {
+      paddingHorizontal: SIDE_PADDING,
+      paddingBottom: spacing.xs,
+    },
     filters: {
       paddingVertical: spacing.xs,
     },
     toolbar: {
       flexDirection: 'row',
       alignItems: 'center',
+      gap: spacing.sm,
+      paddingLeft: SIDE_PADDING,
+      paddingRight: SIDE_PADDING,
+    },
+    chips: {
+      flex: 1,
+    },
+    chipsContent: {
+      gap: spacing.sm,
+      alignItems: 'center',
+      // Room for the chips' extra touch area, which the scroll view would otherwise cut off.
+      paddingVertical: compactHitSlop.top,
+    },
+    notice: {
+      flexDirection: 'row',
+      alignItems: 'center',
       justifyContent: 'space-between',
-      paddingHorizontal: SIDE_PADDING,
+      paddingLeft: SIDE_PADDING,
+      paddingRight: spacing.sm,
+    },
+    noticeText: {
+      ...typography.caption,
+      fontFamily: fonts.regular,
+      color: colours.textSecondary,
+      flex: 1,
+    },
+    updating: {
+      opacity: 0.6,
     },
     content: {
       flex: 1,

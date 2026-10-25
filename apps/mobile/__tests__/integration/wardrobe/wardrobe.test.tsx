@@ -104,8 +104,11 @@ describe('wardrobe', () => {
 
       await selectTab('Tops, 4');
 
+      // The rows already shown stay until the Tops arrive, so wait for the swap.
+      await waitFor(() =>
+        expect(screen.queryByText('Indigo Slim Jeans')).toBeNull(),
+      );
       expect(await card('Black Crew Tee, Tops')).toBeOnTheScreen();
-      expect(screen.queryByText('Indigo Slim Jeans')).toBeNull();
       const last = backend.requests('GET', '/wardrobe/garments').at(-1);
       expect(last?.query.get('category')).toBe('TOP');
     });
@@ -128,10 +131,13 @@ describe('wardrobe', () => {
 
       await press('Favourites');
 
+      // The rows already shown stay until the favourites arrive, so wait for the swap.
+      await waitFor(() =>
+        expect(screen.queryByText('Black Crew Tee')).toBeNull(),
+      );
       expect(
         await card('Emerald Wrap Dress, Dresses, favourite'),
       ).toBeOnTheScreen();
-      expect(screen.queryByText('Black Crew Tee')).toBeNull();
       expect(
         backend
           .requests('GET', '/wardrobe/garments')
