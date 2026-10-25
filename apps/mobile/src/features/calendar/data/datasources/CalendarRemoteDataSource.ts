@@ -1,13 +1,16 @@
-import type {
-  CalendarConnectionStatus,
-  CalendarEvent,
-  CalendarEventOutfit,
-  GoogleCalendarSyncResult,
+import {
+  createScheduleEntrySchema,
+  type CalendarConnectionStatus,
+  type CalendarEvent,
+  type GoogleCalendarSyncResult,
+  type ScheduleEntry,
 } from '@serendeva/types';
 import { api } from '../../../../core/api/client';
 import type {
   EventDraft,
   EventRange,
+  PlanRequest,
+  ScheduleRange,
 } from '../../domain/entities/CalendarEvent';
 import { deviceTimeZone } from '../../presentation/utils/dates';
 
@@ -30,6 +33,8 @@ function eventBody(draft: EventDraft): Record<string, unknown> {
 
 /** The API caps a page at 100; a month of a person's events fits well within it. */
 const PAGE_SIZE = 100;
+/** A window never holds more than the API's 400 future entries; five full pages is enough and bounds the loop. */
+const MAX_SCHEDULE_PAGES = 5;
 
 export class CalendarRemoteDataSource {
   async events(
@@ -85,14 +90,30 @@ export class CalendarRemoteDataSource {
     return api.delete('/calendar/sync/google');
   }
 
-  async plannedOutfits(
-    eventId: string,
+  /** Every entry dated within the range, page after page (at most five pages). */
+  async schedule(
+    range: ScheduleRange,
     signal?: AbortSignal,
-  ): Promise<readonly CalendarEventOutfit[]> {
-    const page = await api.getPage<CalendarEventOutfit>(
-      `/calendar/events/${encodeURIComponent(eventId)}/outfits`,
-      { query: { pageSize: PAGE_SIZE }, signal },
-    );
-    return page.items;
+  ): Promise<readonly ScheduleEntry[]> {
+    const entries: ScheduleEntry[] = [];
+    for (let page = 1; page <= MAX_SCHEDULE_PAGES; page += 1) {
+      const result = await api.getPage<ScheduleEntry>('/schedule', {
+        query: { from: range.from, to: range.to, page, pageSize: PAGE_SIZE },
+        signal,
+      });
+      entries.push(...result.items);
+      if (page >= (result.pagination?.totalPages ?? 1)) break;
+    }
+    return entries;
+  }
+
+  /** `201` for a new entry, `200` for the one already there: both come back as the entry. */
+  async createPlan(request: PlanRequest): Promise<ScheduleEntry> {
+    const body = createScheduleEntrySchema.parse(request);
+    return api.post<ScheduleEntry>('/schedule', body);
+  }
+
+  deletePlan(scheduleId: string): Promise<void> {
+    return api.delete(`/schedule/${encodeURIComponent(scheduleId)}`);
   }
 }

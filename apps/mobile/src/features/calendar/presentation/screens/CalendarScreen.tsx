@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import {
   Pressable,
   RefreshControl,
@@ -12,6 +12,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Plus from 'lucide-react-native/icons/plus';
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
+  Button,
   EmptyState,
   makeStyles,
   MIN_TOUCH_TARGET,
@@ -25,7 +26,11 @@ import {
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
 import { GoogleCalendarCard } from '../components/GoogleCalendarCard';
-import { useUpcomingEvents } from '../hooks/useCalendar';
+import {
+  useRemovePlan,
+  useSchedule,
+  useUpcomingEvents,
+} from '../hooks/useCalendar';
 import {
   dayHeading,
   dayKey,
@@ -47,6 +52,10 @@ export function CalendarScreen(): ReactElement {
   const today = new Date();
   const todayKey = dayKey(today);
   const events = useUpcomingEvents(today);
+  const schedule = useSchedule(today);
+  const remove = useRemovePlan();
+  // A second tap on Remove before the first has redrawn the button as busy must not send a second request.
+  const isRemoving = useRef(false);
   const [chosen, setChosen] = useState<string | null>(null);
   const [isPulling, setIsPulling] = useState(false);
 
@@ -57,14 +66,40 @@ export function CalendarScreen(): ReactElement {
     [byDay],
   );
 
+  // An event holds one outfit, on one of its days; it is shown on every day the event is on.
+  const plans = useMemo(
+    () =>
+      new Map(
+        (schedule.data ?? []).flatMap(plan =>
+          plan.calendarEventId === null ? [] : [[plan.calendarEventId, plan]],
+        ),
+      ),
+    [schedule.data],
+  );
+  const planState = schedule.isPending
+    ? 'loading'
+    : schedule.data === undefined
+      ? 'failed'
+      : 'ready';
+
   const selected = chosen ?? todayKey;
   const selectedDate = days.find(date => dayKey(date) === selected) ?? today;
   const dayEvents = byDay.get(selected) ?? [];
 
   const handleRefresh = async () => {
     setIsPulling(true);
-    await events.refetch();
+    await Promise.all([events.refetch(), schedule.refetch()]);
     setIsPulling(false);
+  };
+
+  const handleRemove = (scheduleId: string) => {
+    if (isRemoving.current) return;
+    isRemoving.current = true;
+    remove.mutate(scheduleId, {
+      onSettled: () => {
+        isRemoving.current = false;
+      },
+    });
   };
 
   const renderBody = () => {
@@ -124,6 +159,24 @@ export function CalendarScreen(): ReactElement {
         <Text style={styles.dayHeading} accessibilityRole="header">
           {dayHeading(selectedDate, today)}
         </Text>
+        {planState === 'failed' ? (
+          <View style={styles.notice}>
+            <Text style={styles.noticeText}>
+              Couldn’t load your planned outfits
+            </Text>
+            <Button
+              title="Try again"
+              variant="secondary"
+              size="sm"
+              onPress={() => void schedule.refetch()}
+            />
+          </View>
+        ) : null}
+        {remove.error ? (
+          <Text style={styles.error} accessibilityRole="alert">
+            {describeCalendarError(remove.error)}
+          </Text>
+        ) : null}
         {dayEvents.length === 0 ? (
           <Text style={styles.empty}>Nothing planned for this day.</Text>
         ) : (
@@ -132,6 +185,31 @@ export function CalendarScreen(): ReactElement {
               key={event.id}
               event={event}
               day={selected}
+              plan={plans.get(event.id)}
+              planState={planState}
+              onPlan={() =>
+                navigation.navigate('PlanOutfit', {
+                  calendarEventId: event.id,
+                  date: selected,
+                })
+              }
+              onChangePlan={() => {
+                const plan = plans.get(event.id);
+                if (plan === undefined) return;
+                navigation.navigate('PlanOutfit', {
+                  calendarEventId: event.id,
+                  date: selected,
+                  replaceScheduleId: plan.scheduleId,
+                });
+              }}
+              onRemovePlan={() => {
+                const plan = plans.get(event.id);
+                if (plan !== undefined) handleRemove(plan.scheduleId);
+              }}
+              isRemoving={
+                remove.isPending &&
+                remove.variables === plans.get(event.id)?.scheduleId
+              }
               onEdit={
                 event.isFromGoogle
                   ? undefined
@@ -141,11 +219,6 @@ export function CalendarScreen(): ReactElement {
             />
           ))
         )}
-        {dayEvents.length > 0 ? (
-          <Text style={styles.note}>
-            Choosing an outfit for an event is coming soon.
-          </Text>
-        ) : null}
         <GoogleCalendarCard />
       </ScrollView>
     );
@@ -221,9 +294,16 @@ const useStyles = makeStyles(colours =>
       ...typography.body,
       color: colours.textSecondary,
     },
-    note: {
-      ...typography.caption,
+    notice: {
+      gap: spacing.sm,
+    },
+    noticeText: {
+      ...typography.body,
       color: colours.textSecondary,
+    },
+    error: {
+      ...typography.caption,
+      color: colours.error,
     },
   }),
 );

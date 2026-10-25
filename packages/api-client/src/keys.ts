@@ -25,7 +25,8 @@ export const queryKeys = {
     all: () => ['calendar'] as const,
     events: (range: { from: string; to: string }) => ['calendar', 'events', range] as const,
     event: (eventId: string) => ['calendar', 'event', eventId] as const,
-    plannedOutfits: (eventId: string) => ['calendar', 'outfits', eventId] as const,
+    /** The planned outfits (schedule entries) dated within `range`, inclusive. */
+    schedule: (range: { from: string; to: string }) => ['calendar', 'schedule', range] as const,
     google: () => ['calendar', 'google'] as const,
   },
 } as const;
