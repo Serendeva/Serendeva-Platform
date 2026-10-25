@@ -62,6 +62,8 @@ Tests are Jest + React Native Testing Library. Most of them drive the whole app 
 - **Calendar:** event CRUD, Google Calendar connection/sync and planned-outfit reads use the API. Deleting a saved outfit refreshes calendar plans and any selected or built look still open in the Avatar tab.
 - **Profile:** profile editing, consent/account flows and data export use the API. Actual export downloads against live storage still need verification.
 
+Local picker copies are cleared after photo preparation, including rejected photos. Body-photo uploads own their files until the request settles, even if the capture screen closes. Garment drafts are cleared on replacement, successful upload or leaving the form; failed uploads keep the photo for retry while the form remains open. Photos finishing preparation after leaving are discarded. Verify real picker/manipulator cache paths on both platforms; the automated cleanup checks use the fake file system.
+
 ### Original week 11 checkpoint
 
 The cross-screen regression suite drives the real App against the HTTP fake:

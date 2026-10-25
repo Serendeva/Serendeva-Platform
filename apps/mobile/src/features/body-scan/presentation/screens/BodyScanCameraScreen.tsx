@@ -60,40 +60,52 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
   const createAvatar = useCreateAvatar();
 
-  // Body photos must not outlive this screen. Whatever was taken but not uploaded is deleted
-  // when the person leaves; uploaded ones are deleted by the upload itself.
+  // The screen owns drafts. On submit, ownership moves to CreateAvatarUseCase, which
+  // deletes them only after the request settles, even if this screen has unmounted.
   const held = useRef(photos);
+  const isMounted = useRef(false);
+  const isPreparing = useRef(false);
+  const isUploading = useRef(false);
   useEffect(() => {
-    held.current = photos;
-  }, [photos]);
-  useEffect(
-    () => () => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
       for (const photo of Object.values(held.current))
         discardLocalFile(photo.uri);
-    },
-    [],
-  );
+      held.current = {};
+    };
+  }, []);
 
   const choose = async (slot: Slot, source: PhotoSource) => {
+    if (isPreparing.current || isUploading.current) return;
+    isPreparing.current = true;
     setProblem(null);
     setBusySlot(slot);
     try {
       const picked = await pickPhoto(source);
       if (picked) {
-        const previous = photos[slot];
+        if (!isMounted.current) {
+          discardLocalFile(picked.uri);
+          return;
+        }
+        const previous = held.current[slot];
         if (previous) discardLocalFile(previous.uri);
-        setPhotos(current => ({ ...current, [slot]: picked }));
+        held.current = { ...held.current, [slot]: picked };
+        setPhotos(held.current);
       }
     } catch (error) {
-      setProblem({ slot, error });
+      if (isMounted.current) setProblem({ slot, error });
     } finally {
-      setBusySlot(null);
+      isPreparing.current = false;
+      if (isMounted.current) setBusySlot(null);
     }
   };
 
   const submit = () => {
-    const { front, side } = photos;
-    if (!front || createAvatar.isPending) return;
+    const { front, side } = held.current;
+    if (!front || isPreparing.current || isUploading.current) return;
+    isUploading.current = true;
+    held.current = {};
     createAvatar.mutate(
       { front, side },
       {
@@ -105,6 +117,9 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
         // On failure the photos are gone too (they never outlive an upload attempt), so the
         // person retakes them.
         onError: () => setPhotos({}),
+        onSettled: () => {
+          isUploading.current = false;
+        },
       },
     );
   };
@@ -183,7 +198,7 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
         <Button
           title="Create avatar"
           onPress={submit}
-          disabled={!photos.front}
+          disabled={!photos.front || busySlot !== null}
           loading={createAvatar.isPending}
         />
       </ScrollView>
