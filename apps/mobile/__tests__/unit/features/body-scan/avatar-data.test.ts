@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system';
 import { setApiAuthHandlers } from '../../../../src/core/api/client';
-import { AvatarModelCache } from '../../../../src/features/body-scan/data/datasources/AvatarModelCache';
+import { AvatarModelCache } from '../../../../src/core/capabilities/models/avatarModelCache';
 import { AvatarRemoteDataSource } from '../../../../src/features/body-scan/data/datasources/AvatarRemoteDataSource';
 import type { Avatar } from '../../../../src/features/body-scan/domain/entities/Avatar';
 import type { AvatarRepository } from '../../../../src/features/body-scan/domain/repositories/AvatarRepository';
@@ -109,6 +109,102 @@ describe('AvatarRemoteDataSource', () => {
 
 describe('AvatarModelCache', () => {
   const download = jest.mocked(File.downloadFileAsync);
+
+  it('redownloads a truncated legacy .glb rather than serving it forever', async () => {
+    const cache = new AvatarModelCache();
+    await cache.fileFor(READY_AVATAR);
+    const size = jest
+      .spyOn(File.prototype, 'size', 'get')
+      .mockReturnValueOnce(8);
+    try {
+      await cache.fileFor(READY_AVATAR);
+      expect(download).toHaveBeenCalledTimes(2);
+    } finally {
+      size.mockRestore();
+    }
+  });
+
+  it('shares a concurrent download of the same revision', async () => {
+    const cache = new AvatarModelCache();
+    let finish: (() => void) | undefined;
+    download.mockImplementationOnce(async (_url, target) => {
+      await new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      const file = new File(target.uri);
+      localFiles().add(file.uri);
+      return file;
+    });
+    const firstRequest = cache.fileFor(READY_AVATAR);
+    const secondRequest = cache.fileFor(READY_AVATAR);
+    if (!finish) throw new Error('Download did not start');
+    finish();
+    const [first, second] = await Promise.all([firstRequest, secondRequest]);
+    expect(first).toBe(second);
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes orphaned temporary files from an interrupted process', async () => {
+    const cache = new AvatarModelCache();
+    await cache.fileFor(READY_AVATAR);
+    localFiles().add('file:///cache/avatar-models/abandoned.part');
+    await cache.fileFor(READY_AVATAR);
+    expect(localFiles().has('file:///cache/avatar-models/abandoned.part')).toBe(
+      false,
+    );
+  });
+
+  it('rejects a download whose GLB header length disagrees with its size', async () => {
+    const size = jest.spyOn(File.prototype, 'size', 'get').mockReturnValue(100);
+    try {
+      await expect(
+        new AvatarModelCache().fileFor(READY_AVATAR),
+      ).rejects.toThrow('Incomplete');
+      expect(
+        [...localFiles()].filter(uri => uri.includes('avatar-models')),
+      ).toEqual([]);
+    } finally {
+      size.mockRestore();
+    }
+  });
+
+  it('discards a partial failed download and downloads again', async () => {
+    const cache = new AvatarModelCache();
+    download.mockImplementationOnce(async (_url, target) => {
+      const uri = typeof target === 'string' ? target : target.uri;
+      localFiles().add(uri);
+      throw new Error('Interrupted');
+    });
+    await expect(cache.fileFor(READY_AVATAR)).rejects.toThrow('Interrupted');
+    expect(
+      [...localFiles()].filter(uri => uri.includes('avatar-models')),
+    ).toEqual([]);
+    await cache.fileFor(READY_AVATAR);
+    expect(download).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not restore a model when a download finishes after clearing the cache', async () => {
+    const cache = new AvatarModelCache();
+    let finish: (() => void) | undefined;
+    download.mockImplementationOnce(async (_url, target) => {
+      await new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      const file =
+        typeof target === 'string' ? new File(target) : new File(target.uri);
+      localFiles().add(file.uri);
+      return file;
+    });
+    const request = cache.fileFor(READY_AVATAR);
+    const rejected = expect(request).rejects.toThrow();
+    if (!finish) throw new Error('Download did not start');
+    cache.clear();
+    finish();
+    await rejected;
+    expect(
+      [...localFiles()].filter(uri => uri.includes('avatar-models')),
+    ).toEqual([]);
+  });
 
   it('downloads the model once, then serves the local file', async () => {
     const cache = new AvatarModelCache();

@@ -18,4 +18,5 @@ export {
   STYLE_LABELS,
   STYLES,
 } from './utils/labels';
-export type { Garment, GarmentFilter, WardrobeStats } from './types';
+export type { Garment, WardrobeFilter, WardrobeStats } from './types';
+export { EditGarmentScreen } from './screens/EditGarmentScreen';

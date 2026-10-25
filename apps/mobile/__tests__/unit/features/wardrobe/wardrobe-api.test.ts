@@ -32,7 +32,7 @@ describe('wardrobe API', () => {
       fetchMock.mockResolvedValue(ok([{ id: 'gar_1' }], { pagination }));
 
       const page = await wardrobeApi.list(
-        { category: 'TOP', favoritesOnly: true },
+        { category: 'TOP', isFavorite: true },
         2,
       );
 
@@ -49,7 +49,7 @@ describe('wardrobe API', () => {
 
     it('sends no favourite filter at all rather than isFavorite=false', async () => {
       fetchMock.mockResolvedValue(ok([], { pagination }));
-      await wardrobeApi.list({ favoritesOnly: false }, 1);
+      await wardrobeApi.list({ isFavorite: false }, 1);
       expect(new URL(call(fetchMock).url).searchParams.has('isFavorite')).toBe(
         false,
       );
