@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -66,6 +66,9 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 type OpenSheet = 'sort' | 'filter' | null;
 
+/** An emptied search box applies at once; typing waits for a pause. */
+const isBlank = (text: string): boolean => text.trim() === '';
+
 export function WardrobeScreen(): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
@@ -80,6 +83,8 @@ export function WardrobeScreen(): ReactElement {
   const [season, setSeason] = useState<Season | null>(null);
   const [sortId, setSortId] = useState<SortId>(DEFAULT_SORT_ID);
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
+  const sortChip = useRef<View>(null);
+  const filterChip = useRef<View>(null);
   const [layout, setLayout] = useState<WardrobeLayout>('grid');
   const [pulling, setPulling] = useState(false);
   const [footerHeight, setFooterHeight] = useState(0);
@@ -87,9 +92,7 @@ export function WardrobeScreen(): ReactElement {
   // The search, sort and filters live in this screen's state, not in navigation params
   // (DESIGN_SYSTEM.md §6): the Wardrobe is a tab, which stays mounted, so they survive a
   // switch to another tab, and a tab has no params to put them in.
-  const debouncedSearch = useDebouncedValue(searchText, SEARCH_DEBOUNCE_MS);
-  // Clearing the box applies at once; only typing waits for a pause.
-  const search = searchText.trim() === '' ? '' : debouncedSearch;
+  const search = useDebouncedValue(searchText, SEARCH_DEBOUNCE_MS, isBlank);
   const find = { category, favoritesOnly, search, style, season, sortId };
   const searchTerm = searchTermOf(search);
   const filterCount = activeFilterCount(find);
@@ -99,16 +102,6 @@ export function WardrobeScreen(): ReactElement {
 
   const garments = useGarments(toListQuery(find));
   const stats = useWardrobeStats();
-
-  // What was last on screen for a finished request. If the next one fails there is nothing
-  // for the new search, so these stay in place (with a note) instead of an empty error.
-  const current =
-    garments.data && !garments.isPlaceholderData ? garments.data : undefined;
-  const [earlier, setEarlier] = useState(current);
-  // Remembered while rendering (not in an effect), so the very next render already has it.
-  if (current && current !== earlier) setEarlier(current);
-  const shown = garments.data ?? earlier;
-  const isShowingEarlier = !garments.data && garments.isError && !!earlier;
 
   const openGarment = (garment: Garment) =>
     navigation.navigate('GarmentDetail', { garmentId: garment.id });
@@ -131,7 +124,7 @@ export function WardrobeScreen(): ReactElement {
   };
 
   const tileWidth = gridTileWidth(width);
-  const items = shown?.pages.flatMap(page => page.items) ?? [];
+  const items = garments.data?.pages.flatMap(page => page.items) ?? [];
   // How many match, once the answer for the current search and filters is in.
   const foundCount = garments.isPlaceholderData
     ? undefined
@@ -139,18 +132,23 @@ export function WardrobeScreen(): ReactElement {
   // The failed-load, empty-wardrobe, empty-category and no-match states already offer their own
   // action; a second button would make two primary actions on one screen (and the floating
   // footer would sit over the centred message). "Nothing favourite yet" has none, so keeps it.
-  // Earlier rows are only worth showing if there were some: "no matches" would be untrue
-  // when the request that failed is the one that could have found them.
-  const hasEarlierRows = isShowingEarlier && items.length > 0;
-  const loadFailed =
-    (!shown && !garments.isPending) || (isShowingEarlier && !hasEarlierRows);
+  // A list that failed to load is not replaced by the rows of another search, filter or order
+  // (they would sit under the wrong controls): only a refresh of the very same list keeps its
+  // rows, with a note.
+  const loadFailed = !garments.data && !garments.isPending;
+  const refreshFailed =
+    garments.isRefetchError && !garments.isFetchNextPageError;
+  // While the answer for a changed search is on its way, the rows shown belong to the old one.
+  const isWaitingForEmpty = garments.isPlaceholderData && items.length === 0;
   const showAddFooter = !(
     loadFailed ||
-    (shown && items.length === 0 && (!favoritesOnly || isNarrowed))
+    (garments.data && items.length === 0 && (!favoritesOnly || isNarrowed))
   );
 
   const renderContent = () => {
-    if (garments.isPending && !shown) {
+    // Nothing to keep on screen yet: first load, or a changed search after an empty answer
+    // (whose "no matches" would be about the old term).
+    if (garments.isPending || isWaitingForEmpty) {
       return <WardrobeSkeleton layout={layout} />;
     }
 
@@ -285,19 +283,22 @@ export function WardrobeScreen(): ReactElement {
   };
 
   const sortLabel = sortOption(sortId).shortLabel;
+  // "N found" is for a search or style/season filter, the choices the category totals cannot
+  // describe; a category or favourites view keeps "N pieces" beside its chip counts. Until a
+  // narrowed list has its own count there is none to show (the whole wardrobe's would mislead).
+  const subtitle = isNarrowed
+    ? foundCount !== undefined
+      ? `${foundCount} found`
+      : garments.isPlaceholderData
+        ? 'Searching…'
+        : undefined
+    : stats.data
+      ? pieceCount(stats.data.totalCount)
+      : undefined;
 
   return (
     <Screen edges={['top']}>
-      <ScreenHeader
-        title="Wardrobe"
-        subtitle={
-          isNarrowed && foundCount !== undefined
-            ? `${foundCount} found`
-            : stats.data
-              ? pieceCount(stats.data.totalCount)
-              : undefined
-        }
-      />
+      <ScreenHeader title="Wardrobe" subtitle={subtitle} />
 
       <View style={styles.search}>
         <SearchField
@@ -330,12 +331,14 @@ export function WardrobeScreen(): ReactElement {
               onPress={() => setFavoritesOnly(current => !current)}
             />
             <Chip
+              ref={sortChip}
               label={sortLabel}
               icon={ArrowUpDown}
               accessibilityLabel={`Sort: ${sortLabel}`}
               onPress={() => setOpenSheet('sort')}
             />
             <Chip
+              ref={filterChip}
               label="Filter"
               icon={SlidersHorizontal}
               selected={isFiltering}
@@ -350,7 +353,7 @@ export function WardrobeScreen(): ReactElement {
         </View>
       </View>
 
-      {hasEarlierRows ? (
+      {refreshFailed ? (
         <View style={styles.notice} accessibilityRole="alert">
           <Text style={styles.noticeText}>
             Couldn’t refresh. Showing earlier results.
@@ -378,6 +381,7 @@ export function WardrobeScreen(): ReactElement {
         selected={sortId}
         onSelect={setSortId}
         onClose={closeSheet}
+        returnFocusTo={sortChip}
       />
       <FilterSheet
         visible={openSheet === 'filter'}
@@ -387,6 +391,7 @@ export function WardrobeScreen(): ReactElement {
         onSeasonChange={setSeason}
         onClear={clearFilters}
         onClose={closeSheet}
+        returnFocusTo={filterChip}
       />
     </Screen>
   );

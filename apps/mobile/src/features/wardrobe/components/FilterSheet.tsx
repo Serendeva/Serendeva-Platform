@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { GarmentStyle, Season } from '@serendeva/types';
 import {
@@ -21,6 +21,8 @@ interface FilterSheetProps {
   readonly onSeasonChange: (season: Season | null) => void;
   readonly onClear: () => void;
   readonly onClose: () => void;
+  /** The chip that opened the sheet. */
+  readonly returnFocusTo: RefObject<View | null>;
 }
 
 /**
@@ -35,12 +37,18 @@ export function FilterSheet({
   onSeasonChange,
   onClear,
   onClose,
+  returnFocusTo,
 }: FilterSheetProps): ReactElement {
   const styles = useStyles();
   const hasFilters = activeFilterCount({ style, season }) > 0;
 
   return (
-    <BottomSheet visible={visible} title="Filter" onClose={onClose}>
+    <BottomSheet
+      visible={visible}
+      title="Filter"
+      onClose={onClose}
+      returnFocusTo={returnFocusTo}
+    >
       <View style={styles.group}>
         <Text style={styles.groupTitle} accessibilityRole="header">
           Style
