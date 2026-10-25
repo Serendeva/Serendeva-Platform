@@ -1,40 +1,75 @@
 import type { ReactElement } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   Badge,
   Button,
   Card,
-  fonts,
   makeStyles,
-  radii,
   Skeleton,
   spacing,
   typography,
 } from '../../../../design-system';
 import { occasionLabel } from '../../../outfits';
-import type { CalendarEvent } from '../../domain/entities/CalendarEvent';
-import { usePlannedOutfits } from '../hooks/useCalendar';
-import { eventTimes } from '../utils/dates';
+import type {
+  CalendarEvent,
+  PlannedOutfit,
+} from '../../domain/entities/CalendarEvent';
+import { eventTimes, parseDayKey } from '../utils/dates';
+import { eventDaysInZone } from '../utils/eventDays';
+import { PlannedOutfitBlock } from './PlannedOutfitBlock';
 
 interface EventCardProps {
   readonly event: CalendarEvent;
-  /** The day being looked at, `YYYY-MM-DD`: an outfit counts as planned if it is for this day. */
+  /** The day being looked at, `YYYY-MM-DD`; a plan for another day of the event says which day it is for. */
   readonly day: string;
+  /** The outfit planned for this event, on whichever of its days; undefined when there is none. */
+  readonly plan?: PlannedOutfit;
+  /**
+   * Whether the plan has been read: `failed` hides the outfit area, because offering to plan
+   * over a plan that could not be read would only run into a conflict.
+   */
+  readonly planState: 'loading' | 'ready' | 'failed';
   /** Opens the form to change the event; absent for an event Google owns. */
   readonly onEdit?: () => void;
+  readonly onPlan: () => void;
+  readonly onChangePlan: () => void;
+  readonly onRemovePlan: () => void;
+  /** True while this event's plan is being taken off. */
+  readonly isRemoving: boolean;
 }
 
-const PREVIEW = { width: 48, height: 60 } as const;
+const PREVIEW_HEIGHT = 60;
+const CAPTION_FORMAT = {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+} as const;
+
+/** "For Saturday 8 November" when the plan is for another day than the card's, or the event spans days. */
+function planCaption(
+  event: CalendarEvent,
+  plan: PlannedOutfit,
+  day: string,
+): string | null {
+  const isForOtherDay = plan.date !== day || eventDaysInZone(event).length > 1;
+  return isForOtherDay
+    ? `For ${parseDayKey(plan.date).toLocaleDateString('en-GB', CAPTION_FORMAT)}`
+    : null;
+}
 
 /** One event of the day: when and where, what to wear it for, and the outfit planned for it. */
 export function EventCard({
   event,
   day,
+  plan,
+  planState,
   onEdit,
+  onPlan,
+  onChangePlan,
+  onRemovePlan,
+  isRemoving,
 }: EventCardProps): ReactElement {
   const styles = useStyles();
-  const planned = usePlannedOutfits(event.id);
-  const outfit = planned.data?.find(row => row.date === day);
 
   return (
     <Card style={styles.card}>
@@ -66,36 +101,33 @@ export function EventCard({
         <Text style={styles.detail}>Dress code: {event.dressCode}</Text>
       ) : null}
 
-      <View style={styles.outfit}>
-        {planned.isPending ? (
-          <Skeleton height={PREVIEW.height} radius="md" />
-        ) : outfit ? (
-          <View
-            accessible
-            accessibilityLabel={`Planned outfit: ${outfit.name ?? 'Suggested look'}`}
-            style={styles.planned}
-          >
-            <View style={styles.preview}>
-              {outfit.previewUrl ? (
-                <Image
-                  source={{ uri: outfit.previewUrl }}
-                  style={styles.previewImage}
-                  resizeMode="contain"
-                  accessibilityIgnoresInvertColors
-                />
-              ) : null}
+      {planState === 'failed' ? null : (
+        <View style={styles.outfit}>
+          {planState === 'loading' ? (
+            <Skeleton height={PREVIEW_HEIGHT} radius="md" />
+          ) : plan ? (
+            <PlannedOutfitBlock
+              plan={plan}
+              eventTitle={event.title}
+              caption={planCaption(event, plan, day)}
+              onChange={onChangePlan}
+              onRemove={onRemovePlan}
+              isRemoving={isRemoving}
+            />
+          ) : (
+            <View style={styles.none}>
+              <Text style={styles.noOutfit}>No outfit planned yet</Text>
+              <Button
+                title="Plan outfit"
+                variant="secondary"
+                size="sm"
+                accessibilityLabel={`Plan outfit for ${event.title}`}
+                onPress={onPlan}
+              />
             </View>
-            <View style={styles.plannedText}>
-              <Text style={styles.outfitName}>
-                {outfit.name ?? 'Suggested look'}
-              </Text>
-              <Badge label="Planned" />
-            </View>
-          </View>
-        ) : (
-          <Text style={styles.noOutfit}>No outfit planned yet</Text>
-        )}
-      </View>
+          )}
+        </View>
+      )}
     </Card>
   );
 }
@@ -135,31 +167,15 @@ const useStyles = makeStyles(colours =>
       borderTopColor: colours.border,
       paddingTop: spacing.sm,
     },
-    planned: {
+    none: {
       flexDirection: 'row',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: spacing.md,
-    },
-    preview: {
-      ...PREVIEW,
-      borderRadius: radii.md,
-      overflow: 'hidden',
-      backgroundColor: colours.surfaceMuted,
-    },
-    previewImage: {
-      width: '100%',
-      height: '100%',
-    },
-    plannedText: {
-      flex: 1,
-      gap: spacing.xs,
-    },
-    outfitName: {
-      ...typography.body,
-      fontFamily: fonts.semiBold,
-      color: colours.text,
+      paddingVertical: spacing.xs,
     },
     noOutfit: {
+      flex: 1,
       ...typography.bodySmall,
       color: colours.textSecondary,
     },

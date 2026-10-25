@@ -1,11 +1,16 @@
-import type { CalendarEvent as EventResponse } from '@serendeva/types';
+import type {
+  CalendarEvent as EventResponse,
+  ScheduleEntry,
+} from '@serendeva/types';
 import type {
   CalendarEvent,
   EventDraft,
   EventRange,
   GoogleConnection,
   GoogleSyncOutcome,
+  PlanRequest,
   PlannedOutfit,
+  ScheduleRange,
 } from '../../domain/entities/CalendarEvent';
 import type { CalendarRepository } from '../../domain/repositories/CalendarRepository';
 import type { CalendarRemoteDataSource } from '../datasources/CalendarRemoteDataSource';
@@ -21,6 +26,20 @@ function toEvent(response: EventResponse): CalendarEvent {
     occasion: response.occasion,
     dressCode: response.dressCode,
     isFromGoogle: response.source === 'GOOGLE',
+    timeZone: response.timezone,
+  };
+}
+
+function toPlanned(entry: ScheduleEntry): PlannedOutfit {
+  return {
+    scheduleId: entry.scheduleId,
+    calendarEventId: entry.calendarEventId,
+    outfitId: entry.outfit.id,
+    date: entry.date,
+    notes: entry.notes,
+    name: entry.outfit.name,
+    occasion: entry.outfit.occasion,
+    previewUrl: entry.outfit.previewUrl,
   };
 }
 
@@ -81,16 +100,18 @@ export class CalendarRepositoryImpl implements CalendarRepository {
     return this.remote.googleDisconnect();
   }
 
-  async listPlannedOutfits(
-    eventId: string,
+  async listSchedule(
+    range: ScheduleRange,
     signal?: AbortSignal,
   ): Promise<readonly PlannedOutfit[]> {
-    const rows = await this.remote.plannedOutfits(eventId, signal);
-    return rows.map(row => ({
-      scheduleId: row.scheduleId,
-      date: row.date,
-      name: row.outfit.name,
-      previewUrl: row.outfit.previewUrl,
-    }));
+    return (await this.remote.schedule(range, signal)).map(toPlanned);
+  }
+
+  async planOutfit(request: PlanRequest): Promise<PlannedOutfit> {
+    return toPlanned(await this.remote.createPlan(request));
+  }
+
+  removePlan(scheduleId: string): Promise<void> {
+    return this.remote.deletePlan(scheduleId);
   }
 }

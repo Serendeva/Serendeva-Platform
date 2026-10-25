@@ -30,6 +30,7 @@ import { NotificationBanner } from '../../features/notifications/components/Noti
 import { PushBridge } from '../../features/notifications/components/PushBridge';
 import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
 import { EventFormScreen } from '../../features/calendar/presentation/screens/EventFormScreen';
+import { PlanOutfitScreen } from '../../features/calendar/presentation/screens/PlanOutfitScreen';
 import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
 import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
@@ -63,6 +64,15 @@ export type RootStackParamList = {
   EditProfile: undefined;
   /** Adding an event on `day` (`YYYY-MM-DD`), or changing `eventId`. */
   EventForm: { eventId?: string; day?: string };
+  /**
+   * Choosing a kept outfit for an event. `date` is the day being looked at (`YYYY-MM-DD`); with
+   * `replaceScheduleId` the outfit already planned is being changed.
+   */
+  PlanOutfit: {
+    calendarEventId: string;
+    date: string;
+    replaceScheduleId?: string;
+  };
   /** Where the emailed reset link lands; its query carries `email` and `token`. */
   ResetPassword: { email?: string; token?: string } | undefined;
   /** Where the emailed verification link lands; its query carries `email` and `token`. */
@@ -140,6 +150,7 @@ export function RootNavigator(): ReactElement {
             />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
             <Stack.Screen name="EventForm" component={EventFormScreen} />
+            <Stack.Screen name="PlanOutfit" component={PlanOutfitScreen} />
             <Stack.Screen
               name="DeleteAccount"
               component={DeleteAccountScreen}
