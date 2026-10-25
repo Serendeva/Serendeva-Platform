@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -39,6 +40,7 @@ import {
 } from '../utils/labels';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditGarment'>;
+type Navigation = Props['navigation'];
 
 /** About one labelled field tall, so the placeholders hold the form's place. */
 const FIELD_HEIGHT = 72;
@@ -86,6 +88,7 @@ export function EditGarmentScreen({ route, navigation }: Props): ReactElement {
   return (
     <EditForm
       header={header}
+      navigation={navigation}
       garmentId={garment.data.id}
       saved={draftOf(garment.data)}
       onDone={navigation.goBack}
@@ -119,6 +122,7 @@ function GoneOrFailed({
 
 interface EditFormProps {
   readonly header: ReactElement;
+  readonly navigation: Navigation;
   readonly garmentId: string;
   readonly saved: GarmentDraft;
   readonly onDone: () => void;
@@ -127,6 +131,7 @@ interface EditFormProps {
 
 function EditForm({
   header,
+  navigation,
   garmentId,
   saved,
   onDone,
@@ -141,6 +146,29 @@ function EditForm({
   const isSaving = useRef(false);
 
   const problem = nameProblem(draft, saved);
+  const hasChanges = Object.keys(garmentChanges(draft, saved)).length > 0;
+  // Set just before leaving on purpose (saved), so that is not mistaken for losing edits.
+  const isFinished = useRef(false);
+  const isGone = isApiError(update.error, 'GARMENT_NOT_FOUND');
+
+  // Back (the header, the Android button, a swipe) with edits not saved asks before they are lost.
+  const shouldAsk = hasChanges && !isGone;
+  useEffect(() => {
+    if (!shouldAsk) return undefined;
+    return navigation.addListener('beforeRemove', event => {
+      if (isFinished.current) return;
+      event.preventDefault();
+      Alert.alert('Discard your changes?', 'What you changed won’t be saved.', [
+        { text: 'Keep editing', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => navigation.dispatch(event.data.action),
+        },
+      ]);
+    });
+  }, [navigation, shouldAsk]);
+
   const handleEdit = (next: Partial<GarmentDraft>): void => {
     setDraft(current => ({ ...current, ...next }));
     if (update.isError) update.reset();
@@ -163,7 +191,10 @@ function EditForm({
     update.mutate(
       { id: garmentId, changes },
       {
-        onSuccess: onDone,
+        onSuccess: () => {
+          isFinished.current = true;
+          onDone();
+        },
         onSettled: () => {
           isSaving.current = false;
         },
@@ -171,7 +202,7 @@ function EditForm({
     );
   };
 
-  if (isApiError(update.error, 'GARMENT_NOT_FOUND')) {
+  if (isGone) {
     return (
       <Screen>
         {header}

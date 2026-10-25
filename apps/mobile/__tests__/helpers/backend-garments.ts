@@ -8,17 +8,18 @@ export interface GarmentsWorld {
 }
 
 /**
- * `PATCH /wardrobe/garments/:id` as the API does it: the body must satisfy the shared update
- * rules (name 1-120 characters, a real category and style, nothing cleared to null) and carry no
- * unknown field. `season` is accepted but the response has nowhere to show it (GarmentResponse
- * has no season), so it is dropped.
+ * `PATCH /wardrobe/garments/:id` as the API does it (`UpdateGarmentDto` is `updateGarmentSchema`
+ * run by the global `ZodValidationPipe`): the body must satisfy the shared update rules (name 1-120
+ * characters, a real category and style, nothing cleared to null); a field the schema does not
+ * know is stripped and ignored, not refused. `season` is accepted but the response has nowhere to
+ * show it (GarmentResponse has no season), so it is dropped.
  */
 export function patchGarment(
   world: GarmentsWorld,
   garment: Garment,
   body: unknown,
 ): FakeResponse {
-  const input = updateGarmentSchema.strict().safeParse(body);
+  const input = updateGarmentSchema.safeParse(body);
   if (!input.success) {
     return fail(400, 'VALIDATION_ERROR', 'Validation failed');
   }

@@ -124,9 +124,9 @@ export function GarmentDetailScreen({
   }
 
   // A failed background refresh (the item is polled while processing) keeps the last data;
-  // the error page is only for when there is nothing to show.
-  if (!garment.data) {
-    const gone = isApiError(garment.error, 'GARMENT_NOT_FOUND');
+  // the error page is only for when there is nothing to show, or the item is known to be gone.
+  const gone = isApiError(garment.error, 'GARMENT_NOT_FOUND');
+  if (!garment.data || gone) {
     return (
       <Screen>
         <ScreenHeader title="Garment" onBack={navigation.goBack} />

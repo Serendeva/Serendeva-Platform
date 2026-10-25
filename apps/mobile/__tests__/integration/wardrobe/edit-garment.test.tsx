@@ -1,4 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
+import { Alert, type AlertButton } from 'react-native';
 import { navigationRef } from '../../../src/core/navigation/navigationRef';
 import type { Garment } from '../../../src/features/wardrobe/types';
 import { renderSignedInApp } from '../../helpers/app';
@@ -170,6 +172,99 @@ describe('edit a garment', () => {
       ).toBeOnTheScreen();
       expect(screen.queryByLabelText('Name')).toBeNull();
       expect(patches(backend)).toEqual([]);
+    });
+  });
+
+  describe('leaving with changes not saved', () => {
+    const askedToDiscard = (alert: jest.SpyInstance): AlertButton[] => {
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert.mock.calls[0]?.[0]).toBe('Discard your changes?');
+      return alert.mock.calls[0]?.[2] as AlertButton[];
+    };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('asks first, and staying keeps what was typed', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      await renderSignedInApp();
+      await openLinen();
+      await typeName('Cream Linen Shirt');
+
+      await press('Back');
+
+      const buttons = askedToDiscard(alert);
+      expect(buttons.map(b => b.text)).toEqual(['Keep editing', 'Discard']);
+      expect(buttons[0]?.style).toBe('cancel');
+      expect(screen.getByLabelText('Name')).toHaveDisplayValue(
+        'Cream Linen Shirt',
+      );
+    });
+
+    it('leaves without saving once the person chooses Discard', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      const backend = await renderSignedInApp();
+      await openLinen();
+      await press('Outerwear');
+      await press('Back');
+
+      const discard = askedToDiscard(alert).find(b => b.text === 'Discard');
+      await act(async () => discard?.onPress?.());
+
+      expect(
+        await screen.findByRole('header', { name: 'White Linen Shirt' }),
+      ).toBeOnTheScreen();
+      expect(screen.queryByLabelText('Name')).toBeNull();
+      expect(patches(backend)).toEqual([]);
+    });
+
+    it('does not ask when nothing differs from what is saved', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      await renderSignedInApp();
+      await openLinen();
+      await typeName('Something else');
+      await typeName('White Linen Shirt');
+
+      await press('Back');
+
+      expect(
+        await screen.findByRole('header', { name: 'White Linen Shirt' }),
+      ).toBeOnTheScreen();
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('does not ask after saving, nor when the item turned out to be gone', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      const backend = await renderSignedInApp();
+      await openLinen();
+      await typeName('Cream Linen Shirt');
+      await press('Save changes');
+      await screen.findByRole('header', { name: 'Cream Linen Shirt' });
+      expect(alert).not.toHaveBeenCalled();
+
+      await press('Edit garment');
+      await screen.findByLabelText('Name');
+      backend.state.garments = backend.state.garments.filter(
+        g => g.id !== 'gar_linen',
+      );
+      await typeName('Another name');
+      // Back while the re-read that confirms the item is gone is still on its way.
+      const release = backend.hold(`GET ${LINEN}`);
+      await press('Save changes');
+      await screen.findByText('This item is gone');
+      await press('Back');
+      release();
+
+      expect(alert).not.toHaveBeenCalled();
     });
   });
 
@@ -355,6 +450,55 @@ describe('edit a garment', () => {
 
       expect(await screen.findByText('13 pieces')).toBeOnTheScreen();
       expect(screen.queryByText('White Linen Shirt')).toBeNull();
+    });
+  });
+
+  describe('an item removed while it is being edited', () => {
+    async function saveAfterRemoval(): Promise<FakeBackend> {
+      const backend = await renderSignedInApp();
+      await openLinen();
+      backend.state.garments = backend.state.garments.filter(
+        g => g.id !== 'gar_linen',
+      );
+      await typeName('Cream Linen Shirt');
+      await press('Save changes');
+      await screen.findByText('This item is gone');
+      return backend;
+    }
+
+    it('says so on the form’s own page, never swapping it for the loading state', async () => {
+      const backend = await renderSignedInApp();
+      await openLinen();
+      backend.state.garments = backend.state.garments.filter(
+        g => g.id !== 'gar_linen',
+      );
+      const loads = (): number => backend.requests('GET', LINEN).length;
+      const before = loads();
+      // The loading state is the only thing that labels itself "Loading item".
+      const seen: boolean[] = [];
+      const unsubscribe = queryClient.getQueryCache().subscribe(() => {
+        seen.push(screen.queryByLabelText('Loading item') !== null);
+      });
+
+      await typeName('Cream Linen Shirt');
+      await press('Save changes');
+      await screen.findByText('This item is gone');
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+      unsubscribe();
+
+      expect(seen).not.toContain(true);
+      // One re-read to learn the item is gone, not a rebuilt query loading from scratch.
+      expect(loads()).toBe(before + 1);
+      expect(screen.queryByLabelText('Loading item')).toBeNull();
+    });
+
+    it('does not show the removed item again on the detail screen behind', async () => {
+      await saveAfterRemoval();
+
+      await press('Back');
+
+      expect(await screen.findByText('This item is gone')).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: 'Edit garment' })).toBeNull();
     });
   });
 

@@ -1,5 +1,7 @@
+import { updateGarmentSchema } from '@serendeva/types';
 import { patchGarment } from '../../../helpers/backend-garments';
 import { seedGarments } from '../../../helpers/backend';
+import type { Garment } from '../../../../src/features/wardrobe/types';
 import {
   draftOf,
   garmentChanges,
@@ -87,6 +89,22 @@ describe('garment form', () => {
     });
   });
 
+  // The API would strip an unknown field, so a stray one would go unnoticed: hold the form to
+  // the three it means to send.
+  it('only ever produces name, category and style', () => {
+    const drafts: GarmentDraft[] = [
+      saved,
+      { name: ' x ', category: 'DRESS', style: 'FORMAL' },
+      { name: '', category: null, style: null },
+    ];
+    for (const draft of drafts) {
+      expect(
+        updateGarmentSchema.strict().safeParse(garmentChanges(draft, saved))
+          .success,
+      ).toBe(true);
+    }
+  });
+
   describe('nameProblem', () => {
     it('has none for a name that is kept or changed', () => {
       expect(nameProblem(saved, saved)).toBeUndefined();
@@ -117,10 +135,15 @@ describe('garment form', () => {
   // The fake backend the screens are tested against must refuse what the API refuses, or a
   // test could pass while the real request would fail.
   describe('the fake backend’s update', () => {
-    const [garment] = seedGarments().filter(g => g.id === 'gar_linen');
-    const world = { garments: seedGarments() };
-    const statusOf = (body: unknown): number =>
-      garment ? patchGarment(world, garment, body).status : -1;
+    const linen = (garments: Garment[]): Garment => {
+      const found = garments.find(g => g.id === 'gar_linen');
+      if (!found) throw new Error('the seed has no linen shirt');
+      return found;
+    };
+    const statusOf = (body: unknown): number => {
+      const world = { garments: seedGarments() };
+      return patchGarment(world, linen(world.garments), body).status;
+    };
 
     it('accepts the three fields the form sends', () => {
       expect(
@@ -133,9 +156,23 @@ describe('garment form', () => {
       ['a name over 120 characters', { name: 'x'.repeat(121) }],
       ['a category cleared to none', { category: null }],
       ['a style cleared to none', { style: null }],
-      ['an unknown field', { colour: 'red' }],
+      ['a favourite cleared to none', { isFavorite: null }],
     ])('refuses %s', (_label, body) => {
       expect(statusOf(body)).toBe(400);
+    });
+
+    it('ignores a field it does not know, as the API strips it', () => {
+      const world = { garments: seedGarments() };
+
+      const response = patchGarment(world, linen(world.garments), {
+        name: 'Navy',
+        colour: 'red',
+      });
+
+      expect(response.status).toBe(200);
+      const updated = linen(world.garments);
+      expect(updated.name).toBe('Navy');
+      expect(updated).not.toHaveProperty('colour');
     });
   });
 });

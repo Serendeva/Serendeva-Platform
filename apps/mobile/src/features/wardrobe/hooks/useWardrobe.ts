@@ -141,10 +141,11 @@ export function useUpdateGarment(): UseMutationResult<
         queryKey: queryKeys.wardrobe.all(),
       });
     },
-    onError: (error, { id }) => {
-      // Removed on another device meanwhile: forget it here too.
+    onError: error => {
+      // Removed on another device meanwhile: re-read, so the lists drop it and the screens
+      // showing it (this form, the detail behind) learn it is gone. The cached item is kept
+      // meanwhile, so nothing swaps to a loading state.
       if (!isApiError(error, 'GARMENT_NOT_FOUND')) return;
-      queryClient.removeQueries({ queryKey: queryKeys.wardrobe.detail(id) });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.wardrobe.all(),
       });
