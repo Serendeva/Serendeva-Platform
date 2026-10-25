@@ -18,6 +18,7 @@ export {
   compactHitSlop,
 } from './tokens/touch';
 export { Button } from './components/Button';
+export { BottomSheet } from './components/BottomSheet';
 export { Card } from './components/Card';
 export { Badge } from './components/Badge';
 export { Chip } from './components/Chip';
@@ -27,6 +28,7 @@ export { Input } from './components/Input';
 export { JobStatus, type JobState } from './components/JobStatus';
 export { PrivacyNote } from './components/PrivacyNote';
 export { Screen } from './components/Screen';
+export { SearchField } from './components/SearchField';
 export { ScreenHeader } from './components/ScreenHeader';
 export { Skeleton } from './components/Skeleton';
 export { Wordmark } from './components/Wordmark';

@@ -19,6 +19,8 @@ interface ChipProps {
   readonly count?: number;
   /** `tab` when the chips switch what is shown below them; `button` (default) otherwise. */
   readonly accessibilityRole?: 'button' | 'tab';
+  /** What a screen reader says instead of the label (and count), e.g. "Sort: Newest". */
+  readonly accessibilityLabel?: string;
 }
 
 const ICON_SIZE = 16;
@@ -33,6 +35,7 @@ export function Chip({
   disabled = false,
   count,
   accessibilityRole = 'button',
+  accessibilityLabel,
 }: ChipProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
@@ -41,7 +44,10 @@ export function Chip({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={accessibilityRole}
-      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
+      accessibilityLabel={
+        accessibilityLabel ??
+        (count === undefined ? label : `${label}, ${count}`)
+      }
       accessibilityState={{ selected, disabled }}
       hitSlop={compactHitSlop}
       style={({ pressed }) => [
