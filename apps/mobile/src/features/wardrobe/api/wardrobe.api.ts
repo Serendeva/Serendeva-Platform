@@ -1,3 +1,4 @@
+import type { UpdateGarmentInput } from '@serendeva/types';
 import { api, type Page } from '../../../core/api/client';
 import type {
   Garment,
@@ -54,6 +55,9 @@ export const wardrobeApi = {
       timeoutMs: UPLOAD_TIMEOUT_MS,
     });
   },
+
+  update: (id: string, input: UpdateGarmentInput): Promise<Garment> =>
+    api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, input),
 
   setFavorite: (id: string, isFavorite: boolean): Promise<Garment> =>
     api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, {

@@ -83,4 +83,16 @@ describe('Chip', () => {
     );
     expect(lastColour()).toBe(lightColours.onPrimary);
   });
+  it('announces disabled state and ignores presses until enabled', async () => {
+    const onPress = jest.fn();
+    const { rerender } = await render(
+      <Chip label="Tops" disabled onPress={onPress} />,
+    );
+    expect(screen.getByRole('button', { name: 'Tops' })).toBeDisabled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Tops' }));
+    expect(onPress).not.toHaveBeenCalled();
+    await rerender(<Chip label="Tops" onPress={onPress} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Tops' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
 });

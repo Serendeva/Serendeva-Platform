@@ -34,6 +34,7 @@ import { EventFormScreen } from '../../features/calendar/presentation/screens/Ev
 import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
 import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
+import { EditGarmentScreen } from '../../features/wardrobe/screens/EditGarmentScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
 export type RootStackParamList = {
@@ -41,6 +42,7 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<TabParamList> | undefined;
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
+  EditGarment: { garmentId: string };
   AddClothing: undefined;
   BodyScanIntro: undefined;
   BodyScanCamera: undefined;
@@ -141,6 +143,7 @@ export function RootNavigator(): ReactElement {
               name="AvatarMeasurements"
               component={BodyMeasurementsScreen}
             />
+            <Stack.Screen name="EditGarment" component={EditGarmentScreen} />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
             <Stack.Screen name="EventForm" component={EventFormScreen} />
             <Stack.Screen
