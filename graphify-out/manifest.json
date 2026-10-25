@@ -735,8 +735,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/core/infrastructure/cache/queryClient.ts": {
-    "mtime": 1792847495.0919304,
-    "ast_hash": "36521e055ae9596b29efd71a764c5b50",
+    "mtime": 1792934448.9526381,
+    "ast_hash": "bea92570f026d5576b41b75afe200f07",
     "semantic_hash": ""
   },
   "apps/mobile/src/core/infrastructure/env/env.development.ts": {
@@ -1650,8 +1650,8 @@
     "semantic_hash": ""
   },
   "PROGRESS.md": {
-    "mtime": 1792933761.769227,
-    "ast_hash": "028216ab58c268b2b3f12433413a3427",
+    "mtime": 1792934560.2451723,
+    "ast_hash": "01c012b0a10574e31b888316b938e90d",
     "semantic_hash": ""
   },
   "README.md": {
@@ -2950,8 +2950,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/backend.ts": {
-    "mtime": 1792928367.3832593,
-    "ast_hash": "ae3ea9cf6ea779adbff798e912fb2ae0",
+    "mtime": 1792934391.651086,
+    "ast_hash": "3dc98746bd315c3f495f8242ea887428",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/files.ts": {
@@ -3980,8 +3980,8 @@
     "semantic_hash": ""
   },
   "AGENTS/DESIGN_SYSTEM.md": {
-    "mtime": 1792933700.5958667,
-    "ast_hash": "98f58f9b0c7bbb183bb4485c6b37a99d",
+    "mtime": 1792934560.2465293,
+    "ast_hash": "c86ff2e5be092644ecf1f1b3d10e33f8",
     "semantic_hash": ""
   },
   "docs/API_REFERENCE.md": {
@@ -4935,23 +4935,23 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/backend-analysis.ts": {
-    "mtime": 1792933595.5566933,
-    "ast_hash": "d2d28acb91f1c0c327c28d5d13e7dc92",
+    "mtime": 1792934451.1638205,
+    "ast_hash": "440a407fea59ca446d523a34397d36d9",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/integration/wardrobe/insights.test.tsx": {
-    "mtime": 1792933553.2515223,
-    "ast_hash": "87e4d6c980b0328fb1125cfcc0ada240",
+    "mtime": 1792934459.286141,
+    "ast_hash": "97972926dc7221ebf951b9de581c6160",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/design-system/stat.test.tsx": {
-    "mtime": 1792928707.9729326,
-    "ast_hash": "dd77e111f048167218072b69724b6e13",
+    "mtime": 1792934492.7666647,
+    "ast_hash": "6a4400bfaaabf3a7dc1cdec9e0a13d9c",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/wardrobe/analysis-fake.test.ts": {
-    "mtime": 1792933668.4962547,
-    "ast_hash": "f39d7f12adeef5a939165ed7fae95402",
+    "mtime": 1792934392.490184,
+    "ast_hash": "5db9113e77d0b761c685ffe03898d342",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/wardrobe/bar-list.test.tsx": {
@@ -4965,8 +4965,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/design-system/components/Stat.tsx": {
-    "mtime": 1792933593.404758,
-    "ast_hash": "6c31162f0a2cab1e0cf2c29d6f3c3d4f",
+    "mtime": 1792934495.1537163,
+    "ast_hash": "2d8ecd4e2ac7268424c2c555c9f86c2e",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/components/insights/BarList.tsx": {
@@ -4990,13 +4990,18 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/screens/InsightsScreen.tsx": {
-    "mtime": 1792933587.07354,
-    "ast_hash": "b62ab14309a9ef6a547c2649250ead8b",
+    "mtime": 1792934472.2094052,
+    "ast_hash": "322821e22c23e33552cc0453a330b7ed",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/utils/insights.ts": {
     "mtime": 1792928869.2577767,
     "ast_hash": "81895dac9ad818245133998efd1eae51",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/core/query-retry.test.ts": {
+    "mtime": 1792934409.4201617,
+    "ast_hash": "238b644cc3b906c5fe208d9f6b02f68b",
     "semantic_hash": ""
   }
 }
