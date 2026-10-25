@@ -680,8 +680,8 @@
     "semantic_hash": "a3b78dad993a81e191e5e4217c7ac431"
   },
   "apps/mobile/src/core/capabilities/notifications/handlers.ts": {
-    "mtime": 1792847495.0881653,
-    "ast_hash": "9699936c4c27c0bb326734286d241751",
+    "mtime": 1792897176.6451566,
+    "ast_hash": "fcc2ed409d34f46122882ead96005b9e",
     "semantic_hash": ""
   },
   "apps/mobile/src/core/capabilities/notifications/push.ts": {
@@ -835,8 +835,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/core/navigation/RootNavigator.tsx": {
-    "mtime": 1792892426.357977,
-    "ast_hash": "71441581799cfa297f9e41aba9f21f3b",
+    "mtime": 1792896225.7343178,
+    "ast_hash": "2e02100799783ac4e0bc1658d0e177c8",
     "semantic_hash": ""
   },
   "apps/mobile/src/core/navigation/TabNavigator.tsx": {
@@ -1005,8 +1005,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/outfits/index.ts": {
-    "mtime": 1792892252.2785811,
-    "ast_hash": "0d537a610a63dfca93e85f3739d7f658",
+    "mtime": 1792896225.0768492,
+    "ast_hash": "5d40fec6a0ac1e4eeb3594485df7ec0b",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/outfits/presentation/components/OutfitCard.tsx": {
@@ -1030,8 +1030,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/profile/screens/ProfileScreen.tsx": {
-    "mtime": 1792847495.1669307,
-    "ast_hash": "a9e3e99464c08f25cc694e259a817e95",
+    "mtime": 1792897782.2081022,
+    "ast_hash": "37f9efa0366b539e8a6a0708913045b6",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/try-on/data/datasources/TryOnRemoteDataSource.ts": {
@@ -1275,8 +1275,8 @@
     "semantic_hash": ""
   },
   "packages/api-client/src/keys.ts": {
-    "mtime": 1792891796.597887,
-    "ast_hash": "a3a9259e82a48aac419e1c3cb30a5e9b",
+    "mtime": 1792897445.1336217,
+    "ast_hash": "d45e998fcbd464ccdad593c45d0d84f3",
     "semantic_hash": ""
   },
   "packages/api-client/tsconfig.json": {
@@ -1650,8 +1650,8 @@
     "semantic_hash": ""
   },
   "PROGRESS.md": {
-    "mtime": 1792894724.2281046,
-    "ast_hash": "1877521dbdac8cec20da004c3a979c18",
+    "mtime": 1792897856.9893038,
+    "ast_hash": "5e3fd2f3c929f4bd20b327022dab16f5",
     "semantic_hash": ""
   },
   "README.md": {
@@ -2950,8 +2950,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/backend.ts": {
-    "mtime": 1792892336.4057398,
-    "ast_hash": "60067a667526d9038ab2371d351e0030",
+    "mtime": 1792896009.4176483,
+    "ast_hash": "07f94422f61cbb060c9816ae3c258b2b",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/files.ts": {
@@ -3270,8 +3270,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/core/infrastructure/realtime/events.ts": {
-    "mtime": 1792847495.0958712,
-    "ast_hash": "85f5b500f10ad138b2e283a02a8898d5",
+    "mtime": 1792897484.813494,
+    "ast_hash": "d9b5abd7121feaca2772afe0e0a450c3",
     "semantic_hash": ""
   },
   "apps/mobile/src/core/infrastructure/realtime/realtimeClient.ts": {
@@ -3565,13 +3565,13 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/hooks/useCalendar.ts": {
-    "mtime": 1792894655.2534916,
-    "ast_hash": "c034487d207540bbde85074a66c15608",
+    "mtime": 1792895181.5167303,
+    "ast_hash": "13c7f65a0afef244e5f8249165b07532",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/screens/CalendarScreen.tsx": {
-    "mtime": 1792894673.5184245,
-    "ast_hash": "a7e168f6b14f5624685f28236444e48b",
+    "mtime": 1792895193.0450218,
+    "ast_hash": "c744dcaed7dcfaf4f3ae18057fb5ad83",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/screens/EventFormScreen.tsx": {
@@ -3590,8 +3590,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/utils/errors.ts": {
-    "mtime": 1792892160.4823155,
-    "ast_hash": "2cad0c18604f7b65021d3dfb6cc223bd",
+    "mtime": 1792895191.6111395,
+    "ast_hash": "999d913a6bb934d382c52c7d30767c3c",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/notifications/components/NotificationBanner.tsx": {
@@ -3615,8 +3615,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/notifications/hooks/useRealtimeSync.ts": {
-    "mtime": 1792847495.1479304,
-    "ast_hash": "d6bcfc8d0a2eb673ca1049fdeb79ff7a",
+    "mtime": 1792897501.767332,
+    "ast_hash": "e3448dce4f4a42acbe2b829080da3a85",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/notifications/index.ts": {
@@ -3640,8 +3640,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/outfits/presentation/hooks/useOutfits.ts": {
-    "mtime": 1792894684.329909,
-    "ast_hash": "4a8ee73fbd5b9e4c40204fde02b307a5",
+    "mtime": 1792896225.0767803,
+    "ast_hash": "d44d6171ebde23c3dbd9ce7958fa2cc7",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/outfits/presentation/utils/errors.ts": {
@@ -3980,8 +3980,8 @@
     "semantic_hash": ""
   },
   "AGENTS/DESIGN_SYSTEM.md": {
-    "mtime": 1792892982.1271462,
-    "ast_hash": "11c9f412f2830ff4ec554a00326a5a4e",
+    "mtime": 1792896795.2382574,
+    "ast_hash": "625d92f26bf761b553fd3fe61dce234a",
     "semantic_hash": ""
   },
   "docs/API_REFERENCE.md": {
@@ -4710,18 +4710,18 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/integration/calendar/plan-outfit.test.tsx": {
-    "mtime": 1792892902.3573997,
-    "ast_hash": "bbd7c09f58232c61d618dd040eb9ec7d",
+    "mtime": 1792895143.8470688,
+    "ast_hash": "4e801a5778903ff4c3fef4385951a523",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/calendar/errors.test.ts": {
-    "mtime": 1792892951.2099562,
+    "mtime": 1792895287.1863916,
     "ast_hash": "f795d25fc7c95d5146aaa22a0ef74a9b",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/calendar/eventDays.test.ts": {
-    "mtime": 1792892951.7219515,
-    "ast_hash": "7ab1189e8e4a5906acc3c252d244eef6",
+    "mtime": 1792895144.1320686,
+    "ast_hash": "e068ace6e9062873e7137b6c75840e73",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/calendar/schedule-datasource.test.ts": {
@@ -4740,18 +4740,113 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/screens/PlanOutfitScreen.tsx": {
-    "mtime": 1792894664.623607,
-    "ast_hash": "768f5626ca1d8adbbb792254d8cce573",
+    "mtime": 1792895191.6075933,
+    "ast_hash": "3d97d9cdc87f4beb82216dac6ffbd36a",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/calendar/presentation/utils/eventDays.ts": {
-    "mtime": 1792891950.1443307,
-    "ast_hash": "53473e83c659e1fccc8300dcfc999d65",
+    "mtime": 1792895181.5166411,
+    "ast_hash": "170f119b84293bed16c8d9f609ffc119",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-10-24-mobile-completion-d.md": {
     "mtime": 1792848586.3005974,
     "ast_hash": "afb76b669acd161d81075b3b1d930203",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/helpers/backend-jobs.ts": {
+    "mtime": 1792897096.2661343,
+    "ast_hash": "704eb0cb856d51362975d9813f9987f6",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/integration/activity/activity.test.tsx": {
+    "mtime": 1792897817.7108374,
+    "ast_hash": "2597ae170e0c3eae7ebdad628555f6cd",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/core/realtime/events.test.ts": {
+    "mtime": 1792897078.7122178,
+    "ast_hash": "84bc360fc5de95c33fd7c256def0a90e",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/activity-copy.test.ts": {
+    "mtime": 1792897397.937877,
+    "ast_hash": "0a55da5e11b7863587057ce98f6899d3",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/jobs-api.test.ts": {
+    "mtime": 1792897277.970851,
+    "ast_hash": "4c935a6e1086f2ac2985ed662961cf48",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/jobs-hooks.test.tsx": {
+    "mtime": 1792897426.4605167,
+    "ast_hash": "ad435280fad0bc97c9b36e569549df0f",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/retry.test.ts": {
+    "mtime": 1792897206.5231853,
+    "ast_hash": "d5e2d38f09f32e5636542f12910842b6",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/split-jobs.test.ts": {
+    "mtime": 1792897569.0388007,
+    "ast_hash": "b23b8da78e5a61ceadb67c674a845e39",
+    "semantic_hash": ""
+  },
+  "apps/mobile/__tests__/unit/features/activity/time.test.ts": {
+    "mtime": 1792897316.3830695,
+    "ast_hash": "90b38e769f7da84d6b48701f394ebd5d",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/api/jobs.api.ts": {
+    "mtime": 1792897773.3804598,
+    "ast_hash": "8864178872beeadd01b32061ee92663c",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/components/ActivityRow.tsx": {
+    "mtime": 1792897426.3632238,
+    "ast_hash": "00d50c185ddeb9ed37aa04c16daad368",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/components/ActivitySkeleton.tsx": {
+    "mtime": 1792897445.1337595,
+    "ast_hash": "5379507bbd386078109d655dae600c4c",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/hooks/useJobs.ts": {
+    "mtime": 1792897558.7495024,
+    "ast_hash": "7e3c8d795d358170f16fcf6e2c397813",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/index.ts": {
+    "mtime": 1792897047.0971692,
+    "ast_hash": "8cfea866d998fec7d42f47998e4b9868",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/screens/ActivityScreen.tsx": {
+    "mtime": 1792897845.625971,
+    "ast_hash": "0034af2d61203c491a5d88964468944f",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/utils/activityCopy.ts": {
+    "mtime": 1792897507.4402907,
+    "ast_hash": "ab21c202ebec986d3d92d075c194d5e9",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/utils/retry.ts": {
+    "mtime": 1792897518.9975636,
+    "ast_hash": "3fd52e4fea55969f3961e13dbdbdb6eb",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/utils/splitJobs.ts": {
+    "mtime": 1792897572.2886407,
+    "ast_hash": "b83eabfbbf7215a9a750f14e1119403c",
+    "semantic_hash": ""
+  },
+  "apps/mobile/src/features/activity/utils/time.ts": {
+    "mtime": 1792897315.7436678,
+    "ast_hash": "e4a25c7b59b04e4fb3ed065ab9bc1a27",
     "semantic_hash": ""
   }
 }
