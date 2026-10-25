@@ -15,6 +15,7 @@ import { occasionLabel } from '../../../outfits';
 import type { CalendarEvent } from '../../domain/entities/CalendarEvent';
 import { usePlannedOutfits } from '../hooks/useCalendar';
 import { eventTimes } from '../utils/dates';
+import { describeCalendarError } from '../utils/errors';
 
 interface EventCardProps {
   readonly event: CalendarEvent;
@@ -92,9 +93,29 @@ export function EventCard({
               <Badge label="Planned" />
             </View>
           </View>
-        ) : (
+        ) : planned.data === undefined ? null : (
           <Text style={styles.noOutfit}>No outfit planned yet</Text>
         )}
+        {planned.isError ? (
+          <View style={styles.plannedError}>
+            <Text style={styles.noOutfit} accessibilityRole="alert">
+              {planned.data === undefined
+                ? 'Couldn’t load planned outfits'
+                : 'Couldn’t refresh planned outfits. Showing the last update.'}
+            </Text>
+            <Text style={styles.noOutfit}>
+              {describeCalendarError(planned.error)}
+            </Text>
+            <Button
+              title="Try again"
+              variant="secondary"
+              accessibilityLabel={`Retry planned outfits for ${event.title}`}
+              onPress={() => void planned.refetch()}
+              loading={planned.isFetching}
+              disabled={planned.isFetching}
+            />
+          </View>
+        ) : null}
       </View>
     </Card>
   );
@@ -139,6 +160,9 @@ const useStyles = makeStyles(colours =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.md,
+    },
+    plannedError: {
+      gap: spacing.sm,
     },
     preview: {
       ...PREVIEW,
