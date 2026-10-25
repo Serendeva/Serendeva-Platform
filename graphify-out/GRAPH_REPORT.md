@@ -1,16 +1,16 @@
 # Graph Report - Serendeva-mobile-w2  (2026-10-25)
 
 ## Corpus Check
-- 953 files · ~725,443 words
+- 953 files · ~725,976 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 5839 nodes · 12148 edges · 419 communities (314 shown, 105 thin omitted)
+- 5840 nodes · 12156 edges · 423 communities (314 shown, 109 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 122 edges (avg confidence: 0.81)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3274db73`
+- Built from commit: `b3b32e0c`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -21,7 +21,7 @@
 - scripts
 - devDependencies
 - scripts
-- ActivityScreen.tsx
+- useJobs.ts
 - tasks
 - api-client/package.json
 - config/package.json
@@ -38,8 +38,8 @@
 - utils/package.json
 - enums.ts
 - dependencies
-- queue.service.ts
-- CacheService
+- withTimeout
+- HealthService
 - auth.exceptions.ts
 - src/analytics.ts
 - compilerOptions
@@ -55,7 +55,7 @@
 - compilerOptions
 - redis-throttler.storage.ts
 - BodyMeasurements
-- useTryOn.ts
+- TryOnRepositoryImpl.ts
 - web/tsconfig.json
 - base.js
 - serendeva-platform repository (TypeScript Turborepo)
@@ -84,7 +84,7 @@
 - compilerOptions
 - compilerOptions
 - compilerOptions
-- useOutfits.ts
+- TryOnScreen.tsx
 - JobStatusController
 - dependencies
 - Cross-Repo Contract JSON Schema Pipeline — Design
@@ -95,11 +95,11 @@
 - GarmentDetailScreen.tsx
 - use-wardrobe.ts
 - database/src/index.ts
-- OutfitRecommendResultHandler
+- useCalendar.ts
 - ProfileScreen.tsx
 - schedule.controller.ts
 - mobile/package.json
-- TokenService
+- EventForm.tsx
 - Mobile completion D: plan outfits, activity, wardrobe depth, insights, measure from photos
 - api/client.ts
 - nest-cli.json
@@ -110,7 +110,7 @@
 - audit-app.ts
 - app/layout.tsx
 - exclude
-- jobs.service.ts
+- RecommendationService
 - AGENTS.md
 - Button
 - Dilma — per-person workload (design system + admin module)
@@ -126,9 +126,9 @@
 - garment.ts
 - Registered User (The Consumer) — primary user class
 - try-on.service.ts
-- AddClothingScreen.tsx
+- GoogleCalendarCard.tsx
 - AssetsSweepOrphansHandler
-- queryClient.ts
+- env.ts
 - RootNavigator.tsx
 - outfit.controller.ts
 - mobile/eslint.config.js
@@ -156,50 +156,50 @@
 - cookie-parser
 - PushService
 - realtime.e2e-spec.ts
-- useCalendar.ts
-- body-metrics.controller.ts
+- CalendarEvent.ts
+- BodyMetricsController
 - sentry-scrub.ts
 - @nestjs/config
 - @nestjs/core
-- PlanOutfitScreen.tsx
+- CalendarScreen.tsx
 - @nestjs/jwt
 - Avatar
 - BodyMetrics
 - assets-sweep-orphans.handler.ts
 - auth/index.ts
-- sentry-options.ts
+- sentry.config.ts
 - jest.setup.ts
 - passport
 - passport-jwt
 - JobResultService
 - RealtimeGateway
 - @serendeva/database
-- sentry
+- sentry-pipeline.spec.ts
 - sharp
 - GoogleCalendarSyncService
 - activity.test.tsx
 - calendar.ts
-- user-purge.handler.ts
-- JobsService
+- data-export.e2e-spec.ts
+- jobs.service.ts
 - push.test.tsx
 - react-native-reanimated
-- outfit.http.spec.ts
+- outfit-wear.service.ts
 - @react-navigation/bottom-tabs
 - @react-navigation/native-stack
-- verification.service.ts
-- MeasurementsEditor.tsx
+- VerificationService
+- BodyMeasurementsScreen.tsx
 - Payment.ts
 - motion.ts
 - BodyScanRemoteDataSource.ts
 - AvatarScene.tsx
 - google-calendar-sync.service.ts
-- user.http.spec.ts
+- avatar-try-on.http.spec.ts
 - auth.store.ts
-- NotificationBanner.tsx
-- BodyMetrics.ts
+- notifications/index.ts
+- MeasurementsEditor.tsx
 - recommendation.service.ts
 - next.config.ts
-- catalog-detail.tsx
+- useTryOn.ts
 - realtime.ts
 - wardrobe.controller.ts
 - preferences.ts
@@ -226,14 +226,14 @@
 - jest.config.js
 - realtimeClient.ts
 - Production-Readiness Plan v2 (DRAFT — awaiting team approval)
-- LoginScreen.tsx
+- ScheduleService
 - data-isolation.e2e-spec.ts
 - Bug Report Issue Template
 - Chore Issue Template
 - Feature Request Issue Template
 - routes.e2e.mjs
 - notifications/push.ts
-- OutfitService
+- outfit.module.ts
 - pnpm workspace packages glob (apps/*, packages/*)
 - API Consumer — external integration user class
 - DevOps / Technical Operations User
@@ -246,8 +246,8 @@
 - NFR 7.5: Usability Requirements (NFR-15..NFR-17, mobile-first)
 - calendar.module.spec.ts
 - types/src/index.ts
-- wardrobe-analysis.service.spec.ts
-- AuthService
+- wardrobe.service.ts
+- GoogleAuthService
 - notification.module.ts
 - PrismaService
 - Review Focus
@@ -263,7 +263,7 @@
 - Séréndeva API Reference (implemented endpoints)
 - Review Focus
 - Learning Progress
-- token.service.ts
+- eventDays.ts
 - Review Focus
 - Review Focus
 - test-backup-restore.sh
@@ -274,7 +274,7 @@
 - Review Focus
 - File Structure
 - schedule.e2e-spec.ts
-- r2-orphan-sweeper.spec.ts
+- .key
 - Séréndeva — Design System & UI/UX Guidelines ("Atelier")
 - scripts
 - .request
@@ -294,9 +294,9 @@
 - 6. Outfits
 - Frontend redesign — design spec
 - api-reference.spec.ts
-- google-auth.service.ts
-- sentry.config.ts
-- StorageModule
+- TokenService
+- startOfDayInTimeZone
+- theme.test.tsx
 - Deploying Séréndeva (Droplet A)
 - Mobile Atelier restyle, PR 1: foundation, auth, tab bar, Wardrobe
 - jwt.config.ts
@@ -304,30 +304,30 @@
 - lib.sh
 - dashboard-overview.tsx
 - 4. Layout patterns
-- current-user.decorator.ts
+- JwtStrategy
 - MemoryStorage
 - observability.module.ts
 - 5. Avatar & try-on
 - 3. Design tokens (single source of truth)
 - 5. Component kit
 - expo-font
-- DeleteAccountScreen
+- outfit-recommend.e2e-spec.ts
 - try-on.ts
 - 13. Screen inventory — every screen in Atelier
 - metro-config.test.ts
 - @nestjs/platform-socket.io
 - calendar.controller.ts
-- calendar.e2e-spec.ts
+- DataExportController
 - socket.io
 - calendar-schema.spec.ts
 - queue-prefix.setup.ts
-- events.test.tsx
-- PushCleanupListener
+- CacheService
+- DataExportService
 - http-logger.config.ts
 - Security audit: authorization, data isolation, API e2e (2026-10-23)
 - expo-gl
 - main.ts
-- useUpdateProfile.ts
+- style-preferences.test.tsx
 - expo-image-manipulator
 - expo-notifications
 - Authentication Endpoints (§2)
@@ -357,7 +357,7 @@
 - useAvatar.ts
 - WhoAmIController
 - google-auth-library
-- isViewable
+- FakeRedis
 - @nestjs/common
 - @nestjs/event-emitter
 - @nestjs/schedule
@@ -369,10 +369,14 @@
 - ioredis
 - @expo-google-fonts/inter
 - FakeConfigModule
-- outfit-save-wear.e2e-spec.ts
-- PrismaModule
+- push-token.controller.ts
+- NotificationsRow.tsx
 - SceneBoundary
 - react-native
+- catalog/page.tsx
+- idempotency.module.ts
+- 7. Jobs
+- FakeJwtGuard
 
 ## God Nodes (most connected - your core abstractions)
 1. `PrismaService` - 131 edges
@@ -399,26 +403,26 @@
   Serendeva - SRS-3.pdf → AGENTS/PROJECT_IDEA.md
 
 ## Import Cycles
-- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/onboarding/index.ts -> apps/mobile/src/features/onboarding/screens/OnboardingScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/try-on/presentation/screens/TryOnScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/activity/index.ts -> apps/mobile/src/features/activity/screens/ActivityScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 3-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/PushBridge.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
-- 3-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/NotificationBanner.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
 - 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/calendar/presentation/screens/CalendarScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/profile/screens/ProfileScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/try-on/presentation/screens/TryOnScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/wardrobe/screens/WardrobeScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/activity/index.ts -> apps/mobile/src/features/activity/screens/ActivityScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/auth/screens/ResetPasswordScreen.tsx -> apps/mobile/src/features/auth/utils/emailLink.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/auth/screens/VerifyEmailScreen.tsx -> apps/mobile/src/features/auth/utils/emailLink.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/wardrobe/screens/WardrobeScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 3-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/NotificationBanner.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
+- 3-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/PushBridge.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
+- 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/onboarding/index.ts -> apps/mobile/src/features/onboarding/screens/OnboardingScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 3-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/style-preferences/index.ts -> apps/mobile/src/features/style-preferences/screens/StylePreferencesScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 4-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/onboarding/index.ts -> apps/mobile/src/features/onboarding/components/OnboardingGate.tsx -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 4-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/outfits/presentation/screens/OutfitsScreen.tsx -> apps/mobile/src/features/outfits/presentation/components/SuggestedOutfits.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 - 4-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/activity/index.ts -> apps/mobile/src/features/activity/screens/ActivityScreen.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
-- 4-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/PushBridge.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
-- 4-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/NotificationBanner.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
 - 4-file cycle: `apps/mobile/src/core/infrastructure/cache/queryClient.ts -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/auth/store/auth.store.ts -> apps/mobile/src/core/infrastructure/cache/queryClient.ts`
-- 5-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/onboarding/index.ts -> apps/mobile/src/features/onboarding/components/OnboardingGate.tsx -> apps/mobile/src/features/wardrobe/index.ts -> apps/mobile/src/features/wardrobe/screens/WardrobeScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 5-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/style-preferences/index.ts -> apps/mobile/src/features/style-preferences/components/StylePicker.tsx -> apps/mobile/src/features/wardrobe/index.ts -> apps/mobile/src/features/wardrobe/screens/WardrobeScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
-- 5-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/try-on/presentation/screens/TryOnScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/NotificationBanner.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
+- 4-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/NotificationBanner.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
+- 4-file cycle: `apps/mobile/src/core/capabilities/notifications/handlers.ts -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/notifications/components/PushBridge.tsx -> apps/mobile/src/core/capabilities/notifications/handlers.ts`
+- 4-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/features/onboarding/index.ts -> apps/mobile/src/features/onboarding/components/OnboardingGate.tsx -> apps/mobile/src/core/navigation/navigationRef.ts -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 5-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/profile/screens/ProfileScreen.tsx -> apps/mobile/src/features/activity/index.ts -> apps/mobile/src/features/activity/screens/ActivityScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 5-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/profile/screens/ProfileScreen.tsx -> apps/mobile/src/features/style-preferences/index.ts -> apps/mobile/src/features/style-preferences/screens/StylePreferencesScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
+- 5-file cycle: `apps/mobile/src/core/navigation/RootNavigator.tsx -> apps/mobile/src/core/navigation/TabNavigator.tsx -> apps/mobile/src/features/profile/screens/ProfileScreen.tsx -> apps/mobile/src/features/wardrobe/index.ts -> apps/mobile/src/features/wardrobe/screens/WardrobeScreen.tsx -> apps/mobile/src/core/navigation/RootNavigator.tsx`
 
 ## Hyperedges (group relationships)
 - **Cross-Repo Contract Change Governance** — github_issue_template_contract_change, github_pull_request_template, agents_contracts_and_events, packages_types_contracts_ts, agents_agent_guidelines [INFERRED 0.85]
@@ -430,11 +434,11 @@
 - **Idempotent Job-Result Delivery Pipeline (QueueEvents + Signed HTTP Callback)** — docs_superpowers_plans_2026_07_31_wardrobe_module_jobresultservice, docs_superpowers_plans_2026_07_31_wardrobe_module_jobscontroller, docs_superpowers_plans_2026_07_31_wardrobe_module_queueeventslistener, docs_superpowers_plans_2026_07_31_wardrobe_module_garmentresulthandler, docs_superpowers_plans_2026_07_31_wardrobe_module_internalcallbackguard [EXTRACTED 1.00]
 - **Email Verification + Password Reset Flow (Auth PR3)** — docs_superpowers_plans_2026_07_28_auth_verification_reset_verification_service_rewrite, docs_superpowers_plans_2026_07_28_auth_verification_reset_verify_email_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_resend_verification_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_forgot_password_endpoint, docs_superpowers_plans_2026_07_28_auth_verification_reset_reset_password_endpoint [EXTRACTED 1.00]
 
-## Communities (419 total, 105 thin omitted)
+## Communities (423 total, 109 thin omitted)
 
 ### Community 0 - "AuthUser"
-Cohesion: 0.08
-Nodes (34): AuthUser, CurrentUser, CalendarController, ApiOperation, ApiTags, Body, Controller, Delete (+26 more)
+Cohesion: 0.09
+Nodes (33): AuthUser, CurrentUser, Get, CalendarController, ApiOperation, ApiTags, Body, Controller (+25 more)
 
 ### Community 1 - "auth.controller.ts"
 Cohesion: 0.12
@@ -456,8 +460,8 @@ Nodes (45): dependencies, next, react, react-dom, @serendeva/api-client, @serend
 Cohesion: 0.05
 Nodes (41): dotenv, dependencies, pg, @prisma/adapter-pg, @prisma/client, description, devDependencies, dotenv (+33 more)
 
-### Community 6 - "ActivityScreen.tsx"
-Cohesion: 0.06
+### Community 6 - "useJobs.ts"
+Cohesion: 0.05
 Nodes (56): Page, NotificationRoute, ACTIVE_PAGE_SIZE, HISTORY_PAGE_SIZE, JobListParams, jobsApi, ActivityRow(), useStyles (+48 more)
 
 ### Community 7 - "tasks"
@@ -473,8 +477,8 @@ Cohesion: 0.07
 Nodes (28): eslint-config-prettier, @eslint/js, eslint-plugin-react-hooks, globals, @next/eslint-plugin-next, dependencies, eslint-config-prettier, @eslint/js (+20 more)
 
 ### Community 10 - "EmailService"
-Cohesion: 0.15
-Nodes (4): EMAIL_SERVICE, EmailService, LoggerEmailService, Injectable
+Cohesion: 0.12
+Nodes (5): EmailService, LoggerEmailService, Injectable, Inject, Inject
 
 ### Community 11 - "contracts.ts"
 Cohesion: 0.06
@@ -486,7 +490,7 @@ Nodes (27): AuthController, AuthEvent Prisma model (audit trail), AuthModule (Ne
 
 ### Community 13 - "design-system/index.ts"
 Cohesion: 0.05
-Nodes (84): BootSplash(), useStyles, Badge(), BadgeProps, useStyles, ButtonProps, CardProps, Chip() (+76 more)
+Nodes (77): FONTS, useNavigationTheme(), BadgeProps, ButtonProps, CardProps, Chip(), ChipProps, useStyles (+69 more)
 
 ### Community 14 - "types/package.json"
 Cohesion: 0.06
@@ -524,17 +528,13 @@ Nodes (36): BodyDataConsentResponse, BodyMetricsResponse, SetBodyDataConsentInpu
 Cohesion: 0.08
 Nodes (25): dependencies, expo, expo-dev-client, @expo-google-fonts/playfair-display, expo-secure-store, lucide-react-native, @react-native-community/datetimepicker, react-native-web (+17 more)
 
-### Community 23 - "queue.service.ts"
-Cohesion: 0.09
-Nodes (14): QueueJobSnapshot, bullPrefixOption(), toBullConnection(), LISTENED_QUEUES, QueueEventsListener, Injectable, Handler, handlers (+6 more)
-
-### Community 24 - "CacheService"
-Cohesion: 0.11
-Nodes (11): CacheService, Injectable, HealthController, ApiExcludeController, Controller, Get, HealthModule, Module (+3 more)
+### Community 24 - "HealthService"
+Cohesion: 0.17
+Nodes (9): HealthController, ApiExcludeController, Controller, Get, HealthModule, Module, HealthService, ReadinessReport (+1 more)
 
 ### Community 25 - "auth.exceptions.ts"
-Cohesion: 0.10
-Nodes (18): isRecordNotFound(), DUMMY_PASSWORD_HASH, EmailAlreadyRegisteredException, InvalidCredentialsException, PasswordUnchangedException, ReauthBackoffException, ReauthenticationFailedException, LoginAttemptService (+10 more)
+Cohesion: 0.09
+Nodes (20): DUMMY_PASSWORD_HASH, EmailAlreadyRegisteredException, InvalidCredentialsException, InvalidPasswordResetTokenException, InvalidVerificationTokenException, PasswordUnchangedException, ReauthBackoffException, ReauthenticationFailedException (+12 more)
 
 ### Community 26 - "src/analytics.ts"
 Cohesion: 0.12
@@ -553,8 +553,8 @@ Cohesion: 0.11
 Nodes (19): Biometric Data Isolation (SRS NFR-14, k-anonymity floor k=20), Compliance Considerations (GDPR, CCPA, PDPA), Data Classification (Critical/Sensitive/Internal/Public), Encryption (TLS 1.3, disk-level DB, R2, AES-256-GCM field encryption), Shared Packages (@serendeva/types, utils, config, database, api-client, ui), apps/mobile README — React Native CLI bootstrap guide (stale, pre-Expo-prebuild), Web components planned layout (ui/, layout/, catalog/, analytics/), The Mobile App — Expo SDK 53 (placeholder screens) (+11 more)
 
 ### Community 30 - "app.module.ts"
-Cohesion: 0.05
-Nodes (32): AppModule, Module, CacheModule, Global, Module, createThrottleRedis(), AdminModule, Module (+24 more)
+Cohesion: 0.04
+Nodes (38): AppModule, Module, CacheModule, Global, Module, createThrottleRedis(), PrismaModule, Global (+30 more)
 
 ### Community 31 - "config.module.ts"
 Cohesion: 0.14
@@ -585,16 +585,16 @@ Cohesion: 0.13
 Nodes (14): compilerOptions, declaration, jsx, lib, module, moduleResolution, noEmit, display (+6 more)
 
 ### Community 38 - "redis-throttler.storage.ts"
-Cohesion: 0.15
-Nodes (13): RedisThrottlerStorage, seconds(), THROTTLE_COOLDOWN_MS, THROTTLE_REDIS_TIMEOUT_MS, THROTTLE_SCRIPT, ThrottleRedis, throttleRedisKey(), ThrottlerStorageRecord (+5 more)
+Cohesion: 0.17
+Nodes (12): RedisThrottlerStorage, seconds(), THROTTLE_COOLDOWN_MS, THROTTLE_REDIS_TIMEOUT_MS, THROTTLE_SCRIPT, ThrottleRedis, throttleRedisKey(), ThrottlerStorageRecord (+4 more)
 
 ### Community 39 - "BodyMeasurements"
 Cohesion: 0.31
 Nodes (4): BodyScanRepositoryImpl, BodyMeasurements, BodyScanRepository, ProcessBodyScanUseCase
 
-### Community 40 - "useTryOn.ts"
-Cohesion: 0.12
-Nodes (18): pollInterval(), TryOnAnswer, TryOnRemoteDataSource, isQueued(), TryOnRepositoryImpl, TryOnOutcome, TryOnProgress, TryOnResult (+10 more)
+### Community 40 - "TryOnRepositoryImpl.ts"
+Cohesion: 0.17
+Nodes (9): TryOnAnswer, TryOnRemoteDataSource, isQueued(), TryOnRepositoryImpl, TryOnOutcome, TryOnProgress, TryOnRepository, QUEUED (+1 more)
 
 ### Community 41 - "web/tsconfig.json"
 Cohesion: 0.14
@@ -613,12 +613,12 @@ Cohesion: 0.17
 Nodes (13): Deployment Architecture (Droplet A App / Droplet B AI), PostgreSQL (self-hosted, via Prisma), Why self-hosted PostgreSQL (Neon cold-starts dropped), Infrastructure & Cost Projection (Stage 1 ~$48/mo dev, Stage 2 ~$479-719/mo), Changelog: DB switched from Neon to self-hosted PostgreSQL, Root Commands (pnpm dev/build/lint/test/db:*), docker-compose.prod.yml: api service (docker/api.Dockerfile), docker-compose.prod.yml: nginx service (reverse proxy, ports 80/443) (+5 more)
 
 ### Community 45 - "QueueService"
-Cohesion: 0.09
-Nodes (16): QueueModule, Global, Module, QueueService, Injectable, makeService(), queueInstances, setup() (+8 more)
+Cohesion: 0.06
+Nodes (27): QueueModule, Global, Module, QueueJobSnapshot, QueueService, Injectable, bullPrefixOption(), toBullConnection() (+19 more)
 
 ### Community 46 - "describeApiError"
 Cohesion: 0.12
-Nodes (32): describeApiError(), SWATCH_COLOURS, SwatchColour, StyleStep(), StyleStepForm(), StyleStepFormProps, StyleStepProps, useStyles (+24 more)
+Nodes (32): describeApiError(), Skeleton(), useStyles, SWATCH_COLOURS, SwatchColour, StyleStep(), StyleStepForm(), StyleStepFormProps (+24 more)
 
 ### Community 47 - "Decision: Adopt Expo Prebuild over Bare RN CLI"
 Cohesion: 0.18
@@ -637,8 +637,8 @@ Cohesion: 0.13
 Nodes (16): Brand Partner role (Web Portal), Fashion AI Model (hybrid CF + content-based + context-aware), Occasion Paralysis problem, Revenue Model (commissions, FIM API licensing, subscriptions), Séréndeva — AI-Powered Digital Wardrobe & Fashion Intelligence Platform, Size Uncertainty problem (30-40% return rate), Stage 2 — B2B Fashion Intelligence Platform, System Admin role (Web Portal) (+8 more)
 
 ### Community 51 - "avatar-try-on-result.handler.ts"
-Cohesion: 0.07
-Nodes (22): AvatarTryOnResultHandler, CacheTarget, JobRef, REQUESTED_SCHEMA, Injectable, JOB, makeTx(), payload() (+14 more)
+Cohesion: 0.14
+Nodes (11): AvatarTryOnResultHandler, CacheTarget, JobRef, REQUESTED_SCHEMA, Injectable, JOB, makeTx(), payload() (+3 more)
 
 ### Community 52 - "native/index.ts"
 Cohesion: 0.36
@@ -653,16 +653,16 @@ Cohesion: 0.15
 Nodes (14): 3D Generation from 2D Photos challenge, Real-Time AR Performance challenge (60 FPS, JSI native modules), Size Accuracy Problem (measurement + garment-fit simulation), Stage 1 — Personal Closet Digitization (MVP), Module Architecture (NestJS, Domain-Driven Design), Chamath — Leads serendeva-ai + iOS AR, Dependency order rationale (auth + storage block everything else), Dimath — Repo lead, core backend, cross-repo contract, Android AR (+6 more)
 
 ### Community 55 - "platform.module.ts"
-Cohesion: 0.14
-Nodes (11): dataExportObjectKey(), DataExportModule, Module, jobSchema, Injectable, UserExportHandler, UserExportResult, MS_PER_DAY (+3 more)
+Cohesion: 0.10
+Nodes (16): dataExportObjectKey(), jobSchema, Injectable, UserExportHandler, UserExportResult, MS_PER_DAY, PLATFORM_QUEUE_CONCURRENCY, PLATFORM_JOB_HANDLERS (+8 more)
 
 ### Community 56 - "data-export.service.ts"
-Cohesion: 0.18
-Nodes (12): DATA_EXPORT_FAILURE, DATA_EXPORT_QUOTA_WINDOW_MS, DATA_EXPORT_STALE_MS, ExportRow, SELECT, ExportAlreadyRunningException, ExportNotFoundException, ExportQuotaExceededException (+4 more)
+Cohesion: 0.20
+Nodes (11): DATA_EXPORT_FAILURE, DATA_EXPORT_QUOTA_WINDOW_MS, DATA_EXPORT_STALE_MS, ExportRow, SELECT, ExportAlreadyRunningException, ExportNotFoundException, ExportQuotaExceededException (+3 more)
 
 ### Community 57 - "EditProfileScreen.tsx"
-Cohesion: 0.16
-Nodes (17): SKIN_TONES, SkinTone, SkinToneSwatches(), SkinToneSwatchesProps, useStyles, useAccount(), EditForm(), EditFormProps (+9 more)
+Cohesion: 0.13
+Nodes (20): SKIN_TONES, SkinTone, updateStoredUser(), profileApi, SkinToneSwatches(), SkinToneSwatchesProps, useStyles, useAccount() (+12 more)
 
 ### Community 58 - "compilerOptions"
 Cohesion: 0.18
@@ -674,11 +674,11 @@ Nodes (10): ./packages/config/typescript/base.json, .turbo, compilerOptions, noE
 
 ### Community 60 - "avatar.controller.ts"
 Cohesion: 0.07
-Nodes (25): ApiConsumes, getTraceId(), reportUnexpectedError(), AvatarController, ApiAcceptedResponse, ApiBearerAuth, ApiOkResponse, ApiOperation (+17 more)
+Nodes (24): ApiConsumes, getTraceId(), reportUnexpectedError(), AvatarController, ApiAcceptedResponse, ApiBearerAuth, ApiOkResponse, ApiOperation (+16 more)
 
 ### Community 61 - "StorageService"
-Cohesion: 0.06
-Nodes (21): ALLOWED_FORMATS, isAllowedFormat(), SanitizedFormat, sanitizeImage(), validateUpload(), assertUsablePrefix(), requireConfig(), S3_CLIENT (+13 more)
+Cohesion: 0.07
+Nodes (15): assertUsablePrefix(), requireConfig(), S3_CLIENT, StorageService, StoredObject, Inject, Injectable, makeMulterFile() (+7 more)
 
 ### Community 62 - "AI Worker Service — Python FastAPI (serendeva-ai, separate droplet)"
 Cohesion: 0.13
@@ -689,8 +689,8 @@ Cohesion: 0.20
 Nodes (10): Account-Flow Tokens & Brute-Force Defense (reset/verify tokens, throttling), API Security Middleware Pipeline (helmet, CORS, ValidationPipe), Input Validation (Zod + class-validator, magic-byte sniffing, sharp re-encode), JWT Token Strategy (access 15m / refresh 7d, rotation + family reuse detection), OAuth 2.0 Google Sign-In (server-side verifyIdToken, OAuthAccount link), Rate Limiting (auth 5/min, upload 10/min, read 100/min, AI 20/min, B2B 1000/min), Auth module status (register/login/refresh/verify/reset — done, e2e-verified), Phase 1 — Core consumer backend (in progress) (+2 more)
 
 ### Community 64 - "realtime.gateway.ts"
-Cohesion: 0.13
-Nodes (13): PASSWORD_RESET_EVENT, PasswordResetEvent, USER_DEACTIVATED_EVENT, UserDeactivatedEvent, AccessClaims, RealtimeIdentity, RealtimeUnauthorizedException, AuthenticatedSocketData (+5 more)
+Cohesion: 0.17
+Nodes (8): PASSWORD_RESET_EVENT, PasswordResetEvent, USER_DEACTIVATED_EVENT, UserDeactivatedEvent, PushCleanupListener, Injectable, OnEvent, AuthenticatedSocketData
 
 ### Community 65 - "compilerOptions"
 Cohesion: 0.20
@@ -708,9 +708,9 @@ Nodes (9): compilerOptions, module, moduleResolution, outDir, rootDir, extends, 
 Cohesion: 0.20
 Nodes (9): compilerOptions, module, moduleResolution, outDir, rootDir, extends, include, @serendeva/config/typescript/base.json (+1 more)
 
-### Community 69 - "useOutfits.ts"
-Cohesion: 0.08
-Nodes (44): isApiError(), MATCH_SKELETON, OutfitCard(), OutfitCardSkeleton(), TITLE_SKELETON, useStyles, SavedOutfits(), SavedOutfitsProps (+36 more)
+### Community 69 - "TryOnScreen.tsx"
+Cohesion: 0.06
+Nodes (61): Card(), useStyles, EmptyState(), useStyles, ScreenHeader(), useStyles, MATCH_SKELETON, OutfitCard() (+53 more)
 
 ### Community 70 - "JobStatusController"
 Cohesion: 0.18
@@ -742,35 +742,35 @@ Nodes (21): useAuthStore, FirstRunCheck(), FirstRunCheckProps, isOnMain(), Onboa
 
 ### Community 77 - "GarmentDetailScreen.tsx"
 Cohesion: 0.06
-Nodes (71): Card(), useStyles, LookPicker(), LookPickerProps, useStyles, YourLookProps, WARDROBE_PAGE_SIZE, wardrobeApi (+63 more)
+Nodes (71): LookPicker(), LookPickerProps, useStyles, WARDROBE_PAGE_SIZE, wardrobeApi, AddingNow(), AddingNowProps, AddingRow() (+63 more)
 
 ### Community 78 - "use-wardrobe.ts"
 Cohesion: 0.09
 Nodes (8): ApiClient, ApiClientError, ApiClientOptions, appendGarmentFields(), buildQuery(), createApiClient(), RequestBody, queryKeys
 
 ### Community 79 - "database/src/index.ts"
-Cohesion: 0.07
-Nodes (18): isForeignKeyViolation(), isSerializationFailure(), isUniqueViolation(), JobResultHandler, ATTEMPT_FAILED_MESSAGE, FailedAttempt, settleFailedAttempt(), AvatarResultHandler (+10 more)
+Cohesion: 0.05
+Nodes (20): JobResultHandler, ATTEMPT_FAILED_MESSAGE, FailedAttempt, settleFailedAttempt(), AvatarResultHandler, Injectable, AvatarPhotos, AvatarGenerationInProgressException (+12 more)
 
-### Community 80 - "OutfitRecommendResultHandler"
-Cohesion: 0.10
-Nodes (7): OutfitRecommendResultHandler, Injectable, DB_CATEGORY, JOB, setup(), GarmentResultHandler, Injectable
+### Community 80 - "useCalendar.ts"
+Cohesion: 0.15
+Nodes (24): queryClient, OutfitPickRowSkeleton(), patchSchedule(), refreshAfterRefusal(), removeIfThere(), repository, restore(), scheduleKey (+16 more)
 
 ### Community 81 - "ProfileScreen.tsx"
-Cohesion: 0.06
-Nodes (40): styles, ThemedStatusBar(), AppearanceState, INITIAL, isPreference(), loadAppearance(), setAppearance(), useAppearanceStore (+32 more)
+Cohesion: 0.07
+Nodes (35): styles, ThemedStatusBar(), AppearanceState, INITIAL, isPreference(), loadAppearance(), setAppearance(), useAppearanceStore (+27 more)
 
 ### Community 82 - "schedule.controller.ts"
-Cohesion: 0.07
-Nodes (26): CreateScheduleEntryDto, ListScheduleQueryDto, ScheduleEntryResponseDto, ScheduleController, ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation (+18 more)
+Cohesion: 0.08
+Nodes (24): failure(), paginated(), success(), CreateScheduleEntryDto, ListScheduleQueryDto, ScheduleEntryResponseDto, ScheduleController, ApiBearerAuth (+16 more)
 
 ### Community 83 - "mobile/package.json"
 Cohesion: 0.29
 Nodes (6): engines, node, main, name, private, version
 
-### Community 84 - "TokenService"
-Cohesion: 0.12
-Nodes (6): PasswordChangeService, Inject, Injectable, TokenService, Injectable, Inject
+### Community 84 - "EventForm.tsx"
+Cohesion: 0.16
+Nodes (24): EventForm(), EventFormProps, OCCASIONS, useStyles, useCalendarEvent(), useDeleteEvent(), useSaveEvent(), AddEvent() (+16 more)
 
 ### Community 85 - "Mobile completion D: plan outfits, activity, wardrobe depth, insights, measure from photos"
 Cohesion: 0.04
@@ -808,45 +808,45 @@ Nodes (4): inter, metadata, playfair, Providers()
 Cohesion: 0.25
 Nodes (7): exclude, extends, dist, node_modules, **/*.spec.ts, ./tsconfig.json, vitest.config.ts
 
-### Community 96 - "jobs.service.ts"
-Cohesion: 0.16
-Nodes (8): JobNotFoundException, ACTIVE_STATUSES, ROW, UNKNOWN_FAILURE, RealtimeEmitterService, Injectable, job(), recommended()
+### Community 96 - "RecommendationService"
+Cohesion: 0.21
+Nodes (5): utcDayStart(), RecommendationInputService, Injectable, RecommendationService, Injectable
 
 ### Community 97 - "AGENTS.md"
 Cohesion: 0.22
 Nodes (7): Authoritative Documentation, Commands, Conventions Quick Reference, Current State, graphify, Non-Obvious Rules (frequently violated), The Two-Repo Boundary (most important architectural fact)
 
 ### Community 98 - "Button"
-Cohesion: 0.11
-Nodes (24): Button(), useStyles, AvatarStep(), AvatarStepProps, useStyles, DoneStep(), DoneStepProps, useStyles (+16 more)
+Cohesion: 0.09
+Nodes (30): Badge(), useStyles, Button(), useStyles, CAPTION_FORMAT, PlannedOutfitBlock(), PREVIEW, useStyles (+22 more)
 
 ### Community 99 - "Dilma — per-person workload (design system + admin module)"
 Cohesion: 0.50
 Nodes (4): Dilma — Frontend design lead + admin module (backend), Umaya — Backend (user/notification/outfit) + web auth + mockups, Dilma — per-person workload (design system + admin module), Umaya — per-person workload (user/notification/outfit)
 
 ### Community 101 - "google-calendar.client.ts"
-Cohesion: 0.12
-Nodes (16): CalendarConfig, eventsResponseSchema, eventTimeSchema, FetchFn, GOOGLE_CALENDAR_FETCH, GOOGLE_CALENDAR_SCOPE, GoogleAuthorizationError, GoogleCalendarUnavailableError (+8 more)
+Cohesion: 0.19
+Nodes (11): CalendarConfig, eventsResponseSchema, eventTimeSchema, FetchFn, GOOGLE_CALENDAR_FETCH, GoogleEventListing, GoogleTokenSet, RawEvent (+3 more)
 
 ### Community 102 - "plan-outfit.test.tsx"
 Cohesion: 0.14
 Nodes (13): savedOutfitsFrom(), choose(), chooseDinner(), Element, FiberLike, keepOutfits(), localDay(), LONG (+5 more)
 
 ### Community 103 - "hasErrorCode"
-Cohesion: 0.05
-Nodes (31): hasErrorCode, JobQueueLimitException, IdempotencyConflictException, IdempotencyInProgressException, FileTooLargeException, InvalidFileTypeException, AvatarGenerationInProgressException, CalendarEventNotFoundException (+23 more)
+Cohesion: 0.08
+Nodes (28): hasErrorCode, IdempotencyConflictException, IdempotencyInProgressException, CalendarEventNotFoundException, CalendarEventReadOnlyException, GarmentNotReadyException, OutfitLimitExceededException, OutfitNotFoundException (+20 more)
 
 ### Community 104 - "backend.ts"
-Cohesion: 0.08
-Nodes (32): calendarEvent(), Failure, FakeBackend, localTime(), RecordedRequest, savedMetrics(), deviceZone(), entryFor() (+24 more)
+Cohesion: 0.07
+Nodes (36): useLook(), calendarEvent(), Failure, FakeBackend, localTime(), ready(), RecordedRequest, savedMetrics() (+28 more)
 
 ### Community 105 - "mobile/app.config.ts"
 Cohesion: 0.40
 Nodes (4): AppEnv, config, envConfig, LINK_PATHS
 
 ### Community 106 - "wardrobe.test.tsx"
-Cohesion: 0.12
-Nodes (22): ready(), seedGarments(), localFiles(), cameraPermission(), fakeManipulator, pickerCancels(), pickerReturns(), PREPARED_URI (+14 more)
+Cohesion: 0.10
+Nodes (24): Register, routeConsentRefusal(), @tanstack/react-query, ConsentResumeTarget, navigationRef, localFiles(), cameraPermission(), fakeManipulator (+16 more)
 
 ### Community 107 - "Standardized Response Format (§6)"
 Cohesion: 1.00
@@ -865,28 +865,28 @@ Cohesion: 0.12
 Nodes (17): Consumer role (Mobile App), Permission Matrix (body metrics never readable by any role), RBAC Role Hierarchy (SUPER_ADMIN > ADMIN > VENDOR_ADMIN/VENDOR_MEMBER, CONSUMER), Epic 1: User Profile & Body Analysis (Stories 1.1-1.4), Epic 2: Digital Wardrobe Management (Stories 2.1-2.4), Epic 4: Outfit Recommendation & Planning (Stories 4.1-4.3), Epic 5: AR/VR Visualization (Stories 5.1-5.3), FR Module 6.7: AR/VR Visualization (FR-35..FR-38) (+9 more)
 
 ### Community 111 - "try-on.service.ts"
-Cohesion: 0.11
-Nodes (23): ConcurrentRequestsException, JobAlreadyActiveException, TRY_ON_CLAIM_ATTEMPTS, TRY_ON_CLAIM_BACKOFF_MS, TRY_ON_ESTIMATED_SECONDS, TRY_ON_MAX_ACTIVE_PER_USER, TRY_ON_STALE_PROCESSING_MS, TRY_ON_STALE_QUEUED_MS (+15 more)
+Cohesion: 0.10
+Nodes (24): ConcurrentRequestsException, JobAlreadyActiveException, JobQueueLimitException, TRY_ON_CLAIM_ATTEMPTS, TRY_ON_CLAIM_BACKOFF_MS, TRY_ON_ESTIMATED_SECONDS, TRY_ON_MAX_ACTIVE_PER_USER, TRY_ON_STALE_PROCESSING_MS (+16 more)
 
-### Community 112 - "AddClothingScreen.tsx"
-Cohesion: 0.14
-Nodes (23): describePhotoError(), discardLocalFile(), ensureCameraPermission(), PHOTO_ERROR_MESSAGES, PhotoError, PhotoErrorReason, PhotoSource, pickPhoto() (+15 more)
+### Community 112 - "GoogleCalendarCard.tsx"
+Cohesion: 0.23
+Nodes (9): describeLastSync(), GoogleCalendarCard(), useStyles, useDisconnectGoogle(), useGoogleConnection(), useSyncGoogle(), ChangePlanError, describeCalendarError() (+1 more)
 
 ### Community 113 - "AssetsSweepOrphansHandler"
-Cohesion: 0.26
-Nodes (6): ago(), AssetsSweepOrphansHandler, timedOutEnvelope(), Injectable, verdictOf(), SweepScope
+Cohesion: 0.36
+Nodes (4): ago(), AssetsSweepOrphansHandler, Injectable, SweepScope
 
-### Community 114 - "queryClient.ts"
-Cohesion: 0.15
-Nodes (11): Register, routeConsentRefusal(), @tanstack/react-query, env, LinkExtra, resolveApiUrl(), resolveLinkPrefixes(), stripTrailingSlashes() (+3 more)
+### Community 114 - "env.ts"
+Cohesion: 0.33
+Nodes (5): env, LinkExtra, resolveApiUrl(), resolveLinkPrefixes(), stripTrailingSlashes()
 
 ### Community 115 - "RootNavigator.tsx"
 Cohesion: 0.06
-Nodes (46): RootNavigator(), RootStackParamList, Stack, Tab, TAB_ITEMS, TabNavigator(), TabParamList, FONTS (+38 more)
+Nodes (58): isApiError(), describePhotoError(), discardLocalFile(), ensureCameraPermission(), PHOTO_ERROR_MESSAGES, PhotoError, PhotoErrorReason, PhotoSource (+50 more)
 
 ### Community 116 - "outfit.controller.ts"
-Cohesion: 0.10
-Nodes (27): failure(), paginated(), success(), CreateOutfitDto, DailySuggestionsQueryDto, OutfitListQueryDto, WearOutfitDto, OutfitController (+19 more)
+Cohesion: 0.11
+Nodes (24): CreateOutfitDto, DailySuggestionsQueryDto, OutfitListQueryDto, WearOutfitDto, OutfitController, ApiAcceptedResponse, ApiBearerAuth, ApiCreatedResponse (+16 more)
 
 ### Community 118 - "vendor.ts"
 Cohesion: 0.11
@@ -897,8 +897,8 @@ Cohesion: 0.09
 Nodes (18): ASSET_UPDATED_AT, GARMENT_PROCESSED_AT, garmentItem(), source(), Asset3D, buildTryOnInput(), canonicalJson(), ContractItem (+10 more)
 
 ### Community 121 - "r2-orphan-sweeper.service.ts"
-Cohesion: 0.10
-Nodes (20): OrphanSweepMode, parseOrphanSweepMode(), platformConfig, ORPHAN_BREAKER_MAX_RATIO, ORPHAN_BREAKER_MIN_SAMPLE, ORPHAN_DELETE_CHUNK, ORPHAN_MAX_DELETES_PER_RUN, ORPHAN_OBJECT_MIN_AGE_MS (+12 more)
+Cohesion: 0.08
+Nodes (24): OrphanSweepMode, parseOrphanSweepMode(), platformConfig, ORPHAN_BREAKER_MAX_RATIO, ORPHAN_BREAKER_MIN_SAMPLE, ORPHAN_DELETE_CHUNK, ORPHAN_MAX_DELETES_PER_RUN, ORPHAN_OBJECT_MIN_AGE_MS (+16 more)
 
 ### Community 122 - "data-export.assembler.ts"
 Cohesion: 0.16
@@ -913,12 +913,12 @@ Cohesion: 0.29
 Nodes (6): Avatar Try-On Contract Design, Cache Shape, Decisions, Preconditions For The Future Endpoint, Scope, Verification
 
 ### Community 136 - "UserController"
-Cohesion: 0.18
-Nodes (13): ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Delete, Get, HttpCode (+5 more)
+Cohesion: 0.13
+Nodes (15): ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Delete, Get, HttpCode (+7 more)
 
 ### Community 137 - "useBodyDataConsent.ts"
-Cohesion: 0.14
-Nodes (13): ConsentRepositoryImpl, Account, hasBodyDataConsent(), ConsentRepository, GrantBodyDataConsentUseCase, WithdrawBodyDataConsentUseCase, accountKey, grantConsent (+5 more)
+Cohesion: 0.15
+Nodes (10): ConsentRepositoryImpl, Account, hasBodyDataConsent(), ConsentRepository, GrantBodyDataConsentUseCase, WithdrawBodyDataConsentUseCase, accountKey, grantConsent (+2 more)
 
 ### Community 140 - "PushService"
 Cohesion: 0.14
@@ -928,121 +928,125 @@ Nodes (8): PushNotifierService, Injectable, PushService, Inject, Injectable, Job
 Cohesion: 0.22
 Nodes (6): Client, connect(), rawSocket(), Received, refusal(), User
 
-### Community 142 - "useCalendar.ts"
-Cohesion: 0.06
-Nodes (49): queryClient, CalendarRemoteDataSource, eventBody(), CalendarRepositoryImpl, toEvent(), toPlanned(), CalendarEvent, EventDraft (+41 more)
+### Community 142 - "CalendarEvent.ts"
+Cohesion: 0.10
+Nodes (16): CalendarRemoteDataSource, eventBody(), CalendarRepositoryImpl, toEvent(), toPlanned(), CalendarEvent, EventDraft, EventRange (+8 more)
 
-### Community 143 - "body-metrics.controller.ts"
-Cohesion: 0.11
-Nodes (16): BodyMetricsController, ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Delete, Get (+8 more)
+### Community 143 - "BodyMetricsController"
+Cohesion: 0.15
+Nodes (12): BodyMetricsController, ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Delete, Get (+4 more)
 
 ### Community 144 - "sentry-scrub.ts"
 Cohesion: 0.20
 Nodes (22): ALLOWED_BREADCRUMB_DATA, ALLOWED_HEADERS, ALLOWED_TAGS, isRecord(), isSensitiveKey(), KEY_VALUE, METRIC_KEYS, PASSTHROUGH_FIELDS (+14 more)
 
-### Community 147 - "PlanOutfitScreen.tsx"
-Cohesion: 0.07
-Nodes (58): linking, DayStrip(), DayStripProps, describeDay(), useStyles, CAPTION_FORMAT, EventCard(), planCaption() (+50 more)
+### Community 147 - "CalendarScreen.tsx"
+Cohesion: 0.19
+Nodes (19): DayStrip(), describeDay(), useStyles, EventCard(), planCaption(), useStyles, CalendarScreen(), useStyles (+11 more)
 
 ### Community 149 - "Avatar"
-Cohesion: 0.17
-Nodes (9): AvatarRemoteDataSource, filePart(), Avatar, BodyPhoto, BodyPhotos, AvatarRepository, CreateAvatarUseCase, AvatarStageProps (+1 more)
+Cohesion: 0.13
+Nodes (10): AvatarRemoteDataSource, filePart(), AvatarRepositoryImpl, Avatar, BodyPhoto, BodyPhotos, AvatarRepository, CreateAvatarUseCase (+2 more)
 
 ### Community 150 - "BodyMetrics"
-Cohesion: 0.16
-Nodes (7): BodyMetricsRemoteDataSource, BodyMetricsRepositoryImpl, BodyMetrics, BodyMetricsRepository, MeasurementsEditorProps, MeasurementsReadOnlyProps, MeasurementsSummaryProps
+Cohesion: 0.14
+Nodes (10): BodyMetricsRemoteDataSource, BodyMetricsRepositoryImpl, BodyMetrics, summarize(), BodyMetricsRepository, MeasurementsEditorProps, MeasurementsReadOnlyProps, MeasurementsSummary() (+2 more)
 
 ### Community 151 - "assets-sweep-orphans.handler.ts"
-Cohesion: 0.10
-Nodes (21): JobVerdict, SweepOrphansResult, daysBefore(), deleteInBatches(), JobsPruneHandler, JobsPruneResult, Injectable, BODY_PHOTO_MAX_AGE_MS (+13 more)
+Cohesion: 0.08
+Nodes (29): JobVerdict, SweepOrphansResult, daysBefore(), deleteInBatches(), JobsPruneHandler, JobsPruneResult, Injectable, UserPurgeResult (+21 more)
 
 ### Community 152 - "auth/index.ts"
-Cohesion: 0.13
-Nodes (28): AuthForm(), useStyles, describeAuthError(), useAuth(), useRegister(), useResetPassword(), useVerifyEmail(), EMPTY (+20 more)
+Cohesion: 0.06
+Nodes (65): FORBIDDEN, out, AuthNavigator(), AuthStackParamList, Stack, Input(), useStyles, AuthForm() (+57 more)
 
-### Community 153 - "sentry-options.ts"
+### Community 153 - "sentry.config.ts"
 Cohesion: 0.23
-Nodes (8): initSentry(), buildSentryOptions(), SESSION_INTEGRATIONS, scrubBreadcrumbOrDrop(), scrubEventOrDrop(), envelopes, rawEvents, SENTINELS
+Nodes (10): Env, nonEmpty(), parseSampleRate(), parseSentryEnv(), SentrySettings, initSentry(), buildSentryOptions(), SESSION_INTEGRATIONS (+2 more)
 
 ### Community 154 - "jest.setup.ts"
 Cohesion: 0.08
 Nodes (9): FakeSocket, MockDirectory, MockFile, mockFiles, MockHandler, mockPushResponseListeners, mockSecureItems, mockSockets (+1 more)
 
 ### Community 157 - "JobResultService"
-Cohesion: 0.07
-Nodes (17): JOB_ENDED_EVENT, JobEndedEvent, DOMAIN_EVENT_BY_JOB_TYPE, HandleOutcome, JobResultService, Injectable, JobsController, ResultEnvelopeDto (+9 more)
+Cohesion: 0.06
+Nodes (20): JobResultService, Injectable, InternalCallbackGuard, Injectable, JobsController, ResultEnvelopeDto, ApiExcludeController, ApiOperation (+12 more)
 
 ### Community 158 - "RealtimeGateway"
-Cohesion: 0.12
-Nodes (11): RealtimeAuthService, Injectable, MAX_SOCKETS_PER_USER, RealtimeGateway, OnEvent, userRoom(), FakeSocket, makeGateway() (+3 more)
+Cohesion: 0.08
+Nodes (19): AccessClaims, RealtimeAuthService, RealtimeIdentity, RealtimeUnauthorizedException, Injectable, MAX_SOCKETS_PER_USER, RealtimeGateway, OnEvent (+11 more)
 
-### Community 160 - "sentry"
-Cohesion: 0.25
-Nodes (7): sentry, BoomController, Body, Controller, Post, Query, Req
+### Community 160 - "sentry-pipeline.spec.ts"
+Cohesion: 0.16
+Nodes (10): sentry, BoomController, envelopes, rawEvents, SENTINELS, Body, Controller, Post (+2 more)
+
+### Community 162 - "GoogleCalendarSyncService"
+Cohesion: 0.22
+Nodes (3): GoogleCalendarSyncService, Injectable, TokenCipher
 
 ### Community 164 - "activity.test.tsx"
-Cohesion: 0.20
-Nodes (17): ago(), endedJob(), jobRow(), JobsWorld, newestFirst(), routeJobs(), seedJobs(), failed() (+9 more)
+Cohesion: 0.19
+Nodes (18): ago(), endedJob(), jobRow(), JobsWorld, newestFirst(), routeJobs(), seedJobs(), failed() (+10 more)
 
 ### Community 165 - "calendar.ts"
 Cohesion: 0.06
 Nodes (32): ApiError, ErrorResponse, PaginationMeta, PaginationQuery, paginationQuerySchema, SuccessResponse, CALENDAR_EVENT_SOURCE, CalendarConnectionStatus (+24 more)
 
-### Community 166 - "user-purge.handler.ts"
-Cohesion: 0.12
-Nodes (14): Injectable, UserPurgeHandler, UserPurgeResult, PURGE_BATCH_SIZE, PURGE_CLAIM_STALE_MS, PURGE_MIN_SECRET_LENGTH, PURGE_REDIS_KEYS, userPurgePrefixes() (+6 more)
+### Community 166 - "data-export.e2e-spec.ts"
+Cohesion: 0.19
+Nodes (6): Injectable, UserPurgeHandler, Account, FakeBucket, newAccount(), WAIT
 
-### Community 167 - "JobsService"
-Cohesion: 0.21
-Nodes (4): JobViewService, Injectable, JobsService, Injectable
+### Community 167 - "jobs.service.ts"
+Cohesion: 0.07
+Nodes (20): JobNotFoundException, JobRow, JobViewService, PLATFORM_ERROR_MESSAGES, Projector, storedRecommendationSchema, toError(), Injectable (+12 more)
 
 ### Community 168 - "push.test.tsx"
 Cohesion: 0.10
-Nodes (23): acceptConnection(), dropConnection(), FakeSocket, handshakeToken(), lastSocket(), serverEmits(), sockets(), finishGarment() (+15 more)
+Nodes (24): LIVE_SAFETY_POLL_MS, BANNER_VISIBLE_MS, acceptConnection(), dropConnection(), FakeSocket, handshakeToken(), lastSocket(), serverEmits() (+16 more)
 
-### Community 170 - "outfit.http.spec.ts"
-Cohesion: 0.08
-Nodes (23): GarmentNotReadyException, OutfitLimitExceededException, OutfitNotFoundException, RecommendationQuotaExceededException, ENTRY_SELECT, EntryRow, OutfitWearService, toEntry() (+15 more)
+### Community 170 - "outfit-wear.service.ts"
+Cohesion: 0.12
+Nodes (13): isForeignKeyViolation(), isSerializationFailure(), isUniqueViolation(), ENTRY_SELECT, EntryRow, OutfitWearService, toEntry(), Injectable (+5 more)
 
-### Community 173 - "verification.service.ts"
+### Community 173 - "VerificationService"
 Cohesion: 0.18
-Nodes (8): InvalidPasswordResetTokenException, InvalidVerificationTokenException, generateToken(), hashToken(), resetKey(), Injectable, VerificationService, verifyKey()
+Nodes (6): generateToken(), hashToken(), resetKey(), Injectable, VerificationService, verifyKey()
 
-### Community 174 - "MeasurementsEditor.tsx"
-Cohesion: 0.11
-Nodes (29): Screen(), ScreenProps, useStyles, ScreenHeader(), useStyles, toDraft(), MeasurementsEditor(), MORE (+21 more)
+### Community 174 - "BodyMeasurementsScreen.tsx"
+Cohesion: 0.20
+Nodes (13): MeasurementsReadOnly(), useStyles, metricsKey, repository, useBodyMetrics(), useDeleteBodyMetrics(), BodyMeasurementsScreen(), FIELD_PLACEHOLDERS (+5 more)
 
 ### Community 178 - "AvatarScene.tsx"
 Cohesion: 0.26
 Nodes (10): AvatarModel(), AvatarRotation, AvatarScene(), AvatarSceneProps, approach(), AVATAR_HEIGHT, Bounds, Fit (+2 more)
 
 ### Community 179 - "google-calendar-sync.service.ts"
-Cohesion: 0.10
-Nodes (16): CalendarSyncFailedException, CalendarSyncNotConfiguredException, CallbackReason, differs(), SyncedFields, GoogleCalendarEvent, parseFieldEncryptionKey(), TokenCipher (+8 more)
+Cohesion: 0.08
+Nodes (20): CalendarSyncFailedException, CalendarSyncNotConfiguredException, CallbackReason, differs(), SyncedFields, GOOGLE_CALENDAR_SCOPE, GoogleAuthorizationError, GoogleCalendarEvent (+12 more)
 
-### Community 180 - "user.http.spec.ts"
-Cohesion: 0.05
-Nodes (31): ERROR_CODES, ErrorCode, AllExceptionsFilter, safeMessage(), stackForLog(), ZodIssueLike, FakeRes, PrismaClientKnownRequestError (+23 more)
+### Community 180 - "avatar-try-on.http.spec.ts"
+Cohesion: 0.07
+Nodes (25): ERROR_CODES, ErrorCode, AllExceptionsFilter, safeMessage(), stackForLog(), ZodIssueLike, FakeRes, PrismaClientKnownRequestError (+17 more)
 
 ### Community 181 - "auth.store.ts"
 Cohesion: 0.13
-Nodes (26): clearStoredPushToken(), restorePushRegistration(), unregisterPushToken(), authApi, TokenPair, AUTH_ERROR_MESSAGES, CHANGE_PASSWORD_MESSAGES, describeChangePasswordError() (+18 more)
+Nodes (18): authApi, TokenPair, AuthState, bootstrapSession(), clearSession(), completeAccountDeletion(), completePasswordChange(), endSession() (+10 more)
 
-### Community 182 - "NotificationBanner.tsx"
-Cohesion: 0.14
-Nodes (20): NotificationTarget, openRoute(), routeForAction(), clearNotifications(), dismiss(), InAppNotification, NotificationQueue, notify() (+12 more)
+### Community 182 - "notifications/index.ts"
+Cohesion: 0.17
+Nodes (15): routeForAction(), clearNotifications(), dismiss(), InAppNotification, NotificationQueue, notify(), useNotificationQueue, NotificationAction (+7 more)
 
-### Community 183 - "BodyMetrics.ts"
-Cohesion: 0.20
-Nodes (15): field(), fieldLabel(), METRIC_FIELDS, MetricField, MetricKey, summarize(), EMPTY_DRAFT, MetricErrors (+7 more)
+### Community 183 - "MeasurementsEditor.tsx"
+Cohesion: 0.15
+Nodes (23): fieldLabel(), METRIC_FIELDS, MetricField, MetricKey, EMPTY_DRAFT, MetricErrors, MetricsDraft, MetricsPlan (+15 more)
 
 ### Community 184 - "recommendation.service.ts"
-Cohesion: 0.06
-Nodes (37): OutfitModule, Module, OUTFIT_SELECT, Job, SuggestedItem, DAILY_ENTITY_ID, DAILY_RUN_QUOTA, MAX_RESULTS (+29 more)
+Cohesion: 0.07
+Nodes (31): JOB_ENDED_EVENT, JobEndedEvent, DOMAIN_EVENT_BY_JOB_TYPE, HandleOutcome, OUTFIT_SELECT, Job, SuggestedItem, DAILY_ENTITY_ID (+23 more)
 
-### Community 186 - "catalog-detail.tsx"
-Cohesion: 0.40
-Nodes (3): dynamic, CatalogDetail(), CatalogDetailProps
+### Community 186 - "useTryOn.ts"
+Cohesion: 0.24
+Nodes (10): pollInterval(), TryOnResult, MAX_RENDER_WAIT_MS, pollDelayWhileRendering(), RENDER_POLL_MS, repository, TryOnState, useTryOn() (+2 more)
 
 ### Community 187 - "realtime.ts"
 Cohesion: 0.18
@@ -1061,32 +1065,32 @@ Cohesion: 0.20
 Nodes (6): dynamic, dynamic, AuthForm(), ButtonLink(), Wordmark(), WordmarkProps
 
 ### Community 193 - "idempotency.service.ts"
-Cohesion: 0.14
-Nodes (11): COMPLETE_IF_OWNER_SCRIPT, DELETE_IF_EQUALS_SCRIPT, IDEMPOTENCY_DONE_TTL_S, IDEMPOTENCY_IN_PROGRESS_TTL_S, IDEMPOTENCY_REDIS_TIMEOUT_MS, parseStored(), RELEASE_IF_OWNER_SCRIPT, Stored (+3 more)
+Cohesion: 0.18
+Nodes (10): COMPLETE_IF_OWNER_SCRIPT, DELETE_IF_EQUALS_SCRIPT, IDEMPOTENCY_DONE_TTL_S, IDEMPOTENCY_IN_PROGRESS_TTL_S, IDEMPOTENCY_REDIS_TIMEOUT_MS, parseStored(), RELEASE_IF_OWNER_SCRIPT, Stored (+2 more)
 
 ### Community 195 - "IdempotencyService"
-Cohesion: 0.23
-Nodes (9): IdempotencyModule, Global, Module, describe(), idempotencyRedisKey(), IdempotencyService, ownerNeedle(), Injectable (+1 more)
+Cohesion: 0.35
+Nodes (6): describe(), idempotencyRedisKey(), IdempotencyService, ownerNeedle(), Injectable, withTimeout()
 
 ### Community 196 - "renderSignedInApp"
-Cohesion: 0.07
-Nodes (18): App(), resetAppearanceForTests(), resetAuthForTests(), mockUseFonts, renderSignedInApp(), TEST_USER, READY_AVATAR, TEST_PASSWORD (+10 more)
+Cohesion: 0.10
+Nodes (14): App(), resetAppearanceForTests(), resetAuthForTests(), mockUseFonts, renderSignedInApp(), TEST_USER, READY_AVATAR, TEST_PASSWORD (+6 more)
 
 ### Community 197 - "idempotency.interceptor.ts"
-Cohesion: 0.22
-Nodes (12): canonicalJson(), collectUploadedFiles(), fingerprintRequest(), isUpload(), parseIdempotencyKey(), sha256(), toUploaded(), UploadedFile (+4 more)
+Cohesion: 0.20
+Nodes (13): canonicalJson(), collectUploadedFiles(), fingerprintRequest(), isUpload(), parseIdempotencyKey(), sha256(), toUploaded(), UploadedFile (+5 more)
 
 ### Community 233 - "realtimeClient.ts"
 Cohesion: 0.09
-Nodes (22): Check, CHECKS, isEntityId(), isEventPayload(), isString(), JobCompletedEvent, JobFailedEvent, JobProgressEvent (+14 more)
+Nodes (21): Check, CHECKS, isEntityId(), isEventPayload(), isString(), JobCompletedEvent, JobFailedEvent, JobProgressEvent (+13 more)
 
 ### Community 234 - "Production-Readiness Plan v2 (DRAFT — awaiting team approval)"
 Cohesion: 0.12
 Nodes (16): 1. Gap list, 2. Per-member plan, 3. Milestones & gates, 4. Working rules, 5. Cut lines (in order, apply at gates), 6. Risks, 7. Decisions recorded (2026-10-18, Dimath), 8. iOS build path (decided 2026-10-18) (+8 more)
 
-### Community 257 - "LoginScreen.tsx"
-Cohesion: 0.16
-Nodes (17): AuthNavigator(), AuthStackParamList, Stack, AuthLink(), AuthLinkProps, useStyles, useAccountDeletionNotice(), useForgotPassword() (+9 more)
+### Community 257 - "ScheduleService"
+Cohesion: 0.26
+Nodes (6): ScheduleEntryRow, CreateScheduleResult, ScheduleService, toDbDate(), Injectable, Opts
 
 ### Community 261 - "data-isolation.e2e-spec.ts"
 Cohesion: 0.17
@@ -1097,12 +1101,12 @@ Cohesion: 0.40
 Nodes (3): nextBin, require, routes
 
 ### Community 267 - "notifications/push.ts"
-Cohesion: 0.21
-Nodes (19): foregroundBehaviour(), getPushPermission(), hasRegisteredPushToken(), isPushOptedOut(), listenToPush(), load(), NotificationsModule, parsePushTarget() (+11 more)
+Cohesion: 0.19
+Nodes (23): clearStoredPushToken(), foregroundBehaviour(), getPushPermission(), hasRegisteredPushToken(), isPushOptedOut(), listenToPush(), load(), NotificationsModule (+15 more)
 
-### Community 268 - "OutfitService"
-Cohesion: 0.21
-Nodes (4): OutfitService, Injectable, OutfitViewService, Injectable
+### Community 268 - "outfit.module.ts"
+Cohesion: 0.12
+Nodes (8): OutfitModule, Module, OutfitService, Injectable, OutfitRow, OutfitViewService, Signer, Injectable
 
 ### Community 287 - "calendar.module.spec.ts"
 Cohesion: 0.11
@@ -1112,21 +1116,21 @@ Nodes (16): CalendarModule, Module, GoogleCallbackQueryDto, googleCallbackQueryS
 Cohesion: 0.12
 Nodes (16): AvatarResponse, AvatarStatus, JOB_NOTIFICATION_COPY, JobNotificationCopy, JobOutcome, OUTFIT_SUGGESTIONS_COPY, EXPO_PUSH_TOKEN_PATTERN, expoPushTokenSchema (+8 more)
 
-### Community 290 - "wardrobe-analysis.service.spec.ts"
-Cohesion: 0.29
-Nodes (4): CUTOFF, EMPTY, Fixture, NOW
+### Community 290 - "wardrobe.service.ts"
+Cohesion: 0.07
+Nodes (20): ALLOWED_FORMATS, isAllowedFormat(), SanitizedFormat, sanitizeImage(), validateUpload(), FileTooLargeException, InvalidFileTypeException, GARMENT_RESPONSE_SELECT (+12 more)
 
-### Community 291 - "AuthService"
-Cohesion: 0.26
-Nodes (3): AuthService, Injectable, LOGIN_FAIL_KEY()
+### Community 291 - "GoogleAuthService"
+Cohesion: 0.12
+Nodes (9): isRecordNotFound(), AuthService, Injectable, GoogleAuthService, isUniqueConstraintViolation(), Injectable, LOGIN_FAIL_KEY(), PasswordChangeService (+1 more)
 
 ### Community 292 - "notification.module.ts"
-Cohesion: 0.14
-Nodes (14): JobsModule, Module, NotificationModule, Module, ExpoPushTransport, responseSchema, LoggerPushTransport, DEVICE_NOT_REGISTERED (+6 more)
+Cohesion: 0.12
+Nodes (17): JobsModule, Module, NotificationModule, Module, ExpoPushTransport, responseSchema, LoggerPushTransport, DEVICE_NOT_REGISTERED (+9 more)
 
 ### Community 293 - "PrismaService"
-Cohesion: 0.06
-Nodes (28): PrismaService, Injectable, AccountDeletionService, Injectable, BODY_METRICS_SELECT, BodyMetricsRow, DeleteAccountDto, SetBodyDataConsentDto (+20 more)
+Cohesion: 0.05
+Nodes (39): PrismaService, Injectable, AccessPayload, AccountDeletionService, Injectable, BODY_METRICS_SELECT, BodyMetricsRow, BodyMetricsService (+31 more)
 
 ### Community 294 - "Review Focus"
 Cohesion: 0.13
@@ -1165,12 +1169,12 @@ Cohesion: 0.25
 Nodes (9): JobType, JobStatus, JOB_STATUS_FILTER, JobError, JobListQuery, jobListQuerySchema, JobResponse, JobResultView (+1 more)
 
 ### Community 303 - "PreferencesController"
-Cohesion: 0.13
-Nodes (13): PreferencesController, ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Get, HttpCode (+5 more)
+Cohesion: 0.15
+Nodes (11): PreferencesController, ApiBearerAuth, ApiOperation, ApiTags, Body, Controller, Get, HttpCode (+3 more)
 
 ### Community 304 - "Séréndeva API Reference (implemented endpoints)"
-Cohesion: 0.15
-Nodes (13): 10. Enum reference, 11. Error codes, 12. Documented but not implemented yet, 1. Conventions, 7. Jobs, Contents, `DELETE /notifications/push-tokens` 🔒, `GET /jobs` 🔒 (+5 more)
+Cohesion: 0.22
+Nodes (9): 10. Enum reference, 11. Error codes, 12. Documented but not implemented yet, 1. Conventions, Contents, `DELETE /notifications/push-tokens` 🔒, `POST /notifications/push-tokens` 🔒, Push notifications (+1 more)
 
 ### Community 305 - "Review Focus"
 Cohesion: 0.15
@@ -1180,9 +1184,9 @@ Nodes (12): Design decisions (spec gaps — my calls), Global Constraints, Revie
 Cohesion: 0.15
 Nodes (12): Controlling time and inputs in tests, Documenting a contract, Domain events and transaction timing (job.ended), End-to-end testing of realtime (negative assertions), Integration and live smoke (2026-10-23), Learning Progress, Mobile + backend completion run (2026-10-23), Mobile wiring session (2026-10-23) (+4 more)
 
-### Community 307 - "token.service.ts"
-Cohesion: 0.25
-Nodes (4): InvalidRefreshTokenException, AccessPayload, RefreshPayload, TokenPair
+### Community 307 - "eventDays.ts"
+Cohesion: 0.27
+Nodes (10): DAYS_SHOWN, dateToPlan(), DAY_PARTS, eventDaysInZone(), EventSpan, formatterFor(), formatters, nextDayKey() (+2 more)
 
 ### Community 308 - "Review Focus"
 Cohesion: 0.17
@@ -1224,9 +1228,9 @@ Nodes (10): After the tasks, File Structure, Global Constraints, Idempotency-Key
 Cohesion: 0.25
 Nodes (3): day(), unthrottled, User
 
-### Community 318 - "r2-orphan-sweeper.spec.ts"
-Cohesion: 0.13
-Nodes (8): namesIn(), FRESH, makeStorage(), NOW, OLD, Row, renderTabBar(), Tab
+### Community 318 - ".key"
+Cohesion: 0.25
+Nodes (4): namesIn(), makeStorage(), renderTabBar(), Tab
 
 ### Community 319 - "Séréndeva — Design System & UI/UX Guidelines ("Atelier")"
 Cohesion: 0.20
@@ -1237,8 +1241,8 @@ Cohesion: 0.12
 Nodes (15): description, main, name, private, scripts, build, clean, dev (+7 more)
 
 ### Community 321 - ".request"
-Cohesion: 0.10
-Nodes (18): ApiConflictResponse, ApiNotFoundResponse, ApiTooManyRequestsResponse, DataExportController, ApiAcceptedResponse, ApiBearerAuth, ApiOkResponse, ApiOperation (+10 more)
+Cohesion: 0.15
+Nodes (11): ApiConflictResponse, ApiNotFoundResponse, ApiTooManyRequestsResponse, ApiAcceptedResponse, ApiOkResponse, ApiOperation, Get, HttpCode (+3 more)
 
 ### Community 323 - "Review Focus"
 Cohesion: 0.20
@@ -1273,8 +1277,8 @@ Cohesion: 0.29
 Nodes (7): Button(), buttonClass(), ButtonLinkProps, ButtonProps, ButtonSize, ButtonStyleProps, ButtonVariant
 
 ### Community 331 - "auth-form.tsx"
-Cohesion: 0.23
-Nodes (6): dynamic, AuthFormProps, CatalogList(), api, getAccessToken(), persistSession()
+Cohesion: 0.21
+Nodes (7): dynamic, AuthFormProps, CatalogDetail(), CatalogDetailProps, api, getAccessToken(), persistSession()
 
 ### Community 332 - "PushTokenService"
 Cohesion: 0.11
@@ -1300,17 +1304,17 @@ Nodes (8): 0. Direction change (2026-10-22): Web-Dilma "Atelier" replaces "Ink &
 Cohesion: 0.43
 Nodes (6): controllerFiles(), MODULES_DIR, normalise(), REFERENCE, routesInCode(), routesInReference()
 
-### Community 338 - "google-auth.service.ts"
-Cohesion: 0.12
-Nodes (9): InvalidGoogleTokenException, GOOGLE_REAUTH_MAX_AGE_S, GoogleAuthService, GooglePayload, isUniqueConstraintViolation(), Injectable, UserRow, UserRow (+1 more)
+### Community 338 - "TokenService"
+Cohesion: 0.07
+Nodes (12): InvalidGoogleTokenException, InvalidRefreshTokenException, GOOGLE_REAUTH_MAX_AGE_S, GooglePayload, UserRow, AccessPayload, RefreshPayload, TokenPair (+4 more)
 
-### Community 339 - "sentry.config.ts"
-Cohesion: 0.48
-Nodes (5): Env, nonEmpty(), parseSampleRate(), parseSentryEnv(), SentrySettings
+### Community 339 - "startOfDayInTimeZone"
+Cohesion: 0.36
+Nodes (5): startOfDayInTimeZone(), startOfNextDayInTimeZone(), timeZoneOffsetMs(), EventSpan, isDateWithinEvent()
 
-### Community 340 - "StorageModule"
-Cohesion: 0.67
-Nodes (3): StorageModule, Global, Module
+### Community 340 - "theme.test.tsx"
+Cohesion: 0.22
+Nodes (7): ThemeProvider(), Box(), contrast(), luminance(), PAIRS, Probe(), useStyles
 
 ### Community 341 - "Deploying Séréndeva (Droplet A)"
 Cohesion: 0.20
@@ -1336,9 +1340,9 @@ Nodes (3): dynamic, DashboardOverview(), formatError()
 Cohesion: 0.40
 Nodes (5): 4.1 Mobile (consumer), 4.2 Portal (web, vendor), 4.3 Landing — Web-Dilma, section by section, 4.4 Density, 4. Layout patterns
 
-### Community 348 - "current-user.decorator.ts"
-Cohesion: 0.16
-Nodes (6): AccessPayload, JwtStrategy, Injectable, access, RegisterPushTokenDto, UnregisterPushTokenDto
+### Community 348 - "JwtStrategy"
+Cohesion: 0.29
+Nodes (3): JwtStrategy, Injectable, access
 
 ### Community 350 - "observability.module.ts"
 Cohesion: 0.33
@@ -1356,9 +1360,9 @@ Nodes (5): 3.1 Colour — "Ivory & Ink" with a champagne accent, 3.2 Typography,
 Cohesion: 0.50
 Nodes (4): 5.1 Core set (build in this order), 5.2 Buttons & copy, 5.3 Tables & data (portal), 5. Component kit
 
-### Community 355 - "DeleteAccountScreen"
+### Community 355 - "outfit-recommend.e2e-spec.ts"
 Cohesion: 0.20
-Nodes (7): FORBIDDEN, out, useDeleteAccount(), DeleteAccountScreen(), sameEmail(), useStyles, fillRegister()
+Nodes (3): Client, SuggestedOutfit, User
 
 ### Community 356 - "try-on.ts"
 Cohesion: 0.24
@@ -1369,16 +1373,12 @@ Cohesion: 0.67
 Nodes (3): 13.1 Web (`apps/web`), 13.2 Mobile (`apps/mobile`), 13. Screen inventory — every screen in Atelier
 
 ### Community 361 - "calendar.controller.ts"
-Cohesion: 0.09
-Nodes (19): CalendarService, GOOGLE_EVENT_EDITABLE_FIELDS, isRecordNotFound(), toDate(), Injectable, CalendarEventOutfitResponseDto, CalendarEventResponseDto, EVENT_OUTFIT_SELECT (+11 more)
+Cohesion: 0.12
+Nodes (14): CalendarService, GOOGLE_EVENT_EDITABLE_FIELDS, isRecordNotFound(), toDate(), Injectable, CalendarEventOutfitResponseDto, CalendarEventResponseDto, EVENT_OUTFIT_SELECT (+6 more)
 
-### Community 366 - "events.test.tsx"
-Cohesion: 0.33
-Nodes (3): bodyOfLast(), openCalendar(), press()
-
-### Community 367 - "PushCleanupListener"
-Cohesion: 0.36
-Nodes (3): PushCleanupListener, Injectable, OnEvent
+### Community 362 - "DataExportController"
+Cohesion: 0.22
+Nodes (7): DataExportController, ApiBearerAuth, ApiTags, Controller, UseGuards, DataExportModule, Module
 
 ### Community 368 - "http-logger.config.ts"
 Cohesion: 0.33
@@ -1392,9 +1392,9 @@ Nodes (5): Coverage map (route to test), Findings, Not checked / limits, Securit
 Cohesion: 0.44
 Nodes (4): buildCorsOptions(), configureProxyTrust(), parseTrustProxyHops(), bootstrap()
 
-### Community 372 - "useUpdateProfile.ts"
-Cohesion: 0.60
-Nodes (3): updateStoredUser(), profileApi, useUpdateProfile()
+### Community 372 - "style-preferences.test.tsx"
+Cohesion: 0.36
+Nodes (4): openProfile(), openScreen(), press(), puts()
 
 ### Community 375 - "Authentication Endpoints (§2)"
 Cohesion: 0.33
@@ -1421,16 +1421,12 @@ Cohesion: 0.60
 Nodes (3): allowedSocketOrigins(), buildSocketServerOptions(), SocketIoAdapter
 
 ### Community 400 - "useAvatar.ts"
-Cohesion: 0.16
-Nodes (8): newIdempotencyKey(), AvatarRepositoryImpl, AVATAR_POLL_MS, avatarKey, createAvatar, getAvatarModel, repository, useCreateAvatarFromMeasurements()
+Cohesion: 0.18
+Nodes (9): newIdempotencyKey(), isViewable(), GetAvatarModelUseCase, AVATAR_POLL_MS, avatarKey, createAvatar, getAvatarModel, repository (+1 more)
 
 ### Community 401 - "WhoAmIController"
 Cohesion: 0.40
 Nodes (4): Controller, Get, Req, WhoAmIController
-
-### Community 403 - "isViewable"
-Cohesion: 0.40
-Nodes (3): isViewable(), GetAvatarModelUseCase, useAvatarModel()
 
 ### Community 411 - "Séréndeva Monorepo Folder Structure"
 Cohesion: 0.50
@@ -1440,9 +1436,17 @@ Nodes (5): Séréndeva Monorepo Folder Structure, Séréndeva Mobile Architectur
 Cohesion: 0.50
 Nodes (4): FakeConfigModule, FakeJobsModule, Global, Module
 
-### Community 416 - "PrismaModule"
-Cohesion: 0.67
-Nodes (3): PrismaModule, Global, Module
+### Community 416 - "NotificationsRow.tsx"
+Cohesion: 0.50
+Nodes (4): PushSetting, NotificationsRow(), useStyles, VALUES
+
+### Community 420 - "idempotency.module.ts"
+Cohesion: 0.50
+Nodes (3): IdempotencyModule, Global, Module
+
+### Community 421 - "7. Jobs"
+Cohesion: 0.50
+Nodes (4): 7. Jobs, `GET /jobs` 🔒, `GET /jobs/:jobId` 🔒, Realtime push (Socket.io)
 
 ## Ambiguous Edges - Review These
 - `Modular Monolith + one detached AI worker topology` → `SRS System Architecture Diagram (Client -> API Gateway -> Data/Message Broker -> AI Microservice -> Object Store)`  [AMBIGUOUS]
@@ -1455,9 +1459,9 @@ Nodes (3): PrismaModule, Global, Module
   docs/decisions/mobile-expo-prebuild-migration-progress.md · relation: references
 
 ## Knowledge Gaps
-- **1648 isolated node(s):** `$schema`, `collection`, `sourceRoot`, `deleteOutDir`, `name` (+1643 more)
+- **1649 isolated node(s):** `$schema`, `collection`, `sourceRoot`, `deleteOutDir`, `name` (+1644 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **105 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **109 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
@@ -1470,9 +1474,9 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `Expo SDK 57 / RN 0.86.0 (verified ground-truth versions)` and `Version targets: Node22/pnpm9/Turborepo2/NestJS11/Prisma7/Next15/Expo SDK53`?**
   _Edge tagged AMBIGUOUS (relation: references) - confidence is low._
-- **Why does `PrismaService` connect `PrismaService` to `AuthUser`, `data-isolation.e2e-spec.ts`, `EmailService`, `OutfitService`, `realtime.e2e-spec.ts`, `body-metrics.controller.ts`, `assets-sweep-orphans.handler.ts`, `CacheService`, `auth.exceptions.ts`, `queue.service.ts`, `JobResultService`, `RealtimeGateway`, `calendar.module.spec.ts`, `app.module.ts`, `outfit-save-wear.e2e-spec.ts`, `GoogleCalendarSyncService`, `notification.module.ts`, `user-purge.handler.ts`, `GoogleCalendarClient`, `JobsService`, `outfit.http.spec.ts`, `verification.service.ts`, `PreferencesController`, `token.service.ts`, `user.http.spec.ts`, `google-calendar-sync.service.ts`, `platform.module.ts`, `data-export.service.ts`, `recommendation.service.ts`, `avatar-try-on.e2e-spec.ts`, `avatar.controller.ts`, `StorageService`, `schedule.e2e-spec.ts`, `realtime.gateway.ts`, `.request`, `idempotency.service.ts`, `PushTokenService`, `database/src/index.ts`, `google-auth.service.ts`, `schedule.controller.ts`, `TokenService`, `current-user.decorator.ts`, `audit-app.ts`, `jobs.service.ts`, `hasErrorCode`, `calendar.controller.ts`, `avatar.e2e-spec.ts`, `calendar.e2e-spec.ts`, `try-on.service.ts`, `TryOnService`, `r2-orphan-sweeper.service.ts`, `data-export.assembler.ts`?**
-  _High betweenness centrality (0.095) - this node is a cross-community bridge._
-- **Why does `day()` connect `schedule.e2e-spec.ts` to `PlanOutfitScreen.tsx`?**
+- **Why does `PrismaService` connect `PrismaService` to `ScheduleService`, `data-isolation.e2e-spec.ts`, `UserController`, `EmailService`, `outfit.module.ts`, `realtime.e2e-spec.ts`, `assets-sweep-orphans.handler.ts`, `HealthService`, `auth.exceptions.ts`, `JobResultService`, `RealtimeGateway`, `calendar.module.spec.ts`, `push-token.controller.ts`, `app.module.ts`, `GoogleCalendarSyncService`, `GoogleAuthService`, `notification.module.ts`, `wardrobe.service.ts`, `data-export.e2e-spec.ts`, `GoogleCalendarClient`, `jobs.service.ts`, `outfit-wear.service.ts`, `VerificationService`, `QueueService`, `PreferencesController`, `google-calendar-sync.service.ts`, `avatar-try-on.http.spec.ts`, `platform.module.ts`, `recommendation.service.ts`, `data-export.service.ts`, `avatar-try-on.e2e-spec.ts`, `avatar.controller.ts`, `StorageService`, `schedule.e2e-spec.ts`, `idempotency.service.ts`, `PushTokenService`, `database/src/index.ts`, `TokenService`, `JwtStrategy`, `audit-app.ts`, `RecommendationService`, `outfit-recommend.e2e-spec.ts`, `hasErrorCode`, `calendar.controller.ts`, `avatar.e2e-spec.ts`, `CacheService`, `try-on.service.ts`, `DataExportService`, `TryOnService`, `r2-orphan-sweeper.service.ts`, `data-export.assembler.ts`?**
+  _High betweenness centrality (0.096) - this node is a cross-community bridge._
+- **Why does `day()` connect `schedule.e2e-spec.ts` to `useCalendar.ts`?**
   _High betweenness centrality (0.080) - this node is a cross-community bridge._
-- **Why does `DayChoice()` connect `PlanOutfitScreen.tsx` to `schedule.e2e-spec.ts`?**
+- **Why does `DayChoice()` connect `useCalendar.ts` to `schedule.e2e-spec.ts`?**
   _High betweenness centrality (0.080) - this node is a cross-community bridge._

@@ -1650,8 +1650,8 @@
     "semantic_hash": ""
   },
   "PROGRESS.md": {
-    "mtime": 1792897856.9893038,
-    "ast_hash": "5e3fd2f3c929f4bd20b327022dab16f5",
+    "mtime": 1792910763.399686,
+    "ast_hash": "047c5b55c5c300af9071b96db7641f6c",
     "semantic_hash": ""
   },
   "README.md": {
@@ -4760,8 +4760,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/integration/activity/activity.test.tsx": {
-    "mtime": 1792897817.7108374,
-    "ast_hash": "2597ae170e0c3eae7ebdad628555f6cd",
+    "mtime": 1792910593.252216,
+    "ast_hash": "0b52e3a73971cd857dc22c114fab97eb",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/core/realtime/events.test.ts": {
@@ -4775,8 +4775,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/activity/jobs-api.test.ts": {
-    "mtime": 1792897277.970851,
-    "ast_hash": "4c935a6e1086f2ac2985ed662961cf48",
+    "mtime": 1792910575.962094,
+    "ast_hash": "871c4e1de9457f20591d544218c9ef9e",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/activity/jobs-hooks.test.tsx": {
@@ -4790,8 +4790,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/activity/split-jobs.test.ts": {
-    "mtime": 1792897569.0388007,
-    "ast_hash": "b23b8da78e5a61ceadb67c674a845e39",
+    "mtime": 1792910575.3447735,
+    "ast_hash": "85eb10182f8fb6aa48b0deb017e372d2",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/activity/time.test.ts": {
@@ -4815,8 +4815,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/hooks/useJobs.ts": {
-    "mtime": 1792897558.7495024,
-    "ast_hash": "7e3c8d795d358170f16fcf6e2c397813",
+    "mtime": 1792910689.761798,
+    "ast_hash": "35b6b1796fd169c92aa80317d64153e0",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/index.ts": {
@@ -4825,8 +4825,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/screens/ActivityScreen.tsx": {
-    "mtime": 1792897845.625971,
-    "ast_hash": "0034af2d61203c491a5d88964468944f",
+    "mtime": 1792910697.827274,
+    "ast_hash": "6bd8de92fc82758cb8d510846833fc20",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/utils/activityCopy.ts": {
@@ -4840,8 +4840,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/utils/splitJobs.ts": {
-    "mtime": 1792897572.2886407,
-    "ast_hash": "b83eabfbbf7215a9a750f14e1119403c",
+    "mtime": 1792910674.9816797,
+    "ast_hash": "2c2eb684a9851e3f6f00559e08c9258f",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/activity/utils/time.ts": {
