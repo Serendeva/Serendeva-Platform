@@ -9,6 +9,8 @@ export type NotificationRoute =
       readonly params: RootStackParamList['GarmentDetail'];
     }
   | { readonly name: 'BodyScanResult'; readonly params: undefined }
+  | { readonly name: 'BodyScanIntro'; readonly params: undefined }
+  | { readonly name: 'AddClothing'; readonly params: undefined }
   | {
       readonly name: 'Main';
       readonly params: NavigatorScreenParams<TabParamList>;
@@ -74,6 +76,12 @@ export function openRoute(route: NotificationRoute, waitedMs = 0): void {
       return;
     case 'BodyScanResult':
       navigationRef.navigate('BodyScanResult');
+      return;
+    case 'BodyScanIntro':
+      navigationRef.navigate('BodyScanIntro');
+      return;
+    case 'AddClothing':
+      navigationRef.navigate('AddClothing');
       return;
     case 'Main':
       navigationRef.navigate('Main', route.params);

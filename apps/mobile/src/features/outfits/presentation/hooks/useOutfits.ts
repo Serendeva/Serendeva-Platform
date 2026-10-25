@@ -57,6 +57,17 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
   });
 }
 
+/**
+ * Marks today's suggestions out of date. After a run that failed, the next read starts a new run
+ * (only a finished run is kept), so this is how "try again" asks for one.
+ */
+export function useRefreshTodaysOutfits(): () => void {
+  const queryClient = useQueryClient();
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: dailyKey });
+  };
+}
+
 /** The cache key of the kept outfits' list; saving or deleting an outfit refreshes it. */
 const savedListKey = [...queryKeys.outfits.all(), 'saved'] as const;
 

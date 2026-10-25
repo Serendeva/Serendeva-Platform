@@ -16,6 +16,7 @@ import {
   bootstrapSession,
   useAuthStore,
 } from '../../features/auth/store/auth.store';
+import { ActivityScreen } from '../../features/activity';
 import { BodyDataConsentScreen } from '../../features/body-scan/presentation/screens/BodyDataConsentScreen';
 import { BodyMeasurementsScreen } from '../../features/body-scan/presentation/screens/BodyMeasurementsScreen';
 import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
@@ -66,6 +67,8 @@ export type RootStackParamList = {
   EventForm: { eventId?: string; day?: string };
   /** Choosing a kept outfit for an event; `date` is the day being looked at (`YYYY-MM-DD`). */
   PlanOutfit: { calendarEventId: string; date: string };
+  /** What is being made and how earlier jobs ended; a Profile row. */
+  Activity: undefined;
   /** Where the emailed reset link lands; its query carries `email` and `token`. */
   ResetPassword: { email?: string; token?: string } | undefined;
   /** Where the emailed verification link lands; its query carries `email` and `token`. */
@@ -142,6 +145,7 @@ export function RootNavigator(): ReactElement {
               component={BodyMeasurementsScreen}
             />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
+            <Stack.Screen name="Activity" component={ActivityScreen} />
             <Stack.Screen name="EventForm" component={EventFormScreen} />
             <Stack.Screen name="PlanOutfit" component={PlanOutfitScreen} />
             <Stack.Screen

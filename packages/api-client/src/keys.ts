@@ -21,6 +21,12 @@ export const queryKeys = {
     /** Where a queued render stands, by the job that is making it. */
     job: (jobId: string) => ['try-on', 'job', jobId] as const,
   },
+  jobs: {
+    all: () => ['jobs'] as const,
+    active: () => ['jobs', 'active'] as const,
+    history: () => ['jobs', 'history'] as const,
+    detail: (jobId: string) => ['jobs', 'detail', jobId] as const,
+  },
   calendar: {
     all: () => ['calendar'] as const,
     events: (range: { from: string; to: string }) => ['calendar', 'events', range] as const,

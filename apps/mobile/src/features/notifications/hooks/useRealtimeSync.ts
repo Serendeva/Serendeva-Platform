@@ -53,6 +53,8 @@ export function useRealtimeSync(): void {
       outcome: 'completed' | 'failed',
     ) => {
       refreshFor(event.type);
+      // Whatever job ended, the Activity screen and the Profile count read it again.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() });
       const copy = JOB_NOTIFICATION_COPY[event.type];
       if (!copy) return;
       notify({
@@ -88,6 +90,7 @@ export function useRealtimeSync(): void {
         void queryClient.invalidateQueries({
           queryKey: queryKeys.outfits.all(),
         });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.jobs.all() });
       }),
     ];
     return () => {

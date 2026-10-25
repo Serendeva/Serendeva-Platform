@@ -14,6 +14,7 @@ import {
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
+import { routeJobs, seedJobs } from './backend-jobs';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
@@ -351,6 +352,8 @@ export function fakeBackend(
     /** `GET /calendar/events`, and the planned outfits `GET /schedule` lists (see backend-schedule.ts). */
     events: CalendarEvent[];
     schedule: ScheduleEntry[];
+    /** `GET /jobs` and `GET /jobs/:id` (see backend-jobs.ts); the try-on job above is separate. */
+    jobs: JobResponse[];
     /**
      * Google Calendar: `connected` once a sync has gone through; `allowed` is whether the person
      * has said yes on Google's page (until then a sync answers with the page to open).
@@ -380,6 +383,7 @@ export function fakeBackend(
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     events: seedEvents(),
     schedule: [],
+    jobs: seedJobs(),
     google: { connected: false, allowed: false, lastSyncedAt: null },
   };
   state.schedule = seedSchedule(state.events, state.suggestions.outfits);
@@ -832,6 +836,8 @@ export function fakeBackend(
         data: { jobId: TRY_ON_JOB_ID, status: 'QUEUED', estimatedSeconds: 30 },
       });
     }
+    const listed = routeJobs(state, method, path, query);
+    if (listed) return listed;
     const jobMatch = /^\/jobs\/([^/]+)$/.exec(path);
     if (method === 'GET' && jobMatch) {
       const id = decodeURIComponent(jobMatch[1] ?? '');

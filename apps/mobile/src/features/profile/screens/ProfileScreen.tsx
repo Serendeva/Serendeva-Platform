@@ -25,6 +25,7 @@ import {
   useLogout,
   useResendVerification,
 } from '../../auth';
+import { useActiveJobs } from '../../activity';
 import {
   useAvatar,
   useBodyDataConsent,
@@ -62,6 +63,7 @@ export function ProfileScreen(): ReactElement {
   const savedOutfits = useSavedOutfitCount();
   const avatar = useAvatar();
   const consent = useBodyDataConsent();
+  const inProgress = useActiveJobs().data?.total ?? 0;
   const account = useAccount();
   const preferences = usePreferences();
   const withdraw = useWithdrawBodyDataConsent();
@@ -155,6 +157,11 @@ export function ProfileScreen(): ReactElement {
         <StatsRow stats={stats} />
 
         <Card style={styles.settings}>
+          <SettingRow
+            label="Activity"
+            value={inProgress > 0 ? `${inProgress} in progress` : null}
+            onPress={() => navigation.navigate('Activity')}
+          />
           <AppearanceRow
             value={appearance}
             onChange={preference => void setAppearance(preference)}
