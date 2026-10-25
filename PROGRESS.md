@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-10-23 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+**Last updated:** 2026-10-25 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
 
 > **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
 
@@ -157,6 +157,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [~] Notifications (polling first, socket + push after gateway) [Malan] — socket banner + Expo push (registry, Profile row, taps) built; **push unverified on a device** (needs Apple Developer account, FCM credentials, `PUSH_ENABLED=true`)
 - [ ] **Mobile feature freeze (end W6)**; Sentry, a11y, empty/error/offline states [Malan]
 - [ ] Maestro E2E + EAS production builds / internal tracks [Malan]
+- [~] Profile: Download my data — request/status/retry/fresh-link mobile flow built and covered by integration tests; physical-device and real download checks pending [Malan]
 
 ### 2.6 B2B vertical slice (best effort — cut lines apply)
 - [ ] `size` — rule-based cross-vendor mapping, body metrics never returned to vendors [Umaya]
@@ -205,6 +206,8 @@ From an assessment of the code base against industry practice. Fixed items name 
 ---
 
 ## Changelog
+
+- **2026-10-25 (`feature/SEV-0-mobile-data-export`, Malan):** Profile now opens Download my data using the existing `POST`/`GET /users/me/data-export` endpoints and shared `DataExportStatusResponse`. Merely opening the screen never starts an export. Covers empty/loading, pending, ready, failed/expired, offline refresh, an already-running export and quota failures. Pending exports are checked every 5 seconds for up to 3 minutes, only while the screen is focused, with manual Check again after that. Requests are guarded against repeated taps; Download re-reads status for a fresh signed HTTPS link, refuses a now-expired file, and handles link-opening errors without logging or persisting the URL. Only `apps/mobile` code/tests and this tracker changed; no backend, web, contracts, dependencies or native modules changed. **Verified:** mobile lint/typecheck and iOS/Android bundle checks; full mobile Jest 66 suites / 743 tests green (15 new integration tests). All 15 fail when the feature entry point is removed; signed-link/expiry tests also fail when the fresh read is bypassed. **Not verified:** physical device or Expo Go/dev-client run, actual browser download against real API/R2, dark/light visual QA, VoiceOver/TalkBack. Graph tooling unavailable (`graphify` not installed). No PR opened.
 
 - **2026-10-23 (`fix/SEV-0-mobile-calendar-outfit-errors`, Malan):** Calendar planned-outfit reads now distinguish a failed request from an empty answer, offer a labelled retry action, and retain cached outfits with a stale-data notice after refresh failure. Only mobile calendar code/tests changed, plus this tracker. Both new regression tests failed against the original component and pass with the fix. Calendar tests: 44/44 pass across five suites; the existing empty-state assertion now waits for the outfit request to finish. Mobile lint/typecheck and iOS/Android bundle checks pass. Full mobile suite: 63/65 suites, 724/730 tests pass; six failures in unchanged wardrobe/body-measurements suites (timeouts and follow-on assertions), left outside this task. Device/simulator, visual light/dark and screen-reader checks not performed; graph update unavailable (`graphify` is not installed). Feature-freeze checkbox remains open.
 
