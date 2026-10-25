@@ -83,4 +83,19 @@ describe('Chip', () => {
     );
     expect(lastColour()).toBe(lightColours.onPrimary);
   });
+
+  it('lets a screen give it a fuller spoken name than its label', async () => {
+    await render(
+      <Chip
+        label="Newest"
+        accessibilityLabel="Sort: Newest"
+        count={2}
+        onPress={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Sort: Newest' }),
+    ).toBeOnTheScreen();
+  });
 });
