@@ -269,7 +269,15 @@ One garment. Errors: `404 GARMENT_NOT_FOUND` (also for another user's id).
 
 ### `PATCH /wardrobe/garments/:id` 🔒
 
-Update. Body (all optional): `name` · `category` · `style` · `season[]` · `isFavorite`. Returns the garment. Errors: `404 GARMENT_NOT_FOUND`.
+Update. JSON body, every field optional; only the fields sent change. Returns the garment (`200`).
+
+- `name`: a string of 1–120 characters. `null` and `""` are refused, so a name can be changed but not removed. It is **not** trimmed on the server: a whitespace-only name is accepted and stored (clients trim first).
+- `category`, `style`: a value of the enum (`GarmentCategory`, `GarmentStyle`). `null` is refused, so neither can be cleared.
+- `season`: an array of `Season` values; a single string is read as a one-item array. `[]` empties the stored seasons. `null` is refused. (`GarmentResponse` does not return `season` yet, so a client cannot read back what it changed.)
+- `isFavorite`: a boolean (the strings `"true"`, `"false"`, `"1"`, `"0"` are also read as booleans). `null` is refused.
+- A field the schema does not know (e.g. `colour`, `status`) is **ignored**, not refused: the request still succeeds and the field is dropped. An empty body `{}` succeeds and changes nothing.
+
+Errors: `400 VALIDATION_ERROR` (any rule above; `error.details` lists `field` and `message` per problem; checked before the garment is looked up, so an invalid body on an id that is not yours is `400`, not `404`) · `404 GARMENT_NOT_FOUND` (also for another user's id). Note: when a garment's photo finishes processing, the worker overwrites `category` and `style` with its classification (or `null`), so an edit made while the garment is `UPLOADING`/`PROCESSING` is lost.
 
 ### `DELETE /wardrobe/garments/:id` 🔒
 
