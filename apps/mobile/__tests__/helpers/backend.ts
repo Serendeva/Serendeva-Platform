@@ -11,10 +11,11 @@ import {
   type OutfitResponse,
   type PreferencesResponse,
   type ScheduleEntry,
+  type Season,
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
-import { patchGarment } from './backend-garments';
+import { SEED_SEASONS, listGarments, patchGarment } from './backend-garments';
 import { routeJobs, seedJobs } from './backend-jobs';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
@@ -314,6 +315,8 @@ export function fakeBackend(
 ) {
   const state: {
     garments: Garment[];
+    /** Each garment's seasons, which the list can filter by (see backend-garments.ts). */
+    seasons: Map<string, readonly Season[]>;
     nextId: number;
     avatar: AvatarResponse | null;
     /** Whether the person has allowed body data; defaults to true so avatar tests start unblocked. */
@@ -366,6 +369,7 @@ export function fakeBackend(
     };
   } = {
     garments: [...garments],
+    seasons: new Map(Object.entries(SEED_SEASONS)),
     nextId: 1,
     avatar,
     bodyDataConsent: true,
@@ -931,21 +935,7 @@ export function fakeBackend(
       });
     }
     if (method === 'GET' && path === '/wardrobe/garments') {
-      const page = Number(query.get('page') ?? 1);
-      const pageSize = Number(query.get('pageSize') ?? 20);
-      const matching = state.garments.filter(
-        g =>
-          (!query.get('category') || g.category === query.get('category')) &&
-          (query.get('isFavorite') !== 'true' || g.isFavorite),
-      );
-      const items = matching.slice((page - 1) * pageSize, page * pageSize);
-      const pagination = {
-        page,
-        pageSize,
-        total: matching.length,
-        totalPages: Math.max(1, Math.ceil(matching.length / pageSize)),
-      };
-      return ok(items, { pagination });
+      return listGarments(state, query);
     }
     if (method === 'POST' && path === '/wardrobe/garments') {
       const form = body as { get(name: string): unknown };

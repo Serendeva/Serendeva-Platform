@@ -1,7 +1,10 @@
 import type {
   GarmentCategory,
   GarmentResponse,
+  GarmentSortKey,
   GarmentStyle,
+  ListGarmentsQuery,
+  Season,
   UpdateGarmentInput,
   WardrobeStatsResponse,
 } from '@serendeva/types';
@@ -14,9 +17,18 @@ import type {
  */
 export type Garment = GarmentResponse;
 
+/**
+ * What narrows and orders `GET /wardrobe/garments`. `search` is already trimmed and valid
+ * (see `searchTermOf`); `sort` and `order` are left out for the API's own default, newest first.
+ */
 export interface GarmentFilter {
   readonly category?: GarmentCategory;
   readonly favoritesOnly?: boolean;
+  readonly search?: string;
+  readonly style?: GarmentStyle;
+  readonly season?: Season;
+  readonly sort?: GarmentSortKey;
+  readonly order?: ListGarmentsQuery['order'];
 }
 
 /** `byCategory` also counts `UNCATEGORIZED` garments the AI has not classified yet. */

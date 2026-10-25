@@ -1,5 +1,6 @@
 import { queryKeys } from '@serendeva/api-client';
 import {
+  keepPreviousData,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -56,7 +57,11 @@ function nextPage(last: Page<Garment>): number | undefined {
 // Queries hand their `signal` to the request, so a list nobody is looking at any more (filter
 // switched, screen left, signed out) stops downloading instead of finishing in the background.
 
-/** The caller's garments, a page at a time, optionally narrowed to a category and/or favourites. */
+/**
+ * The caller's garments, a page at a time, narrowed and ordered by `filter`. Change the filter
+ * and the rows already on screen stay until the new ones arrive, so typing a search or picking
+ * a sort never flashes the loading skeleton.
+ */
 export function useGarments(
   filter: GarmentFilter = {},
 ): UseInfiniteQueryResult<InfiniteData<Page<Garment>>> {
@@ -64,6 +69,7 @@ export function useGarments(
     queryKey: queryKeys.wardrobe.list({ ...filter }),
     queryFn: ({ pageParam, signal }) =>
       wardrobeApi.list(filter, pageParam, signal),
+    placeholderData: keepPreviousData,
     initialPageParam: 1,
     getNextPageParam: nextPage,
     refetchInterval: query =>
