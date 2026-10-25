@@ -1080,8 +1080,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/hooks/useWardrobe.ts": {
-    "mtime": 1792911208.481811,
-    "ast_hash": "4496ce37e58cff97ec9b7b7240f0a066",
+    "mtime": 1792911822.5727909,
+    "ast_hash": "49b7313b36c342e1526d8954c21eba6b",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/index.ts": {
@@ -1650,8 +1650,8 @@
     "semantic_hash": ""
   },
   "PROGRESS.md": {
-    "mtime": 1792911567.5605059,
-    "ast_hash": "86aed2baf46ca55c25bd9b8dc6623d8c",
+    "mtime": 1792912025.1697848,
+    "ast_hash": "c3c26d9c99ad88ef4f51a03155ea1804",
     "semantic_hash": ""
   },
   "README.md": {
@@ -3750,8 +3750,8 @@
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/screens/GarmentDetailScreen.tsx": {
-    "mtime": 1792911214.428492,
-    "ast_hash": "3b1ed387bf94014f79e83d8cfb07e8d3",
+    "mtime": 1792911961.5652206,
+    "ast_hash": "52484557430baf3c2bc7e8b2e36f3dff",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/types.ts": {
@@ -3980,13 +3980,13 @@
     "semantic_hash": ""
   },
   "AGENTS/DESIGN_SYSTEM.md": {
-    "mtime": 1792911567.5605059,
-    "ast_hash": "669e392e1386ed16015c7ca343a983a5",
+    "mtime": 1792912025.1713307,
+    "ast_hash": "d01d36ea8904a10bc3ec4ec274cc4a81",
     "semantic_hash": ""
   },
   "docs/API_REFERENCE.md": {
-    "mtime": 1792847495.2202122,
-    "ast_hash": "5c85986609a18fd93d2b6314a4c00609",
+    "mtime": 1792912015.146373,
+    "ast_hash": "55a9054cf751036387934dc59f8c71a5",
     "semantic_hash": ""
   },
   "docs/DEPLOYMENT.md": {
@@ -4850,27 +4850,27 @@
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/helpers/backend-garments.ts": {
-    "mtime": 1792911285.1202683,
-    "ast_hash": "8034f0c93421bcd86cbccbac6974bdea",
+    "mtime": 1792911864.2027006,
+    "ast_hash": "fdba53ed6e3660453d38f94c4afe6cfa",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/integration/wardrobe/edit-garment.test.tsx": {
-    "mtime": 1792911496.7208834,
-    "ast_hash": "589991fde55e9c72b5f84a125f42cc3c",
+    "mtime": 1792911981.995114,
+    "ast_hash": "6033e834c3dc2bec2caab927caca5035",
     "semantic_hash": ""
   },
   "apps/mobile/__tests__/unit/features/wardrobe/garment-form.test.ts": {
-    "mtime": 1792911280.2925036,
-    "ast_hash": "b4e03e28beec7684b6f1624e11d74151",
+    "mtime": 1792911859.246054,
+    "ast_hash": "8005bd6f90fc045a26453bfc179d3310",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/screens/EditGarmentScreen.tsx": {
-    "mtime": 1792911510.8162937,
-    "ast_hash": "17889cae2c2e0c0ce22056147708ae8b",
+    "mtime": 1792911999.3701456,
+    "ast_hash": "36c1f1cf8edfff85eecfdc8f59b0b2c1",
     "semantic_hash": ""
   },
   "apps/mobile/src/features/wardrobe/utils/garmentForm.ts": {
-    "mtime": 1792911223.189282,
+    "mtime": 1792911866.3089895,
     "ast_hash": "c4afaab151e9f5da8790fb9be4ffd975",
     "semantic_hash": ""
   }
