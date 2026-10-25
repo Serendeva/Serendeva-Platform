@@ -15,14 +15,15 @@ export interface JobProgressEvent {
 export interface JobCompletedEvent {
   readonly jobId: string;
   readonly type: string;
-  readonly entityId: string;
+  /** Null for a job that belongs to no single thing (e.g. today's suggestions). */
+  readonly entityId: string | null;
   readonly result: unknown;
 }
 
 export interface JobFailedEvent {
   readonly jobId: string;
   readonly type: string;
-  readonly entityId: string;
+  readonly entityId: string | null;
   readonly error: { readonly code: string; readonly message: string };
 }
 
@@ -33,7 +34,8 @@ export interface OutfitSuggestedEvent {
 
 export interface NotificationAction {
   readonly type: string;
-  readonly targetId: string;
+  /** Null when the thing is not one (a job without an entity). */
+  readonly targetId: string | null;
 }
 
 export interface NotificationEvent {
@@ -57,15 +59,19 @@ type Check = (value: Record<string, unknown>) => boolean;
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
+/** A job's `entityId` is nullable (`ProcessingJob.entityId`), as the shared `wsJob*Schema` says. */
+const isEntityId = (value: unknown): value is string | null =>
+  value === null || isString(value);
+
 const CHECKS: Readonly<Record<RealtimeEventName, Check>> = {
   [WS_EVENTS.JOB_PROGRESS]: v =>
     isString(v.jobId) && isString(v.type) && typeof v.progress === 'number',
   [WS_EVENTS.JOB_COMPLETED]: v =>
-    isString(v.jobId) && isString(v.type) && isString(v.entityId),
+    isString(v.jobId) && isString(v.type) && isEntityId(v.entityId),
   [WS_EVENTS.JOB_FAILED]: v =>
     isString(v.jobId) &&
     isString(v.type) &&
-    isString(v.entityId) &&
+    isEntityId(v.entityId) &&
     typeof v.error === 'object' &&
     v.error !== null,
   [WS_EVENTS.OUTFIT_SUGGESTED]: v =>
