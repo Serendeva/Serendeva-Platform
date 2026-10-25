@@ -25,6 +25,7 @@ import { ChangePasswordScreen } from '../../features/profile/screens/ChangePassw
 import { OnboardingGate, OnboardingScreen } from '../../features/onboarding';
 import { StylePreferencesScreen } from '../../features/style-preferences';
 import { EditProfileScreen } from '../../features/profile/screens/EditProfileScreen';
+import { DataExportScreen } from '../../features/profile/screens/DataExportScreen';
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { PushBridge } from '../../features/notifications/components/PushBridge';
@@ -53,6 +54,8 @@ export type RootStackParamList = {
   AvatarMeasurements: undefined;
   /** Closing the account; the Profile tab's last row. */
   DeleteAccount: undefined;
+  /** Requesting a private data export and opening its fresh download link. */
+  DataExport: undefined;
   /** Swapping the password while signed in; a Profile row. */
   ChangePassword: undefined;
   /** First run, for a person with nothing yet; opened once by `OnboardingGate`, always skippable. */
@@ -148,6 +151,7 @@ export function RootNavigator(): ReactElement {
               name="ChangePassword"
               component={ChangePasswordScreen}
             />
+            <Stack.Screen name="DataExport" component={DataExportScreen} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} />
             <Stack.Screen
               name="Onboarding"
