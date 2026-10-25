@@ -35,4 +35,14 @@ describe('Stat', () => {
     expect(screen.queryByText(/^of /)).toBeNull();
     expect(screen.getByLabelText('Pieces, 14')).toBeOnTheScreen();
   });
+
+  it('keeps a long figure on one line by shrinking it, so it cannot spill out of a narrow tile', async () => {
+    await render(<Stat label="Pieces" value="12345" />);
+
+    const figure = screen.getByText('12345');
+    expect(figure.props.numberOfLines).toBe(1);
+    expect(figure.props.adjustsFontSizeToFit).toBe(true);
+    expect(figure.props.minimumFontScale).toBeGreaterThan(0);
+    expect(figure.props.minimumFontScale).toBeLessThan(1);
+  });
 });

@@ -1,4 +1,4 @@
-import { queryKeys } from '@serendeva/api-client';
+import { ApiClientError, queryKeys } from '@serendeva/api-client';
 import {
   MutationCache,
   QueryClient,
@@ -42,12 +42,35 @@ function routeConsentRefusal(
   navigationRef.dispatch(StackActions.replace('BodyDataConsent', { resume }));
 }
 
+/** How many times a failed read is tried again before its error is shown. */
+const MAX_QUERY_RETRIES = 2;
+
+/**
+ * Whether a failed read is tried again. A 4xx is the server's answer to this very request (a
+ * throttled route, a missing item, a refused change), so asking again cannot change it, and for a
+ * 429 it only extends the wait. A server fault, a lost connection or a timeout is worth two more
+ * tries.
+ */
+export function shouldRetryQuery(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (
+    error instanceof ApiClientError &&
+    error.status >= 400 &&
+    error.status < 500
+  ) {
+    return false;
+  }
+  return failureCount < MAX_QUERY_RETRIES;
+}
+
 export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (error, _variables, _onMutateResult, mutation, context) =>
       routeConsentRefusal(error, mutation.meta, context.client),
   }),
   defaultOptions: {
-    queries: { retry: 2, staleTime: 30_000, gcTime: 5 * 60_000 },
+    queries: { retry: shouldRetryQuery, staleTime: 30_000, gcTime: 5 * 60_000 },
   },
 });
