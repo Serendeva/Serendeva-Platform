@@ -124,6 +124,17 @@ describe('wardrobe API', () => {
     expect(JSON.parse(String(init.body))).toEqual({ isFavorite: true });
   });
 
+  it('updates with a PATCH of exactly the changes given', async () => {
+    fetchMock.mockResolvedValue(ok({ id: 'gar_1', name: 'Navy Shirt' }));
+
+    await wardrobeApi.update('gar_1', { name: 'Navy Shirt' });
+
+    const { url, init } = call(fetchMock);
+    expect(new URL(url).pathname).toBe('/api/v1/wardrobe/garments/gar_1');
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(String(init.body))).toEqual({ name: 'Navy Shirt' });
+  });
+
   it('deletes, accepting the 204 with no body', async () => {
     fetchMock.mockResolvedValue(respond(204));
     await expect(wardrobeApi.remove('gar_1')).resolves.toBeUndefined();

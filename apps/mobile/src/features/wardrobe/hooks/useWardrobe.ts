@@ -10,10 +10,12 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import type { Page } from '../../../core/api/client';
+import { isApiError } from '../../../core/api/errors';
 import { pollInterval } from '../../../core/infrastructure/realtime/realtimeClient';
 import { wardrobeApi } from '../api/wardrobe.api';
 import type {
   Garment,
+  GarmentChanges,
   GarmentFilter,
   NewGarment,
   WardrobeStats,
@@ -116,6 +118,34 @@ export function useToggleFavorite(): UseMutationResult<
       // (a "favourites only" list may have just gained or lost this garment).
       queryClient.setQueryData(queryKeys.wardrobe.detail(updated.id), updated);
       return queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+  });
+}
+
+export function useUpdateGarment(): UseMutationResult<
+  Garment,
+  Error,
+  { readonly id: string; readonly changes: GarmentChanges }
+> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, changes }) => wardrobeApi.update(id, changes),
+    onSuccess: updated => {
+      // The open detail screen shows the new values at once; every list and the category
+      // counts (and later the closet insights) refresh behind it. Not awaited: the form can
+      // close now, the lists catch up a moment later.
+      queryClient.setQueryData(queryKeys.wardrobe.detail(updated.id), updated);
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.wardrobe.all(),
+      });
+    },
+    onError: (error, { id }) => {
+      // Removed on another device meanwhile: forget it here too.
+      if (!isApiError(error, 'GARMENT_NOT_FOUND')) return;
+      queryClient.removeQueries({ queryKey: queryKeys.wardrobe.detail(id) });
+      void queryClient.invalidateQueries({
         queryKey: queryKeys.wardrobe.all(),
       });
     },

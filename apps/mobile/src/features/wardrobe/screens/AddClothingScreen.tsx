@@ -40,6 +40,7 @@ import {
 import { AddingNow } from '../components/AddingNow';
 import { useAddGarment } from '../hooks/useWardrobe';
 import { describeWardrobeError } from '../utils/errors';
+import { NAME_MAX } from '../utils/garmentForm';
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -49,7 +50,6 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddClothing'>;
 
-const NAME_MAX = 120;
 const CAMERA_ICON_SIZE = 24;
 const CAMERA_ICON_STROKE = 1.5;
 const ICON_DISC = 56;

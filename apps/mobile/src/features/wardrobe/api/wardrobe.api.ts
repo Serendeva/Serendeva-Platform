@@ -1,6 +1,7 @@
 import { api, type Page } from '../../../core/api/client';
 import type {
   Garment,
+  GarmentChanges,
   GarmentFilter,
   NewGarment,
   WardrobeStats,
@@ -54,6 +55,10 @@ export const wardrobeApi = {
       timeoutMs: UPLOAD_TIMEOUT_MS,
     });
   },
+
+  /** Changes only the fields given: the API treats an absent field as "leave it". */
+  update: (id: string, changes: GarmentChanges): Promise<Garment> =>
+    api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, changes),
 
   setFavorite: (id: string, isFavorite: boolean): Promise<Garment> =>
     api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, {

@@ -249,6 +249,18 @@ export function GarmentDetailScreen({
           </Fact>
         </Card>
 
+        {/* Only once the photo is analysed: the analysis fills in the category and style, and
+            would replace what was typed over a half-finished item. */}
+        {item.status === 'READY' ? (
+          <Button
+            title="Edit"
+            accessibilityLabel="Edit garment"
+            variant="secondary"
+            onPress={() =>
+              navigation.navigate('EditGarment', { garmentId: item.id })
+            }
+          />
+        ) : null}
         <Button
           title="Delete garment"
           variant="danger"

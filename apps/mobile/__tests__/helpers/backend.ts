@@ -14,6 +14,7 @@ import {
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
+import { patchGarment } from './backend-garments';
 import { routeJobs, seedJobs } from './backend-jobs';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
@@ -978,9 +979,7 @@ export function fakeBackend(
         );
       if (method === 'GET') return ok(garment);
       if (method === 'PATCH') {
-        const updated = { ...garment, ...(body as Partial<Garment>) };
-        state.garments = state.garments.map(g => (g.id === id ? updated : g));
-        return ok(updated);
+        return patchGarment(state, garment, body);
       }
       if (method === 'DELETE') {
         state.garments = state.garments.filter(g => g.id !== id);

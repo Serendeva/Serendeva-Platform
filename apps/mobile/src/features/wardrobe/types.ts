@@ -2,6 +2,7 @@ import type {
   GarmentCategory,
   GarmentResponse,
   GarmentStyle,
+  UpdateGarmentInput,
   WardrobeStatsResponse,
 } from '@serendeva/types';
 
@@ -36,5 +37,15 @@ export interface NewGarment {
   readonly category?: GarmentCategory;
   readonly style?: GarmentStyle;
 }
+
+/**
+ * What an edit can send: the name, category and style. Each is only ever set to a new value
+ * (the API cannot clear any of them), and season is left out because `GarmentResponse` does not
+ * return it, so the app could not show what it would be changing.
+ */
+export type GarmentChanges = Pick<
+  UpdateGarmentInput,
+  'name' | 'category' | 'style'
+>;
 
 export type WardrobeLayout = 'grid' | 'list';
