@@ -83,16 +83,17 @@ export function useDeleteEvent(): UseMutationResult<void, Error, string> {
 }
 
 /**
- * The days the schedule is read for: the days shown, plus one on each side, because an entry is
- * dated in its event's own zone and can be a day off the date on this phone.
+ * The days the schedule is read for: the days shown, plus two before and one after. An entry is dated
+ * in its event's own zone, and zones are up to 25 hours apart, so its date can be two days off the
+ * date on this phone (39 days in all, inside the API's 92).
  */
 function scheduleRange(today: Date): {
   readonly from: string;
   readonly to: string;
 } {
   return {
-    from: dayKey(addDays(today, -1)),
-    to: dayKey(addDays(today, DAYS_SHOWN)),
+    from: dayKey(addDays(today, -2)),
+    to: dayKey(addDays(today, DAYS_SHOWN + 1)),
   };
 }
 

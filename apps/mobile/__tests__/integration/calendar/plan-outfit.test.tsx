@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
+import { navigationRef } from '../../../src/core/navigation/navigationRef';
 import { renderSignedInApp } from '../../helpers/app';
 import { calendarEvent, type FakeBackend } from '../../helpers/backend';
 import {
@@ -131,13 +132,45 @@ describe('plan an outfit for an event', () => {
       await seePlanned('Smart casual');
       const reads = backend.requests('GET', '/schedule');
       expect(reads).toHaveLength(1);
-      expect(reads[0]?.query.get('from')).toBe(dateKey(localDay(-1)));
-      expect(reads[0]?.query.get('to')).toBe(dateKey(localDay(35)));
+      expect(reads[0]?.query.get('from')).toBe(dateKey(localDay(-2)));
+      expect(reads[0]?.query.get('to')).toBe(dateKey(localDay(36)));
       const perEvent = backend
         .requests('GET')
         .filter(r => /^\/calendar\/events\/[^/]+\/outfits$/.test(r.path));
       expect(perEvent).toHaveLength(0);
       expect(screen.queryByText(/coming soon/)).toBeNull();
+    });
+
+    it('reads far enough either side for a zone a day or two off the phone’s date', async () => {
+      // Zones are up to 25 hours apart: an entry can be dated two days off the phone's date.
+      const zoned = (id: string, title: string, offset: number) =>
+        calendarEvent({
+          id,
+          title,
+          startAt: localDay(offset).toISOString(),
+          timezone: deviceZone(),
+        });
+      await renderSignedInApp({
+        prepare: b => {
+          b.state.events.push(
+            zoned('evt_early', 'Early zone', 0),
+            zoned('evt_late', 'Late zone', 34),
+          );
+          const smart = outfit(b, 'out_smart');
+          b.state.schedule.push(
+            entryFor('sch_e', smart, dateKey(localDay(-2)), 'evt_early'),
+            entryFor('sch_l', smart, dateKey(localDay(36)), 'evt_late'),
+          );
+        },
+      });
+      await openCalendar();
+
+      // Today: the offsite's plan and the one dated two days back.
+      await waitFor(() =>
+        expect(screen.getAllByLabelText(SMART)).toHaveLength(2),
+      );
+      await press(`${localDay(34).toLocaleDateString('en-GB', LONG)}, 1 event`);
+      expect(screen.getAllByLabelText(SMART)).toHaveLength(1);
     });
 
     it('holds the outfit’s place while the plan loads', async () => {
@@ -243,6 +276,10 @@ describe('plan an outfit for an event', () => {
           before,
         ),
       );
+      // The picker now knows the event has an outfit, so the button offers to change it.
+      expect(
+        await screen.findByRole('button', { name: 'Change outfit' }),
+      ).toBeOnTheScreen();
       await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
       await seePlanned('Weekend look');
       expect(
@@ -331,6 +368,27 @@ describe('plan an outfit for an event', () => {
       expect(
         await screen.findByRole('tab', { name: 'Avatar', selected: true }),
       ).toBeOnTheScreen();
+    });
+
+    it('says why the event could not be read, and reads it again', async () => {
+      await renderSignedInApp({
+        prepare: b => {
+          keepOutfits(b);
+          b.fail('GET /calendar/events', 'network');
+        },
+      });
+      // Arriving before the calendar has been opened, as a link would.
+      await act(async () =>
+        navigationRef.navigate('PlanOutfit', {
+          calendarEventId: 'evt_dinner',
+          date: dateKey(localDay(1)),
+        }),
+      );
+
+      await see(/Can't reach Séréndeva/);
+      expect(screen.queryByText('That event is no longer there.')).toBeNull();
+      await press('Try again');
+      await choose(DINNER);
     });
 
     it('holds the rows’ place while the outfits load', async () => {
