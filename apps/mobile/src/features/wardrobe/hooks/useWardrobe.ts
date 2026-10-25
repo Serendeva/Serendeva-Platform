@@ -1,3 +1,4 @@
+import type { UpdateGarmentInput } from '@serendeva/types';
 import { queryKeys } from '@serendeva/api-client';
 import {
   useInfiniteQuery,
@@ -132,6 +133,25 @@ export function useDeleteGarment(): UseMutationResult<void, Error, string> {
       return queryClient.invalidateQueries({
         queryKey: queryKeys.wardrobe.all(),
       });
+    },
+  });
+}
+
+/** Corrections refresh category totals, wardrobe lists and outfits that contain the item. */
+export function useUpdateGarment(): UseMutationResult<
+  Garment,
+  Error,
+  { readonly id: string; readonly input: UpdateGarmentInput }
+> {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }) => wardrobeApi.update(id, input),
+    onSuccess: updated => {
+      client.setQueryData(queryKeys.wardrobe.detail(updated.id), updated);
+      return Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.wardrobe.all() }),
+        client.invalidateQueries({ queryKey: queryKeys.outfits.all() }),
+      ]);
     },
   });
 }
