@@ -25,6 +25,7 @@ import {
 } from '../../../../design-system';
 import {
   AvatarStage,
+  isGenerating,
   describeAvatarError,
   useAvatar,
 } from '../../../body-scan';
@@ -149,6 +150,33 @@ export function TryOnScreen(): ReactElement {
     );
   }
 
+  if (isGenerating(avatar.data)) {
+    return (
+      <Screen edges={['top']}>
+        {header}
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={[styles.padded, styles.stack]}>
+            <AvatarStage avatar={avatar.data} />
+            <Button
+              title="Your avatar"
+              variant="secondary"
+              onPress={() => navigation.navigate('BodyScanResult')}
+            />
+            <Text style={styles.sectionTitle} accessibilityLiveRegion="polite">
+              Your avatar is being updated
+            </Text>
+            <Text style={styles.muted}>
+              Try-on will be available when your avatar is ready.
+            </Text>
+          </View>
+        </ScrollView>
+      </Screen>
+    );
+  }
+
+  // Signed URLs rotate; a new model is identified by its stable id and processing timestamp.
+  const avatarRevision = `${avatar.data.id}:${String(avatar.data.processedAt)}`;
+
   return (
     <Screen edges={['top']}>
       {header}
@@ -167,6 +195,7 @@ export function TryOnScreen(): ReactElement {
             <ChosenOutfit
               key={chosenOutfitId}
               outfitId={chosenOutfitId}
+              avatarRevision={avatarRevision}
               onClose={() => navigation.setParams({ outfitId: undefined })}
             />
           </View>
@@ -175,6 +204,7 @@ export function TryOnScreen(): ReactElement {
         <View style={styles.padded}>
           <TodaysOutfitCard
             today={today}
+            avatarRevision={avatarRevision}
             onRetry={refresh}
             onOpenWardrobe={() => navigation.navigate('Wardrobe')}
           />
@@ -209,7 +239,11 @@ export function TryOnScreen(): ReactElement {
 
         {look.length > 0 ? (
           <View style={styles.padded}>
-            <YourLook key={look.map(g => g.id).join()} look={look} />
+            <YourLook
+              key={look.map(g => g.id).join()}
+              look={look}
+              avatarRevision={avatarRevision}
+            />
           </View>
         ) : null}
       </ScrollView>

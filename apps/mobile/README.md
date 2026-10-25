@@ -41,7 +41,7 @@ The app calls the NestJS API (`apps/api`, port 3001 by default):
 - **Simulator / emulator:** nothing to set. `localhost:3001` is used, and on the Android emulator it is rewritten to `10.0.2.2`.
 - **Physical device:** set `EXPO_PUBLIC_API_URL` in `apps/mobile/.env` to your machine's LAN address, e.g. `http://192.168.1.20:3001/api/v1`.
 
-Live updates connect to the same host over Socket.io; while the API has no gateway, the app falls back to polling.
+Live updates connect to the same host over Socket.io. Existing feature polling remains the fallback when the connection is unavailable.
 
 ## Checks
 
@@ -49,15 +49,27 @@ Live updates connect to the same host over Socket.io; while the API has no gatew
 pnpm --filter @serendeva/mobile typecheck
 pnpm --filter @serendeva/mobile lint
 pnpm --filter @serendeva/mobile test
+pnpm --filter @serendeva/mobile bundle:check
 ```
 
 Tests are Jest + React Native Testing Library. Most of them drive the whole app (`__tests__/integration`) against a fake backend (`__tests__/helpers/backend.ts`), so the network, keychain, file system, photo picker, Socket.io server and GPU scene are the only things faked (`jest.setup.ts`).
 
-## Not built yet
+## Integration status
 
-These depend on backend work that has not landed:
+- **Try-on:** saves a built look through `POST /outfits`, then requests `POST /avatar/try-on` and reads job status. The preview resets when the avatar model changes; refreshing a signed URL keeps it. The full 3D try-on scene viewer remains open.
+- **Notifications:** authenticated WebSocket banners, token renewal, push registration and taps are wired. Push delivery still needs configured FCM/APNs/EAS credentials and a physical-device check.
+- **Outfits:** daily suggestions, saved outfits, save/wear/delete and selected-outfit try-on use the API. Suggestions need the separate `serendeva-ai` worker. Event/weather suggestions remain dependent on backend work.
+- **Calendar:** event CRUD, Google Calendar connection/sync and planned-outfit reads use the API. Deleting a saved outfit refreshes calendar plans and any selected or built look still open in the Avatar tab.
+- **Profile:** profile editing, consent/account flows and data export use the API. Actual export downloads against live storage still need verification.
 
-- **Try-on rendering:** the avatar cannot be shown wearing a look until `POST /avatar/try-on` is defined.
-- **Push notifications:** there is no endpoint to register a device's push token. In-app notifications work over the WebSocket.
-- **Outfits tab:** shows today's AI suggestions (`GET /outfits/suggestions/daily`) once the `serendeva-ai` worker produces them; until that worker exists the tab shows "Choosing from your wardrobe" and stops polling after three minutes. Event and weather suggestions need the API's next outfit PR.
-- **Calendar:** the tab is a placeholder until the calendar API is merged.
+### Original week 11 checkpoint
+
+The cross-screen regression suite drives the real App against the HTTP fake:
+
+```sh
+pnpm --filter @serendeva/mobile test --runInBand --watchman=false __tests__/integration/journeys/week-11.test.tsx
+```
+
+It covers building/saving/previewing a look, finding it in Saved outfits, editing Profile, creating a calendar event and returning to the preview. It also checks deletion across Calendar and Avatar, failed deletion, a remote missing outfit, avatar regeneration and signed-URL renewal.
+
+Before the original week 12 feature freeze, repeat these journeys on Android and iPhone development builds against the live API and worker. Check new-avatar rendering, push delivery, live calendar sync, export downloads, light/dark themes, large text and TalkBack/VoiceOver. These device, visual and real-worker checks have not been performed for this checkpoint; the automated tests fake native services and the GPU.
