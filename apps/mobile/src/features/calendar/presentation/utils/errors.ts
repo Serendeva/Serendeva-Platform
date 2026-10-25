@@ -2,12 +2,12 @@ import { describeApiError } from '../../../../core/api/errors';
 
 /**
  * Changing a plan takes the old outfit off and plans the new one. This is what is thrown when the
- * second step failed: `cause` is why, and `wasRestored` says whether the old outfit is back.
+ * second step failed: `cause` is why, and `isRestored` says whether the old outfit is back.
  */
 export class ChangePlanError extends Error {
   constructor(
     readonly cause: unknown,
-    readonly wasRestored: boolean,
+    readonly isRestored: boolean,
   ) {
     super('The outfit could not be changed.');
     this.name = 'ChangePlanError';
@@ -16,7 +16,7 @@ export class ChangePlanError extends Error {
 
 export function describeCalendarError(err: unknown): string {
   if (err instanceof ChangePlanError) {
-    return err.wasRestored
+    return err.isRestored
       ? 'Couldn’t plan that outfit. Your previous outfit is still planned.'
       : 'Couldn’t plan that outfit, and the previous one was taken off. Try again.';
   }
