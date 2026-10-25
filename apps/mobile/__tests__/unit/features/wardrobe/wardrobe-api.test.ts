@@ -182,6 +182,18 @@ describe('wardrobe API', () => {
     await wardrobeApi.get('a/b?c');
     expect(call(fetchMock).url).toMatch(/\/wardrobe\/garments\/a%2Fb%3Fc$/);
   });
+
+  it('reads the closet insights from the analysis route, with no query', async () => {
+    const analysis = { totalCount: 0, readyCount: 0, mostWorn: [] };
+    fetchMock.mockResolvedValue(ok(analysis));
+
+    await expect(wardrobeApi.analysis()).resolves.toEqual(analysis);
+
+    const { url, init } = call(fetchMock);
+    expect(new URL(url).pathname).toBe('/api/v1/wardrobe/analysis');
+    expect(new URL(url).search).toBe('');
+    expect(init.method ?? 'GET').toBe('GET');
+  });
 });
 
 describe('polling while photos are analysed', () => {
