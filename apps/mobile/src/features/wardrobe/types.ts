@@ -6,6 +6,7 @@ import type {
   ListGarmentsQuery,
   Season,
   UpdateGarmentInput,
+  WardrobeAnalysisResponse,
   WardrobeStatsResponse,
 } from '@serendeva/types';
 
@@ -33,6 +34,12 @@ export interface GarmentFilter {
 
 /** `byCategory` also counts `UNCATEGORIZED` garments the AI has not classified yet. */
 export type WardrobeStats = WardrobeStatsResponse;
+
+/**
+ * The closet insights (`GET /wardrobe/analysis`): every figure but `totalCount` covers ready
+ * garments only, and `wornLast30Days + unwornForDays30 === readyCount`.
+ */
+export type WardrobeAnalysis = WardrobeAnalysisResponse;
 
 /** The photo part of an upload: a local file the runtime streams as multipart. */
 export interface GarmentPhoto {

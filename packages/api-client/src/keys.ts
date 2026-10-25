@@ -8,6 +8,8 @@ export const queryKeys = {
     list: (filter?: Record<string, unknown>) => ['wardrobe', 'list', filter ?? {}] as const,
     detail: (id: string) => ['wardrobe', 'detail', id] as const,
     stats: () => ['wardrobe', 'stats'] as const,
+    /** Closet insights; under `all()`, so every wardrobe change refreshes them too. */
+    analysis: () => ['wardrobe', 'analysis'] as const,
   },
   outfits: {
     all: () => ['outfits'] as const,

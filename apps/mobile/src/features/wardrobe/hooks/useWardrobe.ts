@@ -19,6 +19,7 @@ import type {
   GarmentChanges,
   GarmentFilter,
   NewGarment,
+  WardrobeAnalysis,
   WardrobeStats,
 } from '../types';
 
@@ -29,6 +30,9 @@ const statsKey = [...queryKeys.wardrobe.all(), 'stats'] as const;
  * seconds to a minute) when no live connection is up to announce it.
  */
 export const PROCESSING_POLL_MS = 5_000;
+
+/** Insights read a minute ago are still current when the screen is opened again. */
+const ANALYSIS_STALE_MS = 60_000;
 
 export function isInProgress(garment: Pick<Garment, 'status'>): boolean {
   return garment.status === 'UPLOADING' || garment.status === 'PROCESSING';
@@ -91,6 +95,20 @@ export function useWardrobeStats(): UseQueryResult<WardrobeStats> {
   return useQuery({
     queryKey: statsKey,
     queryFn: ({ signal }) => wardrobeApi.stats(signal),
+  });
+}
+
+/**
+ * How the wardrobe is used. It sits under `wardrobe.all()`, so whatever changes a garment
+ * (adding, editing, deleting, a wear, a finished photo job) refreshes it the next time it is
+ * looked at. It never polls: the route is throttled, and the figures only move when something
+ * in the app moves them.
+ */
+export function useWardrobeAnalysis(): UseQueryResult<WardrobeAnalysis> {
+  return useQuery({
+    queryKey: queryKeys.wardrobe.analysis(),
+    queryFn: ({ signal }) => wardrobeApi.analysis(signal),
+    staleTime: ANALYSIS_STALE_MS,
   });
 }
 

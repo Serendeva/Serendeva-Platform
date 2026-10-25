@@ -37,6 +37,7 @@ import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
 import { EditGarmentScreen } from '../../features/wardrobe/screens/EditGarmentScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
+import { InsightsScreen } from '../../features/wardrobe/screens/InsightsScreen';
 
 export type RootStackParamList = {
   Auth: undefined;
@@ -44,6 +45,8 @@ export type RootStackParamList = {
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
   EditGarment: { garmentId: string };
+  /** How the wardrobe is used; opened from the Wardrobe header. */
+  WardrobeInsights: undefined;
   AddClothing: undefined;
   BodyScanIntro: undefined;
   BodyScanCamera: undefined;
@@ -121,6 +124,7 @@ export function RootNavigator(): ReactElement {
               component={GarmentDetailScreen}
             />
             <Stack.Screen name="EditGarment" component={EditGarmentScreen} />
+            <Stack.Screen name="WardrobeInsights" component={InsightsScreen} />
             <Stack.Screen
               name="BodyScanIntro"
               component={BodyScanIntroScreen}

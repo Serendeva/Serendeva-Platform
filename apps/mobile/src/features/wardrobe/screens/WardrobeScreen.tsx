@@ -2,6 +2,7 @@ import { useRef, useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 // Per-icon imports: the package root would bundle every icon, not just these.
 import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
+import ChartColumn from 'lucide-react-native/icons/chart-column';
 import Heart from 'lucide-react-native/icons/heart';
 import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import { useNavigation } from '@react-navigation/native';
@@ -28,6 +30,7 @@ import {
   Chip,
   EmptyState,
   makeStyles,
+  MIN_TOUCH_TARGET,
   Screen,
   ScreenHeader,
   SearchField,
@@ -48,6 +51,7 @@ import { useGarments, useWardrobeStats } from '../hooks/useWardrobe';
 import type { Garment, WardrobeLayout } from '../types';
 import { describeWardrobeError } from '../utils/errors';
 import { activeFilterCount, searchTermOf, toListQuery } from '../utils/filters';
+import { pieceCount } from '../utils/insights';
 import { CATEGORY_LABELS } from '../utils/labels';
 import { DEFAULT_SORT_ID, sortOption, type SortId } from '../utils/sort';
 import {
@@ -57,9 +61,8 @@ import {
   gridTileWidth,
 } from '../utils/layout';
 
-function pieceCount(count: number): string {
-  return count === 1 ? '1 piece' : `${count} pieces`;
-}
+const INSIGHTS_ICON_SIZE = 24;
+const INSIGHTS_ICON_STROKE = 1.5;
 
 /** A pause in typing this long means the person has finished the word. */
 const SEARCH_DEBOUNCE_MS = 300;
@@ -298,7 +301,24 @@ export function WardrobeScreen(): ReactElement {
 
   return (
     <Screen edges={['top']}>
-      <ScreenHeader title="Wardrobe" subtitle={subtitle} />
+      <ScreenHeader
+        title="Wardrobe"
+        subtitle={subtitle}
+        action={
+          <Pressable
+            onPress={() => navigation.navigate('WardrobeInsights')}
+            accessibilityRole="button"
+            accessibilityLabel="Wardrobe insights"
+            style={styles.insights}
+          >
+            <ChartColumn
+              color={colours.text}
+              size={INSIGHTS_ICON_SIZE}
+              strokeWidth={INSIGHTS_ICON_STROKE}
+            />
+          </Pressable>
+        }
+      />
 
       <View style={styles.search}>
         <SearchField
@@ -399,6 +419,12 @@ export function WardrobeScreen(): ReactElement {
 
 const useStyles = makeStyles(colours =>
   StyleSheet.create({
+    insights: {
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     search: {
       paddingHorizontal: SIDE_PADDING,
       paddingBottom: spacing.xs,

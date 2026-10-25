@@ -15,6 +15,7 @@ import {
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
+import { recordWear, routeAnalysis } from './backend-analysis';
 import { SEED_SEASONS, listGarments, patchGarment } from './backend-garments';
 import { routeJobs, seedJobs } from './backend-jobs';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
@@ -806,6 +807,15 @@ export function fakeBackend(
           "Outfit doesn't exist or not owned.",
         );
       }
+      // The garments in it are worn once more, which the closet insights count.
+      const worn = state.suggestions.outfits.find(o => o.id === id);
+      state.garments = recordWear(
+        state.garments,
+        (worn?.items ?? []).flatMap(item =>
+          item.garment ? [item.garment.id] : [],
+        ),
+        Date.now(),
+      );
       return respond(201, {
         success: true,
         data: {
@@ -922,6 +932,8 @@ export function fakeBackend(
         },
       });
     }
+    const analysed = routeAnalysis(state, method, path);
+    if (analysed) return analysed;
     if (method === 'GET' && path === '/wardrobe/stats') {
       const byCategory: Record<string, number> = {};
       for (const g of state.garments) {

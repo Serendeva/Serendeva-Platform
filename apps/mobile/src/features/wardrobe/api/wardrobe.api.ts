@@ -5,6 +5,7 @@ import type {
   GarmentChanges,
   GarmentFilter,
   NewGarment,
+  WardrobeAnalysis,
   WardrobeStats,
 } from '../types';
 
@@ -45,6 +46,10 @@ export const wardrobeApi = {
 
   stats: (signal?: AbortSignal): Promise<WardrobeStats> =>
     api.get<WardrobeStats>('/wardrobe/stats', { signal }),
+
+  /** The closet insights, worked out by the API from the caller's own garments (throttled to 30 a minute). */
+  analysis: (signal?: AbortSignal): Promise<WardrobeAnalysis> =>
+    api.get<WardrobeAnalysis>('/wardrobe/analysis', { signal }),
 
   /** Uploads the photo; the API answers 202 with the garment already in PROCESSING. */
   create: (input: NewGarment): Promise<Garment> => {
