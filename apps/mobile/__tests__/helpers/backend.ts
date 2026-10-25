@@ -1,6 +1,7 @@
 import {
   changePasswordSchema,
   updateProfileSchema,
+  updateGarmentSchema,
   updatePreferencesSchema,
   upsertBodyMetricsSchema,
   type AuthResponse,
@@ -987,7 +988,9 @@ export function fakeBackend(
         );
       if (method === 'GET') return ok(garment);
       if (method === 'PATCH') {
-        const updated = { ...garment, ...(body as Partial<Garment>) };
+        const input = updateGarmentSchema.safeParse(body);
+        if (!input.success) return fail(400, 'VALIDATION_ERROR');
+        const updated = { ...garment, ...input.data };
         state.garments = state.garments.map(g => (g.id === id ? updated : g));
         return ok(updated);
       }
