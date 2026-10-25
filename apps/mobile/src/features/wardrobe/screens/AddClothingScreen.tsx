@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   AccessibilityInfo,
   Image,
@@ -18,6 +18,7 @@ import {
   type GarmentStyle,
 } from '@serendeva/types';
 import {
+  discardLocalFile,
   PhotoError,
   pickPhoto,
   type PhotoSource,
@@ -68,22 +69,49 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
   // Garments added on this screen, newest first: each gets an "Adding now" row.
   const [added, setAdded] = useState<readonly string[]>([]);
   const addGarment = useAddGarment();
+  const held = useRef<PreparedPhoto | null>(null);
+  const uploading = useRef<PreparedPhoto | null>(null);
+  const isMounted = useRef(false);
+  const isPreparingPhoto = useRef(false);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      // An in-flight upload still needs its file. Its continuation below owns cleanup.
+      if (held.current && held.current !== uploading.current)
+        discardLocalFile(held.current.uri);
+      held.current = null;
+    };
+  }, []);
 
   const handleChoosePhoto = async (source: PhotoSource) => {
+    if (isPreparingPhoto.current || uploading.current) return;
+    isPreparingPhoto.current = true;
     setPhotoProblem(null);
     setIsPreparing(true);
     try {
       const picked = await pickPhoto(source);
-      if (picked) setPhoto(picked); // null = cancelled: keep whatever was there
+      if (picked) {
+        if (!isMounted.current) {
+          discardLocalFile(picked.uri);
+          return;
+        }
+        if (held.current) discardLocalFile(held.current.uri);
+        held.current = picked;
+        setPhoto(picked);
+      } // null = cancelled: keep whatever was there
     } catch (err) {
-      setPhotoProblem(err);
+      if (isMounted.current) setPhotoProblem(err);
     } finally {
-      setIsPreparing(false);
+      isPreparingPhoto.current = false;
+      if (isMounted.current) setIsPreparing(false);
     }
   };
 
-  const handleSubmit = () => {
-    if (addGarment.isPending || !photo) return;
+  const handleSubmit = async (): Promise<void> => {
+    const submitted = held.current;
+    if (isPreparingPhoto.current || uploading.current || !submitted) return;
     // The same rules the API applies to these fields.
     const trimmed = name.trim();
     const parsed = createGarmentSchema.safeParse({
@@ -95,28 +123,32 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
       setNameError(`Keep the name under ${NAME_MAX} characters.`);
       return;
     }
-    addGarment.mutate(
-      {
-        photo,
+    uploading.current = submitted;
+    try {
+      const garment = await addGarment.mutateAsync({
+        photo: submitted,
         name: parsed.data.name,
         category: parsed.data.category,
         style: parsed.data.style,
-      },
-      {
-        onSuccess: garment => {
-          // Stay here: the new garment shows up under "Adding now" while it is processed,
-          // and the form is ready for the next one.
-          setAdded(current => [garment.id, ...current]);
-          setPhoto(null);
-          setName('');
-          setCategory(null);
-          setStyle(null);
-          void AccessibilityInfo.announceForAccessibility(
-            'Added. We are analysing the photo.',
-          );
-        },
-      },
-    );
+      });
+      discardLocalFile(submitted.uri);
+      held.current = null;
+      if (!isMounted.current) return;
+      // Stay here: the new garment appears under "Adding now", ready for the next one.
+      setAdded(current => [garment.id, ...current]);
+      setPhoto(null);
+      setName('');
+      setCategory(null);
+      setStyle(null);
+      void AccessibilityInfo.announceForAccessibility(
+        'Added. We are analysing the photo.',
+      );
+    } catch {
+      // The mutation shows the error. Keep the draft for retry while this form is open.
+    } finally {
+      uploading.current = null;
+      if (!isMounted.current) discardLocalFile(submitted.uri);
+    }
   };
 
   const permissionDenied =
@@ -275,7 +307,8 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
 
               <Button
                 title="Add garment"
-                onPress={handleSubmit}
+                onPress={() => void handleSubmit()}
+                disabled={isPreparing}
                 loading={addGarment.isPending}
               />
             </>
