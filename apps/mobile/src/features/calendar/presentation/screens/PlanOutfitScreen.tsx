@@ -32,7 +32,7 @@ import {
   useSchedule,
   useUpcomingEvents,
 } from '../hooks/useCalendar';
-import { parseDayKey } from '../utils/dates';
+import { addDays, dayKey, parseDayKey } from '../utils/dates';
 import { describeCalendarError } from '../utils/errors';
 import { dateToPlan, eventDaysInZone } from '../utils/eventDays';
 
@@ -51,7 +51,7 @@ function chipLabel(day: string): string {
 
 /** Choosing one of the kept outfits for an event: new, or in place of the one planned. */
 export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
-  const { calendarEventId, date: lookedAt, replaceScheduleId } = route.params;
+  const { calendarEventId, date: lookedAt } = route.params;
   const styles = useStyles();
   const { colours } = useTheme();
   const today = new Date();
@@ -67,17 +67,19 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
   const [notice, setNotice] = useState<string | null>(null);
 
   const event = events.data?.find(item => item.id === calendarEventId);
-  const current =
-    replaceScheduleId === undefined
-      ? undefined
-      : schedule.data?.find(row => row.scheduleId === replaceScheduleId);
-  const days = event ? eventDaysInZone(event) : [];
+  // Whatever the event has planned now, read fresh: a plan made on another phone turns this into a change.
+  const current = schedule.data?.find(
+    row => row.calendarEventId === calendarEventId,
+  );
+  // An event already under way is listed from the days the calendar reads, not from its start.
+  const from = dayKey(addDays(today, -2));
+  const days = event ? eventDaysInZone(event, from) : [];
   const day =
     pickedDay ??
     (current && days.includes(current.date)
       ? current.date
       : event
-        ? dateToPlan(event, lookedAt)
+        ? dateToPlan(event, lookedAt, from)
         : lookedAt);
   const outfitId = pickedId ?? current?.outfitId ?? null;
   const isPending = plan.isPending || change.isPending;
@@ -126,6 +128,17 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
             <OutfitPickRowSkeleton key={index} />
           ))}
         </View>
+      );
+    }
+    // Only when there is nothing to show: a failed refresh keeps the events already loaded.
+    if (events.data === undefined) {
+      return (
+        <EmptyState
+          title="Couldn’t load your calendar"
+          message={describeCalendarError(events.error)}
+          actionLabel="Try again"
+          onAction={() => void events.refetch()}
+        />
       );
     }
     if (event === undefined) {

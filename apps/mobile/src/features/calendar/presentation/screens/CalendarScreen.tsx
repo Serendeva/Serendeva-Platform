@@ -199,7 +199,6 @@ export function CalendarScreen(): ReactElement {
                 navigation.navigate('PlanOutfit', {
                   calendarEventId: event.id,
                   date: selected,
-                  replaceScheduleId: plan.scheduleId,
                 });
               }}
               onRemovePlan={() => {
