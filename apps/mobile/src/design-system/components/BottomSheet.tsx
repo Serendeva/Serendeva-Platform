@@ -1,11 +1,19 @@
-import type { ReactElement, ReactNode } from 'react';
 import {
+  useEffect,
+  useRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import {
+  AccessibilityInfo,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  findNodeHandle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -25,6 +33,14 @@ interface BottomSheetProps {
   /** Called by the Close control, a tap on the scrim and the Android back button. */
   readonly onClose: () => void;
   readonly children: ReactNode;
+  /** The control that opened the sheet: a screen reader's focus goes back to it on close. */
+  readonly returnFocusTo?: RefObject<View | null>;
+}
+
+/** Moves a screen reader's focus to `node` (a no-op where it has no native view). */
+function focusOn(node: View | Text | null | undefined): void {
+  const handle = node ? findNodeHandle(node) : null;
+  if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
 }
 
 const CLOSE_ICON_SIZE = 24;
@@ -45,11 +61,23 @@ export function BottomSheet({
   title,
   onClose,
   children,
+  returnFocusTo,
 }: BottomSheetProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
+  const titleRef = useRef<Text>(null);
+  const wasVisible = useRef(false);
+
+  useEffect(() => {
+    if (visible) {
+      wasVisible.current = true;
+    } else if (wasVisible.current) {
+      wasVisible.current = false;
+      focusOn(returnFocusTo?.current);
+    }
+  }, [visible, returnFocusTo]);
 
   return (
     <Modal
@@ -58,6 +86,8 @@ export function BottomSheet({
       transparent
       animationType={reduceMotion ? 'none' : 'slide'}
       onRequestClose={onClose}
+      // Once it is on screen, a screen reader starts at the title instead of behind the scrim.
+      onShow={() => focusOn(titleRef.current)}
       statusBarTranslucent
     >
       <View style={styles.root}>
@@ -76,7 +106,11 @@ export function BottomSheet({
         >
           <View style={styles.handle} />
           <View style={styles.titleRow}>
-            <Text style={styles.title} accessibilityRole="header">
+            <Text
+              ref={titleRef}
+              style={styles.title}
+              accessibilityRole="header"
+            >
               {title}
             </Text>
             <Pressable

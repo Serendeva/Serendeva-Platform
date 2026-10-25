@@ -5,7 +5,7 @@ import Search from 'lucide-react-native/icons/search';
 import X from 'lucide-react-native/icons/x';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
-import { fonts } from '../tokens/typography';
+import { typography } from '../tokens/typography';
 import { MIN_TOUCH_TARGET } from '../tokens/touch';
 import { makeStyles } from '../theme/makeStyles';
 import { useTheme } from '../theme/ThemeProvider';
@@ -24,6 +24,10 @@ interface SearchFieldProps {
 const ICON_SIZE = 20;
 const ICON_STROKE = 1.5;
 const CLEAR_ICON_SIZE = 18;
+// The border sits inside the box, so the focused one (2 px, DESIGN_SYSTEM.md §5.1) takes a pixel
+// back from the padding: the text stays where it was.
+const BORDER_REST = 1;
+const BORDER_FOCUS = 2;
 
 /**
  * A one-line search box: a search icon, the text, and a clear control once there is text. The
@@ -104,14 +108,16 @@ const useStyles = makeStyles(colours =>
       alignItems: 'center',
       gap: spacing.sm,
       paddingLeft: spacing.md,
-      minHeight: 48,
+      minHeight: MIN_TOUCH_TARGET + spacing.xs,
       backgroundColor: colours.surface,
-      borderWidth: 1,
+      borderWidth: BORDER_REST,
       borderColor: colours.borderStrong,
       borderRadius: radii.md,
     },
     boxFocused: {
+      borderWidth: BORDER_FOCUS,
       borderColor: colours.text,
+      paddingLeft: spacing.md - (BORDER_FOCUS - BORDER_REST),
     },
     boxDisabled: {
       opacity: 0.5,
@@ -119,8 +125,8 @@ const useStyles = makeStyles(colours =>
     input: {
       flex: 1,
       color: colours.text,
-      fontFamily: fonts.regular,
-      fontSize: 16,
+      fontFamily: typography.body.fontFamily,
+      fontSize: typography.body.fontSize,
       paddingVertical: spacing.sm,
     },
     clear: {

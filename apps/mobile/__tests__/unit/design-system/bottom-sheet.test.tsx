@@ -1,7 +1,14 @@
-import { Text } from 'react-native';
+import { createRef } from 'react';
+import { AccessibilityInfo, Text, View } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { BottomSheet } from '../../../src/design-system';
+
+// The test renderer has no native views, so no node handle: any rendered node gets one here.
+jest.mock('react-native/Libraries/ReactNative/RendererProxy', () => ({
+  ...jest.requireActual('react-native/Libraries/ReactNative/RendererProxy'),
+  findNodeHandle: (node: unknown) => (node ? 42 : null),
+}));
 
 function renderSheet(visible: boolean, onClose = jest.fn()) {
   return render(
@@ -82,5 +89,54 @@ describe('BottomSheet', () => {
       'none',
     );
     jest.mocked(useReducedMotion).mockReturnValue(false);
+  });
+
+  describe('screen-reader focus', () => {
+    let focus: jest.SpyInstance;
+    beforeEach(() => {
+      focus = jest
+        .spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+        .mockImplementation(() => undefined);
+    });
+    afterEach(() => focus.mockRestore());
+
+    it('moves to the title once the sheet has appeared', async () => {
+      await renderSheet(true);
+      expect(focus).not.toHaveBeenCalled();
+
+      await act(async () =>
+        screen.getByTestId('bottom-sheet-modal').props.onShow(),
+      );
+
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns to the control that opened it once the sheet has closed', async () => {
+      const opener = createRef<View>();
+      const ui = (visible: boolean) => (
+        <>
+          <View ref={opener} />
+          <BottomSheet
+            visible={visible}
+            title="Sort by"
+            onClose={jest.fn()}
+            returnFocusTo={opener}
+          >
+            <Text>Newest added</Text>
+          </BottomSheet>
+        </>
+      );
+      const { rerender } = await render(ui(true));
+      expect(focus).not.toHaveBeenCalled();
+
+      await rerender(ui(false));
+
+      expect(focus).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing on a sheet that was never opened', async () => {
+      await renderSheet(false);
+      expect(focus).not.toHaveBeenCalled();
+    });
   });
 });

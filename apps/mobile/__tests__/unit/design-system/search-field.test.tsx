@@ -1,6 +1,10 @@
 import { StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { MIN_TOUCH_TARGET, SearchField } from '../../../src/design-system';
+import {
+  MIN_TOUCH_TARGET,
+  SearchField,
+  lightColours,
+} from '../../../src/design-system';
 
 function renderField(value = '', onChangeText = jest.fn()) {
   return render(
@@ -80,5 +84,30 @@ describe('SearchField', () => {
     const input = screen.getByLabelText('Search');
 
     expect(input.props.editable).toBe(false);
+  });
+
+  it('draws a 2 px ink border while focused, without moving the text', async () => {
+    await renderField();
+    const input = screen.getByLabelText('Search your wardrobe');
+    const box = (): Record<string, number | string> =>
+      StyleSheet.flatten(input.parent?.props.style as never) as Record<
+        string,
+        number | string
+      >;
+    const rest = box();
+    expect(rest.borderWidth).toBe(1);
+
+    await fireEvent(input, 'focus');
+    const focused = box();
+
+    expect(focused.borderWidth).toBe(2);
+    expect(focused.borderColor).toBe(lightColours.text);
+    // The border sits inside the box, so the padding gives back what it took.
+    expect(Number(focused.borderWidth) + Number(focused.paddingLeft)).toBe(
+      Number(rest.borderWidth) + Number(rest.paddingLeft),
+    );
+
+    await fireEvent(input, 'blur');
+    expect(box().borderWidth).toBe(1);
   });
 });
