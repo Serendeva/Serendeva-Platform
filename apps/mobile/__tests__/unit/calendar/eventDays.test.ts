@@ -4,12 +4,20 @@ import {
 } from '../../../src/features/calendar/presentation/utils/eventDays';
 
 /** The days of an event at fixed instants, so no result depends on the machine's zone. */
-function days(start: string, end: string | null, timeZone: string | null) {
-  return eventDaysInZone({
-    startsAt: new Date(start),
-    endsAt: end === null ? null : new Date(end),
-    timeZone,
-  });
+function days(
+  start: string,
+  end: string | null,
+  timeZone: string | null,
+  from?: string,
+) {
+  return eventDaysInZone(
+    {
+      startsAt: new Date(start),
+      endsAt: end === null ? null : new Date(end),
+      timeZone,
+    },
+    from,
+  );
 }
 
 describe('eventDaysInZone', () => {
@@ -117,6 +125,34 @@ describe('eventDaysInZone', () => {
       '2026-11-01',
       '2026-12-05',
     ]);
+  });
+});
+
+describe('an event already under way', () => {
+  // Began 40 days before the first day wanted (2026-10-09) and runs 30 more.
+  const began = '2026-08-30T10:00:00Z';
+  const ends = '2026-11-08T09:00:00Z';
+
+  it('lists from the first day wanted, not from the start', () => {
+    const listed = days(began, ends, null, '2026-10-09');
+    expect(listed[0]).toBe('2026-10-09');
+    expect(listed.at(-1)).toBe('2026-11-08');
+    expect(listed).toHaveLength(31);
+  });
+
+  it('caps the list from the first day wanted', () => {
+    expect(
+      days(began, '2027-06-01T09:00:00Z', null, '2026-10-09'),
+    ).toHaveLength(35);
+  });
+
+  it('plans on the first day wanted when the day looked at is not one of them', () => {
+    const event = {
+      startsAt: new Date(began),
+      endsAt: new Date(ends),
+      timeZone: null,
+    };
+    expect(dateToPlan(event, '2026-09-20', '2026-10-09')).toBe('2026-10-09');
   });
 });
 
