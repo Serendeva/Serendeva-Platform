@@ -1,5 +1,6 @@
 import type { JobResponse } from '@serendeva/types';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as realtime from '../../../src/core/infrastructure/realtime/realtimeClient';
 import { renderSignedInApp } from '../../helpers/app';
 import { READY_AVATAR, type FakeBackend } from '../../helpers/backend';
 import { ago, endedJob, jobRow } from '../../helpers/backend-jobs';
@@ -262,9 +263,16 @@ describe('activity', () => {
     });
 
     it('explains a failed load in plain words, never with the code, and tries again', async () => {
-      const backend = await openProfile();
+      // Nothing is in progress, so there is nothing to show but the failure.
+      const backend = await renderSignedInApp({
+        prepare: withJobs([endedJob({ msAgo: HOUR })]),
+      });
+      await fireEvent.press(
+        await screen.findByRole('tab', { name: 'Profile' }),
+      );
+      await screen.findByRole('button', { name: 'Activity' });
       backend.fail('GET /jobs', 'network');
-      await press('Activity, 2 in progress');
+      await press('Activity');
 
       await screen.findByText('Couldn’t load your activity');
       expect(
@@ -282,6 +290,17 @@ describe('activity', () => {
 
       await press('Try again');
       await screen.findByRole('header', { name: 'Earlier' });
+    });
+
+    it('still shows what is in progress, with the caption, when only the history does not load', async () => {
+      const backend = await openProfile();
+      backend.fail('GET /jobs', 'network');
+
+      await press('Activity, 2 in progress');
+
+      expect(await screen.findAllByTestId('job-status')).toHaveLength(2);
+      await screen.findByText('Showing what we last saw. Pull to refresh.');
+      expect(screen.queryByText('Couldn’t load your activity')).toBeNull();
     });
 
     it('keeps what it showed and says so when a refresh fails', async () => {
@@ -329,6 +348,29 @@ describe('activity', () => {
         expect(screen.getAllByTestId('job-status')).toHaveLength(1),
       );
       expect(screen.getByLabelText(/^Garment photo, done, /)).toBeOnTheScreen();
+    });
+
+    it('follows a job only the history has seen working, until it ends', async () => {
+      // The active read finds nothing; by the time the history is read a job has started.
+      jest.spyOn(realtime, 'pollInterval').mockReturnValue(50);
+      const backend = await renderSignedInApp({ prepare: withJobs([]) });
+      await fireEvent.press(
+        await screen.findByRole('tab', { name: 'Profile' }),
+      );
+      await screen.findByRole('button', { name: 'Activity' });
+      const working = jobRow({ status: 'PROCESSING' });
+      backend.state.jobs = [working];
+      await press('Activity');
+      await screen.findAllByTestId('job-status');
+
+      backend.state.jobs = [
+        { ...working, status: 'COMPLETED', completedAt: ago(0) },
+      ];
+
+      await waitFor(() =>
+        expect(screen.queryAllByTestId('job-status')).toHaveLength(0),
+      );
+      await screen.findByLabelText(/^Garment photo, done, /);
     });
 
     it('reads again after the live connection comes back', async () => {

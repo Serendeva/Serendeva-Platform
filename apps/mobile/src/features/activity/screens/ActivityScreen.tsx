@@ -64,8 +64,13 @@ export function ActivityScreen(): ReactElement {
   };
 
   const renderBody = (): ReactElement => {
-    // Only when there is nothing to show: a failed refresh keeps what was already read.
-    if (history.data === undefined && history.isError) {
+    // Only when there is nothing to show: a failed refresh keeps what was already read, and
+    // jobs in progress are worth showing even when the history did not load.
+    if (
+      history.data === undefined &&
+      history.isError &&
+      inProgress.length === 0
+    ) {
       return (
         <EmptyState
           title="Couldn’t load your activity"

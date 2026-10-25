@@ -25,14 +25,18 @@ export function splitJobs(
   history: readonly JobResponse[],
 ): SplitJobs {
   const activeIds = new Set(active.map(job => job.id));
+  // Offset paging shifts when a job is created meanwhile, so the next page can repeat a row.
+  const once = (jobs: readonly JobResponse[]): JobResponse[] => [
+    ...new Map(jobs.map(job => [job.id, job])).values(),
+  ];
   const stillWorking = history.filter(
     job => isWorking(job) && !activeIds.has(job.id),
   );
-  const inProgress = [...active, ...stillWorking].sort(
+  const inProgress = once([...active, ...stillWorking]).sort(
     (a, b) => Date.parse(b.queuedAt) - Date.parse(a.queuedAt),
   );
-  const earlier = history.filter(
-    job => !isWorking(job) && !activeIds.has(job.id),
+  const earlier = once(
+    history.filter(job => !isWorking(job) && !activeIds.has(job.id)),
   );
   return { inProgress, earlier };
 }

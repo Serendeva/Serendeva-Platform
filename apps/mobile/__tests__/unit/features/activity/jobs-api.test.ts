@@ -1,5 +1,6 @@
 import { setApiAuthHandlers } from '../../../../src/core/api/client';
 import { jobsApi } from '../../../../src/features/activity/api/jobs.api';
+import { TAKING_LONG_MS } from '../../../../src/features/activity/utils/activityCopy';
 import { pollWhileActive } from '../../../../src/features/activity/hooks/useJobs';
 import { call, mockFetch, ok, type FetchMock } from '../../../helpers/http';
 
@@ -35,12 +36,39 @@ describe('jobs API', () => {
   });
 
   it('polls while a job is queued or processing, and stops when none is', () => {
-    expect(pollWhileActive([{ status: 'QUEUED' }])).toBeGreaterThan(0);
-    expect(pollWhileActive([{ status: 'PROCESSING' }])).toBeGreaterThan(0);
+    const recent = new Date().toISOString();
     expect(
-      pollWhileActive([{ status: 'COMPLETED' }, { status: 'FAILED' }]),
-    ).toBe(false);
+      pollWhileActive([{ status: 'QUEUED', queuedAt: recent }]),
+    ).toBeGreaterThan(0);
+    expect(
+      pollWhileActive([{ status: 'PROCESSING', queuedAt: recent }]),
+    ).toBeGreaterThan(0);
+    expect(pollWhileActive([{ status: 'COMPLETED', queuedAt: recent }])).toBe(
+      false,
+    );
     expect(pollWhileActive([])).toBe(false);
     expect(pollWhileActive(undefined)).toBe(false);
+  });
+
+  it('looks less often once every waiting job is past "taking longer than usual"', () => {
+    const now = Date.now();
+    const at = (ms: number) => new Date(now - ms).toISOString();
+    const fresh = pollWhileActive(
+      [{ status: 'QUEUED', queuedAt: at(TAKING_LONG_MS - 1000) }],
+      now,
+    );
+    const stuck = pollWhileActive(
+      [{ status: 'QUEUED', queuedAt: at(TAKING_LONG_MS + 1000) }],
+      now,
+    );
+    const mixed = pollWhileActive(
+      [
+        { status: 'QUEUED', queuedAt: at(TAKING_LONG_MS + 1000) },
+        { status: 'PROCESSING', queuedAt: at(1000) },
+      ],
+      now,
+    );
+    expect(stuck).toBeGreaterThan(Number(fresh));
+    expect(mixed).toBe(fresh);
   });
 });

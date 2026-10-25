@@ -30,4 +30,18 @@ describe('splitJobs', () => {
     expect(ids(inProgress)).toEqual(['a']);
     expect(earlier).toEqual([]);
   });
+
+  it('shows a job once when paging repeats it (a new job shifted the next page by one)', () => {
+    const { inProgress, earlier } = splitJobs(
+      [],
+      [
+        job('a', 'QUEUED'),
+        job('b', 'COMPLETED'),
+        job('b', 'COMPLETED'),
+        job('a', 'QUEUED'),
+      ],
+    );
+    expect(ids(inProgress)).toEqual(['a']);
+    expect(ids(earlier)).toEqual(['b']);
+  });
 });

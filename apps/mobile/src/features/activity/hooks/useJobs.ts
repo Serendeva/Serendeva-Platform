@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Page } from '../../../core/api/client';
 import { pollInterval } from '../../../core/infrastructure/realtime/realtimeClient';
 import { ACTIVE_PAGE_SIZE, HISTORY_PAGE_SIZE, jobsApi } from '../api/jobs.api';
+import { isTakingLong } from '../utils/activityCopy';
 import { isWorking } from '../utils/splitJobs';
 
 /** How often to look at jobs still going (slower while connected: `job:completed` refreshes them too). */
@@ -23,11 +24,18 @@ export interface ActiveJobs {
   readonly total: number;
 }
 
-/** Poll while anything is active; stop as soon as nothing is. */
+/** Longer between looks at jobs that are all past "taking longer than usual": most likely nothing is working on them. */
+export const STUCK_POLL_MS = 60_000;
+
+/** Poll while anything is queued or processing; stop as soon as nothing is. */
 export function pollWhileActive(
-  jobs: readonly Pick<JobResponse, 'status'>[] | undefined,
+  jobs: readonly Pick<JobResponse, 'status' | 'queuedAt'>[] | undefined,
+  now: number = Date.now(),
 ): number | false {
-  return jobs?.some(isWorking) ? pollInterval(ACTIVE_POLL_MS) : false;
+  const working = jobs?.filter(isWorking) ?? [];
+  if (working.length === 0) return false;
+  const isStuck = working.every(job => isTakingLong(job.queuedAt, now));
+  return pollInterval(isStuck ? STUCK_POLL_MS : ACTIVE_POLL_MS);
 }
 
 /** Reads again each time the screen comes back into view; the first focus is skipped (mounting just read). */
@@ -82,6 +90,9 @@ export function useJobHistory(): UseInfiniteQueryResult<
       jobsApi.list({ page: pageParam, pageSize: HISTORY_PAGE_SIZE }, signal),
     initialPageParam: 1,
     getNextPageParam: nextPage,
+    // A job seen working here but not in the active list is followed from here.
+    refetchInterval: current =>
+      pollWhileActive(current.state.data?.pages.flatMap(page => page.items)),
   });
   useRefetchOnFocus(query.refetch);
   return query;
