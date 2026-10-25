@@ -150,16 +150,22 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [ ] Mobile AR screen [Malan]
 
 ### 2.5 Mobile
-- [ ] Profile wired to real `/users/me` [Malan]
+- [x] Profile wired to `/users/me` [Malan] — request/response wiring and account flows integration-tested; physical-device QA tracked separately
 - [~] Try-on screen real [Malan] — "Try on" for today's outfit renders the preview on the avatar (`feature/SEV-0-mobile-try-on`); open: 3D scene viewer
-- [ ] Outfits screen real; replace `OutfitRemoteDataSource` stub [Malan]
-- [ ] Body-data consent screen before the body scan (`PUT /users/me/consents/body-data`); `POST /avatar` returns 403 `CONSENT_REQUIRED` without it [Malan]
+- [x] Outfits screen uses real endpoints; `OutfitRemoteDataSource` stub replaced [Malan] — daily suggestions, saved outfits, save/wear/delete and try-on wiring integration-tested
+- [x] Body-data consent screen before body scan (`PUT /users/me/consents/body-data`) and `CONSENT_REQUIRED` handling [Malan] — grant/withdrawal/resume flows integration-tested
 - [~] Notifications (polling first, socket + push after gateway) [Malan] — socket banner + Expo push (registry, Profile row, taps) built; **push unverified on a device** (needs Apple Developer account, FCM credentials, `PUSH_ENABLED=true`)
 - [ ] **Mobile feature freeze (end W6)**; Sentry, a11y, empty/error/offline states [Malan]
 - [ ] Maestro E2E + EAS production builds / internal tracks [Malan]
 - [~] Wardrobe: edit READY item name/category/style — mobile flow implemented and tested; device verification pending [Malan]
 
 - [~] Profile: Download my data — request/status/retry/fresh-link mobile flow built and covered by integration tests; physical-device and real download checks pending [Malan]
+
+**Original 16-week plan — Malan, weeks 9–10:**
+
+- [x] Notification client wiring: authenticated socket, expiry renewal, eviction handling, canonical payload validation, reconnect reconciliation, push registration/taps and existing REST polling fallbacks (automated checks).
+- [x] Screen polish: calendar loading/error/retry/stale states, profile export states, wardrobe editing, readable notification timing, 44 pt banner controls, session-scoped duplicate suppression (automated checks).
+- [ ] Physical-device acceptance: Android + iPhone push delivery with configured FCM/APNs/EAS credentials; light/dark and large text; TalkBack/VoiceOver. **Coding complete; these runtime checks remain pending.**
 
 ### 2.6 B2B vertical slice (best effort — cut lines apply)
 - [ ] `size` — rule-based cross-vendor mapping, body metrics never returned to vendors [Umaya]
@@ -208,6 +214,8 @@ From an assessment of the code base against industry practice. Fixed items name 
 ---
 
 ## Changelog
+
+- **2026-10-25 (`fix/SEV-0-mobile-weeks-9-10`, Malan):** Completed the original weeks 9–10 mobile notification wiring and screen-polish code, and combined the previously committed calendar error handling, personal data export and wardrobe editor on this branch (their original commits preserved; only tracker conflicts, keeping both histories). New fixes: fresh-token renewal after `io server disconnect`, coalesced refreshes, 30-second retry on thrown or temporary-null renewal failure, no late reconnect after sign-out, and no reconnect loop for `connection:evicted`. Mobile socket types/validation now consume the canonical shared schemas (valid null entity ids accepted; malformed payloads rejected); reconnect also refreshes try-on results. Dismissed/re-delivered banners are suppressed within the last 200 ids of the signed-in session, cleared on logout. Banner timers pause in background, remain manual for screen-reader users (and when that state cannot be read), and use 44 pt controls and existing typography/spacing tokens. Existing per-feature REST polling remains the fallback. Corrected stale profile/outfit/consent code-wiring boxes from their integration tests; real-device gates remain open. **Verified:** mobile lint/typecheck, iOS/Android bundle checks, combined mobile Jest 68 suites / 780 tests green; 15 regression checks fail without their fixes. A Google-only-account test now waits for the account observer to hide its password row (separate query observers need not render in the same frame). **Not verified:** real Android/iPhone push delivery, FCM/APNs credentials, live API/worker/R2, visual light/dark/large-text QA, physical VoiceOver/TalkBack. Graph tooling unavailable (`graphify` is not installed). Only mobile code/tests and this tracker changed; no PR opened.
 
 - **2026-10-25 (`feature/SEV-0-mobile-wardrobe-edit`, Malan):** Wardrobe details now open Edit item for READY garments. The form prefills name/category/style and validates a partial PATCH with the existing shared schema, sends only changed fields, leaves null/undetected values untouched when not edited, and never sends season/favourite/photo fields. An existing name cannot be cleared (the API does not support null); an initially unnamed item can stay unnamed. Drafts survive background refresh and failed saves; saving disables controls and guards repeated taps. A late save only goes back while the editor is focused. Success updates detail and refreshes wardrobe lists/category totals and affected outfits. Added an optional disabled state to the mobile Chip and schema validation to the fake wardrobe PATCH. Only `apps/mobile` code/tests and this tracker changed. **Verified:** mobile lint/typecheck and iOS/Android bundle checks; 54/54 scoped wardrobe + Chip tests (17 new editor cases + 1 new Chip case), including a stored-name whitespace regression seen failing first. All initial 16 editor tests fail without the route; the disabled-Chip test fails without its implementation. **Broader run:** 744/745 tests, 65/66 suites passed; the unchanged calendar test reads "No outfit planned yet" before its request settles (known timing race, not changed here); the final whitespace correction is covered by the scoped run. **Not verified:** device/Expo Go/dev-client run, live API, light/dark visual QA, VoiceOver/TalkBack. Graph update unavailable (`graphify` not installed). No PR opened.
 
