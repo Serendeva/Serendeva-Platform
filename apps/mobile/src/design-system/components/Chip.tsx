@@ -14,6 +14,7 @@ interface ChipProps {
   readonly icon?: LucideIcon;
   readonly onPress: () => void;
   readonly selected?: boolean;
+  readonly disabled?: boolean;
   /** Shown after the label, e.g. how many items the choice contains. */
   readonly count?: number;
   /** `tab` when the chips switch what is shown below them; `button` (default) otherwise. */
@@ -29,6 +30,7 @@ export function Chip({
   icon: Icon,
   onPress,
   selected = false,
+  disabled = false,
   count,
   accessibilityRole = 'button',
 }: ChipProps): ReactElement {
@@ -37,14 +39,16 @@ export function Chip({
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
       hitSlop={compactHitSlop}
       style={({ pressed }) => [
         styles.chip,
         selected && styles.selected,
         pressed && styles.pressed,
+        disabled && styles.disabled,
       ]}
     >
       {Icon ? (
@@ -68,6 +72,7 @@ export function Chip({
 
 const useStyles = makeStyles(colours =>
   StyleSheet.create({
+    disabled: { opacity: 0.5 },
     chip: {
       flexDirection: 'row',
       alignItems: 'center',
