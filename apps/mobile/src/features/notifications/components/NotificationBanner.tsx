@@ -1,5 +1,12 @@
-import { useEffect, type ReactElement } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState, type ReactElement } from 'react';
+import {
+  AccessibilityInfo,
+  AppState,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   openRoute,
@@ -12,6 +19,7 @@ import {
 import {
   elevation2,
   makeStyles,
+  MIN_TOUCH_TARGET,
   radii,
   spacing,
   typography,
@@ -25,12 +33,46 @@ export function NotificationBanner(): ReactElement | null {
   const styles = useStyles();
   const current = useNotificationQueue(state => state.queue[0]);
   const insets = useSafeAreaInsets();
+  const [isScreenReader, setIsScreenReader] = useState<boolean | null>(null);
+  const [isActive, setIsActive] = useState(
+    AppState.currentState !== 'background' &&
+      AppState.currentState !== 'inactive',
+  );
 
   useEffect(() => {
-    if (!current) return;
+    let isMounted = true;
+    let hasReaderUpdate = false;
+    const reader = AccessibilityInfo.addEventListener(
+      'screenReaderChanged',
+      enabled => {
+        hasReaderUpdate = true;
+        setIsScreenReader(enabled);
+      },
+    );
+    const app = AppState.addEventListener('change', state =>
+      setIsActive(state === 'active'),
+    );
+    const read = async (): Promise<void> => {
+      try {
+        const enabled = await AccessibilityInfo.isScreenReaderEnabled();
+        if (isMounted && !hasReaderUpdate) setIsScreenReader(enabled);
+      } catch {
+        // Keep the notification until manually dismissed if accessibility state is unknown.
+      }
+    };
+    void read();
+    return () => {
+      isMounted = false;
+      reader.remove();
+      app.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!current || isScreenReader !== false || !isActive) return;
     const timer = setTimeout(() => dismiss(current.id), BANNER_VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [current]);
+  }, [current, isScreenReader, isActive]);
 
   if (!current) return null;
 
@@ -97,7 +139,8 @@ const useStyles = makeStyles(colours =>
     },
     content: {
       flex: 1,
-      gap: 2,
+      gap: spacing.xs,
+      minHeight: MIN_TOUCH_TARGET,
     },
     title: {
       ...typography.body,
@@ -109,11 +152,14 @@ const useStyles = makeStyles(colours =>
       color: colours.textSecondary,
     },
     close: {
-      paddingHorizontal: spacing.xs,
+      minWidth: MIN_TOUCH_TARGET,
+      minHeight: MIN_TOUCH_TARGET,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     closeText: {
       color: colours.textSecondary,
-      fontSize: 16,
+      ...typography.body,
     },
   }),
 );

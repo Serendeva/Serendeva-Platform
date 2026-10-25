@@ -103,9 +103,13 @@ describe('change password', () => {
       // The account has to have been read before the row can be told to stay away.
       await screen.findByRole('button', { name: /^Body data & consent, / });
 
-      expect(
-        screen.queryByRole('button', { name: 'Change password' }),
-      ).toBeNull();
+      // The consent and account queries have separate observers; wait for the account
+      // observer's render instead of assuming they update in the same frame.
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: 'Change password' }),
+        ).toBeNull(),
+      );
     });
   });
 

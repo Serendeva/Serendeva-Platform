@@ -1,99 +1,27 @@
-import { WS_EVENTS } from '@serendeva/types';
+import {
+  isRealtimeEventPayload,
+  WS_PAYLOAD_SCHEMAS,
+  type WsEventPayloads,
+} from '@serendeva/types';
 
-/**
- * Payloads of the server → client events in CONTRACTS_AND_EVENTS.md §5. The event names are
- * shared (`WS_EVENTS` in @serendeva/types); the payload shapes are not there yet, so they are
- * written out here from the registry table.
- */
-export interface JobProgressEvent {
-  readonly jobId: string;
-  readonly type: string;
-  readonly progress: number;
-  readonly message?: string;
-}
-
-export interface JobCompletedEvent {
-  readonly jobId: string;
-  readonly type: string;
-  readonly entityId: string;
-  readonly result: unknown;
-}
-
-export interface JobFailedEvent {
-  readonly jobId: string;
-  readonly type: string;
-  readonly entityId: string;
-  readonly error: { readonly code: string; readonly message: string };
-}
-
-export interface OutfitSuggestedEvent {
-  readonly outfitIds: readonly string[];
-  readonly requestType: string;
-}
-
-export interface NotificationAction {
-  readonly type: string;
-  readonly targetId: string;
-}
-
-export interface NotificationEvent {
-  readonly id: string;
-  readonly title: string;
-  readonly body: string;
-  readonly action?: NotificationAction;
-}
-
-export interface RealtimeEvents {
-  [WS_EVENTS.JOB_PROGRESS]: JobProgressEvent;
-  [WS_EVENTS.JOB_COMPLETED]: JobCompletedEvent;
-  [WS_EVENTS.JOB_FAILED]: JobFailedEvent;
-  [WS_EVENTS.OUTFIT_SUGGESTED]: OutfitSuggestedEvent;
-  [WS_EVENTS.NOTIFICATION]: NotificationEvent;
-}
-
+/** Use the canonical server schemas, including nullable job entity ids. */
+export type JobProgressEvent = WsEventPayloads['job:progress'];
+export type JobCompletedEvent = WsEventPayloads['job:completed'];
+export type JobFailedEvent = WsEventPayloads['job:failed'];
+export type OutfitSuggestedEvent = WsEventPayloads['outfit:suggested'];
+export type NotificationEvent = WsEventPayloads['notification'];
+export type NotificationAction = NonNullable<NotificationEvent['action']>;
+export type RealtimeEvents = WsEventPayloads;
 export type RealtimeEventName = keyof RealtimeEvents;
 
-type Check = (value: Record<string, unknown>) => boolean;
-
-const isString = (value: unknown): value is string => typeof value === 'string';
-
-const CHECKS: Readonly<Record<RealtimeEventName, Check>> = {
-  [WS_EVENTS.JOB_PROGRESS]: v =>
-    isString(v.jobId) && isString(v.type) && typeof v.progress === 'number',
-  [WS_EVENTS.JOB_COMPLETED]: v =>
-    isString(v.jobId) && isString(v.type) && isString(v.entityId),
-  [WS_EVENTS.JOB_FAILED]: v =>
-    isString(v.jobId) &&
-    isString(v.type) &&
-    isString(v.entityId) &&
-    typeof v.error === 'object' &&
-    v.error !== null,
-  [WS_EVENTS.OUTFIT_SUGGESTED]: v =>
-    Array.isArray(v.outfitIds) && isString(v.requestType),
-  [WS_EVENTS.NOTIFICATION]: v =>
-    isString(v.id) &&
-    isString(v.title) &&
-    isString(v.body) &&
-    (v.action === undefined ||
-      (typeof v.action === 'object' &&
-        v.action !== null &&
-        isString((v.action as Record<string, unknown>).type) &&
-        isString((v.action as Record<string, unknown>).targetId))),
-};
-
-/**
- * Whether a payload has the shape its event promises. Events are hints from another
- * service; a malformed one is dropped rather than allowed to crash a screen.
- */
+/** Malformed events are ignored; event shapes are never redefined by the mobile app. */
 export function isEventPayload<E extends RealtimeEventName>(
   event: E,
   payload: unknown,
 ): payload is RealtimeEvents[E] {
-  return (
-    typeof payload === 'object' &&
-    payload !== null &&
-    CHECKS[event](payload as Record<string, unknown>)
-  );
+  return isRealtimeEventPayload(event, payload);
 }
 
-export const REALTIME_EVENTS = Object.keys(CHECKS) as RealtimeEventName[];
+export const REALTIME_EVENTS = Object.keys(
+  WS_PAYLOAD_SCHEMAS,
+) as RealtimeEventName[];

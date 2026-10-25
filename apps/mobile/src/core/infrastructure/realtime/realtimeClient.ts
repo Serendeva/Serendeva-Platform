@@ -55,6 +55,8 @@ export class RealtimeClient {
   >();
   private readonly statusListeners = new Set<StatusListener>();
   private connected = false;
+  private isEvicted = false;
+  private refreshingSocket: Socket | null = null;
 
   constructor(private readonly connectTo: typeof io = io) {}
 
@@ -63,6 +65,7 @@ export class RealtimeClient {
     this.auth = auth;
     if (this.socket) return;
 
+    this.isEvicted = false;
     const socket = this.connectTo(serverOrigin(), {
       transports: ['websocket'],
       autoConnect: false,
@@ -72,8 +75,26 @@ export class RealtimeClient {
       auth: callback => callback({ token: this.auth?.getAccessToken() ?? '' }),
     });
 
-    socket.on('connect', () => this.setStatus(true));
-    socket.on('disconnect', () => this.setStatus(false));
+    socket.on('connect', () => {
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.setStatus(true);
+    });
+    socket.on('disconnect', reason => {
+      this.setStatus(false);
+      // Socket.io does not reconnect after an explicit server disconnect (JWT expiry).
+      if (reason === 'io server disconnect' && !this.isEvicted) {
+        void this.renewAndReconnect(socket);
+      }
+    });
+    socket.on('connection:evicted', () => {
+      // Reconnecting would evict another device and create a reconnect loop (§5.3).
+      this.isEvicted = true;
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      socket.disconnect();
+      this.setStatus(false);
+    });
     socket.on('connect_error', err => void this.onConnectError(err));
     for (const event of REALTIME_EVENTS) {
       socket.on(event, (payload: unknown) => this.dispatch(event, payload));
@@ -84,7 +105,13 @@ export class RealtimeClient {
     this.appState = AppState.addEventListener(
       'change',
       (state: AppStateStatus) => {
-        if (state === 'active' && this.socket && !this.socket.connected)
+        if (
+          state === 'active' &&
+          !this.isEvicted &&
+          this.socket &&
+          !this.socket.connected &&
+          this.refreshingSocket !== this.socket
+        )
           this.socket.connect();
       },
     );
@@ -101,6 +128,8 @@ export class RealtimeClient {
     this.socket?.disconnect();
     this.socket = null;
     this.auth = null;
+    this.refreshingSocket = null;
+    this.isEvicted = false;
     this.setStatus(false);
   }
 
@@ -141,14 +170,49 @@ export class RealtimeClient {
 
     // Refused by the server: it will not retry by itself.
     if (isAuthRefusal(err) && this.auth) {
-      const token = await this.auth.refreshAccessToken();
-      // No token means the session ended; the auth feature stops this client.
-      if (token && this.socket === socket) socket.connect();
+      await this.renewAndReconnect(socket);
       return;
     }
+    this.scheduleRetry(socket);
+  }
+
+  private scheduleRetry(socket: Socket, shouldRenew = false): void {
+    if (this.socket !== socket || this.isEvicted) return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = setTimeout(() => {
-      if (this.socket === socket) socket.connect();
+      this.retryTimer = null;
+      if (this.socket === socket && !this.isEvicted) {
+        if (shouldRenew) void this.renewAndReconnect(socket);
+        else socket.connect();
+      }
     }, REFUSED_RETRY_MS);
+  }
+
+  private async renewAndReconnect(socket: Socket): Promise<void> {
+    if (
+      this.socket !== socket ||
+      this.isEvicted ||
+      this.refreshingSocket === socket
+    )
+      return;
+    const auth = this.auth;
+    if (!auth) return;
+    this.refreshingSocket = socket;
+    try {
+      const token = await auth.refreshAccessToken();
+      // A late refresh cannot resurrect a signed-out or replaced session.
+      if (this.socket === socket && this.auth === auth && !this.isEvicted) {
+        if (token) socket.connect();
+        // The auth adapter also returns null for temporary network errors, keeping the old
+        // access token and session. A rejected/ended session clears its token or stops us.
+        else if (auth.getAccessToken() !== null)
+          this.scheduleRetry(socket, true);
+      }
+    } catch {
+      this.scheduleRetry(socket, true);
+    } finally {
+      if (this.refreshingSocket === socket) this.refreshingSocket = null;
+    }
   }
 }
 

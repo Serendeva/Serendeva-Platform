@@ -58,7 +58,11 @@ export function useRealtimeSync(): void {
       notify({
         id: `${event.jobId}:${outcome}`,
         ...copy[outcome],
-        action: { type: copy.entity, targetId: event.entityId },
+        ...(event.entityId === null
+          ? {}
+          : {
+              action: { type: copy.entity, targetId: event.entityId },
+            }),
         tone: outcome === 'failed' ? 'error' : 'info',
       });
     };
@@ -85,6 +89,7 @@ export function useRealtimeSync(): void {
           queryKey: queryKeys.wardrobe.all(),
         });
         void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.tryOn.all() });
         void queryClient.invalidateQueries({
           queryKey: queryKeys.outfits.all(),
         });
