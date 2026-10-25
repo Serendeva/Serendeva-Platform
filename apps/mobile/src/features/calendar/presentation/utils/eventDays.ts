@@ -53,18 +53,23 @@ function nextDayKey(key: string): string {
 
 /**
  * Every day the event touches, read in the event's own zone (`YYYY-MM-DD`): the days `POST /schedule`
- * accepts for it. An end at exactly midnight belongs to the day before, and at most 35 days are listed.
+ * accepts for it. An end at exactly midnight belongs to the day before. With `from`, days before it
+ * are left out (an event already under way), and at most 35 days are listed from there.
  */
-export function eventDaysInZone(event: EventSpan): readonly string[] {
+export function eventDaysInZone(
+  event: EventSpan,
+  from?: string,
+): readonly string[] {
   const zone = event.timeZone ?? FALLBACK_ZONE;
   const lastMoment =
     event.endsAt !== null && event.endsAt > event.startsAt
       ? new Date(event.endsAt.getTime() - 1)
       : event.startsAt;
   const last = zoneDayKey(lastMoment, zone);
+  const first = zoneDayKey(event.startsAt, zone);
   const days: string[] = [];
   for (
-    let day = zoneDayKey(event.startsAt, zone);
+    let day = from !== undefined && from > first ? from : first;
     day <= last && days.length < DAYS_SHOWN;
     day = nextDayKey(day)
   ) {
@@ -75,9 +80,13 @@ export function eventDaysInZone(event: EventSpan): readonly string[] {
 
 /**
  * The date to plan an outfit on: the day being looked at if it is one of the event's days,
- * otherwise the event's first day.
+ * otherwise the event's first day (from `from` on, for one already under way).
  */
-export function dateToPlan(event: EventSpan, selectedDay: string): string {
-  const days = eventDaysInZone(event);
+export function dateToPlan(
+  event: EventSpan,
+  selectedDay: string,
+  from?: string,
+): string {
+  const days = eventDaysInZone(event, from);
   return days.includes(selectedDay) ? selectedDay : (days[0] ?? selectedDay);
 }
