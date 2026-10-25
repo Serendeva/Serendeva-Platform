@@ -218,7 +218,7 @@ describe('finding a garment', () => {
       });
     });
 
-    it('keeps the earlier results, and says so, when the new search cannot be fetched', async () => {
+    it('shows the load error, not another search’s rows, when the new search cannot be fetched', async () => {
       const backend = await openWardrobe();
       backend.fail('GET /wardrobe/garments', 'network');
 
@@ -226,22 +226,78 @@ describe('finding a garment', () => {
       await pauseTyping();
 
       expect(
+        await screen.findByText('Couldn’t load your wardrobe'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Indigo Slim/ })).toBeNull();
+      // No count of the whole wardrobe beside a search that has no answer.
+      expect(screen.queryByText('14 pieces')).toBeNull();
+
+      await press('Try again');
+      expect(await screen.findByText('1 found')).toBeOnTheScreen();
+    });
+
+    it('keeps the rows, and says so, when a refresh of the same list fails', async () => {
+      const backend = await openWardrobe();
+      backend.fail('GET /wardrobe/garments', 'network');
+
+      await act(async () => {
+        await screen
+          .getByTestId('wardrobe-list')
+          .props.refreshControl.props.onRefresh();
+      });
+
+      expect(
         await screen.findByText('Couldn’t refresh. Showing earlier results.'),
       ).toBeOnTheScreen();
       expect(
         screen.getByRole('button', { name: /^Indigo Slim Jeans/ }),
       ).toBeOnTheScreen();
-      expect(screen.queryByText('Couldn’t load your wardrobe')).toBeNull();
 
       await press('Try again');
-
-      expect(await screen.findByText('1 found')).toBeOnTheScreen();
-      expect(
-        screen.queryByText('Couldn’t refresh. Showing earlier results.'),
-      ).toBeNull();
+      await waitFor(() =>
+        expect(
+          screen.queryByText('Couldn’t refresh. Showing earlier results.'),
+        ).toBeNull(),
+      );
     });
 
-    it('does not claim nothing matches when the request that failed is the one that would know', async () => {
+    it('does not apply a term that was cleared when the box is refilled before the pause ends', async () => {
+      const backend = await openWardrobe();
+      await type('linen');
+      await pauseTyping();
+      await screen.findByText('1 found');
+
+      await press('Clear search');
+      await type('x');
+
+      // The old term must not come back while the new one waits for its pause. (Read at once:
+      // an awaiting query would move the fake clock past the pause.)
+      expect(screen.getByText('14 pieces')).toBeOnTheScreen();
+      expect(screen.queryByText('1 found')).toBeNull();
+      await pauseTyping();
+      await expectSent(backend, { search: 'x' });
+    });
+
+    it('says it is searching, and never "no matches", until the answer for the new term is in', async () => {
+      const backend = await openWardrobe();
+      await type('zzz');
+      await pauseTyping();
+      await screen.findByText('No matches for “zzz”');
+      const release = backend.hold('GET /wardrobe/garments');
+
+      await type('linen');
+      await pauseTyping();
+
+      await waitFor(() =>
+        expect(screen.getByText('Searching…')).toBeOnTheScreen(),
+      );
+      expect(screen.queryByText(/No matches for/)).toBeNull();
+
+      await act(async () => release());
+      expect(await screen.findByText('1 found')).toBeOnTheScreen();
+    });
+
+    it('shows the load error, not a lying "no matches", when the search that follows an empty one fails', async () => {
       const backend = await openWardrobe();
       await type('zzz');
       await pauseTyping();
@@ -255,13 +311,22 @@ describe('finding a garment', () => {
         await screen.findByText('Couldn’t load your wardrobe'),
       ).toBeOnTheScreen();
       expect(screen.queryByText(/No matches for/)).toBeNull();
-      expect(
-        screen.queryByText('Couldn’t refresh. Showing earlier results.'),
-      ).toBeNull();
     });
   });
 
   describe('sorting', () => {
+    it('shows the load error, not the rows in another order, when a new order cannot be fetched', async () => {
+      const backend = await openWardrobe();
+      backend.fail('GET /wardrobe/garments', 'network');
+
+      await chooseSort('Most worn');
+
+      expect(
+        await screen.findByText('Couldn’t load your wardrobe'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Indigo Slim/ })).toBeNull();
+    });
+
     it('opens a sheet that ticks the current order, and closes it on a pick', async () => {
       await openWardrobe();
 
@@ -365,6 +430,22 @@ describe('finding a garment', () => {
   });
 
   describe('filtering', () => {
+    it('shows the load error, not the rows of another filter, when a new filter cannot be fetched', async () => {
+      const backend = await openWardrobe();
+      backend.fail('GET /wardrobe/garments', 'network');
+
+      await press('Filter');
+      await fireEvent.press(
+        await screen.findByRole('button', { name: 'Formal' }),
+      );
+      await press('Show results');
+
+      expect(
+        await screen.findByText('Couldn’t load your wardrobe'),
+      ).toBeOnTheScreen();
+      expect(screen.queryByRole('button', { name: /^Indigo Slim/ })).toBeNull();
+    });
+
     it('shows no count until something is chosen, then how many choices are active', async () => {
       await openWardrobe();
       expect(screen.getByRole('button', { name: 'Filter' })).toBeOnTheScreen();

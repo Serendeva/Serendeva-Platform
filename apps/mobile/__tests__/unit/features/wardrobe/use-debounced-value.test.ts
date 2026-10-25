@@ -54,4 +54,24 @@ describe('useDebouncedValue', () => {
     expect(clear.mock.calls.length).toBeGreaterThan(clearedBefore);
     clear.mockRestore();
   });
+
+  it('applies a value that is flagged as immediate at once, and drops what was waiting', async () => {
+    const isBlank = (text: string): boolean => text === '';
+    const { result, rerender } = await renderHook(
+      ({ value }: { value: string }) => useDebouncedValue(value, 300, isBlank),
+      { initialProps: { value: '' } },
+    );
+    await rerender({ value: 'abc' });
+    await act(async () => jest.advanceTimersByTime(300));
+    expect(result.current).toBe('abc');
+
+    await rerender({ value: '' });
+    expect(result.current).toBe('');
+
+    // Refilled inside the pause: the cleared 'abc' must not come back.
+    await rerender({ value: 'x' });
+    expect(result.current).toBe('');
+    await act(async () => jest.advanceTimersByTime(300));
+    expect(result.current).toBe('x');
+  });
 });

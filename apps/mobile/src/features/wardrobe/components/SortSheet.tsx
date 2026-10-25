@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, RefObject } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 // Per-icon import: the package root would bundle every icon, not just this one.
 import Check from 'lucide-react-native/icons/check';
@@ -18,6 +18,8 @@ interface SortSheetProps {
   /** Called with the chosen order; the sheet closes itself after. */
   readonly onSelect: (id: SortId) => void;
   readonly onClose: () => void;
+  /** The chip that opened the sheet. */
+  readonly returnFocusTo: RefObject<View | null>;
 }
 
 const CHECK_SIZE = 20;
@@ -29,12 +31,18 @@ export function SortSheet({
   selected,
   onSelect,
   onClose,
+  returnFocusTo,
 }: SortSheetProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
 
   return (
-    <BottomSheet visible={visible} title="Sort by" onClose={onClose}>
+    <BottomSheet
+      visible={visible}
+      title="Sort by"
+      onClose={onClose}
+      returnFocusTo={returnFocusTo}
+    >
       <View accessibilityRole="radiogroup" style={styles.group}>
         {SORT_OPTIONS.map(option => {
           const isSelected = option.id === selected;
