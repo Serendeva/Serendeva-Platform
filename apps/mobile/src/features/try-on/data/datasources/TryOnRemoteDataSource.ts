@@ -1,4 +1,5 @@
 import type {
+  TryOnOutput,
   JobResponse,
   TryOnQueuedResponse,
   TryOnRenderResponse,
@@ -9,11 +10,15 @@ import { api } from '../../../../core/api/client';
 export type TryOnAnswer = TryOnRenderResponse | TryOnQueuedResponse;
 
 export class TryOnRemoteDataSource {
-  /** Only the preview picture is asked for: the 3D scene has no viewer on this screen yet. */
-  requestRender(outfitId: string, signal?: AbortSignal): Promise<TryOnAnswer> {
+  /** Preview first; request BOTH explicitly when the person opens the 3D look. */
+  requestRender(
+    outfitId: string,
+    signal?: AbortSignal,
+    output: TryOnOutput = 'PREVIEW',
+  ): Promise<TryOnAnswer> {
     return api.post<TryOnAnswer>(
       '/avatar/try-on',
-      { outfitId, output: 'PREVIEW' },
+      { outfitId, output },
       { signal },
     );
   }

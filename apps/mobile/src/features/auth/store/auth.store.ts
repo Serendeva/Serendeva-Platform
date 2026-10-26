@@ -6,7 +6,10 @@ import {
   type PublicUser,
 } from '@serendeva/types';
 import { create } from 'zustand';
-import { avatarModelCache } from '../../../core/capabilities/models/avatarModelCache';
+import {
+  avatarModelCache,
+  tryOnModelCache,
+} from '../../../core/capabilities/models/avatarModelCache';
 import { setApiAuthHandlers } from '../../../core/api/client';
 import { clearNotifications } from '../../../core/capabilities/notifications/inAppNotifications';
 import {
@@ -77,6 +80,7 @@ async function clearSession(): Promise<void> {
   // Cached queries belong to the account that just ended; the next one must never see them.
   queryClient.clear();
   avatarModelCache.clear();
+  tryOnModelCache.clear();
 }
 
 /** Stores a fresh login/registration and switches the app to its signed-in state. */

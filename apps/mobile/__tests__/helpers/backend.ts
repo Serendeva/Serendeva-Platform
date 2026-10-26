@@ -368,6 +368,7 @@ export function fakeBackend(
      */
     tryOn: {
       isRendered: boolean;
+      scene?: { readonly url: string | null; readonly isRendered: boolean };
       job: Pick<JobResponse, 'status' | 'error'>;
     };
     /** The newest export of this account; no file contents are kept by the mobile API. */
@@ -833,7 +834,7 @@ export function fakeBackend(
       });
     }
     if (method === 'POST' && path === '/avatar/try-on') {
-      const { outfitId } = body as { outfitId: string };
+      const { outfitId, output } = body as { outfitId: string; output: string };
       if (!state.suggestions.outfits.some(o => o.id === outfitId)) {
         return fail(
           404,
@@ -841,12 +842,16 @@ export function fakeBackend(
           "Outfit doesn't exist or not owned.",
         );
       }
-      if (state.tryOn.isRendered) {
+      if (
+        output === 'BOTH'
+          ? state.tryOn.scene?.isRendered
+          : state.tryOn.isRendered
+      ) {
         return ok({
           avatarId: 'av_1',
           outfitId,
           previewUrl: TRY_ON_PREVIEW_URL,
-          sceneUrl: null,
+          sceneUrl: output === 'BOTH' ? (state.tryOn.scene?.url ?? null) : null,
           thumbnailUrl: null,
           cached: true,
         });
