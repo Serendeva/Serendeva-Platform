@@ -1,8 +1,8 @@
-/** An avatar wearing an outfit. `previewUrl` is signed and expires, so it is never stored. */
-export interface TryOnResult {
-  readonly outfitId: string;
-  readonly previewUrl: string;
-}
+import type { TryOnRenderResponse } from '@serendeva/types';
+
+/** Signed URLs are held only in memory. */
+export type TryOnResult = Pick<TryOnRenderResponse, 'outfitId' | 'previewUrl'> &
+  Partial<Pick<TryOnRenderResponse, 'sceneUrl'>>;
 
 /** What asking for a render gives straight back: the picture, or the job that is making it. */
 export type TryOnOutcome =
