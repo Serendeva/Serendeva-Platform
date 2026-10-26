@@ -94,7 +94,7 @@ Before signing off the freeze, verify on development builds:
 - Rebuild the dev client for the permission wording, inspect Android's merged permissions, and verify actual picker/manipulator cache paths and uploads while navigating away.
 - Repeat the week 11 cross-screen journeys and the push, live-service, light/dark, large-text and screen-reader checks above.
 
-These native/device checks are pending. The current machine has no `simctl` utility or Android `adb`; passing Jest and bundle checks does not complete physical-device acceptance. Other open features remain tracked in `PROGRESS.md`. No feature-freeze sign-off or issue closure is claimed here.
+These native/device checks are pending. The 2026-10-26 acceptance attempt found Xcode and the Android SDK outside the active tool paths: there are no iOS runtimes or connected phones, and the configured Pixel 7 emulator cannot boot with the available disk space. Native prebuild succeeded; see [the acceptance results and exact remaining requirements](docs/week-12-acceptance.md). Passing Jest and bundle checks does not complete physical-device acceptance. Other open features remain tracked in `PROGRESS.md`. No feature-freeze sign-off or issue closure is claimed here.
 
 ### Week 12 follow-up: 3D outfit scene
 
