@@ -1,4 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
+import { localFiles } from '../../helpers/files';
 import {
   PhotoError,
   pickPhoto,
@@ -41,6 +42,27 @@ describe('scaleFor (fitting a photo to the API limits)', () => {
 });
 
 describe('pickPhoto', () => {
+  it.each([
+    [200, 200, 'too_small'],
+    [20000, 300, 'unsupported_shape'],
+    [1200, 900, 'unreadable'],
+  ] as const)(
+    'clears the picker copy when preparation fails (%s x %s)',
+    async (width, height, reason) => {
+      const original = 'file:///cache/ImagePicker/rejected.heic';
+      localFiles().add(original);
+      pickerReturns(width, height, original);
+      fakeManipulator(width, height).saveAsync.mockRejectedValue(
+        new Error('Could not encode'),
+      );
+
+      await expect(pickPhoto('library')).rejects.toEqual(
+        new PhotoError(reason),
+      );
+      expect(localFiles().has(original)).toBe(false);
+    },
+  );
+
   it('re-encodes a large library photo as a 2048 px JPEG', async () => {
     pickerReturns(4032, 3024, 'file:///IMG_0001.HEIC');
     const manipulator = fakeManipulator(4032, 3024);

@@ -1,12 +1,12 @@
 import type { Avatar, BodyPhotos } from '../../domain/entities/Avatar';
 import type { AvatarRepository } from '../../domain/repositories/AvatarRepository';
-import { AvatarModelCache } from '../datasources/AvatarModelCache';
+import { avatarModelCache } from '../../../../core/capabilities/models/avatarModelCache';
 import { AvatarRemoteDataSource } from '../datasources/AvatarRemoteDataSource';
 
 export class AvatarRepositoryImpl implements AvatarRepository {
   constructor(
     private readonly remote = new AvatarRemoteDataSource(),
-    private readonly models = new AvatarModelCache(),
+    private readonly models = avatarModelCache,
   ) {}
 
   get(signal?: AbortSignal): Promise<Avatar | null> {

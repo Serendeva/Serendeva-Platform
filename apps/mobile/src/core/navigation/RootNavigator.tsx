@@ -5,6 +5,36 @@ import {
   type NavigatorScreenParams,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import {
+  AddClothingScreen,
+  EditGarmentScreen,
+  GarmentDetailScreen,
+} from '../../features/wardrobe';
+import { EventFormScreen } from '../../features/calendar';
+import {
+  NotificationBanner,
+  PushBridge,
+  RealtimeBridge,
+} from '../../features/notifications';
+import {
+  ChangePasswordScreen,
+  EditProfileScreen,
+  DataExportScreen,
+  DeleteAccountScreen,
+} from '../../features/profile';
+import {
+  BodyDataConsentScreen,
+  BodyMeasurementsScreen,
+  BodyScanCameraScreen,
+  BodyScanIntroScreen,
+  BodyScanResultScreen,
+} from '../../features/body-scan';
+import {
+  bootstrapSession,
+  useAuthStore,
+  ResetPasswordScreen,
+  VerifyEmailScreen,
+} from '../../features/auth';
 import { env } from '../infrastructure/env/env';
 import { AuthNavigator } from './AuthNavigator';
 import { BootSplash } from './BootSplash';
@@ -12,30 +42,9 @@ import { navigationRef } from './navigationRef';
 import type { ConsentResumeTarget } from './consent';
 import { TabNavigator, type TabParamList } from './TabNavigator';
 import { useNavigationTheme } from './theme';
-import {
-  bootstrapSession,
-  useAuthStore,
-} from '../../features/auth/store/auth.store';
-import { BodyDataConsentScreen } from '../../features/body-scan/presentation/screens/BodyDataConsentScreen';
-import { BodyMeasurementsScreen } from '../../features/body-scan/presentation/screens/BodyMeasurementsScreen';
-import { BodyScanCameraScreen } from '../../features/body-scan/presentation/screens/BodyScanCameraScreen';
-import { BodyScanIntroScreen } from '../../features/body-scan/presentation/screens/BodyScanIntroScreen';
-import { BodyScanResultScreen } from '../../features/body-scan/presentation/screens/BodyScanResultScreen';
-import { ChangePasswordScreen } from '../../features/profile/screens/ChangePasswordScreen';
+
 import { OnboardingGate, OnboardingScreen } from '../../features/onboarding';
 import { StylePreferencesScreen } from '../../features/style-preferences';
-import { EditProfileScreen } from '../../features/profile/screens/EditProfileScreen';
-import { DataExportScreen } from '../../features/profile/screens/DataExportScreen';
-import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
-import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
-import { PushBridge } from '../../features/notifications/components/PushBridge';
-import { RealtimeBridge } from '../../features/notifications/components/RealtimeBridge';
-import { EventFormScreen } from '../../features/calendar/presentation/screens/EventFormScreen';
-import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
-import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
-import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
-import { EditGarmentScreen } from '../../features/wardrobe/screens/EditGarmentScreen';
-import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
 export type RootStackParamList = {
   Auth: undefined;

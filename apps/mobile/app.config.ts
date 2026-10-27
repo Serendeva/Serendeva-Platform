@@ -87,9 +87,9 @@ const config: ExpoConfig = {
       'expo-image-picker',
       {
         cameraPermission:
-          'Séréndeva uses the camera to photograph clothes for your wardrobe.',
+          'Séréndeva uses the camera to photograph clothes and take body photos to create your avatar.',
         photosPermission:
-          'Séréndeva uses your photos to add clothes to your wardrobe.',
+          'Séréndeva uses selected photos to add clothes to your wardrobe and create your avatar.',
         microphonePermission: false,
       },
     ],

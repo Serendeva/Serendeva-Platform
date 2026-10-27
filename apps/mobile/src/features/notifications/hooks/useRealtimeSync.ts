@@ -1,7 +1,13 @@
 import { queryKeys } from '@serendeva/api-client';
-import { JOB_NOTIFICATION_COPY, JOB_TYPES, WS_EVENTS } from '@serendeva/types';
+import {
+  JOB_NOTIFICATION_COPY,
+  JOB_TYPES,
+  WS_EVENTS,
+  type JobResponse,
+} from '@serendeva/types';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { api } from '../../../core/api/client';
 import { notify } from '../../../core/capabilities/notifications/inAppNotifications';
 import type {
   JobCompletedEvent,
@@ -31,6 +37,42 @@ export function useRealtimeSync(): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    let reconciliation: AbortController | null = null;
+    const reconcile = async (): Promise<void> => {
+      reconciliation?.abort();
+      const controller = new AbortController();
+      reconciliation = controller;
+      try {
+        const active: JobResponse[] = [];
+        let page = 1;
+        let totalPages = 1;
+        do {
+          const result = await api.getPage<JobResponse>('/jobs', {
+            signal: controller.signal,
+            query: { status: 'active', page, pageSize: 100 },
+          });
+          if (controller.signal.aborted) return;
+          active.push(...result.items);
+          totalPages = result.pagination?.totalPages ?? 1;
+          page += 1;
+        } while (page <= totalPages);
+        queryClient.setQueryData(['jobs', 'active'], active);
+      } catch {
+        // A failed reconciliation must not strand a screen; its REST polling remains active.
+      } finally {
+        if (!controller.signal.aborted) {
+          // Active jobs omit work completed while offline. Revalidate cached resources too,
+          // and refetch followed try-on job ids so their missed terminal events are recovered.
+          for (const queryKey of [
+            queryKeys.wardrobe.all(),
+            queryKeys.avatar.me(),
+            queryKeys.tryOn.all(),
+            queryKeys.outfits.all(),
+          ])
+            void queryClient.invalidateQueries({ queryKey });
+        }
+      }
+    };
     const refreshFor = (jobType: string) => {
       if (jobType.startsWith('garment:')) {
         void queryClient.invalidateQueries({
@@ -85,17 +127,12 @@ export function useRealtimeSync(): void {
       // is on screen rather than trusting it (CONTRACTS_AND_EVENTS.md §5 reconnect rule).
       realtime.onStatus(connected => {
         if (!connected) return;
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.wardrobe.all(),
-        });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.avatar.me() });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.tryOn.all() });
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.outfits.all(),
-        });
+        void reconcile();
       }),
     ];
+    if (realtime.isConnected()) void reconcile();
     return () => {
+      reconciliation?.abort();
       for (const unsubscribe of unsubscribers) unsubscribe();
     };
   }, [queryClient]);

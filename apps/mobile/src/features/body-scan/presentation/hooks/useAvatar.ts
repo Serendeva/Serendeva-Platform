@@ -21,10 +21,22 @@ import { summarize, type BodyMetrics } from '../../domain/entities/BodyMetrics';
 import { CreateAvatarUseCase } from '../../domain/usecases/CreateAvatarUseCase';
 import { GetAvatarModelUseCase } from '../../domain/usecases/GetAvatarModelUseCase';
 
+import { CreateAvatarFromMeasurementsUseCase } from '../../domain/usecases/CreateAvatarFromMeasurementsUseCase';
+import { DeleteAvatarUseCase } from '../../domain/usecases/DeleteAvatarUseCase';
+import { GetAvatarUseCase } from '../../domain/usecases/GetAvatarUseCase';
+
 // Manual wiring, no DI container (MOBILE_ARCHITECTURE.md §5).
 const repository = new AvatarRepositoryImpl();
 const createAvatar = new CreateAvatarUseCase(repository, discardLocalFile);
 const getAvatarModel = new GetAvatarModelUseCase(repository);
+
+const getAvatar = new GetAvatarUseCase(repository);
+
+const deleteAvatar = new DeleteAvatarUseCase(repository);
+
+const createFromMeasurements = new CreateAvatarFromMeasurementsUseCase(
+  repository,
+);
 
 const avatarKey = queryKeys.avatar.me();
 
@@ -35,7 +47,7 @@ export const AVATAR_POLL_MS = 5_000;
 export function useAvatar(): UseQueryResult<Avatar | null> {
   return useQuery({
     queryKey: avatarKey,
-    queryFn: ({ signal }) => repository.get(signal),
+    queryFn: ({ signal }) => getAvatar.execute(signal),
     refetchInterval: query => {
       const avatar = query.state.data;
       return avatar && isGenerating(avatar)
@@ -79,7 +91,7 @@ export function useCreateAvatarFromMeasurements(): UseMutationResult<
       if (attempt.current?.measurements !== measurements) {
         attempt.current = { measurements, key: newIdempotencyKey() };
       }
-      return repository.createFromMeasurements(attempt.current.key);
+      return createFromMeasurements.execute(attempt.current.key);
     },
     // A 403 CONSENT_REQUIRED sends the person to the consent screen, then back here.
     meta: { consentResume: 'AvatarMeasurements' },
@@ -93,7 +105,7 @@ export function useCreateAvatarFromMeasurements(): UseMutationResult<
 export function useDeleteAvatar(): UseMutationResult<void, Error, void> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => repository.remove(),
+    mutationFn: () => deleteAvatar.execute(),
     onSuccess: () => {
       queryClient.setQueryData(avatarKey, null);
       queryClient.removeQueries({ queryKey: [...avatarKey, 'model'] });

@@ -62,6 +62,8 @@ Tests are Jest + React Native Testing Library. Most of them drive the whole app 
 - **Calendar:** event CRUD, Google Calendar connection/sync and planned-outfit reads use the API. Deleting a saved outfit refreshes calendar plans and any selected or built look still open in the Avatar tab.
 - **Profile:** profile editing, consent/account flows and data export use the API. Actual export downloads against live storage still need verification.
 
+Local picker copies are cleared after photo preparation, including rejected photos. Body-photo uploads own their files until the request settles, even if the capture screen closes. Garment drafts are cleared on replacement, successful upload or leaving the form; failed uploads keep the photo for retry while the form remains open. Photos finishing preparation after leaving are discarded. Verify real picker/manipulator cache paths on both platforms; the automated cleanup checks use the fake file system.
+
 ### Original week 11 checkpoint
 
 The cross-screen regression suite drives the real App against the HTTP fake:
@@ -73,3 +75,23 @@ pnpm --filter @serendeva/mobile test --runInBand --watchman=false __tests__/inte
 It covers building/saving/previewing a look, finding it in Saved outfits, editing Profile, creating a calendar event and returning to the preview. It also checks deletion across Calendar and Avatar, failed deletion, a remote missing outfit, avatar regeneration and signed-URL renewal.
 
 Before the original week 12 feature freeze, repeat these journeys on Android and iPhone development builds against the live API and worker. Check new-avatar rendering, push delivery, live calendar sync, export downloads, light/dark themes, large text and TalkBack/VoiceOver. These device, visual and real-worker checks have not been performed for this checkpoint; the automated tests fake native services and the GPU.
+
+### Original week 12 freeze-readiness checkpoint
+
+Issue #26's remaining code findings are addressed: sign-out clears the private model cache, partial downloads cannot become ready models, authentication refusals back off with a three-attempt burst and 30-second cooldown, and reconnect reads every page of active jobs. Resource/job revalidation also remains necessary to recover work completed while offline. Avatar hooks now use use cases, navigation uses feature exports, wardrobe filtering derives from the shared type, and photo permission descriptions include body photos.
+
+Run the focused acceptance journeys with:
+
+```sh
+pnpm --filter @serendeva/mobile test --runInBand --watchman=false __tests__/integration/journeys/week-12.test.tsx
+```
+
+Before signing off the freeze, verify on development builds:
+
+- Download an avatar, sign out, and confirm its cache files disappear. Interrupt a download, relaunch and confirm recovery; check embedded textures and dragging in the native GLB viewer.
+- Let the real gateway expire the access token; confirm recovery. Open a sixth session and confirm the evicted session stays disconnected.
+- Complete a job while offline, reconnect, and confirm the visible resource and followed job settle correctly.
+- Rebuild the dev client for the permission wording, inspect Android's merged permissions, and verify actual picker/manipulator cache paths and uploads while navigating away.
+- Repeat the week 11 cross-screen journeys and the push, live-service, light/dark, large-text and screen-reader checks above.
+
+These native/device checks are pending. The current machine has no `simctl` utility or Android `adb`; passing Jest and bundle checks does not complete physical-device acceptance. The full 3D try-on scene viewer and other open features in `PROGRESS.md` remain separate work. No feature-freeze sign-off or issue closure is claimed here.

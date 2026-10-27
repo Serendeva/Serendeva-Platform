@@ -15,7 +15,7 @@ import { pollInterval } from '../../../core/infrastructure/realtime/realtimeClie
 import { wardrobeApi } from '../api/wardrobe.api';
 import type {
   Garment,
-  GarmentFilter,
+  WardrobeFilter,
   NewGarment,
   WardrobeStats,
 } from '../types';
@@ -57,7 +57,7 @@ function nextPage(last: Page<Garment>): number | undefined {
 
 /** The caller's garments, a page at a time, optionally narrowed to a category and/or favourites. */
 export function useGarments(
-  filter: GarmentFilter = {},
+  filter: WardrobeFilter = {},
 ): UseInfiniteQueryResult<InfiniteData<Page<Garment>>> {
   return useInfiniteQuery({
     queryKey: queryKeys.wardrobe.list({ ...filter }),
