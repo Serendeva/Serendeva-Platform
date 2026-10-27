@@ -25,6 +25,7 @@ import { ChangePasswordScreen } from '../../features/profile/screens/ChangePassw
 import { OnboardingGate, OnboardingScreen } from '../../features/onboarding';
 import { StylePreferencesScreen } from '../../features/style-preferences';
 import { EditProfileScreen } from '../../features/profile/screens/EditProfileScreen';
+import { DataExportScreen } from '../../features/profile/screens/DataExportScreen';
 import { DeleteAccountScreen } from '../../features/profile/screens/DeleteAccountScreen';
 import { NotificationBanner } from '../../features/notifications/components/NotificationBanner';
 import { PushBridge } from '../../features/notifications/components/PushBridge';
@@ -33,6 +34,7 @@ import { EventFormScreen } from '../../features/calendar/presentation/screens/Ev
 import { ResetPasswordScreen } from '../../features/auth/screens/ResetPasswordScreen';
 import { VerifyEmailScreen } from '../../features/auth/screens/VerifyEmailScreen';
 import { AddClothingScreen } from '../../features/wardrobe/screens/AddClothingScreen';
+import { EditGarmentScreen } from '../../features/wardrobe/screens/EditGarmentScreen';
 import { GarmentDetailScreen } from '../../features/wardrobe/screens/GarmentDetailScreen';
 
 export type RootStackParamList = {
@@ -40,6 +42,7 @@ export type RootStackParamList = {
   Main: NavigatorScreenParams<TabParamList> | undefined;
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
+  EditGarment: { garmentId: string };
   AddClothing: undefined;
   BodyScanIntro: undefined;
   BodyScanCamera: undefined;
@@ -53,6 +56,8 @@ export type RootStackParamList = {
   AvatarMeasurements: undefined;
   /** Closing the account; the Profile tab's last row. */
   DeleteAccount: undefined;
+  /** Requesting a private data export and opening its fresh download link. */
+  DataExport: undefined;
   /** Swapping the password while signed in; a Profile row. */
   ChangePassword: undefined;
   /** First run, for a person with nothing yet; opened once by `OnboardingGate`, always skippable. */
@@ -138,6 +143,7 @@ export function RootNavigator(): ReactElement {
               name="AvatarMeasurements"
               component={BodyMeasurementsScreen}
             />
+            <Stack.Screen name="EditGarment" component={EditGarmentScreen} />
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
             <Stack.Screen name="EventForm" component={EventFormScreen} />
             <Stack.Screen
@@ -148,6 +154,7 @@ export function RootNavigator(): ReactElement {
               name="ChangePassword"
               component={ChangePasswordScreen}
             />
+            <Stack.Screen name="DataExport" component={DataExportScreen} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} />
             <Stack.Screen
               name="Onboarding"

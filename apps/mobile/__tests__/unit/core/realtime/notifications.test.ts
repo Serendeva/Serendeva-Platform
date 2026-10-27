@@ -36,6 +36,26 @@ describe('in-app notification queue', () => {
   });
 });
 
+describe('notification redelivery after dismissal', () => {
+  beforeEach(() => clearNotifications());
+  it('does not replay a banner after it was dismissed', () => {
+    notify(make('seen'));
+    dismiss('seen');
+    notify(make('seen'));
+    expect(queue()).toEqual([]);
+  });
+  it('forgets seen ids when the signed-in session is cleared', () => {
+    notify(make('seen'));
+    clearNotifications();
+    notify(make('seen'));
+    expect(queue()).toEqual(['seen']);
+  });
+  it('bounds deduplication memory during a long session', () => {
+    for (let id = 0; id < 250; id++) notify(make(String(id)));
+    expect(useNotificationQueue.getState().seen.size).toBeLessThanOrEqual(200);
+  });
+});
+
 describe('routeForAction', () => {
   it('opens a garment, or the avatar', () => {
     expect(routeForAction({ type: 'garment', targetId: 'gar_1' })).toEqual({

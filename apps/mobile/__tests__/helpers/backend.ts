@@ -1,9 +1,11 @@
 import {
   changePasswordSchema,
   updateProfileSchema,
+  updateGarmentSchema,
   updatePreferencesSchema,
   upsertBodyMetricsSchema,
   type AuthResponse,
+  type DataExportStatusResponse,
   type AvatarResponse,
   type BodyMetricsResponse,
   type CalendarEvent,
@@ -14,6 +16,7 @@ import {
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
+import { exportRoute } from './backend-export';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
 type Failure = FakeResponse | 'network' | 'hang';
@@ -366,6 +369,8 @@ export function fakeBackend(
       isRendered: boolean;
       job: Pick<JobResponse, 'status' | 'error'>;
     };
+    /** The newest export of this account; no file contents are kept by the mobile API. */
+    dataExport: DataExportStatusResponse | null;
     /** `GET /calendar/events`, and the outfits planned for each event by id. */
     events: CalendarEvent[];
     plans: Record<string, CalendarEventOutfit[]>;
@@ -396,6 +401,7 @@ export function fakeBackend(
     pushTokens: new Set(),
     suggestions: { mode: 'ready', outfits: seedOutfits() },
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
+    dataExport: null,
     events: seedEvents(),
     plans: seedPlans(),
     google: { connected: false, allowed: false, lastSyncedAt: null },
@@ -503,6 +509,7 @@ export function fakeBackend(
       // These answer with a bare { success: true }: no envelope data.
       return respond(200, { success: true });
     }
+    if (path === '/users/me/data-export') return exportRoute(method, state);
     if (method === 'GET' && path === '/users/me') return ok(profile());
     if (method === 'PATCH' && path === '/users/me') {
       // Like the API: unknown keys (role, email...) are ignored, the rest is validated.
@@ -981,7 +988,9 @@ export function fakeBackend(
         );
       if (method === 'GET') return ok(garment);
       if (method === 'PATCH') {
-        const updated = { ...garment, ...(body as Partial<Garment>) };
+        const input = updateGarmentSchema.safeParse(body);
+        if (!input.success) return fail(400, 'VALIDATION_ERROR');
+        const updated = { ...garment, ...input.data };
         state.garments = state.garments.map(g => (g.id === id ? updated : g));
         return ok(updated);
       }

@@ -182,6 +182,10 @@ export function ProfileScreen(): ReactElement {
             label="Body measurements"
             onPress={() => navigation.navigate('BodyMeasurements')}
           />
+          <SettingRow
+            label="Download my data"
+            onPress={() => navigation.navigate('DataExport')}
+          />
           {withdraw.isError ? (
             <Text style={styles.noticeError} accessibilityRole="alert">
               {describeApiError(withdraw.error)}

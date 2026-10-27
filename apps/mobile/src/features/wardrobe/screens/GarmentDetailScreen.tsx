@@ -250,6 +250,14 @@ export function GarmentDetailScreen({
         </Card>
 
         <Button
+          title="Edit item"
+          variant="secondary"
+          disabled={item.status !== 'READY' || deleteGarment.isPending}
+          onPress={() =>
+            navigation.navigate('EditGarment', { garmentId: item.id })
+          }
+        />
+        <Button
           title="Delete garment"
           variant="danger"
           onPress={handleConfirmDelete}
