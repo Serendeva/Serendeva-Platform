@@ -9,13 +9,14 @@ import {
 } from '../../../../design-system';
 import { describeOutfitError, useSaveLook } from '../../../outfits';
 import { categoryLabel, garmentName, type Garment } from '../../../wardrobe';
-import { OutfitTryOn } from './OutfitTryOn';
+import { ChosenOutfit } from './ChosenOutfit';
 
 /** The longest name the API accepts for an outfit. */
 const NAME_MAX_LENGTH = 80;
 
 interface YourLookProps {
   readonly look: readonly Garment[];
+  readonly avatarRevision?: string;
 }
 
 /**
@@ -23,13 +24,24 @@ interface YourLookProps {
  * (it shows under Saved outfits), so that is a step the person takes: Save look, then Try on as
  * for any outfit. Key it by the chosen garments so changing the look starts again.
  */
-export function YourLook({ look }: YourLookProps): ReactElement {
+export function YourLook({
+  look,
+  avatarRevision = '',
+}: YourLookProps): ReactElement {
   const styles = useStyles();
   const [name, setName] = useState('');
   const save = useSaveLook();
 
   if (save.data) {
-    return <OutfitTryOn outfit={save.data} fallbackTitle="Your look" />;
+    return (
+      <ChosenOutfit
+        outfitId={save.data.id}
+        avatarRevision={avatarRevision}
+        fallbackTitle="Your look"
+        closeLabel="Edit look"
+        onClose={() => save.reset()}
+      />
+    );
   }
 
   const handleSave = () => {

@@ -10,6 +10,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { isApiError } from '../../../../core/api/errors';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { OutfitRemoteDataSource } from '../../data/datasources/OutfitRemoteDataSource';
 import { OutfitRepositoryImpl } from '../../data/repositories/OutfitRepositoryImpl';
@@ -60,11 +61,22 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
 /** The cache key of the kept outfits' list; saving or deleting an outfit refreshes it. */
 const savedListKey = [...queryKeys.outfits.all(), 'saved'] as const;
 
-/** One outfit, for the screen that tries it on. */
-export function useOutfit(outfitId: string): UseQueryResult<Outfit> {
+function outfitDetailKey(outfitId: string): readonly string[] {
+  return [...queryKeys.outfits.all(), 'detail', outfitId];
+}
+
+/** One outfit for try-on, or null when it has been deleted. */
+export function useOutfit(outfitId: string): UseQueryResult<Outfit | null> {
   return useQuery({
-    queryKey: [...queryKeys.outfits.all(), 'detail', outfitId] as const,
-    queryFn: ({ signal }) => repository.getOutfit(outfitId, signal),
+    queryKey: outfitDetailKey(outfitId),
+    queryFn: async ({ signal }) => {
+      try {
+        return await repository.getOutfit(outfitId, signal);
+      } catch (error) {
+        if (isApiError(error, 'OUTFIT_NOT_FOUND')) return null;
+        throw error;
+      }
+    },
   });
 }
 
@@ -108,12 +120,14 @@ export function useDeleteOutfit(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (outfitId: string) => repository.deleteOutfit(outfitId),
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: savedListKey }),
-        queryClient.invalidateQueries({ queryKey: savedCountKey }),
-        queryClient.invalidateQueries({ queryKey: dailyKey }),
-      ]),
+    onSuccess: (_result, outfitId) => {
+      // A successful deletion is authoritative, even while another tab still holds its detail.
+      queryClient.setQueryData(outfitDetailKey(outfitId), null);
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.outfits.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() }),
+      ]);
+    },
   });
 }
 

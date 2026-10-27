@@ -15,12 +15,18 @@ const SKELETON_HEIGHT = 160;
 interface ChosenOutfitProps {
   readonly outfitId: string;
   readonly onClose: () => void;
+  readonly avatarRevision?: string;
+  readonly fallbackTitle?: string;
+  readonly closeLabel?: string;
 }
 
 /** The outfit the person picked on the Outfits tab, ready to put on the avatar. Key it by outfit id. */
 export function ChosenOutfit({
   outfitId,
   onClose,
+  avatarRevision = '',
+  fallbackTitle = 'Your outfit',
+  closeLabel = 'Close',
 }: ChosenOutfitProps): ReactElement {
   const styles = useStyles();
   const outfit = useOutfit(outfitId);
@@ -29,6 +35,13 @@ export function ChosenOutfit({
     <View style={styles.stack}>
       {outfit.isPending ? (
         <Skeleton height={SKELETON_HEIGHT} radius="lg" />
+      ) : outfit.data === null ? (
+        <EmptyState
+          title="This outfit is no longer available"
+          message="It may have been deleted. Choose another outfit to continue."
+          actionLabel="Choose another outfit"
+          onAction={onClose}
+        />
       ) : outfit.data === undefined ? (
         <EmptyState
           title="Couldn’t open that outfit"
@@ -37,9 +50,13 @@ export function ChosenOutfit({
           onAction={() => void outfit.refetch()}
         />
       ) : (
-        <OutfitTryOn outfit={outfit.data} fallbackTitle="Your outfit" />
+        <OutfitTryOn
+          key={`${avatarRevision}:${outfit.data.id}`}
+          outfit={outfit.data}
+          fallbackTitle={fallbackTitle}
+        />
       )}
-      <Button title="Close" variant="ghost" onPress={onClose} />
+      <Button title={closeLabel} variant="ghost" onPress={onClose} />
     </View>
   );
 }
