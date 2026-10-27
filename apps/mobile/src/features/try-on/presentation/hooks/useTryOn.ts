@@ -1,3 +1,4 @@
+import type { TryOnOutput } from '@serendeva/types';
 import { queryKeys } from '@serendeva/api-client';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
@@ -30,7 +31,10 @@ export type TryOnState =
  * Putting one outfit on the avatar: asks for the render, then follows the job that makes it
  * until the picture is there. The state is local to the outfit: key the caller by outfit id.
  */
-export function useTryOn(outfitId: string): {
+export function useTryOn(
+  outfitId: string,
+  output: TryOnOutput = 'PREVIEW',
+): {
   readonly state: TryOnState;
   readonly start: () => void;
   readonly checkAgain: () => void;
@@ -38,7 +42,7 @@ export function useTryOn(outfitId: string): {
   const waitingSince = useRef<number | null>(null);
 
   const request = useMutation({
-    mutationFn: () => repository.requestRender(outfitId),
+    mutationFn: () => repository.requestRender(outfitId, undefined, output),
     onMutate: () => {
       waitingSince.current = Date.now();
     },
@@ -50,7 +54,7 @@ export function useTryOn(outfitId: string): {
     queryKey: queryKeys.tryOn.job(jobId ?? ''),
     enabled: jobId !== null,
     queryFn: ({ signal }) =>
-      repository.checkRender(outfitId, jobId ?? '', signal),
+      repository.checkRender(outfitId, jobId ?? '', signal, output),
     refetchInterval: query => {
       if (query.state.data?.status !== 'rendering') return false;
       return pollDelayWhileRendering(

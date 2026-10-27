@@ -2,6 +2,7 @@ import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import type { AvatarResponse } from '@serendeva/types';
 
 const FOLDER = 'avatar-models';
+const MAX_SCENE_MODELS = 10;
 
 /**
  * Keeps the avatar's 3D model on the device. The API mints a new signed URL on every read, so
@@ -10,16 +11,27 @@ const FOLDER = 'avatar-models';
  * deleted when a new one is stored — there is only ever one avatar per user.
  */
 export class AvatarModelCache {
-  private readonly folder = new Directory(Paths.cache, FOLDER);
+  private readonly folder: Directory;
   private generation = 0;
   private sequence = 0;
   private latestKey: string | null = null;
   private readonly pending = new Map<string, Promise<string>>();
 
+  constructor(
+    folder = FOLDER,
+    private readonly keepLatest = true,
+  ) {
+    this.folder = new Directory(Paths.cache, folder);
+  }
+
   async fileFor(avatar: AvatarResponse): Promise<string> {
     if (!avatar.meshUrl)
       throw new Error('This avatar has no model to download.');
+    return this.fileForModel(this.keyFor(avatar), avatar.meshUrl);
+  }
 
+  /** Private model storage shared by avatar and outfit-scene downloads. */
+  async fileForModel(key: string, url: string): Promise<string> {
     // Recover temporary files left by an interrupted process, without touching live downloads.
     if (this.pending.size === 0) {
       try {
@@ -32,7 +44,6 @@ export class AvatarModelCache {
       }
     }
 
-    const key = this.keyFor(avatar);
     this.latestKey = key;
     const target = new File(this.folder, `${key}.glb`);
     if (isCompleteGlb(target)) return target.uri;
@@ -42,7 +53,7 @@ export class AvatarModelCache {
 
     if (!this.folder.exists)
       this.folder.create({ intermediates: true, idempotent: true });
-    const request = this.download(avatar.meshUrl, target, key);
+    const request = this.download(url, target, key);
     this.pending.set(key, request);
     try {
       return await request;
@@ -61,13 +72,32 @@ export class AvatarModelCache {
     const temporaryUri = temporary.uri;
     try {
       await File.downloadFileAsync(url, temporary);
-      if (generation !== this.generation || this.latestKey !== key)
+      if (
+        generation !== this.generation ||
+        (this.keepLatest && this.latestKey !== key)
+      )
         throw new Error('Model request is no longer current.');
       if (!isCompleteGlb(temporary))
         throw new Error('Incomplete model download.');
       // Promote only a complete download; a crash never leaves a .glb that looks ready.
       temporary.moveSync(target);
-      this.removeAllExcept(target.uri, false);
+      if (this.keepLatest) this.removeAllExcept(target.uri, false);
+      else {
+        // Limit private scene storage while leaving concurrent downloads untouched.
+        const previous = this.folder
+          .list()
+          .filter(
+            (entry): entry is File =>
+              entry instanceof File &&
+              entry.uri.endsWith('.glb') &&
+              entry.uri !== target.uri,
+          );
+        for (const file of previous.slice(
+          0,
+          Math.max(0, previous.length - (MAX_SCENE_MODELS - 1)),
+        ))
+          discard(file);
+      }
       return target.uri;
     } finally {
       // moveSync updates the File URI, so remove only the original temporary path.
@@ -142,3 +172,4 @@ function isCompleteGlb(file: File): boolean {
 }
 
 export const avatarModelCache = new AvatarModelCache();
+export const tryOnModelCache = new AvatarModelCache('try-on-models', false);

@@ -1,3 +1,4 @@
+import type { TryOnOutput } from '@serendeva/types';
 import type {
   TryOnOutcome,
   TryOnProgress,
@@ -26,12 +27,17 @@ export class TryOnRepositoryImpl implements TryOnRepository {
   async requestRender(
     outfitId: string,
     signal?: AbortSignal,
+    output: TryOnOutput = 'PREVIEW',
   ): Promise<TryOnOutcome> {
-    const answer = await this.remote.requestRender(outfitId, signal);
+    const answer = await this.remote.requestRender(outfitId, signal, output);
     if (isQueued(answer)) return { status: 'rendering', jobId: answer.jobId };
     return {
       status: 'ready',
-      result: { outfitId: answer.outfitId, previewUrl: answer.previewUrl },
+      result: {
+        outfitId: answer.outfitId,
+        previewUrl: answer.previewUrl,
+        ...(output === 'PREVIEW' ? {} : { sceneUrl: answer.sceneUrl }),
+      },
     };
   }
 
@@ -39,6 +45,7 @@ export class TryOnRepositoryImpl implements TryOnRepository {
     outfitId: string,
     jobId: string,
     signal?: AbortSignal,
+    output: TryOnOutput = 'PREVIEW',
   ): Promise<TryOnProgress> {
     const job = await this.remote.getJob(jobId, signal);
     if (job.status === 'FAILED') {
@@ -51,7 +58,7 @@ export class TryOnRepositoryImpl implements TryOnRepository {
 
     // The job's own result carries URLs that go stale once a render is replaced; the cached
     // answer for the outfit is the current one (API_REFERENCE.md §7).
-    const outcome = await this.requestRender(outfitId, signal);
+    const outcome = await this.requestRender(outfitId, signal, output);
     return outcome.status === 'ready'
       ? outcome
       : { status: 'failed', message: SUPERSEDED_FAILURE };

@@ -56,7 +56,7 @@ Tests are Jest + React Native Testing Library. Most of them drive the whole app 
 
 ## Integration status
 
-- **Try-on:** saves a built look through `POST /outfits`, then requests `POST /avatar/try-on` and reads job status. The preview resets when the avatar model changes; refreshing a signed URL keeps it. The full 3D try-on scene viewer remains open.
+- **Try-on:** saves a built look through `POST /outfits`, then requests `POST /avatar/try-on` and reads job status. The preview resets when the avatar model changes; refreshing a signed URL keeps it. After the preview is ready, View in 3D explicitly requests the full scene (`output: BOTH`). Native scene/texture verification remains pending.
 - **Notifications:** authenticated WebSocket banners, token renewal, push registration and taps are wired. Push delivery still needs configured FCM/APNs/EAS credentials and a physical-device check.
 - **Outfits:** daily suggestions, saved outfits, save/wear/delete and selected-outfit try-on use the API. Suggestions need the separate `serendeva-ai` worker. Event/weather suggestions remain dependent on backend work.
 - **Calendar:** event CRUD, Google Calendar connection/sync and planned-outfit reads use the API. Deleting a saved outfit refreshes calendar plans and any selected or built look still open in the Avatar tab.
@@ -94,4 +94,16 @@ Before signing off the freeze, verify on development builds:
 - Rebuild the dev client for the permission wording, inspect Android's merged permissions, and verify actual picker/manipulator cache paths and uploads while navigating away.
 - Repeat the week 11 cross-screen journeys and the push, live-service, light/dark, large-text and screen-reader checks above.
 
-These native/device checks are pending. The current machine has no `simctl` utility or Android `adb`; passing Jest and bundle checks does not complete physical-device acceptance. The full 3D try-on scene viewer and other open features in `PROGRESS.md` remain separate work. No feature-freeze sign-off or issue closure is claimed here.
+These native/device checks are pending. The 2026-10-26 acceptance attempt found Xcode and the Android SDK outside the active tool paths: there are no iOS runtimes or connected phones, and the configured Pixel 7 emulator cannot boot with the available disk space. Native prebuild succeeded; see [the acceptance results and exact remaining requirements](docs/week-12-acceptance.md). Passing Jest and bundle checks does not complete physical-device acceptance. Other open features remain tracked in `PROGRESS.md`. No feature-freeze sign-off or issue closure is claimed here.
+
+### Week 12 follow-up: 3D outfit scene
+
+Once a preview is ready, choose View in 3D. The app requests both outputs, follows the job, then downloads the returned GLB and opens it in the existing native scene renderer. Drag sideways or use Rotate outfit left/right; the scene has no idle animation. Show preview keeps the picture available, and Check 3D progress remains available during generation. A worker without a scene leaves the preview visible with an explanation.
+
+Retry 3D view re-reads the authenticated render for a fresh signed URL and uses a fresh local file, including after a GLTF/GPU failure. Downloads use the private model-cache checks, retain at most ten scene files, and are cleared on sign-out; a late download cannot restore a signed-out session's scene. Scene URLs and file references are held only in memory/query state, and no worker payload or dependency was changed.
+
+```sh
+pnpm --filter @serendeva/mobile test --runInBand --watchman=false __tests__/integration/try-on/scene.test.tsx __tests__/unit/features/try-on/scene-cache.test.ts
+```
+
+These checks replace only the native scene renderer, HTTP and native file system. Before feature-freeze acceptance, run View in 3D against a real worker result on both platforms, verify embedded textures, GPU fallback/retry, dragging and rotation controls with a screen reader, light/dark and large text, plus sign-out while a scene downloads.

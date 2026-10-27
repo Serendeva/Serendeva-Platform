@@ -11,6 +11,7 @@ import {
 } from '../../../../design-system';
 import type { Outfit } from '../../../outfits';
 import { useTryOn } from '../hooks/useTryOn';
+import { TryOnScene } from './TryOnScene';
 
 const PIECE_WIDTH = 64;
 const PIECE_HEIGHT = 80;
@@ -92,13 +93,19 @@ export function OutfitTryOn({
         />
       ) : null}
       {state.status === 'ready' ? (
-        <Image
-          source={{ uri: state.result.previewUrl }}
-          style={styles.render}
-          resizeMode="cover"
-          accessibilityLabel={`Your avatar wearing ${outfit.name ?? 'today’s outfit'}`}
-          accessibilityIgnoresInvertColors
-        />
+        <>
+          <Image
+            source={{ uri: state.result.previewUrl }}
+            style={styles.render}
+            resizeMode="cover"
+            accessibilityLabel={`Your avatar wearing ${outfit.name ?? 'today’s outfit'}`}
+            accessibilityIgnoresInvertColors
+          />
+          <TryOnScene
+            outfitId={outfit.id}
+            name={outfit.name ?? fallbackTitle}
+          />
+        </>
       ) : null}
     </View>
   );

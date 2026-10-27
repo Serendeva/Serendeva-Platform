@@ -48,7 +48,7 @@ describe('try on today’s outfit', () => {
       await screen.findByLabelText('Your avatar wearing Smart casual'),
     ).toHaveProp('source', { uri: TRY_ON_PREVIEW_URL });
     expect(screen.queryByRole('button', { name: 'Try on' })).toBeNull();
-    // Only the preview picture is asked for: there is no 3D viewer for the scene yet.
+    // The initial action requests only the picture; the 3D scene is an explicit follow-up.
     expect(backend.requests('POST', '/avatar/try-on')[0]?.body).toEqual({
       outfitId: 'out_smart',
       output: 'PREVIEW',

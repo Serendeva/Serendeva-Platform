@@ -94,27 +94,24 @@ global.FormData = TestFormData as unknown as typeof FormData;
 // The 3D scene needs a GPU (expo-gl), which Jest does not have. Its stand-in renders a plain
 // view naming the model it was given and reports itself ready, as the real one does once the
 // model is placed; everything around it (download, gestures, states) runs for real.
-jest.mock(
-  './src/features/body-scan/presentation/components/AvatarScene',
-  () => {
-    const { createElement, useEffect } = jest.requireActual('react');
-    const { View } = jest.requireActual('react-native');
-    return {
-      AvatarScene: ({
-        modelUri,
-        onReady,
-      }: {
-        modelUri: string;
-        onReady?: () => void;
-      }) => {
-        useEffect(() => onReady?.(), [onReady]);
-        return createElement(View, {
-          accessibilityLabel: `3D scene: ${modelUri}`,
-        });
-      },
-    };
-  },
-);
+jest.mock('./src/core/capabilities/models/ModelScene', () => {
+  const { createElement, useEffect } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  return {
+    AvatarScene: ({
+      modelUri,
+      onReady,
+    }: {
+      modelUri: string;
+      onReady?: () => void;
+    }) => {
+      useEffect(() => onReady?.(), [onReady]);
+      return createElement(View, {
+        accessibilityLabel: `3D scene: ${modelUri}`,
+      });
+    },
+  };
+});
 
 // Socket.io: no server exists in tests (or yet, in the API). Each io() call returns a fake
 // socket that a test drives as the server would — accept, refuse, emit — through
