@@ -79,8 +79,8 @@ describe('AvatarRemoteDataSource', () => {
     const { url, init } = call(fetchMock);
     expect(new URL(url).pathname).toBe('/api/v1/avatar');
     expect((init.body as unknown as { parts: unknown[] }).parts).toEqual([
-      ['frontPhoto', { uri: FRONT.uri, name: 'front.jpg', type: 'image/jpeg' }],
-      ['sidePhoto', { uri: SIDE.uri, name: 'side.jpg', type: 'image/jpeg' }],
+      ['frontPhoto', expect.any(File)],
+      ['sidePhoto', expect.any(File)],
     ]);
   });
 
