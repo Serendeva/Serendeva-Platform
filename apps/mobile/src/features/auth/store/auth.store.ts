@@ -2,11 +2,22 @@ import { ApiClientError } from '@serendeva/api-client';
 import {
   publicUserSchema,
   type AuthResponse,
+  type DeleteAccountResponse,
   type PublicUser,
 } from '@serendeva/types';
 import { create } from 'zustand';
+import {
+  avatarModelCache,
+  tryOnModelCache,
+} from '../../../core/capabilities/models/avatarModelCache';
 import { setApiAuthHandlers } from '../../../core/api/client';
 import { clearNotifications } from '../../../core/capabilities/notifications/inAppNotifications';
+import {
+  clearStoredPushToken,
+  PUSH_SETTING_KEY,
+  restorePushRegistration,
+  unregisterPushToken,
+} from '../../../core/capabilities/notifications/push';
 import { queryClient } from '../../../core/infrastructure/cache/queryClient';
 import { realtime } from '../../../core/infrastructure/realtime/realtimeClient';
 import { secureStorage } from '../../../core/infrastructure/storage/secureStorage';
@@ -26,18 +37,25 @@ interface AuthState {
    * stored session is trusted but not yet renewed, and the API client renews it on first use.
    */
   readonly accessToken: string | null;
+  /**
+   * Set when the person has just closed their account: signing in again before `purgeAt`
+   * (an ISO time) cancels it. The sign-in screen says so; any sign-in clears it.
+   */
+  readonly deletion: { readonly purgeAt: string } | null;
 }
 
 const SIGNED_OUT: AuthState = {
   status: 'unauthenticated',
   user: null,
   accessToken: null,
+  deletion: null,
 };
 
 export const useAuthStore = create<AuthState>(() => ({
   status: 'bootstrapping',
   user: null,
   accessToken: null,
+  deletion: null,
 }));
 
 async function readStoredUser(): Promise<PublicUser | null> {
@@ -55,10 +73,14 @@ async function clearSession(): Promise<void> {
   await Promise.all([
     secureStorage.remove(REFRESH_TOKEN_KEY),
     secureStorage.remove(USER_KEY),
+    // Whoever signs in next on this phone registers their own.
+    clearStoredPushToken(),
   ]);
   useAuthStore.setState(SIGNED_OUT);
   // Cached queries belong to the account that just ended; the next one must never see them.
   queryClient.clear();
+  avatarModelCache.clear();
+  tryOnModelCache.clear();
 }
 
 /** Stores a fresh login/registration and switches the app to its signed-in state. */
@@ -71,7 +93,29 @@ export async function establishSession(auth: AuthResponse): Promise<void> {
     status: 'authenticated',
     user: auth.user,
     accessToken: auth.accessToken,
+    deletion: null,
   });
+}
+
+/**
+ * A password change ended every session and handed this phone a new one: it replaces the stored
+ * pair (the old refresh token is dead, so the next renewal would sign the person out) and the
+ * user. The API also dropped the account's push tokens, this phone's included, so that is put
+ * right in the background.
+ */
+export async function completePasswordChange(
+  auth: AuthResponse,
+): Promise<void> {
+  await establishSession(auth);
+  void restorePushRegistration(auth.user.id).finally(() =>
+    queryClient.invalidateQueries({ queryKey: PUSH_SETTING_KEY }),
+  );
+}
+
+/** The profile was edited: keep the name the app shows, here and after the next launch. */
+export async function updateStoredUser(user: PublicUser): Promise<void> {
+  await secureStorage.set(USER_KEY, JSON.stringify(user));
+  useAuthStore.setState({ user });
 }
 
 let refreshInFlight: Promise<string | null> | null = null;
@@ -145,6 +189,8 @@ export function bootstrapSession(): Promise<void> {
 
 /** Signs out: revokes the refresh token server-side (best effort), then clears local state. */
 export async function endSession(): Promise<void> {
+  // First, while the access token still works: this phone stops getting this account's pushes.
+  await unregisterPushToken();
   const refreshToken = await secureStorage.get(REFRESH_TOKEN_KEY);
   if (refreshToken) {
     try {
@@ -156,6 +202,17 @@ export async function endSession(): Promise<void> {
   await clearSession();
 }
 
+/**
+ * The account has been closed: the server already ended every session, so only the local
+ * one is left to clear. The sign-in screen then tells the person how to undo it.
+ */
+export async function completeAccountDeletion(
+  response: DeleteAccountResponse,
+): Promise<void> {
+  await clearSession();
+  useAuthStore.setState({ deletion: { purgeAt: response.purgeAt } });
+}
+
 /** Test seam: forget the in-flight/launch state so each test starts from a cold app. */
 export function resetAuthForTests(): void {
   refreshInFlight = null;
@@ -164,6 +221,7 @@ export function resetAuthForTests(): void {
     status: 'bootstrapping',
     user: null,
     accessToken: null,
+    deletion: null,
   });
 }
 

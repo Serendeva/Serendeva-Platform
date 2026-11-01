@@ -32,11 +32,15 @@
 | `avatar` | `serendeva-ai` worker | `avatar:generate`, `avatar:render-try-on` | 1 |
 | `outfit` | `serendeva-ai` worker | `outfit:recommend` | 4 (lighter, latency-sensitive) |
 | `catalog` *(Stage 2)* | `serendeva-ai` worker | `catalog:process` | 2 |
-| `platform` | **the API itself** (NestJS BullMQ processor) | `user:purge`, `assets:sweep-orphans`, `jobs:prune`, `email:send` | 4 |
+| `platform` | **the API itself** (NestJS BullMQ processor) | `user:purge`, `user:export`, `assets:sweep-orphans`, `jobs:prune`, `email:send` | 4 |
+
+> **Listener gap (updated 2026-11-01):** the API's `QueueEventsListener` listens to `garment`, `body`, `avatar` and `outfit`. Results on `catalog` would not be persisted; add the listener before a producer or a worker handler for that queue goes live. The worker consumes only queues it has a handler for, which today is `outfit`; `body:measure` jobs wait in the `body` queue until a handler exists.
 
 > The AI repo consumes only the first five queues. The `platform` queue never leaves the platform — it exists so the API's own heavy/deferrable work (account purges, nightly sweeps, email) also obeys the "never block a request" rule.
 
-**Platform queue as built** (`apps/api/src/modules/platform/`): `PlatformWorker` consumes the queue (concurrency 4) and routes a job to the `PlatformJobHandler` whose `jobType` equals the BullMQ job name; an unknown name fails at once (`UnrecoverableError`, no retries). Platform jobs do **not** create `ProcessingJob` rows (that table is the user-visible job record, and `QueueEventsListener` does not listen to this queue); their record is BullMQ's own (failed jobs kept 7 days) plus the log. **Envelope:** the platform queue is internal, so it is not bound by the cross-repo envelope rule. Scheduled jobs carry an empty `data` (BullMQ generates their ids); jobs a request enqueues (`email:send`) go through `QueueService.enqueue`, so they carry the normal envelope (`traceId`, `userId`). Recurring jobs are BullMQ job schedulers keyed by a fixed id (`PLATFORM_SCHEDULES`, cron in UTC); `QueueService.syncSchedules` runs at every API start, in the background (startup never waits for Redis): it adds missing schedules, updates changed ones, leaves unchanged ones alone (re-upserting would push an overdue run to tomorrow) and removes schedules no longer declared, so N instances still produce one job per tick. **Rules for handlers:** (1) safe to re-run, because delivery is at-least-once and a job cut off at shutdown is re-delivered; (2) return only counts, because BullMQ keeps the return value in Redis; (3) **re-derivable**: a job that is lost (for example an old instance in a rolling deploy rejects a type it does not know, which fails permanently) must be re-found by the next nightly scan of database state, never be the only record that work is owed. `PLATFORM_WORKER_ENABLED=false` turns the worker and the schedule sync off for an instance. Implemented: `assets:sweep-orphans` (nightly 02:30 UTC, before the prune), `jobs:prune` (nightly 03:00 UTC) and `user:purge` (nightly 03:30 UTC). `user:purge` is a **scan job, not a per-user job**: it carries no payload, finds every account whose `deletionRequestedAt` is more than 30 days old, and erases each one (rule 3 above: the scan, not a queued message, is the record that an erasure is owed).
+**Platform queue as built** (`apps/api/src/modules/platform/`): `PlatformWorker` consumes the queue (concurrency 4) and routes a job to the `PlatformJobHandler` whose `jobType` equals the BullMQ job name; an unknown name fails at once (`UnrecoverableError`, no retries). Platform jobs do **not** create `ProcessingJob` rows (that table is the user-visible job record, and `QueueEventsListener` does not listen to this queue); their record is BullMQ's own (failed jobs kept 7 days) plus the log. **Envelope:** the platform queue is internal, so it is not bound by the cross-repo envelope rule. Scheduled jobs carry an empty `data` (BullMQ generates their ids); jobs a request enqueues (`email:send`) go through `QueueService.enqueue`, so they carry the normal envelope (`traceId`, `userId`). Recurring jobs are BullMQ job schedulers keyed by a fixed id (`PLATFORM_SCHEDULES`, cron in UTC); `QueueService.syncSchedules` runs at every API start, in the background (startup never waits for Redis): it adds missing schedules, updates changed ones, leaves unchanged ones alone (re-upserting would push an overdue run to tomorrow) and removes schedules no longer declared, so N instances still produce one job per tick. **Rules for handlers:** (1) safe to re-run, because delivery is at-least-once and a job cut off at shutdown is re-delivered; (2) return only counts, because BullMQ keeps the return value in Redis; (3) **re-derivable**: a job that is lost (for example an old instance in a rolling deploy rejects a type it does not know, which fails permanently) must be re-found by the next nightly scan of database state, never be the only record that work is owed. `PLATFORM_WORKER_ENABLED=false` turns the worker and the schedule sync off for an instance. Implemented: `assets:sweep-orphans` (nightly 02:30 UTC, before the prune), `jobs:prune` (nightly 03:00 UTC) and `user:purge` (nightly 03:30 UTC). `user:export` ("download my data") is the one **per-request** platform job: `DataExportService` writes a `DataExport` row, then enqueues `user:export` with `jobId = DataExport.id` and envelope `data: { exportId }` (the handler takes the account from the row, not the envelope); it writes `tmp/exports/{userId}/{exportId}.json` (§6) and is idempotent (fixed key, conditional `PENDING -> READY`). Rule 3 holds because the `DataExport` row, not the queue message, is the record that an export is owed: a lost job leaves a `PENDING` row that is failed (`TIMED_OUT`) after 15 minutes when its owner next calls, and pruned after 30 days. No new Redis namespace (state is in Postgres); no cross-repo contract change (`CONTRACT_VERSION` unchanged: the platform queue never leaves the API). `user:purge` is a **scan job, not a per-user job**: it carries no payload, finds every account whose `deletionRequestedAt` is more than 30 days old, and erases each one (rule 3 above: the scan, not a queued message, is the record that an erasure is owed). **`email:send` is reserved but not built:** the auth mails (verification, reset, password-changed) go straight from `EMAIL_SERVICE` to Resend over HTTP, not through this queue, because the message holds a live single-use token and a queued job would keep that token in Redis job data until it is processed and then (failed jobs: 7 days) after. Registration and `forgot-password` send in the background and swallow-and-log a failure; `resend-verification` waits and reports `503 EMAIL_DELIVERY_FAILED`. Revisit the queue (with a payload that carries the user id, not the link) only if retries become necessary.
+
+**Key prefix.** Queues live under BullMQ's default prefix (`bull`) unless the API is started with `QUEUE_PREFIX`; a worker must then be given the same prefix to see its jobs. Production leaves it unset, so the cross-repo contract is unchanged. It exists so that several processes sharing one Redis do not share queues: the API's e2e files each get their own, because a stub worker in one file used to take the jobs another file had just queued.
 
 ### 2.2 Default job options (set once in `QueueService`, override per job type only with a reason)
 
@@ -71,6 +75,7 @@ const DEFAULT_JOB_OPTIONS = {
 **Hard rules:**
 - Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
 - Payloads must stay **< 100 KB**. If the input snapshot is bigger (large wardrobes in `outfit:recommend`), the API writes it to `tmp/jobs/{jobId}/input.json` in R2 and the payload carries `{ "inputKey": "tmp/jobs/…" }` instead.
+  > **Not built (2026-11-01):** the pointer is in no schema and no producer writes `tmp/jobs/{jobId}/input.json`; `serendeva-ai` validates `data` against the schema and would reject a pointer-only payload as malformed. Implementing it needs a contract bump (the data shape becomes a union) and a worker change; until then an oversized snapshot is a platform problem to solve by trimming, not by sending a pointer.
 - The worker never reads the database. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
 
 ### 3.2 `garment:process`
@@ -117,6 +122,7 @@ const DEFAULT_JOB_OPTIONS = {
 ### 3.4 `body:measure`
 
 ```jsonc
+// NOTE (2026-11-01): `POST /users/me/body-metrics/detect` enqueues body:measure (photos under tmp/body-photos/{userId}/{jobId}/); the photo avatar flow separately sends photos in avatar:generate (§3.5).
 // data — photo keys point into the TRANSIENT prefix (auto-deleted; see DATA_LIFECYCLE.md §3)
 {
   "frontPhotoKey": "tmp/body-photos/usr_1/job_abc/front.jpg",
@@ -230,6 +236,8 @@ const DEFAULT_JOB_OPTIONS = {
 }
 ```
 
+> `user.preferences` is read through the shared parser in `@serendeva/types` (`preferences.ts`): `preferredStyles` holds `GarmentStyle` values, `dislikedColors` upper-case `#RRGGBB`, and a list the user has not set (or whose stored value is malformed) is **omitted** from the object. Colour case has never been significant; readers should compare case-insensitively.
+
 > `reasoning` is **required** on every recommendation (SRS NFR-28 — AI explainability). `modelVersion` lets us correlate complaints with model releases.
 
 ### 3.8 `catalog:process` *(Stage 2 — contract 1.2.0)*
@@ -293,7 +301,7 @@ A vendor catalog photo → cut-out + classification, and optionally a 3D asset. 
 }
 ```
 
-Worker error codes are their own namespace (documented in the `serendeva-ai` README, mirrored in `contracts.ts`): `BG_REMOVAL_FAILED`, `CLASSIFICATION_LOW_CONFIDENCE`, `LANDMARKS_NOT_FOUND`, `REFERENCE_OBJECT_NOT_FOUND`, `MESH_GENERATION_FAILED`, `INPUT_ASSET_MISSING`, `CONTRACT_VERSION_MISMATCH`. `retryable: false` short-circuits BullMQ retries (e.g., no person detected in the photo — retrying won't help; the user must re-shoot).
+Worker error codes are their own namespace (documented in `serendeva-ai`'s `AGENTS/CONTRACTS_AND_EVENTS.md` §8, mirrored in `contracts.ts`): `BG_REMOVAL_FAILED`, `CLASSIFICATION_LOW_CONFIDENCE`, `LANDMARKS_NOT_FOUND`, `REFERENCE_OBJECT_NOT_FOUND`, `MESH_GENERATION_FAILED`, `INPUT_ASSET_MISSING`, `CONTRACT_VERSION_MISMATCH`. `retryable: false` short-circuits BullMQ retries (e.g., no person detected in the photo — retrying won't help; the user must re-shoot).
 
 ### 4.3 Idempotent result handling (non-negotiable)
 
@@ -355,6 +363,8 @@ WS is a *hint*, not a source of truth. **Missed events are never replayed** — 
 
 `JobResultService.handle` (and the try-on reaper) announce a terminal job with the internal `job.ended` event `{ jobId, userId }` **after** the database commit, and only for the delivery that won the transition — a replayed callback or a lost race announces nothing. `JobEventsListener` loads the owner's job view and `RealtimeEmitterService` validates the payload against its schema and emits to the room. Emitting is best effort: a socket failure is logged and never affects job processing.
 
+**Phone push (Expo) follows the same event.** `JobEventsListener` also hands the finished job to `PushNotifierService`, which decides from one shared table (`JOB_NOTIFICATION_COPY` in `@serendeva/types`, also used by the app's banner so the two never differ) whether it is worth a push: avatar and try-on, done or failed; a garment only when it fails; and `outfit:suggested` when a run stored outfits (`OUTFIT_SUGGESTIONS_COPY`). `PushService` sends to every `PushToken` of the owner (active accounts only) through the `PUSH_TRANSPORT` port — `ExpoPushTransport` (plain `fetch` to Expo, 10 s timeout, 100 per request) when `PUSH_ENABLED=true`, otherwise a logging stub. It is best effort like the socket emit: a failure is logged without any token and never touches the job; a ticket with `DeviceNotRegistered` deletes that token. **Payload:** `{ title, body, data: { type, targetId } }` where `type` is `garment | avatar | outfit | outfits` — nothing that names a garment, a photo, a measurement or an error, because a lock screen is public. Receipts (late delivery errors) are not read yet.
+
 ---
 
 ## 6. R2 Object Key Scheme
@@ -379,7 +389,7 @@ vendors/{vendorId}/catalog/{catalogItemId}/texture.jpg
 vendors/{vendorId}/catalog/{catalogItemId}/model-thumb.webp
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
 tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
-tmp/exports/{userId}/{exportId}.json                          # GDPR export downloads — 7d lifecycle rule
+tmp/exports/{userId}/{exportId}.json                          # GDPR export (user:export) — 7d lifecycle rule; one fixed key per export; deleted by user:purge
 public/…                                                      # marketing/static only; nothing user-derived
 ```
 

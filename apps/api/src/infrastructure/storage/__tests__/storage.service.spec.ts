@@ -53,6 +53,43 @@ describe('StorageService', () => {
     service = new StorageService(s3 as never, makeConfig());
   });
 
+  describe('putJson', () => {
+    it('writes the text as one private application/json object', async () => {
+      await service.putJson('tmp/exports/usr_1/exp_1.json', '{"a":1}');
+
+      expect(s3.send).toHaveBeenCalledTimes(1);
+      const command = s3.send.mock.calls[0][0] as PutObjectCommand;
+      expect(command).toBeInstanceOf(PutObjectCommand);
+      expect(command.input).toMatchObject({
+        Bucket: 'test-bucket',
+        Key: 'tmp/exports/usr_1/exp_1.json',
+        ContentType: 'application/json',
+        CacheControl: 'private, max-age=0',
+      });
+      expect(Buffer.from(command.input.Body as Uint8Array).toString('utf8')).toBe('{"a":1}');
+    });
+
+    it('rejects a key with path tricks or without a .json name, writing nothing', async () => {
+      for (const key of [
+        '../x.json',
+        'tmp/exports/a b.json',
+        'tmp/exports/usr_1/',
+        'tmp/x.png',
+        '',
+      ]) {
+        await expect(service.putJson(key, '{}')).rejects.toThrow('Invalid key');
+      }
+      expect(s3.send).not.toHaveBeenCalled();
+    });
+
+    it('lets a storage failure through, so the caller can fail the export', async () => {
+      s3.send.mockRejectedValueOnce(new Error('R2 unreachable'));
+      await expect(service.putJson('tmp/exports/usr_1/exp_1.json', '{}')).rejects.toThrow(
+        'R2 unreachable',
+      );
+    });
+  });
+
   describe('uploadSanitized', () => {
     it('should sanitize the image, upload it, and return the object key', async () => {
       const file = await makeValidJpegFile();

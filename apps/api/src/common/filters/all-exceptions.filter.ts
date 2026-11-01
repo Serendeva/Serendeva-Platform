@@ -9,8 +9,16 @@ import {
 import { ZodValidationException } from 'nestjs-zod';
 import type { Request, Response } from 'express';
 import type { ApiError, ErrorResponse } from '@serendeva/types';
+import { redactSensitiveQuery } from '../../config/http-logger.config';
 import { ERROR_CODES } from '../constants/error-codes.constant';
 import { hasErrorCode } from '../exceptions/has-error-code.interface';
+import { reportUnexpectedError } from '../../infrastructure/observability/sentry-report';
+
+/**
+ * What the person is told when a rate limit stops them. The throttler's own text is its class name
+ * ("ThrottlerException: Too Many Requests"), which is an implementation detail, not a message.
+ */
+const RATE_LIMITED_MESSAGE = 'Too many requests. Please wait a moment and try again.';
 
 /** Global filter — shapes every error into the standard { success: false, error } envelope. */
 @Catch()
@@ -35,10 +43,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const { code, message } = this.describe(exception, status);
 
     if (status >= 500) {
+      // The query can carry an OAuth `code` and `state`: log it through the same redaction as the request log.
       this.logger.error(
-        `${req.method} ${req.url} -> ${status}`,
-        exception instanceof Error ? exception.stack : undefined,
+        `${req.method} ${redactSensitiveQuery(req.url)} -> ${status}`,
+        stackForLog(exception),
       );
+      // Only failures that are our fault. Every 4xx (validation, auth, 404, 409, 429) is the caller's.
+      reportUnexpectedError(exception, req);
     }
 
     const body: ErrorResponse = {
@@ -61,9 +72,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         typeof resp === 'string'
           ? resp
           : ((resp as { message?: string | string[] }).message ?? exception.message);
+      const text = Array.isArray(raw) ? raw.join(', ') : raw;
       return {
         code: hasErrorCode(exception) ? exception.code : this.codeFor(status, raw),
-        message: Array.isArray(raw) ? raw.join(', ') : raw,
+        // Only the throttler's bare 429; a domain 429 (queue full, daily limit) keeps its own wording.
+        message: status === 429 && !hasErrorCode(exception) ? RATE_LIMITED_MESSAGE : text,
       };
     }
     return { code: ERROR_CODES.INTERNAL, message: 'Internal server error' };
@@ -105,6 +118,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
         return ERROR_CODES.INTERNAL;
     }
   }
+}
+
+/**
+ * The stack to log for an unexpected error. A Prisma client error's message quotes the whole call it
+ * rejected -- `create`/`update` data included -- so logging it verbatim would write a user's body
+ * measurements, password hash or tokens to the log whenever a query is malformed (SECURITY.md §4.2).
+ * For those, keep the error class, its code and the stack frames (where it happened) and drop the
+ * message.
+ */
+export function stackForLog(exception: unknown): string | undefined {
+  if (!(exception instanceof Error)) return undefined;
+  if (!exception.name.startsWith('PrismaClient')) return exception.stack;
+  const code = (exception as { code?: unknown }).code;
+  const frames = (exception.stack ?? '').split('\n').filter((line) => line.startsWith('    at '));
+  const head = `${exception.name}${typeof code === 'string' ? ` (${code})` : ''}: message withheld, it quotes the query arguments`;
+  return [head, ...frames].join('\n');
 }
 
 interface ZodIssueLike {

@@ -9,7 +9,7 @@ import {
   type UpdateCalendarEventInput,
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
-import type { EventOutfitRow } from './dto/calendar-event-response.dto';
+import { EVENT_OUTFIT_SELECT, type EventOutfitRow } from './dto/calendar-event-response.dto';
 import {
   CalendarEventNotFoundException,
   CalendarEventReadOnlyException,
@@ -143,7 +143,8 @@ export class CalendarService {
     // Deleting only our copy would be undone by the next sync -- send the user to the source.
     if (existing.googleEventId) throw new CalendarEventReadOnlyException();
     // deleteMany: a concurrent delete of the same row is a no-op, not a P2025.
-    // OutfitSchedule.calendarEventId is ON DELETE SET NULL, so planned outfits survive unlinked.
+    // OutfitSchedule.calendarEventId is ON DELETE CASCADE: the event's planned outfit goes with it (SET NULL
+    // could clash with the day's own entry on the slot index and block this delete).
     await this.prisma.calendarEvent.deleteMany({ where: { id, userId } });
   }
 
@@ -166,14 +167,7 @@ export class CalendarService {
         orderBy: [{ date: 'asc' }, { createdAt: 'asc' }],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
-        select: {
-          id: true,
-          date: true,
-          notes: true,
-          outfit: {
-            select: { id: true, name: true, occasion: true, matchScore: true, previewKey: true },
-          },
-        },
+        select: EVENT_OUTFIT_SELECT,
       }),
       this.prisma.outfitSchedule.count({ where }),
     ]);

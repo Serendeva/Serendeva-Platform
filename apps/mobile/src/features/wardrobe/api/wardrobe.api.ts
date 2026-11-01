@@ -1,7 +1,9 @@
+import type { UpdateGarmentInput } from '@serendeva/types';
 import { api, type Page } from '../../../core/api/client';
+import { localFilePart } from '../../../core/api/filePart';
 import type {
   Garment,
-  GarmentFilter,
+  WardrobeFilter,
   NewGarment,
   WardrobeStats,
 } from '../types';
@@ -15,7 +17,7 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 /** Wardrobe endpoints (API_DESIGN.md §4). */
 export const wardrobeApi = {
   list: (
-    filter: GarmentFilter,
+    filter: WardrobeFilter,
     page: number,
     signal?: AbortSignal,
   ): Promise<Page<Garment>> =>
@@ -24,7 +26,7 @@ export const wardrobeApi = {
       query: {
         category: filter.category,
         // Only ever send `true`: "not favourites only" means no filter, not "non-favourites".
-        isFavorite: filter.favoritesOnly ? true : undefined,
+        isFavorite: filter.isFavorite ? true : undefined,
         page,
         pageSize: WARDROBE_PAGE_SIZE,
       },
@@ -41,12 +43,7 @@ export const wardrobeApi = {
   /** Uploads the photo; the API answers 202 with the garment already in PROCESSING. */
   create: (input: NewGarment): Promise<Garment> => {
     const form = new FormData();
-    // React Native's FormData streams a local file given as { uri, name, type }.
-    form.append('image', {
-      uri: input.photo.uri,
-      name: input.photo.fileName,
-      type: input.photo.mimeType,
-    } as unknown as Blob);
+    form.append('image', localFilePart(input.photo.uri));
     if (input.name) form.append('name', input.name);
     if (input.category) form.append('category', input.category);
     if (input.style) form.append('style', input.style);
@@ -54,6 +51,9 @@ export const wardrobeApi = {
       timeoutMs: UPLOAD_TIMEOUT_MS,
     });
   },
+
+  update: (id: string, input: UpdateGarmentInput): Promise<Garment> =>
+    api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, input),
 
   setFavorite: (id: string, isFavorite: boolean): Promise<Garment> =>
     api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, {

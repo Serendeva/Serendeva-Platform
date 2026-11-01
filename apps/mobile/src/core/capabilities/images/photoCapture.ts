@@ -117,8 +117,8 @@ export async function pickPhoto(
   const asset = result.canceled ? null : result.assets[0];
   if (!asset) return null;
 
-  const scale = scaleFor(asset.width, asset.height);
   try {
+    const scale = scaleFor(asset.width, asset.height);
     const context = ImageManipulator.manipulate(asset.uri);
     if (scale !== 1) {
       context.resize({
@@ -131,8 +131,6 @@ export async function pickPhoto(
       format: SaveFormat.JPEG,
       compress: JPEG_QUALITY,
     });
-    // The picker's own copy is no longer needed once the upload-ready JPEG exists.
-    discardLocalFile(asset.uri);
     return {
       uri: saved.uri,
       width: saved.width,
@@ -140,7 +138,11 @@ export async function pickPhoto(
       mimeType: 'image/jpeg',
       fileName: 'garment.jpg',
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof PhotoError) throw error;
     throw new PhotoError('unreadable');
+  } finally {
+    // The picker copy is transient even when dimensions or re-encoding are rejected.
+    discardLocalFile(asset.uri);
   }
 }

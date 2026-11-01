@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { Garment } from '@serendeva/database';
+import type { Garment, Prisma } from '@serendeva/database';
 import {
+  ANALYSIS_FORGOTTEN_LIMIT,
+  ANALYSIS_MOST_WORN_LIMIT,
+  ANALYSIS_UNWORN_DAYS,
   CONTRACT_VERSION,
   JOB_TYPES,
   QUEUE_NAMES,
@@ -8,6 +11,8 @@ import {
   type UpdateGarmentInput,
   type ListGarmentsQuery,
   type PaginationMeta,
+  UNCATEGORIZED_BUCKET,
+  UNSTYLED_BUCKET,
   buildPaginationMeta,
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
@@ -18,6 +23,9 @@ import {
 } from '../../infrastructure/storage/storage.exceptions';
 import { QueueService } from '../../infrastructure/queue/queue.service';
 import { JobQueueLimitException } from '../../common/exceptions/job-queue-limit.exception';
+import { GARMENT_RESPONSE_SELECT, type GarmentResponseSource } from './dto/garment-response.dto';
+import { buildGarmentOrderBy } from './garment-order.util';
+import { escapeLikeTerm } from './garment-search.util';
 import {
   GarmentLimitExceededException,
   GarmentNotFoundException,
@@ -25,6 +33,21 @@ import {
 
 const MAX_GARMENTS_PER_USER = 500;
 const MAX_ACTIVE_PROCESS_JOBS_PER_USER = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** What `getAnalysis` hands the controller; the controller turns the garments into responses. */
+export interface WardrobeAnalysis {
+  readonly totalCount: number;
+  readonly readyCount: number;
+  readonly favoriteCount: number;
+  readonly wornLast30Days: number;
+  readonly neverWornCount: number;
+  readonly unwornForDays30: number;
+  readonly byCategory: Record<string, number>;
+  readonly byStyle: Record<string, number>;
+  readonly mostWorn: GarmentResponseSource[];
+  readonly forgotten: GarmentResponseSource[];
+}
 
 @Injectable()
 export class WardrobeService {
@@ -121,8 +144,12 @@ export class WardrobeService {
     userId: string,
     query: ListGarmentsQuery,
   ): Promise<{ items: Garment[]; meta: PaginationMeta }> {
-    const where = {
+    const where: Prisma.GarmentWhereInput = {
       userId,
+      // Prisma does not escape LIKE wildcards in `contains`, so the term is escaped here to match literally.
+      ...(query.search && {
+        name: { contains: escapeLikeTerm(query.search), mode: 'insensitive' },
+      }),
       ...(query.category && { category: query.category }),
       ...(query.style && { style: query.style }),
       ...(query.season && { season: { has: query.season } }),
@@ -131,7 +158,7 @@ export class WardrobeService {
     const [items, total] = await Promise.all([
       this.prisma.garment.findMany({
         where,
-        orderBy: { [query.sort]: query.order },
+        orderBy: buildGarmentOrderBy(query.sort, query.order),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -174,5 +201,100 @@ export class WardrobeService {
       ]),
     );
     return { totalCount, byCategory, mostWorn };
+  }
+
+  /**
+   * Closet insights from existing rows (no AI, no new tables). Eight queries in one repeatable-read
+   * transaction, so the counts describe a single moment and `wornLast30Days + unwornForDays30`
+   * always equals `readyCount`. Everything except `totalCount` covers READY garments only: a garment
+   * still processing (or failed) has no category, photo or wear history to speak of.
+   *
+   * "Worn within 30 days" means `lastWornAt >= now - 30 days`; a garment last worn exactly 30 days
+   * ago still counts as worn, and one worn a millisecond earlier does not.
+   */
+  async getAnalysis(userId: string, now: Date = new Date()): Promise<WardrobeAnalysis> {
+    const cutoff = new Date(now.getTime() - ANALYSIS_UNWORN_DAYS * DAY_MS);
+    const ready = { userId, status: 'READY' } as const;
+
+    const {
+      statusRows,
+      favoriteCount,
+      wornLast30Days,
+      neverWornCount,
+      categoryRows,
+      styleRows,
+      mostWorn,
+      forgotten,
+    } = await this.prisma.$transaction(
+      async (tx) => {
+        const [
+          statusRows,
+          favoriteCount,
+          wornLast30Days,
+          neverWornCount,
+          categoryRows,
+          styleRows,
+          mostWorn,
+          forgotten,
+        ] = await Promise.all([
+          tx.garment.groupBy({ by: ['status'], where: { userId }, _count: { _all: true } }),
+          tx.garment.count({ where: { ...ready, isFavorite: true } }),
+          tx.garment.count({ where: { ...ready, lastWornAt: { gte: cutoff } } }),
+          tx.garment.count({ where: { ...ready, wearCount: 0 } }),
+          tx.garment.groupBy({ by: ['category'], where: ready, _count: { _all: true } }),
+          tx.garment.groupBy({ by: ['style'], where: ready, _count: { _all: true } }),
+          tx.garment.findMany({
+            where: { ...ready, wearCount: { gt: 0 } },
+            orderBy: [
+              { wearCount: 'desc' },
+              { lastWornAt: { sort: 'desc', nulls: 'last' } },
+              { id: 'asc' },
+            ],
+            take: ANALYSIS_MOST_WORN_LIMIT,
+            select: GARMENT_RESPONSE_SELECT,
+          }),
+          tx.garment.findMany({
+            where: { ...ready, OR: [{ lastWornAt: null }, { lastWornAt: { lt: cutoff } }] },
+            orderBy: [
+              { lastWornAt: { sort: 'asc', nulls: 'first' } },
+              { createdAt: 'asc' },
+              { id: 'asc' },
+            ],
+            take: ANALYSIS_FORGOTTEN_LIMIT,
+            select: GARMENT_RESPONSE_SELECT,
+          }),
+        ]);
+        return {
+          statusRows,
+          favoriteCount,
+          wornLast30Days,
+          neverWornCount,
+          categoryRows,
+          styleRows,
+          mostWorn,
+          forgotten,
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+
+    const totalCount = statusRows.reduce((sum, row) => sum + row._count._all, 0);
+    const readyCount = statusRows.find((row) => row.status === 'READY')?._count._all ?? 0;
+    return {
+      totalCount,
+      readyCount,
+      favoriteCount,
+      wornLast30Days,
+      neverWornCount,
+      unwornForDays30: readyCount - wornLast30Days,
+      byCategory: Object.fromEntries(
+        categoryRows.map((row) => [row.category ?? UNCATEGORIZED_BUCKET, row._count._all]),
+      ),
+      byStyle: Object.fromEntries(
+        styleRows.map((row) => [row.style ?? UNSTYLED_BUCKET, row._count._all]),
+      ),
+      mostWorn,
+      forgotten,
+    };
   }
 }

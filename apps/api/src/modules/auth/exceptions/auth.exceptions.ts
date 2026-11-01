@@ -1,8 +1,10 @@
 import {
+  BadRequestException,
   HttpException,
   HttpStatus,
   ForbiddenException,
   ConflictException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
@@ -61,6 +63,15 @@ export class InvalidPasswordResetTokenException
   }
 }
 
+/** A password change whose new password is the current one: nothing would change, so say so instead of ending every session for nothing. */
+export class PasswordUnchangedException extends BadRequestException implements HasErrorCode {
+  readonly code = 'PASSWORD_UNCHANGED';
+
+  constructor() {
+    super('The new password must be different from the current one.');
+  }
+}
+
 /**
  * A sensitive action asked for the password (or Google sign-in) again and it did not check out. A 403,
  * not a 401: the access token is fine, and a 401 makes the app try to refresh or log the user out.
@@ -85,5 +96,17 @@ export class ReauthBackoffException extends HttpException implements HasErrorCod
       'Too many failed confirmations. Wait a moment and try again.',
       HttpStatus.TOO_MANY_REQUESTS,
     );
+  }
+}
+
+/** The mail provider did not take the message. The user asked for it explicitly, so they are told to try again instead of waiting for nothing. */
+export class EmailDeliveryFailedException
+  extends ServiceUnavailableException
+  implements HasErrorCode
+{
+  readonly code = 'EMAIL_DELIVERY_FAILED';
+
+  constructor() {
+    super('The email could not be sent right now. Please try again in a few minutes.');
   }
 }

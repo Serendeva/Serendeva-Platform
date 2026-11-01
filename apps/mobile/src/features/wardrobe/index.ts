@@ -11,5 +11,12 @@ export {
 } from './hooks/useWardrobe';
 export { wardrobeApi } from './api/wardrobe.api';
 export { GarmentImage } from './components/GarmentImage';
-export { categoryLabel, garmentName } from './utils/labels';
-export type { Garment, GarmentFilter, WardrobeStats } from './types';
+export {
+  categoryLabel,
+  garmentName,
+  readableTextOn,
+  STYLE_LABELS,
+  STYLES,
+} from './utils/labels';
+export type { Garment, WardrobeFilter, WardrobeStats } from './types';
+export { EditGarmentScreen } from './screens/EditGarmentScreen';

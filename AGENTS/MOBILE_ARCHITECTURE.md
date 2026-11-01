@@ -173,8 +173,8 @@ zero business logic and is purely presentational:
 ```
 design-system/
 ├── tokens/
-│   ├── colours.ts       Midnight Gold palette
-│   ├── typography.ts    Cormorant Garamond + body font scale
+│   ├── colours.ts       Atelier palette (ivory, black, champagne) (from @serendeva/ui tokens; see AGENTS/DESIGN_SYSTEM.md)
+│   ├── typography.ts    Playfair Display (display) + Inter (UI) scale
 │   ├── spacing.ts
 │   ├── radii.ts
 │   └── motion.ts        Shared with core/capabilities/animation
@@ -420,11 +420,10 @@ apps/mobile/
 │   │   ├── try-on/                        Complex Feature
 │   │   │   ├── presentation/
 │   │   │   │   ├── screens/TryOnScreen.tsx
-│   │   │   │   ├── components/TryOnResultCard.tsx
-│   │   │   │   └── hooks/useVirtualTryOn.ts
+│   │   │   │   ├── components/OutfitTryOn.tsx   (Try on + render status)
+│   │   │   │   └── hooks/useTryOn.ts
 │   │   │   ├── domain/
 │   │   │   │   ├── entities/TryOnResult.ts
-│   │   │   │   ├── usecases/GenerateTryOnUseCase.ts
 │   │   │   │   └── repositories/TryOnRepository.ts
 │   │   │   └── data/
 │   │   │       ├── repositories/TryOnRepositoryImpl.ts
@@ -778,6 +777,25 @@ for `Glass`, `Camera`, `Haptics`, and `Payments` — one `modules/<name>/`
 folder each, with `ios/*.swift` + `android/*.kt` + typed `src/*.ts`.
 
 ---
+
+### 9.5 Running and verifying the app (Expo Go first)
+
+Every native module the app uses today (secure storage, camera and photo picker, image manipulation, GL, SVG, fonts, Reanimated, file system) ships inside Expo Go, and `modules/` holds no custom native code, so the UI can be run without building anything:
+
+```sh
+docker compose up -d && pnpm --filter @serendeva/api dev          # the API
+echo 'EXPO_PUBLIC_API_URL=http://<lan-ip>:3001/api/v1' > apps/mobile/.env
+pnpm --filter @serendeva/mobile go                                 # Metro for Expo Go, prints a QR code
+```
+
+- The phone and the machine must reach each other. **A phone cannot reach a laptop that is tethered to that same phone's Personal Hotspot**, so Expo Go on the hotspot's own phone never connects; use a second phone, a shared Wi-Fi, or an emulator. A host firewall (`ufw`) must allow Metro (8081) and the API (3001) from the phone's network.
+- After changing `metro.config.js` or `babel.config.js`, start with `--clear`.
+- Use a **development build** (`pnpm --filter @serendeva/mobile ios|android`) only for a native module Expo Go does not include; adding one is an owner decision (`AGENT_GUIDELINES.md` §2.5) and needs a rebuild.
+- Do not change production code to make a browser preview work: the app targets iOS and Android only.
+
+**Startup crashes.** `[runtime not ready]: TypeError: undefined is not a function` and similar errors carry a stack of bundle line numbers. Fetch the same bundle Metro serves (`curl "http://localhost:8081/apps/mobile/index.ts.bundle?platform=ios&dev=true&hot=false&lazy=true&transform.engine=hermes&transform.bytecode=1&transform.routerRoot=app&unstable_transformProfile=hermes-stable" -o ios.js`) and read the line the first frame points at. That is how the `three` bug was found: `three@0.186`'s `require` entry (`three.cjs`) calls `process.emitWarning`, which React Native does not have, so `metro.config.js` resolves the bare `three` import to `three.module.js` (a test pins this rule).
+
+**CI guard.** `pnpm --filter @serendeva/mobile bundle:check` bundles for iOS and Android and fails on patterns known to crash at startup (`scripts/check-bundle.mjs`). Jest cannot catch these because it never runs the real bundle on Hermes. When you trace a startup crash to a library, add its signature there in the same PR as the fix.
 
 ## 11. How the Native Bridge Actually Connects — Full Flow
 

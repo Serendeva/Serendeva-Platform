@@ -25,6 +25,7 @@ type StatusListener = (connected: boolean) => void;
 
 /** After the server refuses a connection outright, try again after this long. */
 const REFUSED_RETRY_MS = 30_000;
+const MAX_AUTH_ATTEMPTS = 3;
 
 /** The API's own origin: Socket.io lives at the server root, not under /api/v1. */
 function serverOrigin(): string {
@@ -33,10 +34,10 @@ function serverOrigin(): string {
 
 /** "Invalid/expired → refuse connection with 4401" (CONTRACTS_AND_EVENTS.md §5). */
 function isAuthRefusal(err: Error & { data?: unknown }): boolean {
-  const data = err.data as { code?: unknown } | undefined;
-  return (
-    data?.code === 4401 || /4401|unauthori[sz]ed|jwt|token/i.test(err.message)
-  );
+  const data = err.data;
+  if (typeof data === 'object' && data !== null && 'code' in data)
+    return data.code === 4401;
+  return err.message === 'Unauthorized';
 }
 
 /**
@@ -55,6 +56,9 @@ export class RealtimeClient {
   >();
   private readonly statusListeners = new Set<StatusListener>();
   private connected = false;
+  private isEvicted = false;
+  private refreshingSocket: Socket | null = null;
+  private authAttempts = 0;
 
   constructor(private readonly connectTo: typeof io = io) {}
 
@@ -63,6 +67,8 @@ export class RealtimeClient {
     this.auth = auth;
     if (this.socket) return;
 
+    this.isEvicted = false;
+    this.authAttempts = 0;
     const socket = this.connectTo(serverOrigin(), {
       transports: ['websocket'],
       autoConnect: false,
@@ -72,8 +78,27 @@ export class RealtimeClient {
       auth: callback => callback({ token: this.auth?.getAccessToken() ?? '' }),
     });
 
-    socket.on('connect', () => this.setStatus(true));
-    socket.on('disconnect', () => this.setStatus(false));
+    socket.on('connect', () => {
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      this.authAttempts = 0;
+      this.setStatus(true);
+    });
+    socket.on('disconnect', reason => {
+      this.setStatus(false);
+      // Socket.io does not reconnect after an explicit server disconnect (JWT expiry).
+      if (reason === 'io server disconnect' && !this.isEvicted) {
+        this.requestRenewal(socket);
+      }
+    });
+    socket.on('connection:evicted', () => {
+      // Reconnecting would evict another device and create a reconnect loop (§5.3).
+      this.isEvicted = true;
+      if (this.retryTimer) clearTimeout(this.retryTimer);
+      this.retryTimer = null;
+      socket.disconnect();
+      this.setStatus(false);
+    });
     socket.on('connect_error', err => void this.onConnectError(err));
     for (const event of REALTIME_EVENTS) {
       socket.on(event, (payload: unknown) => this.dispatch(event, payload));
@@ -84,7 +109,14 @@ export class RealtimeClient {
     this.appState = AppState.addEventListener(
       'change',
       (state: AppStateStatus) => {
-        if (state === 'active' && this.socket && !this.socket.connected)
+        if (
+          state === 'active' &&
+          !this.isEvicted &&
+          !this.retryTimer &&
+          this.socket &&
+          !this.socket.connected &&
+          this.refreshingSocket !== this.socket
+        )
           this.socket.connect();
       },
     );
@@ -101,6 +133,9 @@ export class RealtimeClient {
     this.socket?.disconnect();
     this.socket = null;
     this.auth = null;
+    this.refreshingSocket = null;
+    this.authAttempts = 0;
+    this.isEvicted = false;
     this.setStatus(false);
   }
 
@@ -141,14 +176,65 @@ export class RealtimeClient {
 
     // Refused by the server: it will not retry by itself.
     if (isAuthRefusal(err) && this.auth) {
-      const token = await this.auth.refreshAccessToken();
-      // No token means the session ended; the auth feature stops this client.
-      if (token && this.socket === socket) socket.connect();
+      this.requestRenewal(socket);
       return;
     }
+    this.scheduleRetry(socket);
+  }
+
+  private requestRenewal(socket: Socket): void {
+    if (this.isEvicted || this.retryTimer || this.refreshingSocket === socket)
+      return;
+    if (this.authAttempts === 0) void this.renewAndReconnect(socket);
+    else if (this.authAttempts < MAX_AUTH_ATTEMPTS)
+      this.scheduleRetry(socket, true, 1000 * 2 ** (this.authAttempts - 1));
+    else this.scheduleRetry(socket, true, REFUSED_RETRY_MS, true);
+  }
+
+  private scheduleRetry(
+    socket: Socket,
+    shouldRenew = false,
+    delay = REFUSED_RETRY_MS,
+    resetAttempts = false,
+  ): void {
+    if (this.socket !== socket || this.isEvicted) return;
+    if (this.retryTimer) return;
     this.retryTimer = setTimeout(() => {
-      if (this.socket === socket) socket.connect();
-    }, REFUSED_RETRY_MS);
+      this.retryTimer = null;
+      if (this.socket === socket && !this.isEvicted) {
+        if (resetAttempts) this.authAttempts = 0;
+        if (shouldRenew) void this.renewAndReconnect(socket);
+        else socket.connect();
+      }
+    }, delay);
+  }
+
+  private async renewAndReconnect(socket: Socket): Promise<void> {
+    if (
+      this.socket !== socket ||
+      this.isEvicted ||
+      this.refreshingSocket === socket
+    )
+      return;
+    const auth = this.auth;
+    if (!auth) return;
+    this.refreshingSocket = socket;
+    this.authAttempts += 1;
+    try {
+      const token = await auth.refreshAccessToken();
+      // A late refresh cannot resurrect a signed-out or replaced session.
+      if (this.socket === socket && this.auth === auth && !this.isEvicted) {
+        if (token) socket.connect();
+        // The auth adapter also returns null for temporary network errors, keeping the old
+        // access token and session. A rejected/ended session clears its token or stops us.
+        else if (auth.getAccessToken() !== null)
+          this.scheduleRetry(socket, true, REFUSED_RETRY_MS, true);
+      }
+    } catch {
+      this.scheduleRetry(socket, true, REFUSED_RETRY_MS, true);
+    } finally {
+      if (this.refreshingSocket === socket) this.refreshingSocket = null;
+    }
   }
 }
 

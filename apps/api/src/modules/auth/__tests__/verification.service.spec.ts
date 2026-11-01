@@ -1,4 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EmailDeliveryFailedException } from '../exceptions/auth.exceptions';
+import { EmailDeliveryError } from '../services/email.service';
 import { VerificationService } from '../services/verification.service';
 
 function makeDeps() {
@@ -79,6 +82,7 @@ describe('VerificationService', () => {
       deps.tokens as never,
       deps.email as never,
       deps.config as never,
+      { emit: vi.fn() } as never,
     );
   });
 
@@ -122,5 +126,118 @@ describe('VerificationService', () => {
       data: { passwordHash: 'hashed:NewSecureP@ss1' },
     });
     expect(deps.tokens.revokeAllForUser).toHaveBeenCalledWith('usr_1');
+  });
+});
+
+describe('VerificationService when the mail provider fails', () => {
+  let deps: ReturnType<typeof makeDeps>;
+  let service: VerificationService;
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    deps = makeDeps();
+    service = new VerificationService(
+      deps.prisma as never,
+      deps.cache as never,
+      deps.passwords as never,
+      deps.tokens as never,
+      deps.email as never,
+      deps.config as never,
+      { emit: vi.fn() } as never,
+    );
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  const provider = new EmailDeliveryError('Resend rejected the email: HTTP 500');
+
+  describe('forgot-password (must not reveal whether the account exists)', () => {
+    it('answers the same for an existing account as for an unknown one when the send rejects', async () => {
+      deps.email.sendPasswordResetEmail.mockRejectedValue(provider);
+      const unknown = await service.requestPasswordReset('nobody@x.com').then(
+        () => 'resolved',
+        () => 'rejected',
+      );
+      const existing = await service.requestPasswordReset('a@b.com').then(
+        () => 'resolved',
+        () => 'rejected',
+      );
+      expect(existing).toBe('resolved');
+      expect(existing).toBe(unknown);
+    });
+
+    it('does not wait for the provider, so an existing account is not slower than an unknown one', async () => {
+      deps.email.sendPasswordResetEmail.mockImplementation(
+        () => new Promise<void>(() => undefined),
+      );
+      await expect(service.requestPasswordReset('a@b.com')).resolves.toBeUndefined();
+      expect(deps.email.sendPasswordResetEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('survives a sender that throws before returning a promise', async () => {
+      deps.email.sendPasswordResetEmail.mockImplementation(() => {
+        throw new Error('boom');
+      });
+      await expect(service.requestPasswordReset('a@b.com')).resolves.toBeUndefined();
+    });
+
+    it('logs the failure with the user id only: no address, no link, no token', async () => {
+      deps.email.sendPasswordResetEmail.mockRejectedValue(provider);
+      await service.requestPasswordReset('a@b.com');
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+      const line = String(warn.mock.calls[0]?.[0]);
+      expect(line).toContain('usr_1');
+      expect(line).toContain('HTTP 500');
+      expect(line).not.toContain('a@b.com');
+      expect(line).not.toContain('token=');
+    });
+  });
+
+  describe('register (the account already exists when the mail is sent)', () => {
+    it('still completes when the send rejects, and keeps the token so resend can work', async () => {
+      deps.email.sendVerificationEmail.mockRejectedValue(provider);
+      await expect(service.requestEmailVerification('usr_1', 'a@b.com')).resolves.toBeUndefined();
+      expect(deps.cache.client.set).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not wait for the provider', async () => {
+      deps.email.sendVerificationEmail.mockImplementation(() => new Promise<void>(() => undefined));
+      await expect(service.requestEmailVerification('usr_1', 'a@b.com')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('resend-verification (the user asked for this mail)', () => {
+    it('reports 503 EMAIL_DELIVERY_FAILED instead of pretending it was sent', async () => {
+      deps.email.sendVerificationEmail.mockRejectedValue(provider);
+      const failure = await service.resendEmailVerification('usr_1').catch((err: unknown) => err);
+      expect(failure).toBeInstanceOf(EmailDeliveryFailedException);
+      expect((failure as EmailDeliveryFailedException).getStatus()).toBe(503);
+      expect((failure as EmailDeliveryFailedException).code).toBe('EMAIL_DELIVERY_FAILED');
+      expect(String((failure as Error).message)).not.toContain('Resend');
+    });
+
+    it('logs the cause without the address', async () => {
+      deps.email.sendVerificationEmail.mockRejectedValue(provider);
+      await service.resendEmailVerification('usr_1').catch(() => undefined);
+      const line = String(warn.mock.calls[0]?.[0]);
+      expect(line).toContain('HTTP 500');
+      expect(line).not.toContain('a@b.com');
+    });
+
+    it('sends nothing for an account that is already verified', async () => {
+      const user = deps.users.get('usr_1');
+      if (user) user.isVerified = true;
+      await service.resendEmailVerification('usr_1');
+      expect(deps.email.sendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('resolves when the send goes through', async () => {
+      await expect(service.resendEmailVerification('usr_1')).resolves.toBeUndefined();
+      expect(deps.email.sendVerificationEmail).toHaveBeenCalledTimes(1);
+    });
   });
 });

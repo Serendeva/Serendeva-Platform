@@ -38,6 +38,8 @@ export interface RequestOptions {
   readonly auth?: boolean;
   readonly signal?: AbortSignal;
   readonly timeoutMs?: number;
+  /** Extra request headers, e.g. `Idempotency-Key`. They never replace the ones the client sets itself. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 interface InternalRequest extends RequestOptions {
@@ -86,6 +88,7 @@ async function send(
     return await fetch(url, {
       method: request.method,
       headers: {
+        ...request.headers,
         Accept: 'application/json',
         // For multipart the runtime must set Content-Type itself (it carries the boundary).
         ...(request.body !== undefined &&
@@ -210,6 +213,13 @@ export const api = {
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'POST', body })).data,
 
+  put: async <T>(
+    path: string,
+    body?: unknown,
+    options?: RequestOptions,
+  ): Promise<T> =>
+    (await request<T>(path, { ...options, method: 'PUT', body })).data,
+
   patch: async <T>(
     path: string,
     body?: unknown,
@@ -217,9 +227,10 @@ export const api = {
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'PATCH', body })).data,
 
+  /** `body` is for the few deletes that must prove who is asking, e.g. closing an account. */
   delete: async <T = void>(
     path: string,
-    options?: RequestOptions,
+    options?: RequestOptions & { readonly body?: unknown },
   ): Promise<T> =>
     (await request<T>(path, { ...options, method: 'DELETE' })).data,
 };

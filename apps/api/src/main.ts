@@ -1,3 +1,5 @@
+// Sentry has to start before anything it instruments is loaded: keep this import first.
+import './instrument';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -25,7 +27,7 @@ async function bootstrap(): Promise<void> {
   app.enableCors(buildCorsOptions(process.env));
 
   // Versioned API under /api/v1; /health stays at the root for probes.
-  app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready', 'internal/jobs/(.*)'] });
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready', 'internal/jobs/*path'] });
   // Socket.io (job:* events) lives at the server root, with the same CORS origins as HTTP.
   app.useWebSocketAdapter(new SocketIoAdapter(app));
   app.use(cookieParser());
@@ -41,7 +43,16 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup('docs', app, cleanupOpenApiDoc(swaggerDoc));
 
   const port = parseInt(process.env.PORT ?? '3001', 10);
-  await app.listen(port);
+  try {
+    await app.listen(port);
+  } catch (err) {
+    // A second `pnpm dev` or a forgotten watcher is the usual cause: say so instead of a stack trace.
+    if (err instanceof Error && 'code' in err && err.code === 'EADDRINUSE') {
+      app.get(Logger).error(`Port ${port} is already in use. Stop the other API, or set PORT.`);
+      process.exit(1);
+    }
+    throw err;
+  }
   app.get(Logger).log(`API listening on http://localhost:${port} (docs: /docs)`);
 }
 

@@ -108,6 +108,7 @@ describe('Job status (e2e)', () => {
   afterAll(async () => {
     const url = new URL(redisUrl);
     const queue = new Queue('avatar', {
+      prefix: process.env.QUEUE_PREFIX,
       connection: { host: url.hostname, port: Number(url.port) || 6379 },
     });
     await Promise.all(

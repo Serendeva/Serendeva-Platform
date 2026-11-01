@@ -1,13 +1,19 @@
 import * as crypto from 'node:crypto';
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AUTH_EVENT_TYPE } from '@serendeva/types';
+import {
+  PASSWORD_RESET_EVENT,
+  type PasswordResetEvent,
+} from '../../../common/events/password-reset.event';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { EMAIL_SERVICE, type EmailService } from './email.service';
 import {
+  EmailDeliveryFailedException,
   InvalidVerificationTokenException,
   InvalidPasswordResetTokenException,
 } from '../exceptions/auth.exceptions';
@@ -35,6 +41,7 @@ function generateToken(): string {
  */
 @Injectable()
 export class VerificationService {
+  private readonly logger = new Logger(VerificationService.name);
   private readonly webOrigin: string;
 
   constructor(
@@ -44,16 +51,51 @@ export class VerificationService {
     private readonly tokens: TokenService,
     @Inject(EMAIL_SERVICE) private readonly email: EmailService,
     config: ConfigService,
+    private readonly events: EventEmitter2,
   ) {
     this.webOrigin = config.get<string>('app.webOrigin') ?? 'http://localhost:3000';
   }
 
+  /**
+   * Issues a token and mails the link without waiting for the mail provider: registration has already
+   * created the account, so a slow or failing provider must neither delay nor fail it (a retry would only
+   * meet `USER_EMAIL_EXISTS`). The user can always ask again through `resendEmailVerification`.
+   */
   async requestEmailVerification(
     userId: string,
     email: string,
     ip?: string,
     userAgent?: string,
   ): Promise<void> {
+    const link = await this.issueVerificationLink(userId, email, ip, userAgent);
+    this.sendInBackground('verification', userId, () =>
+      this.email.sendVerificationEmail(email, link),
+    );
+  }
+
+  /**
+   * Idempotent: a no-op (still returns normally) if the caller's account is already verified. The user
+   * asked for this mail explicitly, so unlike the other sends it waits, and a failure is reported
+   * (`503 EMAIL_DELIVERY_FAILED`) instead of leaving them waiting for a message that was never sent.
+   */
+  async resendEmailVerification(userId: string, ip?: string, userAgent?: string): Promise<void> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.isVerified) return;
+    const link = await this.issueVerificationLink(user.id, user.email, ip, userAgent);
+    try {
+      await this.email.sendVerificationEmail(user.email, link);
+    } catch (err) {
+      this.logger.warn(`Could not send the verification email to user ${userId}: ${String(err)}`);
+      throw new EmailDeliveryFailedException();
+    }
+  }
+
+  private async issueVerificationLink(
+    userId: string,
+    email: string,
+    ip?: string,
+    userAgent?: string,
+  ): Promise<string> {
     const token = generateToken();
     await this.cache.client.set(verifyKey(userId), hashToken(token), 'EX', VERIFY_TTL_SECONDS);
     await this.prisma.authEvent.create({
@@ -63,14 +105,17 @@ export class VerificationService {
     const link = new URL('/verify-email', this.webOrigin);
     link.searchParams.set('email', email);
     link.searchParams.set('token', token);
-    await this.email.sendVerificationEmail(email, link.toString());
+    return link.toString();
   }
 
-  /** Idempotent: a no-op (still returns normally) if the caller's account is already verified. */
-  async resendEmailVerification(userId: string, ip?: string, userAgent?: string): Promise<void> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.isVerified) return;
-    await this.requestEmailVerification(user.id, user.email, ip, userAgent);
+  /**
+   * Starts a send and returns at once; a failure is logged, never thrown. The message holds the user id
+   * and the provider's error text (no address, no link: `EmailDeliveryError` carries neither).
+   */
+  private sendInBackground(what: string, userId: string, send: () => Promise<void>): void {
+    new Promise<void>((resolve) => resolve(send())).catch((err: unknown) => {
+      this.logger.warn(`Could not send the ${what} email to user ${userId}: ${String(err)}`);
+    });
   }
 
   async consumeEmailVerification(email: string, token: string): Promise<void> {
@@ -88,7 +133,11 @@ export class VerificationService {
     });
   }
 
-  /** Always resolves without throwing -- SECURITY.md §2.4: never reveal account existence. */
+  /**
+   * Always resolves without throwing -- SECURITY.md §2.4: never reveal account existence. The mail is sent
+   * in the background: waiting for the provider would make the answer slower (and, on a failure, different)
+   * for an account that exists than for one that does not.
+   */
   async requestPasswordReset(email: string, ip?: string, userAgent?: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) return;
@@ -102,7 +151,9 @@ export class VerificationService {
     const link = new URL('/reset-password', this.webOrigin);
     link.searchParams.set('email', email);
     link.searchParams.set('token', token);
-    await this.email.sendPasswordResetEmail(email, link.toString());
+    this.sendInBackground('password reset', user.id, () =>
+      this.email.sendPasswordResetEmail(email, link.toString()),
+    );
   }
 
   async consumePasswordReset(email: string, token: string, newPassword: string): Promise<void> {
@@ -120,5 +171,7 @@ export class VerificationService {
       data: { consumedAt: new Date() },
     });
     await this.tokens.revokeAllForUser(user.id); // SECURITY.md §2.4 -- revoke all refresh-token families
+    // Whoever reset the password may not be whoever held the phones signed in: they stop being pushed to.
+    this.events.emit(PASSWORD_RESET_EVENT, { userId: user.id } satisfies PasswordResetEvent);
   }
 }

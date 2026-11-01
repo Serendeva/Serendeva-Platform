@@ -4,6 +4,7 @@ import { JOB_TYPES, WS_EVENTS, type JobResponse } from '@serendeva/types';
 import { DAILY_ENTITY_ID } from '../../outfit/recommendation/recommendation.constants';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { JobsService } from '../../jobs/jobs.service';
+import { PushNotifierService } from '../push/push-notifier.service';
 import { RealtimeEmitterService } from './realtime-emitter.service';
 
 const UNKNOWN_FAILURE = { code: 'UNKNOWN', message: 'Processing failed. Please try again.' };
@@ -19,6 +20,7 @@ export class JobEventsListener {
   constructor(
     private readonly jobs: JobsService,
     private readonly emitter: RealtimeEmitterService,
+    private readonly pushes: PushNotifierService,
   ) {}
 
   @OnEvent(JOB_ENDED_EVENT)
@@ -32,7 +34,8 @@ export class JobEventsListener {
           entityId: job.entityId,
           result: job.result,
         });
-        this.announceSuggestions(userId, job);
+        await this.announceSuggestions(userId, job);
+        await this.pushes.jobEnded(userId, job);
       } else if (job.status === 'FAILED') {
         this.emitter.emitToUser(userId, WS_EVENTS.JOB_FAILED, {
           jobId: job.id,
@@ -40,6 +43,7 @@ export class JobEventsListener {
           entityId: job.entityId,
           error: job.error ?? UNKNOWN_FAILURE,
         });
+        await this.pushes.jobEnded(userId, job);
       }
     } catch (err) {
       // Not found (deleted/not owned) or a transient failure: nothing to push, nothing to break.
@@ -48,7 +52,7 @@ export class JobEventsListener {
   }
 
   /** A finished recommendation run that produced outfits also tells the user they are ready. */
-  private announceSuggestions(userId: string, job: JobResponse): void {
+  private async announceSuggestions(userId: string, job: JobResponse): Promise<void> {
     if (job.type !== JOB_TYPES.OUTFIT_RECOMMEND) return;
     const ids = job.result?.outfitIds;
     if (!Array.isArray(ids) || ids.length === 0) return;
@@ -56,5 +60,6 @@ export class JobEventsListener {
       outfitIds: [...ids],
       requestType: job.entityId === DAILY_ENTITY_ID ? 'DAILY' : 'EVENT',
     });
+    return this.pushes.suggestionsReady(userId);
   }
 }
