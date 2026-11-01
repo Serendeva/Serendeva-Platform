@@ -711,7 +711,7 @@ Check async job status (owner only — a job id from another user, an unknown id
 
 ## 10a. Internal Endpoints (service-to-service — NOT public)
 
-These are consumed **only** by the AI worker (`serendeva-ai` droplet) to report results back to the API. They are excluded from the public Swagger docs, mounted under `/internal`, HMAC-authenticated, and network-restricted. Clients (mobile/web) never call them.
+These are consumed **only** by the AI worker (`serendeva-ai` droplet) as a **fallback** way to report results; the primary channel is the BullMQ return value (`CONTRACTS_AND_EVENTS.md` §4.1), and the worker's callback client is built but no handler uses it yet. They are excluded from the public Swagger docs, mounted under `/internal`, HMAC-authenticated, and network-restricted. Clients (mobile/web) never call them.
 
 ### `POST /internal/jobs/:jobId/callback`
 Worker reports terminal job state + result payload.
