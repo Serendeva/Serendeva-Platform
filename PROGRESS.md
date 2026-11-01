@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-10-26 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+**Last updated:** 2026-11-01 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
 
 > **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
 
@@ -261,6 +261,8 @@ Platform-side actions this surfaced (none done yet):
 ---
 
 ## Changelog
+
+- **2026-11-01 (`chore/SEV-0-untrack-graphify`):** `graphify-out/` (17 files, 11.8 MB, refreshed by many commits) is no longer tracked and is git-ignored. It is generated and regenerable (`graphify update .`); committing it made PRs look like 200k-line changes (about 202k of the 249k lines between `main` and `develop`) and tripped the PR-size gate. Local copies stay on disk; teammates who pull will see the tracked files removed and can rebuild with graphify. No code change.
 
 - **2026-11-01 (docs only, `docs/SEV-0-ai-worker-status`):** Brought the docs in line with the state of `serendeva-ai`. PROGRESS: ticked "Worker reads `envelope.data`", replaced "the AI worker does not exist yet" with its real state, added §2.9 (per-job worker status and four platform-side actions: `catalog`/`body` listeners, `body:measure` producer, the unimplemented `inputKey` pointer, shared fixtures). ARCHITECTURE and `CONTRACTS_AND_EVENTS`: the worker returns results as the BullMQ return value; the signed callback is a fallback no handler uses; `inputKey` and `body:measure` marked as not built; the worker's error codes now point to its own `AGENTS/CONTRACTS_AND_EVENTS.md`. No code change; not run.
 

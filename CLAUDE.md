@@ -98,7 +98,7 @@ Conventional Commits enforced (commitlint via Husky). Branch names `<type>/SEV-<
 
 ## graphify
 
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships. It is generated and **git-ignored** (machine-local): if `graphify-out/` is missing, build it with the graphify skill or `graphify update .`; never commit it.
 
 Rules:
 - For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
