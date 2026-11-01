@@ -26,7 +26,7 @@ Implementation style: AI writes code
 No demonstrated understanding recorded yet.
 
 ## Developing Concepts
-Nest module import/export and DI visibility.
+Nest module import/export and DI visibility. Atomic "one at a time" guards (partial unique index vs read-then-write) and cancel-before-delete ordering.
 
 ## Revisit
 None recorded yet.

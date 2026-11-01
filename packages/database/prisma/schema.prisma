@@ -874,7 +874,7 @@ model ProcessingJob {
   // Reference
   userId      String?
   entityId    String?   // garmentId, avatarId, etc.
-  entityType  String?   // "garment", "avatar", "outfit"
+  entityType  String?   // "garment", "avatar", "outfit", "user" (body:measure: entityId is the user)
   inputHash   String?   // sha256 of the job's canonical input; lets result handlers persist caches keyed to the *requested* content
 
   @@index([status])

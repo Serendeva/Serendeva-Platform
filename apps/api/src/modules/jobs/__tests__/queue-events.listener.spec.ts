@@ -41,7 +41,7 @@ function makeListener() {
 describe('QueueEventsListener - active', () => {
   beforeEach(() => handlers.clear());
 
-  it.each(['garment', 'avatar', 'outfit'])(
+  it.each(['garment', 'body', 'avatar', 'outfit'])(
     'records the real start time when a job becomes active on %s',
     (queue) => {
       const { jobResults } = makeListener();

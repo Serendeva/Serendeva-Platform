@@ -17,8 +17,11 @@ import { BodyMetricsController } from '../body-metrics.controller';
 import { BodyMetricsService } from '../body-metrics.service';
 import { ReauthenticationFailedException } from '../../auth/exceptions/auth.exceptions';
 import { AccountDeletionService } from '../account-deletion.service';
-import { ConsentRequiredException } from '../exceptions/user.exceptions';
+import { IdempotencyService } from '../../../common/idempotency/idempotency.service';
+import { BodyDetectService } from '../body-detect/body-detect.service';
+import { ConsentRequiredException, EmailNotVerifiedException } from '../exceptions/user.exceptions';
 import { BodyDataConsentGuard } from '../guards/body-data-consent.guard';
+import { EmailVerifiedGuard } from '../guards/email-verified.guard';
 import { PreferencesController } from '../preferences.controller';
 import { PreferencesService } from '../preferences.service';
 import { UserController } from '../user.controller';
@@ -37,10 +40,16 @@ class FakeJwtGuard implements CanActivate {
   }
 }
 
-const state = { consent: true };
+const state = { consent: true, verified: true };
 class FakeConsentGuard implements CanActivate {
   canActivate(): boolean {
     if (!state.consent) throw new ConsentRequiredException();
+    return true;
+  }
+}
+class FakeVerifiedGuard implements CanActivate {
+  canActivate(): boolean {
+    if (!state.verified) throw new EmailNotVerifiedException();
     return true;
   }
 }
@@ -79,6 +88,7 @@ describe('User HTTP layer', () => {
   let app: INestApplication;
   const users = { getProfile: vi.fn(), updateProfile: vi.fn(), setBodyDataConsent: vi.fn() };
   const bodyMetrics = { upsert: vi.fn(), get: vi.fn(), remove: vi.fn() };
+  const bodyDetect = { detect: vi.fn() };
   const preferences = { get: vi.fn(), update: vi.fn() };
   const deletion = { request: vi.fn() };
   const auth = { Authorization: 'Bearer usr_1' };
@@ -90,6 +100,9 @@ describe('User HTTP layer', () => {
       providers: [
         { provide: UserService, useValue: users },
         { provide: BodyMetricsService, useValue: bodyMetrics },
+        { provide: BodyDetectService, useValue: bodyDetect },
+        // @Idempotent() routes resolve the interceptor here; no header is sent, so it is never called.
+        { provide: IdempotencyService, useValue: {} },
         { provide: PreferencesService, useValue: preferences },
         { provide: AccountDeletionService, useValue: deletion },
         { provide: APP_PIPE, useClass: ZodValidationPipe },
@@ -101,6 +114,8 @@ describe('User HTTP layer', () => {
       .useClass(FakeJwtGuard)
       .overrideGuard(BodyDataConsentGuard)
       .useClass(FakeConsentGuard)
+      .overrideGuard(EmailVerifiedGuard)
+      .useClass(FakeVerifiedGuard)
       .compile();
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
@@ -114,6 +129,7 @@ describe('User HTTP layer', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     state.consent = true;
+    state.verified = true;
   });
 
   it('documents every user route in OpenAPI', () => {
@@ -126,6 +142,7 @@ describe('User HTTP layer', () => {
     expect(Object.keys(doc.paths).sort()).toEqual([
       '/api/v1/users/me',
       '/api/v1/users/me/body-metrics',
+      '/api/v1/users/me/body-metrics/detect',
       '/api/v1/users/me/consents/body-data',
       '/api/v1/users/me/preferences',
     ]);
@@ -146,12 +163,14 @@ describe('User HTTP layer', () => {
     ['put', '/api/v1/users/me/body-metrics'],
     ['get', '/api/v1/users/me/body-metrics'],
     ['delete', '/api/v1/users/me/body-metrics'],
+    ['post', '/api/v1/users/me/body-metrics/detect'],
     ['get', '/api/v1/users/me/preferences'],
     ['put', '/api/v1/users/me/preferences'],
   ] as const)('%s %s requires a bearer token', async (method, path) => {
     await http()[method](path).expect(401);
     expect(users.getProfile).not.toHaveBeenCalled();
     expect(bodyMetrics.upsert).not.toHaveBeenCalled();
+    expect(bodyDetect.detect).not.toHaveBeenCalled();
     expect(preferences.get).not.toHaveBeenCalled();
     expect(preferences.update).not.toHaveBeenCalled();
   });
@@ -194,6 +213,72 @@ describe('User HTTP layer', () => {
       .expect(200);
     expect(res.body.data).toEqual({ bodyDataConsent: true, grantedAt: 'x' });
     expect(users.setBodyDataConsent).toHaveBeenCalledWith('usr_1', true);
+  });
+
+  describe('POST /users/me/body-metrics/detect', () => {
+    const URL = '/api/v1/users/me/body-metrics/detect';
+    const photo = Buffer.from('not-inspected-here');
+    const send = (fields: Record<string, string> = { referenceObject: 'A4_PAPER' }) => {
+      let req = http().post(URL).set(auth);
+      for (const [key, value] of Object.entries(fields)) req = req.field(key, value);
+      return req.attach('frontPhoto', photo, 'front.jpg').attach('sidePhoto', photo, 'side.jpg');
+    };
+
+    it('403s with CONSENT_REQUIRED before anything is processed', async () => {
+      state.consent = false;
+      const res = await send().expect(403);
+      expect(res.body.error.code).toBe('CONSENT_REQUIRED');
+      expect(bodyDetect.detect).not.toHaveBeenCalled();
+    });
+
+    it('403s with EMAIL_NOT_VERIFIED before anything is processed', async () => {
+      state.verified = false;
+      const res = await send().expect(403);
+      expect(res.body.error.code).toBe('EMAIL_NOT_VERIFIED');
+      expect(bodyDetect.detect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a missing reference object', {}],
+      ['an unknown reference object', { referenceObject: 'COIN' }],
+      // the worker contract allows NONE, but this route needs a scale reference
+      ['NONE as the reference object', { referenceObject: 'NONE' }],
+      ['an unknown text field', { referenceObject: 'A4_PAPER', userId: 'usr_2' }],
+    ])('400s on %s and starts nothing', async (_label, fields) => {
+      await send(fields).expect(400);
+      expect(bodyDetect.detect).not.toHaveBeenCalled();
+    });
+
+    it('202s, hands the photos and reference object to the service for the caller', async () => {
+      bodyDetect.detect.mockResolvedValue({
+        jobId: 'job_1',
+        status: 'QUEUED',
+        estimatedSeconds: 20,
+      });
+      const res = await send({ referenceObject: 'CREDIT_CARD' }).expect(202);
+      expect(res.body.data).toEqual({ jobId: 'job_1', status: 'QUEUED', estimatedSeconds: 20 });
+      const [userId, photos, input, traceId] = bodyDetect.detect.mock.calls[0] ?? [];
+      expect(userId).toBe('usr_1');
+      expect(photos.frontPhoto?.originalname).toBe('front.jpg');
+      expect(photos.sidePhoto?.originalname).toBe('side.jpg');
+      expect(input).toEqual({ referenceObject: 'CREDIT_CARD' });
+      expect(typeof traceId).toBe('string');
+    });
+
+    it('passes a missing photo on to the service, which refuses it', async () => {
+      bodyDetect.detect.mockResolvedValue({
+        jobId: 'job_1',
+        status: 'QUEUED',
+        estimatedSeconds: 20,
+      });
+      await http()
+        .post(URL)
+        .set(auth)
+        .field('referenceObject', 'A4_PAPER')
+        .attach('frontPhoto', photo, 'front.jpg')
+        .expect(202);
+      expect(bodyDetect.detect.mock.calls[0]?.[1].sidePhoto).toBeUndefined();
+    });
   });
 
   describe('PUT /users/me/body-metrics', () => {
