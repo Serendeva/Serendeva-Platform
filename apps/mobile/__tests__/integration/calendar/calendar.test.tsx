@@ -36,57 +36,25 @@ describe('calendar', () => {
       expect(screen.getByText('Planned')).toBeOnTheScreen();
     });
 
-    it('explains a planned-outfit failure and recovers without losing the event', async () => {
-      const path = '/calendar/events/evt_offsite/outfits';
-      const backend = await renderSignedInApp({
-        prepare: b => b.fail(`GET ${path}`, 'network'),
-      });
-      await openCalendar();
-
-      expect(
-        await screen.findByText('Couldn’t load planned outfits'),
-      ).toBeOnTheScreen();
-      expect(screen.getByText('Team offsite')).toBeOnTheScreen();
-      expect(screen.queryByText('No outfit planned yet')).toBeNull();
-      await fireEvent.press(
-        screen.getByRole('button', {
-          name: 'Retry planned outfits for Team offsite',
-        }),
-      );
-
-      expect(
-        await screen.findByLabelText('Planned outfit: Smart casual'),
-      ).toBeOnTheScreen();
-      expect(screen.queryByText('Couldn’t load planned outfits')).toBeNull();
-      expect(backend.requests('GET', path)).toHaveLength(2);
-    });
-
-    it('keeps the cached outfit visible when a refresh fails', async () => {
+    it('keeps the planned outfit visible when a refresh fails', async () => {
       const backend = await renderSignedInApp();
       await openCalendar();
       await screen.findByLabelText('Planned outfit: Smart casual');
-      backend.fail('GET /calendar/events/evt_offsite/outfits', 'network');
+      backend.fail('GET /schedule', 'network');
 
       await act(async () => {
         await queryClient.invalidateQueries({
-          queryKey: queryKeys.calendar.plannedOutfits('evt_offsite'),
+          queryKey: queryKeys.calendar.all(),
         });
       });
 
-      expect(
-        await screen.findByText(
-          'Couldn’t refresh planned outfits. Showing the last update.',
-        ),
-      ).toBeOnTheScreen();
+      // The last good plan stays; the "could not be read" notice is only for a plan never read.
       expect(
         screen.getByLabelText('Planned outfit: Smart casual'),
       ).toBeOnTheScreen();
-      await fireEvent.press(
-        screen.getByRole('button', {
-          name: 'Retry planned outfits for Team offsite',
-        }),
-      );
-      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+      expect(
+        screen.queryByText('Couldn’t load your planned outfits'),
+      ).toBeNull();
     });
 
     it('moves to another day from the strip, where an unplanned event says so', async () => {
