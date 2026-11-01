@@ -1,6 +1,7 @@
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
+import type { BodyDetectService } from '../body-detect/body-detect.service';
 import { AccountDeactivatedException, UserNotFoundException } from '../exceptions/user.exceptions';
 import { UserService } from '../user.service';
 
@@ -76,7 +77,15 @@ function makeDeps(seed?: Partial<UserRow>) {
       ),
     },
   };
-  return { prisma, service: new UserService(prisma as unknown as PrismaService) };
+  const bodyDetect = { cancelActive: vi.fn(async (): Promise<void> => undefined) };
+  return {
+    prisma,
+    bodyDetect,
+    service: new UserService(
+      prisma as unknown as PrismaService,
+      bodyDetect as unknown as BodyDetectService,
+    ),
+  };
 }
 
 describe('UserService', () => {
@@ -181,6 +190,24 @@ describe('UserService', () => {
     const result = await deps.service.setBodyDataConsent('u1', false);
     expect(result).toEqual({ bodyDataConsent: false, grantedAt: null });
     expect(deps.prisma.user.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('setBodyDataConsent(false) cancels a running body scan', async () => {
+    await deps.service.setBodyDataConsent('u1', false);
+    expect(deps.bodyDetect.cancelActive).toHaveBeenCalledWith('u1');
+  });
+
+  it('setBodyDataConsent(true) does not touch running scans', async () => {
+    await deps.service.setBodyDataConsent('u1', true);
+    expect(deps.bodyDetect.cancelActive).not.toHaveBeenCalled();
+  });
+
+  it('setBodyDataConsent(false) still succeeds when the scan cannot be cancelled', async () => {
+    deps.bodyDetect.cancelActive.mockRejectedValueOnce(new Error('db down'));
+    await expect(deps.service.setBodyDataConsent('u1', false)).resolves.toEqual({
+      bodyDataConsent: false,
+      grantedAt: null,
+    });
   });
 
   it('setBodyDataConsent(true) throws AccountDeactivatedException for a deactivated user', async () => {

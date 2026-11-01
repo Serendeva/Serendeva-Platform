@@ -5,6 +5,7 @@ import type {
   UpsertBodyMetricsInput,
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { BodyDetectService } from './body-detect/body-detect.service';
 import { BodyMetricsNotFoundException } from './exceptions/user.exceptions';
 
 const BODY_METRICS_SELECT = {
@@ -66,7 +67,10 @@ function toResponse(row: BodyMetricsRow): BodyMetricsResponse {
 /** Consumer-private measurements: every query is keyed by the caller's own userId. */
 @Injectable()
 export class BodyMetricsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bodyDetect: BodyDetectService,
+  ) {}
 
   /**
    * Omitted fields stay unchanged; explicit null clears a field. Manual writes reset provenance.
@@ -98,7 +102,12 @@ export class BodyMetricsService {
     return toResponse(row);
   }
 
+  /**
+   * Any scan still running is cancelled FIRST: its late result would otherwise write the numbers
+   * straight back after the user asked for them to be gone.
+   */
   async remove(userId: string): Promise<void> {
+    await this.bodyDetect.cancelActive(userId);
     await this.prisma.bodyMetrics.deleteMany({ where: { userId } });
   }
 

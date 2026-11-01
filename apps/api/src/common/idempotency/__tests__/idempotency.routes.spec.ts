@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AvatarController } from '../../../modules/avatar/avatar.controller';
 import { OutfitController } from '../../../modules/outfit/outfit.controller';
+import { BodyMetricsController } from '../../../modules/user/body-metrics.controller';
 import { WardrobeController } from '../../../modules/wardrobe/wardrobe.controller';
 import { IdempotencyInterceptor } from '../idempotency.interceptor';
 
@@ -12,6 +13,7 @@ describe('routes that accept an Idempotency-Key', () => {
     ['POST /outfits', OutfitController.prototype.create],
     ['POST /wardrobe/garments', WardrobeController.prototype.create],
     ['POST /avatar', AvatarController.prototype.create],
+    ['POST /users/me/body-metrics/detect', BodyMetricsController.prototype.detect],
   ])('%s is idempotent', (_route, handler) => {
     expect(interceptorsOf(handler)).toContain(IdempotencyInterceptor);
   });
@@ -21,6 +23,7 @@ describe('routes that accept an Idempotency-Key', () => {
   it.each([
     ['POST /wardrobe/garments', WardrobeController.prototype.create],
     ['POST /avatar', AvatarController.prototype.create],
+    ['POST /users/me/body-metrics/detect', BodyMetricsController.prototype.detect],
   ])('%s parses uploads before the idempotency check', (_route, handler) => {
     const list = interceptorsOf(handler);
     expect(list.at(-1)).toBe(IdempotencyInterceptor);

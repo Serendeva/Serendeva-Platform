@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
+import type { BodyDetectService } from '../body-detect/body-detect.service';
 import { BodyMetricsService } from '../body-metrics.service';
 import { BodyMetricsNotFoundException } from '../exceptions/user.exceptions';
 
@@ -64,7 +65,15 @@ function makeDeps() {
       }),
     },
   };
-  return { prisma, service: new BodyMetricsService(prisma as unknown as PrismaService) };
+  const bodyDetect = { cancelActive: vi.fn(async (): Promise<void> => undefined) };
+  return {
+    prisma,
+    bodyDetect,
+    service: new BodyMetricsService(
+      prisma as unknown as PrismaService,
+      bodyDetect as unknown as BodyDetectService,
+    ),
+  };
 }
 
 describe('BodyMetricsService', () => {
@@ -119,6 +128,26 @@ describe('BodyMetricsService', () => {
 
   it('get throws BodyMetricsNotFoundException when no row exists', async () => {
     await expect(deps.service.get('u1')).rejects.toBeInstanceOf(BodyMetricsNotFoundException);
+  });
+
+  it('remove cancels a running scan before it deletes, so a late result cannot bring the data back', async () => {
+    const order: string[] = [];
+    deps.bodyDetect.cancelActive.mockImplementationOnce(async () => {
+      order.push('cancel');
+    });
+    deps.prisma.bodyMetrics.deleteMany.mockImplementationOnce(async () => {
+      order.push('delete');
+      return { count: 0 };
+    });
+    await deps.service.remove('u1');
+    expect(order).toEqual(['cancel', 'delete']);
+    expect(deps.bodyDetect.cancelActive).toHaveBeenCalledWith('u1');
+  });
+
+  it('remove deletes nothing when the scan cannot be cancelled (the caller retries)', async () => {
+    deps.bodyDetect.cancelActive.mockRejectedValueOnce(new Error('db down'));
+    await expect(deps.service.remove('u1')).rejects.toThrow('db down');
+    expect(deps.prisma.bodyMetrics.deleteMany).not.toHaveBeenCalled();
   });
 
   it('remove is idempotent', async () => {
