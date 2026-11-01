@@ -36,6 +36,7 @@ export const JOB_TYPES = {
   ASSETS_SWEEP_ORPHANS: 'assets:sweep-orphans',
   JOBS_PRUNE: 'jobs:prune',
   EMAIL_SEND: 'email:send',
+  USER_EXPORT: 'user:export',
 } as const;
 export type JobType = (typeof JOB_TYPES)[keyof typeof JOB_TYPES];
 

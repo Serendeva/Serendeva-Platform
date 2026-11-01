@@ -1,5 +1,6 @@
 import type {
   GarmentCategory,
+  GarmentFilter,
   GarmentResponse,
   GarmentStyle,
   WardrobeStatsResponse,
@@ -13,10 +14,9 @@ import type {
  */
 export type Garment = GarmentResponse;
 
-export interface GarmentFilter {
-  readonly category?: GarmentCategory;
-  readonly favoritesOnly?: boolean;
-}
+export type WardrobeFilter = Readonly<
+  Pick<GarmentFilter, 'category' | 'isFavorite'>
+>;
 
 /** `byCategory` also counts `UNCATEGORIZED` garments the AI has not classified yet. */
 export type WardrobeStats = WardrobeStatsResponse;

@@ -74,7 +74,7 @@ We evaluated both extensively:
 | **Navigation** | **React Navigation** (native-stack + bottom-tabs) | Imperative navigators (`RootNavigator`/`AuthNavigator`/`TabNavigator`), pairs with the `src/features` feature-sliced structure. |
 | **State (Server)** | **TanStack Query v5** | Declarative server state, caching, background refetch, optimistic updates. |
 | **State (Client)** | **Zustand** | Lightweight, no boilerplate, perfect for UI state (modals, toggles). |
-| **Styling** | **Tamagui** | Universal styling (works on web + native), theming, optimizing compiler. |
+| **Styling** | **RN `StyleSheet` + design tokens from `@serendeva/ui`** | Tamagui was evaluated and not adopted (never installed; compiler migration risk on RN 0.86). Tokens are the single source shared with web. See `DESIGN_SYSTEM.md`. |
 | **3D Rendering** | **Three.js** via `react-three-fiber` + native JSI modules | React-friendly 3D, fallback to native for AR performance. |
 | **AR Module** | **Native Kotlin/Swift** via JSI | ARCore (Android) + ARKit (iOS), bypasses JS bridge for 60 FPS. |
 | **Storage** | **MMKV** | 30x faster than AsyncStorage for key-value persistence. |
@@ -85,7 +85,7 @@ We evaluated both extensively:
 | Component | Choice | Justification |
 |---|---|---|
 | **Framework** | **Next.js 15** (App Router) | SSR for SEO, RSC for performance, file-based routing. |
-| **Styling** | **Vanilla CSS** + **CSS Modules** | Maximum control, no build-time CSS-in-JS overhead. |
+| **Styling** | **Vanilla CSS** + **CSS Modules** + CSS variables from `@serendeva/ui` tokens | Maximum control, no CSS-in-JS overhead. Radix UI primitives (unstyled) for accessible complex widgets. See `DESIGN_SYSTEM.md`. |
 | **State** | **TanStack Query v5** | Same patterns as mobile, shared hooks from `@serendeva/api-client`. |
 | **Charts** | **Recharts** | Simple, composable React charts for analytics dashboards. |
 | **Tables** | **TanStack Table** | Headless, powerful table logic for vendor data management. |
@@ -118,7 +118,7 @@ We evaluated both extensively:
 | `@serendeva/config` | Shared ESLint, Prettier, TypeScript base configs |
 | `@serendeva/database` | Prisma schema, client, seed scripts |
 | `@serendeva/api-client` | TanStack Query hooks, API endpoints, fetch utilities |
-| `@serendeva/ui` | Shared UI components (if using Tamagui across web + mobile) |
+| `@serendeva/ui` | Design tokens (colour, type, spacing, motion) as TS + generated CSS variables; components stay per-platform |
 
 ---
 

@@ -137,12 +137,31 @@ Send password reset email. **Always responds 200** whether or not the email exis
 ### `POST /auth/reset-password`
 Reset password with token from email. On success, revokes **all** refresh-token families for the user.
 
+### `POST /auth/change-password`
+Change the password while signed in (JWT required). Rate-limited 5/hour. The current password is proven first through the same re-auth step as account deletion (`SECURITY.md` §2.4): wrong → `403 REAUTH_FAILED`, counted toward the login backoff; an account with no password (Google-only) gets the same 403.
+
+```json
+// Request
+{ "currentPassword": "OldSecureP@ss1", "newPassword": "NewSecureP@ss1" }
+
+// Response (200) — same shape as login's `data`: a fresh session for the calling device
+{
+  "success": true,
+  "data": {
+    "user": { "id": "clxyz...", "email": "user@example.com", "firstName": "Dimath", "lastName": "Jayasinghe", "role": "CONSUMER", "isVerified": true },
+    "accessToken": "eyJ...",
+    "refreshToken": "eyJ..."
+  }
+}
+```
+`newPassword` follows the registration rule (8–128 chars) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
+
 ---
 
 ## 3. User Endpoints
 
 ### `GET /users/me`
-Get current user's profile. Never includes body metrics.
+Get current user's profile. Never includes body metrics. `hasPassword` says whether the account has a password (`false` for Google-only accounts); the hash is never returned.
 
 ```json
 // Response (200)
@@ -150,7 +169,7 @@ Get current user's profile. Never includes body metrics.
   "success": true,
   "data": {
     "id": "clxyz...", "email": "ada@example.com", "firstName": "Ada", "lastName": "Lovelace",
-    "role": "CONSUMER", "isVerified": true, "skinTone": "#c68642",
+    "role": "CONSUMER", "isVerified": true, "hasPassword": true, "skinTone": "#c68642",
     "bodyDataConsent": false, "createdAt": "2026-07-07T08:00:00Z"
   }
 }
@@ -203,6 +222,23 @@ Get current body measurements (own data only; no consent needed to read). `404 B
 ### `DELETE /users/me/body-metrics`
 Delete current body measurements. `204`, idempotent, no consent needed.
 
+### `GET /users/me/preferences`
+Get the caller's style preferences (own data only; consumer-private, never on vendor/analytics routes). Always `200`; no stored rows means empty lists and `updatedAt: null`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "preferredStyles": ["SMART_CASUAL", "SPORTY"],
+    "dislikedColors": ["#FF0000"],
+    "updatedAt": "2026-10-23T08:00:00.000Z"
+  }
+}
+```
+
+### `PUT /users/me/preferences`
+Partial replace. Body: `preferredStyles` (≤ 8 distinct `GarmentStyle` values) and/or `dislikedColors` (≤ 12 distinct `#RRGGBB`, normalised to upper-case). A list that is sent replaces the stored one wholesale, a list left out is unchanged, an empty list removes it; at least one key is required, unknown keys and duplicates are `400 VALIDATION_ERROR`. Stored in `UserPreference` under `preferred_styles` / `disliked_colors` (`DATABASE_SCHEMA.md` §3.5), in one transaction. Returns the stored state (same shape as `GET`). Rate limit 20/min. A change makes today's cached daily suggestions stale: the next `GET /outfits/suggestions/daily` starts a new run.
+
 ### `POST /users/me/body-metrics/detect`
 Upload front + side photos for AI body detection.
 
@@ -236,8 +272,8 @@ Request account deletion (GDPR compliance). Requires the current password in the
 }
 ```
 
-### `GET /users/me/data-export`
-Export all user data (GDPR data portability). Responds **202** with a `jobId`; when ready, the client receives `job:completed` with a signed download URL (export file auto-deletes after 7 days).
+### `POST /users/me/data-export` and `GET /users/me/data-export`
+Export all of the user's own data (GDPR access and portability). **As built, this is two calls instead of the original single `GET`** (a `GET` must not start work): `POST` answers **202** with the new export and queues the `user:export` platform job; `GET` returns the newest export `{ id, status: PENDING|READY|FAILED|EXPIRED, requestedAt, readyAt, expiresAt, downloadUrl }`, where `downloadUrl` is a signed link (1 h) to `tmp/exports/{userId}/{exportId}.json` while the status is `READY`. It is polled rather than pushed: the export is not a `ProcessingJob` (platform jobs have no row there, so no `job:completed` event), its record is the `DataExport` row. One active export per user (`409 EXPORT_ALREADY_RUNNING`), 3 per rolling 24 h (`429 RATE_LIMIT_EXCEEDED`); the file auto-deletes after 7 days and with the account. Contents and exclusions: `DATA_LIFECYCLE.md` §4; field-level contract: `docs/API_REFERENCE.md`.
 
 ---
 
@@ -247,8 +283,10 @@ Export all user data (GDPR data portability). Responds **202** with a `jobId`; w
 List user's garments with filtering and pagination.
 
 ```
-GET /wardrobe/garments?category=TOP&style=CASUAL&page=1&limit=20&sort=createdAt&order=desc
+GET /wardrobe/garments?category=TOP&style=CASUAL&search=oxford&page=1&pageSize=20&sort=createdAt&order=desc
 ```
+
+Filters: `category`, `style`, `season`, `isFavorite`, and `search` (case-insensitive substring of the name; trimmed, 1–60 chars, empty or whitespace-only is `400`; `%` and `_` are matched literally). `sort` is `createdAt` (default), `lastWornAt`, `wearCount` or `name`; `order` is `desc` (default) or `asc`. Ordering always ends on `id`, so pages never repeat or skip a row. A never-worn garment sorts as the oldest for `lastWornAt` (first ascending, last descending); unnamed garments always sort last for `name`.
 
 ```json
 // Response (200)
@@ -303,7 +341,24 @@ Get 3D asset URLs for a garment.
 Get wardrobe statistics (counts by category, most worn, etc.).
 
 ### `GET /wardrobe/analysis`
-Wardrobe composition analysis — dominant colors, category/style distribution (SRS FR-23, Story 3.1).
+Closet insights computed from existing garment rows (no AI, no new tables); own garments only, rate limit 30/min. Built so far: counts (`totalCount`, `readyCount`, `favoriteCount`), usage (`wornLast30Days`, `unwornForDays30`, `neverWornCount`), the category and style mix (`byCategory`, `byStyle`), and two lists, `mostWorn` (up to 5) and `forgotten` (up to 10, never worn or unworn for 30+ days). Only `totalCount` includes garments that are not `READY`. The garments are normal `GarmentResponse` objects with signed image URLs. Field-by-field contract: `docs/API_REFERENCE.md` §4; shape shared as `wardrobeAnalysisResponseSchema` in `@serendeva/types`.
+
+```json
+// Response (200)
+{
+  "success": true,
+  "data": {
+    "totalCount": 12, "readyCount": 10, "favoriteCount": 3,
+    "wornLast30Days": 6, "neverWornCount": 2, "unwornForDays30": 4,
+    "byCategory": { "TOP": 5, "UNCATEGORIZED": 2 },
+    "byStyle": { "CASUAL": 7, "UNSTYLED": 2 },
+    "mostWorn": [ /* GarmentResponse */ ],
+    "forgotten": [ /* GarmentResponse */ ]
+  }
+}
+```
+
+Not built yet: dominant colours (SRS FR-23 asks for them), which need a colour-aggregation decision.
 
 ### `GET /wardrobe/gaps`
 Wardrobe gap report — missing essential categories with suggested items (SRS FR-25, Story 3.3).
@@ -527,18 +582,21 @@ Get outfit suggestions for a specific event.
 
 ## 8. Schedule Endpoints
 
-### `GET /schedule`
-Get outfit schedule for a date range.
+The caller's outfit plan. An entry sits in a **slot**: the day's *general* slot (no event) or one **calendar event's** slot, and a slot holds one outfit, so a day can have one general outfit plus one per event (gym in the morning, wedding in the evening). Per-user only; no body data is involved. Row shape (`ScheduleEntry` in `@serendeva/types`) = the `GET /calendar/events/:id/outfits` row plus `calendarEventId`:
 
+```json
+{ "scheduleId": "sch_1", "date": "2026-07-10", "notes": "Company dinner", "calendarEventId": "evt_789",
+  "outfit": { "id": "outfit_123", "name": "Navy suit", "occasion": "WEDDING", "matchScore": null, "previewUrl": "https://… (signed)" } }
 ```
-GET /schedule?from=2026-07-07&to=2026-07-14
-```
+
+### `GET /schedule`
+Entries between two dates, both **required** and inclusive: `from=2026-07-07&to=2026-07-14` (`YYYY-MM-DD`, real dates; `to` ≥ `from`; at most **92 days** counting both ends, else `400 VALIDATION_ERROR`). Oldest day first, then in the order planned; paginated (`page`, `pageSize` ≤ 100, `meta.pagination`).
 
 ### `POST /schedule`
 Schedule an outfit for a date.
 
 ```json
-// Request
+// Request (calendarEventId and notes optional; notes 1-500 chars; unknown keys are 400)
 {
   "outfitId": "outfit_123",
   "date": "2026-07-10",
@@ -547,8 +605,12 @@ Schedule an outfit for a date.
 }
 ```
 
+Rules, in order: the outfit and the event must be the caller's (`404 OUTFIT_NOT_FOUND` / `404 CALENDAR_EVENT_NOT_FOUND`, identical for someone else's and unknown ids); with an event, `date` must be one of the event's days read in the **event's own timezone** (UTC when it has none; an end at exactly midnight does not reach the next day, so Google all-day events, whose end is exclusive, cover exactly their days), else `400 SCHEDULE_DATE_OUTSIDE_EVENT`; at most **400 entries dated today (UTC) or later** per user (`409 SCHEDULE_LIMIT_EXCEEDED`, a soft cap).
+
+Slots: a general slot is `(user, date)`, an event slot is `(user, event)` whatever day inside the event. A taken slot is `409 SCHEDULE_SLOT_TAKEN`, **except** that the same outfit on the same date is the same plan again and answers `200` with the existing entry (a retry, a double tap; its notes are left as they were). Created: `201`. This is why the route needs no `Idempotency-Key`. The slot rule is enforced by two partial unique indexes (`DATABASE_SCHEMA.md` §4), so concurrent requests cannot both win. Rate limit 30/min.
+
 ### `DELETE /schedule/:id`
-Remove scheduled outfit.
+Remove a planned outfit. `204`; `404 SCHEDULE_NOT_FOUND` for someone else's and unknown ids alike. Rate limit 30/min. Deleting an outfit removes its entries; deleting a calendar event (including a Google sync or disconnect that removes it) removes the event's entry too, and never touches the day's general entry.
 
 ---
 
@@ -649,7 +711,7 @@ Check async job status (owner only — a job id from another user, an unknown id
 
 ## 10a. Internal Endpoints (service-to-service — NOT public)
 
-These are consumed **only** by the AI worker (`serendeva-ai` droplet) to report results back to the API. They are excluded from the public Swagger docs, mounted under `/internal`, HMAC-authenticated, and network-restricted. Clients (mobile/web) never call them.
+These are consumed **only** by the AI worker (`serendeva-ai` droplet) as a **fallback** way to report results; the primary channel is the BullMQ return value (`CONTRACTS_AND_EVENTS.md` §4.1), and the worker's callback client is built but no handler uses it yet. They are excluded from the public Swagger docs, mounted under `/internal`, HMAC-authenticated, and network-restricted. Clients (mobile/web) never call them.
 
 ### `POST /internal/jobs/:jobId/callback`
 Worker reports terminal job state + result payload.
@@ -723,6 +785,15 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 
 > **Reconnect contract:** WebSocket is a hint, not a source of truth. After (re)connecting, clients must reconcile via `GET /jobs?status=active` — a `job:completed` missed while offline must not strand a spinner.
 
+### Push notifications (Expo)
+
+| Endpoint | Description |
+|---|---|
+| `POST /notifications/push-tokens` | Register this phone (`{ token, platform }`); idempotent; moves a token another account holds to the caller; 10 phones per account |
+| `DELETE /notifications/push-tokens` | Stop pushing to this phone (`{ token }` in the body, never the URL) |
+
+Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily suggestions are ready; the text is generic and `data` is `{ type, targetId }` only. Full behaviour: `docs/API_REFERENCE.md` (Push notifications), `CONTRACTS_AND_EVENTS.md` §5.5, `SECURITY.md` §5.4b.
+
 ---
 
 ## 12. Error Codes
@@ -755,6 +826,9 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401 | Email verification token invalid or expired |
 | `AUTH_RESET_TOKEN_INVALID` | 401 | Password reset token invalid or expired |
+| `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion, password change) |
+| `REAUTH_RATE_LIMITED` | 429 | Too many failed confirmations on this account; wait before retrying |
+| `PASSWORD_UNCHANGED` | 400 | New password equals the current one (`POST /auth/change-password`) |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |
@@ -782,5 +856,7 @@ The authoritative WebSocket contract (rooms, payload shapes, reconnect rules) li
 | `CONSENT_REQUIRED` | 403 | Body-data consent not granted — grant via `PUT /users/me/consents/body-data` (`SECURITY.md` §7) |
 | `BODY_METRICS_NOT_FOUND` | 404 | No body metrics on file for the caller |
 | `ACCOUNT_DEACTIVATED` | 403 | Account is pending deletion; granting body-data consent or writing body metrics is refused until the user logs in again |
-| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests |
+| `RATE_LIMIT_EXCEEDED` | 429 | Too many requests (also: daily outfit-suggestion runs or data exports used up) |
+| `EXPORT_ALREADY_RUNNING` | 409 | A data export is already being prepared |
+| `EXPORT_NOT_FOUND` | 404 | No data export was ever requested |
 | `INTERNAL_ERROR` | 500 | Unhandled server error (generic message; details stay server-side) |

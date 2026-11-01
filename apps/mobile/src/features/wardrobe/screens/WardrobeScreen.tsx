@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
+  type LayoutChangeEvent,
   View,
 } from 'react-native';
+// Per-icon import: the package root would bundle every icon, not just this one.
+import Heart from 'lucide-react-native/icons/heart';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { GarmentCategory } from '@serendeva/types';
@@ -15,10 +18,11 @@ import {
   Button,
   Chip,
   EmptyState,
+  makeStyles,
   Screen,
   ScreenHeader,
-  colours,
   spacing,
+  useTheme,
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
 import { ClothingCard } from '../components/ClothingCard';
@@ -28,16 +32,20 @@ import { useGarments, useWardrobeStats } from '../hooks/useWardrobe';
 import type { Garment, WardrobeLayout } from '../types';
 import { describeWardrobeError } from '../utils/errors';
 import { CATEGORY_LABELS } from '../utils/labels';
+import {
+  GRID_COLUMNS,
+  GRID_GAP,
+  SIDE_PADDING,
+  gridTileWidth,
+} from '../utils/layout';
 
-const GRID_COLUMNS = 2;
-const GRID_GAP = spacing.md;
-const SIDE_PADDING = spacing.lg;
-
-function itemCount(count: number): string {
-  return count === 1 ? '1 item' : `${count} items`;
+function pieceCount(count: number): string {
+  return count === 1 ? '1 piece' : `${count} pieces`;
 }
 
-export function WardrobeScreen() {
+export function WardrobeScreen(): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { width } = useWindowDimensions();
@@ -46,10 +54,11 @@ export function WardrobeScreen() {
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [layout, setLayout] = useState<WardrobeLayout>('grid');
   const [pulling, setPulling] = useState(false);
+  const [footerHeight, setFooterHeight] = useState(0);
 
   const garments = useGarments({
     category: category ?? undefined,
-    favoritesOnly: favoritesOnly || undefined,
+    isFavorite: favoritesOnly || undefined,
   });
   const stats = useWardrobeStats();
 
@@ -57,15 +66,25 @@ export function WardrobeScreen() {
     navigation.navigate('GarmentDetail', { garmentId: garment.id });
   const addClothing = () => navigation.navigate('AddClothing');
 
+  const measureFooter = (event: LayoutChangeEvent) =>
+    setFooterHeight(event.nativeEvent.layout.height);
+
   const refresh = async () => {
     setPulling(true);
     await Promise.all([garments.refetch(), stats.refetch()]);
     setPulling(false);
   };
 
-  // A fixed width per tile, so a lone tile on the last row does not stretch across both columns.
-  const tileWidth =
-    (width - SIDE_PADDING * 2 - GRID_GAP * (GRID_COLUMNS - 1)) / GRID_COLUMNS;
+  const tileWidth = gridTileWidth(width);
+  const items = garments.data?.pages.flatMap(page => page.items) ?? [];
+  // The failed-load, empty-wardrobe and empty-category states already offer their own action;
+  // a second button would make two primary actions on one screen (and the floating footer
+  // would sit over the centred message). Every other state keeps the footer.
+  const loadFailed = !garments.data && !garments.isPending;
+  const showAddFooter = !(
+    loadFailed ||
+    (garments.data && items.length === 0 && !favoritesOnly)
+  );
 
   const renderContent = () => {
     if (garments.isPending) return <WardrobeSkeleton layout={layout} />;
@@ -83,8 +102,6 @@ export function WardrobeScreen() {
       );
     }
 
-    const items = garments.data.pages.flatMap(page => page.items);
-
     if (items.length === 0) {
       if (favoritesOnly) {
         return (
@@ -99,7 +116,7 @@ export function WardrobeScreen() {
           <EmptyState
             title={`No ${CATEGORY_LABELS[category].toLowerCase()} yet`}
             message="Items you add in this category will show up here."
-            actionLabel="Add clothing"
+            actionLabel="Add garment"
             onAction={addClothing}
           />
         );
@@ -108,7 +125,7 @@ export function WardrobeScreen() {
         <EmptyState
           title="Your wardrobe is empty"
           message="Add your first item to start building outfits."
-          actionLabel="Add clothing"
+          actionLabel="Add garment"
           onAction={addClothing}
         />
       );
@@ -124,7 +141,11 @@ export function WardrobeScreen() {
         keyExtractor={garment => garment.id}
         numColumns={isGrid ? GRID_COLUMNS : 1}
         columnWrapperStyle={isGrid ? styles.gridRow : undefined}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[
+          styles.listContent,
+          // The last row must be able to scroll clear of the footer that floats over the list.
+          { paddingBottom: spacing.xl + footerHeight },
+        ]}
         renderItem={({ item }) => (
           <View style={isGrid ? { width: tileWidth } : undefined}>
             <ClothingCard
@@ -146,10 +167,10 @@ export function WardrobeScreen() {
             <ActivityIndicator
               color={colours.primary}
               accessibilityLabel="Loading more"
-              style={styles.footer}
+              style={styles.listFooter}
             />
           ) : garments.isFetchNextPageError ? (
-            <View style={styles.footer}>
+            <View style={styles.listFooter}>
               <Button
                 title="Couldn’t load more — try again"
                 variant="secondary"
@@ -174,8 +195,7 @@ export function WardrobeScreen() {
     <Screen edges={['top']}>
       <ScreenHeader
         title="Wardrobe"
-        subtitle={stats.data ? itemCount(stats.data.totalCount) : undefined}
-        action={<Button title="Add" size="sm" onPress={addClothing} />}
+        subtitle={stats.data ? pieceCount(stats.data.totalCount) : undefined}
       />
 
       <View style={styles.filters}>
@@ -186,7 +206,8 @@ export function WardrobeScreen() {
         />
         <View style={styles.toolbar}>
           <Chip
-            label="♥ Favourites"
+            label="Favourites"
+            icon={Heart}
             selected={favoritesOnly}
             onPress={() => setFavoritesOnly(current => !current)}
           />
@@ -194,35 +215,51 @@ export function WardrobeScreen() {
         </View>
       </View>
 
-      <View style={styles.content}>{renderContent()}</View>
+      <View style={styles.content}>
+        {renderContent()}
+        {showAddFooter ? (
+          <View style={styles.footer} onLayout={measureFooter}>
+            <Button title="Add garment" onPress={addClothing} />
+          </View>
+        ) : null}
+      </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  filters: {
-    gap: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SIDE_PADDING,
-  },
-  content: {
-    flex: 1,
-  },
-  listContent: {
-    paddingHorizontal: SIDE_PADDING,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xl,
-    gap: GRID_GAP,
-  },
-  gridRow: {
-    gap: GRID_GAP,
-  },
-  footer: {
-    paddingVertical: spacing.lg,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    filters: {
+      paddingVertical: spacing.xs,
+    },
+    toolbar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SIDE_PADDING,
+    },
+    content: {
+      flex: 1,
+    },
+    listContent: {
+      paddingHorizontal: SIDE_PADDING,
+      paddingTop: spacing.sm,
+      gap: GRID_GAP,
+    },
+    gridRow: {
+      gap: GRID_GAP,
+    },
+    listFooter: {
+      paddingVertical: spacing.lg,
+    },
+    footer: {
+      position: 'absolute',
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: SIDE_PADDING,
+      paddingVertical: spacing.md,
+      backgroundColor: colours.backgroundTranslucent,
+    },
+  }),
+);

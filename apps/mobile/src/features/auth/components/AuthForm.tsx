@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -8,11 +8,12 @@ import {
   View,
 } from 'react-native';
 import {
-  Screen,
-  colours,
+  makeStyles,
   radii,
+  Screen,
   spacing,
   typography,
+  Wordmark,
 } from '../../../design-system';
 
 interface AuthFormProps {
@@ -20,20 +21,24 @@ interface AuthFormProps {
   readonly subtitle: string;
   /** A failure that is not tied to one field (wrong credentials, no connection, ...). */
   readonly error?: string | null;
+  /** Something the person should know that is not a failure, e.g. that their account is being closed. */
+  readonly notice?: string | null;
   /** The fields and the submit button. */
   readonly children: ReactNode;
   /** The link to the other auth screen. */
   readonly footer: ReactNode;
 }
 
-/** Shared frame for the sign-in and sign-up screens: brand, heading, error banner, fields, footer. */
+/** Shared frame for the sign-in and sign-up screens: wordmark, heading, error banner, fields, footer. */
 export function AuthForm({
   title,
   subtitle,
   error,
+  notice,
   children,
   footer,
-}: AuthFormProps) {
+}: AuthFormProps): ReactElement {
+  const styles = useStyles();
   return (
     <Screen>
       <KeyboardAvoidingView
@@ -45,12 +50,19 @@ export function AuthForm({
           // Lets a tap on the submit button register while the keyboard is still open.
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.brand}>Séréndeva</Text>
+          <View style={styles.brand}>
+            <Wordmark size="small" />
+          </View>
           <Text style={styles.title} accessibilityRole="header">
             {title}
           </Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
 
+          {notice ? (
+            <View style={styles.notice} accessibilityRole="alert">
+              <Text style={styles.noticeText}>{notice}</Text>
+            </View>
+          ) : null}
           {error ? (
             <View style={styles.banner} accessibilityRole="alert">
               <Text style={styles.bannerText}>{error}</Text>
@@ -65,49 +77,60 @@ export function AuthForm({
   );
 }
 
-const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    padding: spacing.lg,
-  },
-  brand: {
-    ...typography.h1,
-    color: colours.primary,
-    marginBottom: spacing.xl,
-  },
-  title: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  subtitle: {
-    ...typography.body,
-    color: colours.textSecondary,
-    marginTop: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  banner: {
-    borderWidth: 1,
-    borderColor: colours.error,
-    borderRadius: radii.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  bannerText: {
-    ...typography.body,
-    color: colours.error,
-  },
-  fields: {
-    gap: spacing.md,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginTop: spacing.lg,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    flex: {
+      flex: 1,
+    },
+    content: {
+      flexGrow: 1,
+      padding: spacing.lg,
+    },
+    brand: {
+      marginBottom: spacing.xxl,
+    },
+    title: {
+      ...typography.h1,
+      color: colours.text,
+    },
+    subtitle: {
+      ...typography.body,
+      color: colours.textSecondary,
+      marginTop: spacing.xs,
+      marginBottom: spacing.lg,
+    },
+    banner: {
+      borderWidth: 1,
+      borderColor: colours.error,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    notice: {
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+      borderRadius: radii.md,
+      padding: spacing.md,
+      marginBottom: spacing.md,
+    },
+    noticeText: {
+      ...typography.body,
+      color: colours.text,
+    },
+    bannerText: {
+      ...typography.body,
+      color: colours.error,
+    },
+    fields: {
+      gap: spacing.md,
+    },
+    footer: {
+      flexDirection: 'row',
+      justifyContent: 'center',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginTop: spacing.lg,
+    },
+  }),
+);

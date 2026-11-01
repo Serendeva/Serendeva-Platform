@@ -5,6 +5,8 @@ export const EMAIL_SERVICE = Symbol('EMAIL_SERVICE');
 export interface EmailService {
   sendVerificationEmail(to: string, link: string): Promise<void>;
   sendPasswordResetEmail(to: string, link: string): Promise<void>;
+  /** "Your password was changed" notice: no link and no secret, so it is safe to send to a mailbox the thief may read. */
+  sendPasswordChangedEmail(to: string): Promise<void>;
 }
 
 /**
@@ -22,5 +24,9 @@ export class LoggerEmailService implements EmailService {
 
   async sendPasswordResetEmail(to: string, link: string): Promise<void> {
     this.logger.log(`[dev email] password reset link for ${to}: ${link}`);
+  }
+
+  async sendPasswordChangedEmail(to: string): Promise<void> {
+    this.logger.log(`[dev email] password changed notice for ${to}`);
   }
 }

@@ -19,7 +19,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
-import type { SuccessResponse } from '@serendeva/types';
+import type { SuccessResponse, WardrobeAnalysisResponse } from '@serendeva/types';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CurrentUser, type AuthUser } from '../../common/decorators/current-user.decorator';
@@ -31,6 +31,12 @@ import { CreateGarmentDto } from './dto/create-garment.dto';
 import { UpdateGarmentDto } from './dto/update-garment.dto';
 import { ListGarmentsQueryDto } from './dto/list-garments-query.dto';
 import { GarmentResponseDto } from './dto/garment-response.dto';
+
+/** `WardrobeAnalysisResponse` as the DTO mapper produces it (garments are loosely typed records). */
+type AnalysisBody = Omit<WardrobeAnalysisResponse, 'mostWorn' | 'forgotten'> & {
+  mostWorn: Record<string, unknown>[];
+  forgotten: Record<string, unknown>[];
+};
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // matches StorageService's own cap (defense in depth)
 
@@ -44,7 +50,9 @@ export class WardrobeController {
   ) {}
 
   @Get('garments')
-  @ApiOperation({ summary: "List the caller's garments" })
+  @ApiOperation({
+    summary: "List the caller's garments (filter, name search, sort, paginate)",
+  })
   async list(
     @CurrentUser() user: AuthUser,
     @Query() query: ListGarmentsQueryDto,
@@ -141,5 +149,20 @@ export class WardrobeController {
       mostWorn.map((g) => GarmentResponseDto.from(g, (k) => this.storage.getSignedUrl(k))),
     );
     return { totalCount, byCategory, mostWorn: mostWornDto };
+  }
+
+  @Get('analysis')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Closet insights: wear counts, category/style mix, most worn and forgotten garments',
+  })
+  async analysis(@CurrentUser() user: AuthUser): Promise<AnalysisBody> {
+    const { mostWorn, forgotten, ...figures } = await this.wardrobe.getAnalysis(user.id);
+    const sign = (k: string): Promise<string> => this.storage.getSignedUrl(k);
+    const [mostWornDto, forgottenDto] = await Promise.all([
+      Promise.all(mostWorn.map((g) => GarmentResponseDto.from(g, sign))),
+      Promise.all(forgotten.map((g) => GarmentResponseDto.from(g, sign))),
+    ]);
+    return { ...figures, mostWorn: mostWornDto, forgotten: forgottenDto };
   }
 }

@@ -1,11 +1,16 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactElement } from 'react';
 import type { TextInput } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../../core/navigation/AuthNavigator';
 import { Button, Input } from '../../../design-system';
 import { AuthForm } from '../components/AuthForm';
 import { AuthLink } from '../components/AuthLink';
-import { describeAuthError, useLogin } from '../hooks/useAuth';
+import {
+  describeAuthError,
+  useAccountDeletionNotice,
+  useLogin,
+} from '../hooks/useAuth';
+import { describePurgeDate } from '../utils/deletion';
 import {
   validateLogin,
   type FieldErrors,
@@ -14,7 +19,7 @@ import {
 
 type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
 
-export function LoginScreen({ navigation }: Props) {
+export function LoginScreen({ navigation }: Props): ReactElement {
   const [values, setValues] = useState<LoginValues>({
     email: '',
     password: '',
@@ -22,6 +27,7 @@ export function LoginScreen({ navigation }: Props) {
   const [errors, setErrors] = useState<FieldErrors<LoginValues>>({});
   const passwordRef = useRef<TextInput>(null);
   const login = useLogin();
+  const purgeAt = useAccountDeletionNotice();
 
   const setField = (field: keyof LoginValues) => (text: string) => {
     setValues(current => ({ ...current, [field]: text }));
@@ -44,13 +50,18 @@ export function LoginScreen({ navigation }: Props) {
 
   return (
     <AuthForm
-      title="Welcome back"
-      subtitle="Sign in to your wardrobe."
+      title="Welcome back."
+      subtitle="Sign in to your wardrobe, avatar and outfit suggestions."
+      notice={
+        purgeAt
+          ? `Your account is closed and will be erased on ${describePurgeDate(purgeAt)}. Sign in before then to keep it.`
+          : null
+      }
       error={login.isError ? describeAuthError(login.error) : null}
       footer={
         <AuthLink
-          prompt="New here?"
-          label="Create an account"
+          prompt="New to Séréndeva?"
+          label="Create account"
           onPress={() => navigation.navigate('Register')}
         />
       }
@@ -85,6 +96,11 @@ export function LoginScreen({ navigation }: Props) {
         onSubmitEditing={submit}
       />
       <Button title="Sign in" onPress={submit} loading={login.isPending} />
+      <Button
+        title="Forgot your password?"
+        variant="ghost"
+        onPress={() => navigation.navigate('ForgotPassword')}
+      />
     </AuthForm>
   );
 }

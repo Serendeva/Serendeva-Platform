@@ -191,6 +191,40 @@ model DeletedAccount {
   @@map("deleted_accounts")
 }
 
+/// One "download my data" request (DATA_LIFECYCLE.md §4). The row is the record and the state
+/// (PENDING | READY | FAILED; "expired" is derived from expiresAt); the file is the R2 object `objectKey`
+/// (a key, never a URL). A hand-written partial unique index allows one PENDING row per user.
+model DataExport {
+  id          String           @id @default(cuid())  // == BullMQ jobId of its user:export job
+  userId      String
+  status      DataExportStatus @default(PENDING)
+  objectKey   String?          // tmp/exports/{userId}/{id}.json, set when READY
+  sizeBytes   Int?
+  errorCode   String?          // TIMED_OUT | ENQUEUE_FAILED | EXPORT_FAILED | ACCOUNT_INACTIVE
+  requestedAt DateTime         @default(now())
+  readyAt     DateTime?
+  expiresAt   DateTime?        // readyAt + 7 days
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, requestedAt(sort: Desc)])
+  @@map("data_exports")
+}
+
+model PushToken {
+  id         String       @id @default(cuid())
+  token      String       @unique   // Expo push token; credential-like -- never logged or returned. One account at a time: registering it elsewhere MOVES the row
+  userId     String
+  platform   PushPlatform           // IOS | ANDROID
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_tokens")
+}
+
 model RefreshToken {
   id        String   @id @default(cuid())
   tokenHash String   @unique   // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
@@ -210,12 +244,15 @@ model RefreshToken {
 enum AuthEventType {
   EMAIL_VERIFICATION
   PASSWORD_RESET
+  PASSWORD_CHANGE
 }
 
-/// Append-only audit trail for verify-email / password-reset requests.
-/// One row per REQUEST (not per token) — consumedAt is set when that
-/// request's token is successfully used. The live, single-use token
-/// itself lives in Redis (auth:verify:{userId} / auth:pwreset:{userId}),
+/// Append-only audit trail for verify-email / password-reset requests and
+/// completed password changes. One row per REQUEST (not per token) —
+/// consumedAt is set when that request's token is successfully used. A
+/// PASSWORD_CHANGE row has no token: it records that the change happened
+/// (requestedAt, ip, userAgent) and its consumedAt stays null. The live,
+/// single-use token itself lives in Redis (auth:verify:{userId} / auth:pwreset:{userId}),
 /// never here (SECURITY.md — never store the raw/hashed secret alongside
 /// the audit trail; this table is metadata only). AuthEvent rows
 /// cascade-delete with the user. See CONTRACTS_AND_EVENTS.md §7 for the
@@ -530,12 +567,16 @@ model OutfitSchedule {
 
   user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   outfit  Outfit  @relation(fields: [outfitId], references: [id], onDelete: Cascade)
-  event   CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: SetNull)
+  event   CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: Cascade)
 
-  // NO unique(userId, date): users legitimately plan multiple outfits per day
-  // (gym in the morning, wedding in the evening — SRS UC-14 "events and daily
-  // activities"). "One general outfit per day + one per event" is a service-layer
-  // rule, not a DB constraint. Dates are interpreted in the user's timezone.
+  // No plain unique(userId, date): users legitimately plan several outfits per day (gym in the
+  // morning, wedding in the evening -- SRS UC-14 "events and daily activities"), one per SLOT: the
+  // day's general slot (calendarEventId IS NULL) and each event's own slot. Two hand-written PARTIAL
+  // unique indexes enforce that (migration 20261023120000_outfit_schedule_slots; Prisma cannot
+  // express them): outfit_schedules_general_slot_key (userId, date) WHERE calendarEventId IS NULL and
+  // outfit_schedules_event_slot_key (userId, calendarEventId) WHERE calendarEventId IS NOT NULL.
+  // An event's plan is deleted with the event (Cascade): SetNull would turn it into a general entry
+  // that could clash with the day's own. Dates are interpreted in the user's timezone.
   @@index([userId, date])
   @@map("outfit_schedules")
 }
@@ -891,6 +932,15 @@ Not every garment or catalog item will have a 3D asset (especially in Stage 1). 
 
 Preferences evolve rapidly during development. Using a flexible JSON key-value structure allows us to add new preference types without database migrations. Once stable, we can normalize specific preferences into their own columns.
 
+**Known keys (written by `PUT /users/me/preferences`, read by the recommender snapshot, one shared parser in `@serendeva/types`):**
+
+| `key` | `value` (JSON) | Snapshot name (`CONTRACTS_AND_EVENTS.md` §3.7) |
+|---|---|---|
+| `preferred_styles` | array of 1–8 distinct `GarmentStyle` values, ranked order kept | `preferences.preferredStyles` |
+| `disliked_colors` | array of 1–12 distinct upper-case `#RRGGBB` strings | `preferences.dislikedColors` |
+
+"No preference" is *no row*: an empty list is never stored (the API deletes the row). A value that is not in the shape above is ignored by the reader (left out of the snapshot), never forwarded. `favorite_brands` is reserved and unused. Rows cascade with the user (`onDelete: Cascade`), so account purge removes them.
+
 ### 3.6 Asset Columns Store R2 **Keys**, Never URLs
 
 Every `*Key` column (`meshKey`, `originalImageKey`, …) holds an R2 **object key** (e.g. `users/usr_1/garments/gar_1/processed.png`), not a URL. Reasons:
@@ -929,6 +979,7 @@ Nowhere — deliberately. Body photos are transient inputs (`tmp/body-photos/…
 | `processing_jobs`  | `(entityType, entityId)` | Entity → job history lookups                |
 | `processing_jobs`  | `(userId, queuedAt DESC, id DESC)`, `(userId, status)` | `GET /jobs`: caller's jobs newest first; `?status=active` on every WebSocket reconnect |
 | `processing_jobs`  | `UNIQUE (userId, entityId) WHERE type='avatar:render-try-on' AND status IN ('QUEUED','PROCESSING')` | At most one in-flight try-on render per user+outfit (hand-written partial index in the `add_try_on_render` migration) |
+| `outfit_schedules` | `UNIQUE (userId, date) WHERE calendarEventId IS NULL`, `UNIQUE (userId, calendarEventId) WHERE calendarEventId IS NOT NULL` | One outfit per slot: the day's general slot and each event's slot (hand-written partial indexes in the `outfit_schedule_slots` migration). The API reads the clashing row back to tell a repeat (200) from a different outfit (409 `SCHEDULE_SLOT_TAKEN`). The event FK is `ON DELETE CASCADE`: a plan goes with its event, since `SET NULL` could clash with the day's own entry |
 | `try_on_renders`   | `UNIQUE (userId, outfitId, output, pose)`, `(avatarId)` | One cached render per user+outfit+option set; cascade cleanup by avatar |
 
 ---

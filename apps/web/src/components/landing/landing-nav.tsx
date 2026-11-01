@@ -1,20 +1,26 @@
 import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { Wordmark } from '@/components/ui/wordmark';
 import styles from '@/app/landing.module.css';
 
 export function LandingNav(): React.ReactNode {
   return (
-    <nav className={styles.nav} aria-label="Primary">
-      <Link href="/" className={styles.brand}>
-        SÉRÉNDEVA
-      </Link>
-      <div className={styles.navLinks}>
-        <Link href="#about">About</Link>
-        <Link href="#features">Features</Link>
-        <Link href="#contact">Contact</Link>
-      </div>
-      <Link href="/login" className={`${styles.button} ${styles.buttonGhost}`}>
-        Sign in
-      </Link>
-    </nav>
+    <header className={styles.nav}>
+      <nav className={styles.navInner} aria-label="Primary">
+        <Wordmark />
+        <div className={styles.navLinks}>
+          <Link href="#features" className={styles.navLink}>
+            Features
+          </Link>
+          <Link href="#styling" className={styles.navLink}>
+            Styling
+          </Link>
+          <Link href="#about" className={styles.navLink}>
+            About
+          </Link>
+        </div>
+        <ButtonLink href="/login">Sign In</ButtonLink>
+      </nav>
+    </header>
   );
 }

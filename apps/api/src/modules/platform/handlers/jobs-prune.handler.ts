@@ -4,6 +4,7 @@ import { JOB_TYPES } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import type { PlatformJobHandler } from '../platform-job-handler.interface';
 import {
+  DATA_EXPORT_RECORD_RETENTION_DAYS,
   JOBS_PRUNE_BATCH_SIZE,
   MS_PER_DAY,
   PROCESSING_JOB_RETENTION_DAYS,
@@ -13,12 +14,13 @@ import {
 export interface JobsPruneResult {
   readonly processingJobs: number;
   readonly refreshTokens: number;
+  readonly dataExports: number;
 }
 
 /**
  * `jobs:prune` (nightly): enforces the retention table in DATA_LIFECYCLE.md §3. A finished
  * `ProcessingJob` keeps its payload and result JSON, which can reference sensitive context, so it does
- * not outlive 30 days; refresh-token rows go 7 days after they expired (a revoked row is kept until then, because it is the evidence that revokes a whole family when a rotated token is replayed). Jobs that
+ * not outlive 30 days; export records go 30 days after they were requested; refresh-token rows go 7 days after they expired (a revoked row is kept until then, because it is the evidence that revokes a whole family when a rotated token is replayed). Jobs that
  * never finished are left alone: `assets:sweep-orphans` fails them first, and only then do they age out.
  * Re-running is harmless (it only deletes rows that match), so a retry after a crash is safe.
  */
@@ -32,7 +34,7 @@ export class JobsPruneHandler implements PlatformJobHandler {
   async handle(_job: Job): Promise<JobsPruneResult> {
     const result = await this.prune(new Date());
     this.logger.log(
-      `jobs:prune removed ${result.processingJobs} processing jobs and ${result.refreshTokens} refresh tokens`,
+      `jobs:prune removed ${result.processingJobs} processing jobs, ${result.refreshTokens} refresh tokens and ${result.dataExports} export records`,
     );
     return result;
   }
@@ -61,7 +63,17 @@ export class JobsPruneHandler implements PlatformJobHandler {
         }),
       (ids) => this.prisma.refreshToken.deleteMany({ where: { id: { in: ids } } }),
     );
-    return { processingJobs, refreshTokens };
+    // The export file is already gone (7-day lifecycle rule); this removes the record that pointed at it.
+    const dataExports = await deleteInBatches(
+      () =>
+        this.prisma.dataExport.findMany({
+          where: { requestedAt: { lt: daysBefore(now, DATA_EXPORT_RECORD_RETENTION_DAYS) } },
+          select: { id: true },
+          take: JOBS_PRUNE_BATCH_SIZE,
+        }),
+      (ids) => this.prisma.dataExport.deleteMany({ where: { id: { in: ids } } }),
+    );
+    return { processingJobs, refreshTokens, dataExports };
   }
 }
 

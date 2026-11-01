@@ -30,7 +30,33 @@ function resolveApiUrl(): string {
   return `${stripTrailingSlashes(origin)}${API_PREFIX}`;
 }
 
+interface LinkExtra {
+  readonly appEnv?: string;
+  /** The web app's origin, when the build has one (`WEB_HOST` at build time). */
+  readonly webOrigin?: string | null;
+}
+
+/**
+ * Which URLs open the app. The emailed reset and verification links carry a secret, so a
+ * production build opens only the web origin's verified links (iOS Universal Links / Android App
+ * Links, which only the real app can claim). The custom `serendeva://` scheme can be claimed by any
+ * other app on a phone, so it is for development and staging builds only. A production build with
+ * no `WEB_HOST` opens no links at all.
+ */
+export function resolveLinkPrefixes(extra: LinkExtra | undefined): string[] {
+  const prefixes: string[] = [];
+  // Config serialisation can turn an absent value into something that is not a string.
+  if (typeof extra?.webOrigin === 'string' && extra.webOrigin !== '') {
+    prefixes.push(stripTrailingSlashes(extra.webOrigin));
+  }
+  if (extra?.appEnv !== 'production') prefixes.push('serendeva://');
+  return prefixes;
+}
+
 export const env = {
   apiUrl: resolveApiUrl(),
   environment: process.env.EXPO_PUBLIC_ENV ?? 'development',
+  linkPrefixes: resolveLinkPrefixes(
+    Constants.expoConfig?.extra as LinkExtra | undefined,
+  ),
 };

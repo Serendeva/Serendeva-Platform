@@ -1,2 +1,11 @@
 export { OutfitsScreen } from './presentation/screens/OutfitsScreen';
-export { useOutfitSuggestions } from './presentation/hooks/useOutfitSuggestions';
+export {
+  useOutfit,
+  useSaveLook,
+  useSavedOutfitCount,
+  useTodaysOutfit,
+  type TodaysOutfit,
+} from './presentation/hooks/useOutfits';
+export { describeOutfitError } from './presentation/utils/errors';
+export { occasionLabel } from './presentation/utils/labels';
+export type { Outfit } from './domain/entities/Outfit';

@@ -12,6 +12,7 @@ type UserRow = {
   role: 'CONSUMER';
   isVerified: boolean;
   isActive: boolean;
+  passwordHash: string | null;
   skinTone: string | null;
   bodyDataConsentAt: Date | null;
   createdAt: Date;
@@ -27,6 +28,7 @@ function makeDeps(seed?: Partial<UserRow>) {
     role: 'CONSUMER',
     isVerified: true,
     isActive: true,
+    passwordHash: '$argon2id$stored-hash',
     skinTone: null,
     bodyDataConsentAt: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -94,6 +96,32 @@ describe('UserService', () => {
   it('getProfile reports bodyDataConsent=true when the column is set', async () => {
     deps = makeDeps({ bodyDataConsentAt: new Date('2026-02-02T00:00:00.000Z') });
     expect((await deps.service.getProfile('u1')).bodyDataConsent).toBe(true);
+  });
+
+  it('getProfile reports hasPassword=true for an account with a password', async () => {
+    expect((await deps.service.getProfile('u1')).hasPassword).toBe(true);
+  });
+
+  it('getProfile reports hasPassword=false for a Google-only account (no password hash)', async () => {
+    deps = makeDeps({ passwordHash: null });
+    expect((await deps.service.getProfile('u1')).hasPassword).toBe(false);
+  });
+
+  it('never returns the password hash, only whether there is one', async () => {
+    const fetched = await deps.service.getProfile('u1');
+    const patched = await deps.service.updateProfile('u1', { firstName: 'Grace' });
+    for (const profile of [fetched, patched]) {
+      expect(profile).not.toHaveProperty('passwordHash');
+      expect(JSON.stringify(profile)).not.toContain('argon2id');
+    }
+    expect(patched.hasPassword).toBe(true);
+  });
+
+  it('asks the database for the hash only through the explicit field selection', async () => {
+    await deps.service.getProfile('u1');
+    expect(deps.prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ passwordHash: true }) }),
+    );
   });
 
   it('getProfile throws UserNotFoundException for an unknown id', async () => {

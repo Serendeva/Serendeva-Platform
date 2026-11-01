@@ -262,8 +262,8 @@ Vendor ─┬── CatalogItem ──┬── Catalog3DAsset (1:1)
 
 **Flow:**
 1. API enqueues a job with `QueueService.enqueue()` → BullMQ on Redis
-2. AI worker picks it up, processes, sends result via `POST /internal/jobs/:id/callback`
-3. API updates `ProcessingJob` record and notifies client via WebSocket
+2. AI worker picks it up, processes, and returns the result envelope as the BullMQ return value (the signed `POST /internal/jobs/:id/callback` is a fallback that no worker handler uses today)
+3. The API's `QueueEvents` listener updates the `ProcessingJob` record and notifies the client via WebSocket
 
 ---
 
@@ -341,7 +341,7 @@ Client → Controller → Service
                                                               ↓
                               AI Worker (serendeva-ai) picks up
                                                               ↓
-                              POST /internal/jobs/:id/callback
+                              result = BullMQ return value (QueueEvents)
                                                               ↓
                         Service.handleResult() → updates DB → WS notify→ Client
 ```

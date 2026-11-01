@@ -7,13 +7,14 @@ import { LoggerModule } from 'nestjs-pino';
 import { ZodValidationPipe } from 'nestjs-zod';
 
 import { ConfigModule } from './config/config.module';
-import { getHttpLogRedactPaths } from './config/http-logger.config';
+import { getHttpLogRedact } from './config/http-logger.config';
 import { PrismaModule } from './infrastructure/database/prisma.module';
 import { CacheModule } from './infrastructure/cache/cache.module';
 import {
   createThrottleRedis,
   RedisThrottlerStorage,
 } from './infrastructure/cache/redis-throttler.storage';
+import { ObservabilityModule } from './infrastructure/observability/observability.module';
 import { QueueModule } from './infrastructure/queue/queue.module';
 import { StorageModule } from './infrastructure/storage/storage.module';
 import { IdempotencyModule } from './common/idempotency/idempotency.module';
@@ -28,11 +29,13 @@ import { JobsModule } from './modules/jobs/jobs.module';
 import { AvatarModule } from './modules/avatar/avatar.module';
 import { OutfitModule } from './modules/outfit/outfit.module';
 import { CalendarModule } from './modules/calendar/calendar.module';
+import { ScheduleModule } from './modules/schedule/schedule.module';
 import { VendorModule } from './modules/vendor/vendor.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { SizeModule } from './modules/size/size.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { DataExportModule } from './modules/data-export/data-export.module';
 import { PlatformModule } from './modules/platform/platform.module';
 
 @Module({
@@ -43,7 +46,7 @@ import { PlatformModule } from './modules/platform/platform.module';
       pinoHttp: {
         transport: process.env.NODE_ENV === 'development' ? { target: 'pino-pretty' } : undefined,
         // Never log secrets or consumer-private data (SECURITY.md).
-        redact: getHttpLogRedactPaths(),
+        redact: getHttpLogRedact(),
       },
     }),
     // Default rate limit: 100 req / 60s (per-route overrides in modules). Counters live in Redis so all
@@ -67,16 +70,19 @@ import { PlatformModule } from './modules/platform/platform.module';
     QueueModule,
     StorageModule,
     IdempotencyModule,
+    ObservabilityModule,
 
     // Feature modules
     HealthModule,
     AuthModule,
     UserModule,
+    DataExportModule,
     WardrobeModule,
     JobsModule,
     AvatarModule,
     OutfitModule,
     CalendarModule,
+    ScheduleModule,
     VendorModule,
     AnalyticsModule,
     SizeModule,

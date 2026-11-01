@@ -1,3 +1,5 @@
 export { ProfileScreen } from './screens/ProfileScreen';
-export { useProfile } from './hooks/useProfile';
-export { profileApi } from './api/profile.api';
+export { ChangePasswordScreen } from './screens/ChangePasswordScreen';
+export { EditProfileScreen } from './screens/EditProfileScreen';
+export { DataExportScreen } from './screens/DataExportScreen';
+export { DeleteAccountScreen } from './screens/DeleteAccountScreen';

@@ -1,7 +1,8 @@
+import type { UpdateGarmentInput } from '@serendeva/types';
 import { api, type Page } from '../../../core/api/client';
 import type {
   Garment,
-  GarmentFilter,
+  WardrobeFilter,
   NewGarment,
   WardrobeStats,
 } from '../types';
@@ -15,7 +16,7 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 /** Wardrobe endpoints (API_DESIGN.md §4). */
 export const wardrobeApi = {
   list: (
-    filter: GarmentFilter,
+    filter: WardrobeFilter,
     page: number,
     signal?: AbortSignal,
   ): Promise<Page<Garment>> =>
@@ -24,7 +25,7 @@ export const wardrobeApi = {
       query: {
         category: filter.category,
         // Only ever send `true`: "not favourites only" means no filter, not "non-favourites".
-        isFavorite: filter.favoritesOnly ? true : undefined,
+        isFavorite: filter.isFavorite ? true : undefined,
         page,
         pageSize: WARDROBE_PAGE_SIZE,
       },
@@ -54,6 +55,9 @@ export const wardrobeApi = {
       timeoutMs: UPLOAD_TIMEOUT_MS,
     });
   },
+
+  update: (id: string, input: UpdateGarmentInput): Promise<Garment> =>
+    api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, input),
 
   setFavorite: (id: string, isFavorite: boolean): Promise<Garment> =>
     api.patch<Garment>(`/wardrobe/garments/${encodeURIComponent(id)}`, {

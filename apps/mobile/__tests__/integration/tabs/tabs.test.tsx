@@ -9,7 +9,7 @@ jest.mock('expo-constants', () => ({
 }));
 
 async function openTab(label: string): Promise<void> {
-  await fireEvent.press(screen.getByText(label));
+  await fireEvent.press(screen.getByRole('tab', { name: label }));
 }
 
 // The tabs that are not features of their own yet, and Profile, in the real App.
@@ -19,7 +19,7 @@ describe('tabs', () => {
 
     for (const [tab, title] of [
       ['Outfits', 'Outfits'],
-      ['Try On', 'Try on'],
+      ['Avatar', 'Today’s outfit'],
       ['Calendar', 'Calendar'],
       ['Profile', 'Profile'],
       ['Wardrobe', 'Wardrobe'],
@@ -32,46 +32,60 @@ describe('tabs', () => {
   });
 
   describe('Outfits', () => {
-    it('says suggestions are coming, and sends the person to build a look meanwhile', async () => {
+    it('shows today’s suggestions under its title', async () => {
       await renderSignedInApp();
       await openTab('Outfits');
 
-      expect(
-        await screen.findByText('Outfit ideas are on the way'),
-      ).toBeOnTheScreen();
-      await fireEvent.press(
-        screen.getByRole('button', { name: 'Build a look' }),
-      );
-
-      expect(
-        await screen.findByRole('header', { name: 'Try on' }),
-      ).toBeOnTheScreen();
+      expect(await screen.findByText('Suggested for today')).toBeOnTheScreen();
+      expect(await screen.findByText('Smart casual')).toBeOnTheScreen();
     });
   });
 
   describe('Calendar', () => {
-    it('no longer shows a made-up sample event', async () => {
+    it('shows the person’s own events, not a made-up sample', async () => {
       await renderSignedInApp();
       await openTab('Calendar');
 
-      expect(
-        await screen.findByText('Your plans will appear here'),
-      ).toBeOnTheScreen();
+      expect(await screen.findByText('Team offsite')).toBeOnTheScreen();
       expect(screen.queryByText('Wedding Event')).toBeNull();
     });
   });
 
   describe('Profile', () => {
-    it('shows the account, wardrobe totals, avatar state and app version', async () => {
+    it('shows the account, figures, avatar state and app version', async () => {
       await renderSignedInApp();
       await openTab('Profile');
 
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
-      // The seed wardrobe: 14 items across 7 categories (one still uncategorised).
-      expect(await screen.findByLabelText('Items: 14')).toBeOnTheScreen();
-      expect(screen.getByLabelText('Categories: 7')).toBeOnTheScreen();
+      expect(screen.getByText('ada@example.com')).toBeOnTheScreen();
+      // The seed wardrobe has 14 pieces and no outfit kept yet.
+      expect(await screen.findByLabelText('Garments: 14')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Outfits: 0')).toBeOnTheScreen();
       expect(await screen.findByLabelText('Avatar: None')).toBeOnTheScreen();
       expect(screen.getByText('Séréndeva 0.1.0')).toBeOnTheScreen();
+    });
+
+    it('shows the person’s initials beside their name', async () => {
+      await renderSignedInApp();
+      await openTab('Profile');
+
+      expect(
+        await screen.findByText('AL', { includeHiddenElements: true }),
+      ).toBeOnTheScreen();
+    });
+
+    it('counts an outfit once it has been kept', async () => {
+      await renderSignedInApp();
+      await openTab('Outfits');
+      await screen.findByText('Smart casual');
+      const [first] = screen.getAllByRole('button', { name: 'Save outfit' });
+      if (!first) throw new Error('There is no Save outfit button');
+      await fireEvent.press(first);
+      await screen.findByRole('button', { name: 'Saved' });
+
+      await openTab('Profile');
+
+      expect(await screen.findByLabelText('Outfits: 1')).toBeOnTheScreen();
     });
 
     it('opens avatar creation when there is no avatar yet', async () => {
@@ -106,7 +120,9 @@ describe('tabs', () => {
       });
       await openTab('Profile');
 
-      expect(await screen.findByLabelText('Items: unknown')).toBeOnTheScreen();
+      expect(
+        await screen.findByLabelText('Garments: unknown'),
+      ).toBeOnTheScreen();
     });
   });
 });
