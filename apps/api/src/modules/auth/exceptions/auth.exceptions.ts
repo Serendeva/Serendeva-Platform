@@ -4,6 +4,7 @@ import {
   HttpStatus,
   ForbiddenException,
   ConflictException,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
@@ -95,5 +96,17 @@ export class ReauthBackoffException extends HttpException implements HasErrorCod
       'Too many failed confirmations. Wait a moment and try again.',
       HttpStatus.TOO_MANY_REQUESTS,
     );
+  }
+}
+
+/** The mail provider did not take the message. The user asked for it explicitly, so they are told to try again instead of waiting for nothing. */
+export class EmailDeliveryFailedException
+  extends ServiceUnavailableException
+  implements HasErrorCode
+{
+  readonly code = 'EMAIL_DELIVERY_FAILED';
+
+  constructor() {
+    super('The email could not be sent right now. Please try again in a few minutes.');
   }
 }
