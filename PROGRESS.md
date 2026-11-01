@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-10-26 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+**Last updated:** 2026-11-01 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
 
 > **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
 
@@ -263,6 +263,8 @@ Platform-side actions this surfaced (none done yet):
 ---
 
 ## Changelog
+
+- **2026-11-01 (`chore/SEV-0-untrack-graphify`):** `graphify-out/` (17 files, 11.8 MB, refreshed by many commits) is no longer tracked and is git-ignored. It is generated and regenerable (`graphify update .`); committing it made PRs look like 200k-line changes (about 202k of the 249k lines between `main` and `develop`) and tripped the PR-size gate. Local copies stay on disk; teammates who pull will see the tracked files removed and can rebuild with graphify. No code change.
 
 - **2026-10-25 (`feature/SEV-0-resend-email-adapter`):** Resend email adapter, ready for the key. `ResendEmailService` (plain `fetch` to `api.resend.com/emails`, 10 s timeout, no new dependency, no retries) sends the verification, password-reset and password-changed mails with HTML + text templates (every value HTML-escaped, the link inside `href` too). `parseEmailConfig` picks the provider: a `RESEND_API_KEY` selects Resend (and then requires a well-formed `EMAIL_FROM`, header-injection safe); no key in development logs the links as before; **production without a key or sender refuses to start** (audit finding 4); the test runner never sends, even with a real key in `.env`. Failures of a sender that can now fail were handled per caller: `forgot-password` and `register` send in the background and only log (so an existing account is neither slower nor different from an unknown one, and a created account never ends in a 500 that a retry turns into `USER_EMAIL_EXISTS`); `resend-verification` waits and answers `503 EMAIL_DELIVERY_FAILED`; the password-changed notice was already best effort. Errors carry the HTTP status and Resend's error name only (never address, link, token, key or body). Env: `RESEND_API_KEY`, `EMAIL_FROM` in `apps/api/.env.example`, `.env.prod.example` and `docker-compose.prod.yml` (required there); docs: `DEPLOYMENT.md`, `SECURITY.md`, `CONTRACTS_AND_EVENTS.md` (`email:send` stays unbuilt, with the reason), `API_REFERENCE.md`, audit finding 4. 11 deliberate breakages each made a test fail. **Not verified:** a real send (no key yet): the request shape follows Resend's documented API but has only been tested against a fake `fetch`. **To go live:** verify the sending domain in Resend (DNS), then set both variables on the server **before** deploying this build, or the API will not start.
 
