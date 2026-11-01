@@ -9,14 +9,15 @@ import {
   type AvatarResponse,
   type BodyMetricsResponse,
   type CalendarEvent,
-  type CalendarEventOutfit,
   type JobResponse,
   type OutfitResponse,
   type PreferencesResponse,
+  type ScheduleEntry,
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
 import { exportRoute } from './backend-export';
+import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
 type Failure = FakeResponse | 'network' | 'hang';
@@ -224,7 +225,7 @@ function localTime(days: number, hour: number, minute = 0): string {
   ).toISOString();
 }
 
-function calendarEvent(
+export function calendarEvent(
   fields: Pick<CalendarEvent, 'id' | 'title' | 'startAt'> &
     Partial<CalendarEvent>,
 ): CalendarEvent {
@@ -257,12 +258,14 @@ function seedEvents(): CalendarEvent[] {
       location: 'Colombo',
       occasion: 'WORK',
       dressCode: 'Smart casual',
+      timezone: deviceZone(),
     }),
     calendarEvent({
       id: 'evt_dinner',
       title: 'Dinner with Maya',
       startAt: localTime(1, 19, 30),
       occasion: 'CASUAL_OUTING',
+      timezone: deviceZone(),
     }),
     calendarEvent({
       id: 'evt_wedding',
@@ -272,32 +275,11 @@ function seedEvents(): CalendarEvent[] {
       isAllDay: true,
       occasion: 'WEDDING',
       source: 'GOOGLE',
+      timezone: deviceZone(),
     }),
   ];
 }
 
-function seedPlans(): Record<string, CalendarEventOutfit[]> {
-  const today = new Date(localTime(0, 12));
-  const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
-    .map((part, index) => String(part).padStart(index === 0 ? 4 : 2, '0'))
-    .join('-');
-  return {
-    evt_offsite: [
-      {
-        scheduleId: 'sch_1',
-        date,
-        notes: null,
-        outfit: {
-          id: 'out_smart',
-          name: 'Smart casual',
-          occasion: 'WORK',
-          matchScore: 96,
-          previewUrl: null,
-        },
-      },
-    ],
-  };
-}
 /** Measurements a person has saved: height and weight (with a decimal), and an inseam from the extra ones. */
 export function savedMetrics(): BodyMetricsResponse {
   return {
@@ -373,9 +355,9 @@ export function fakeBackend(
     };
     /** The newest export of this account; no file contents are kept by the mobile API. */
     dataExport: DataExportStatusResponse | null;
-    /** `GET /calendar/events`, and the outfits planned for each event by id. */
+    /** `GET /calendar/events`, and the planned outfits `GET /schedule` lists (see backend-schedule.ts). */
     events: CalendarEvent[];
-    plans: Record<string, CalendarEventOutfit[]>;
+    schedule: ScheduleEntry[];
     /**
      * Google Calendar: `connected` once a sync has gone through; `allowed` is whether the person
      * has said yes on Google's page (until then a sync answers with the page to open).
@@ -406,9 +388,10 @@ export function fakeBackend(
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     dataExport: null,
     events: seedEvents(),
-    plans: seedPlans(),
+    schedule: [],
     google: { connected: false, allowed: false, lastSyncedAt: null },
   };
+  state.schedule = seedSchedule(state.events, state.suggestions.outfits);
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
   const holds = new Map<string, Promise<void>>();
@@ -713,6 +696,8 @@ export function fakeBackend(
       );
       return ok(saved);
     }
+    const scheduled = routeSchedule(state, method, path, query, body);
+    if (scheduled) return scheduled;
     if (method === 'POST' && path === '/calendar/events') {
       const input = body as Partial<CalendarEvent> & {
         title: string;
@@ -743,6 +728,8 @@ export function fakeBackend(
       }
       if (method === 'DELETE') {
         state.events = state.events.filter(e => e.id !== id);
+        // The API deletes an event's planned outfit with it.
+        state.schedule = state.schedule.filter(e => e.calendarEventId !== id);
         return respond(204);
       }
     }
@@ -806,10 +793,8 @@ export function fakeBackend(
       state.suggestions.outfits = state.suggestions.outfits.filter(
         o => o.id !== id,
       );
-      // The real database cascades Outfit -> OutfitSchedule on deletion.
-      for (const [eventId, plans] of Object.entries(state.plans)) {
-        state.plans[eventId] = plans.filter(plan => plan.outfit.id !== id);
-      }
+      // ...and so does deleting an outfit.
+      state.schedule = state.schedule.filter(e => e.outfit.id !== id);
       return respond(204);
     }
     const wearMatch = /^\/outfits\/([^/]+)\/wear$/.exec(path);
@@ -943,7 +928,9 @@ export function fakeBackend(
       if (!state.events.some(event => event.id === id)) {
         return fail(404, 'CALENDAR_EVENT_NOT_FOUND', 'No such event.');
       }
-      const rows = state.plans[id] ?? [];
+      const rows = state.schedule
+        .filter(entry => entry.calendarEventId === id)
+        .map(({ calendarEventId: _event, ...row }) => row);
       return ok(rows, {
         pagination: {
           page: 1,

@@ -3,6 +3,7 @@ export {
   useOutfit,
   useSaveLook,
   useSavedOutfitCount,
+  useSavedOutfits,
   useTodaysOutfit,
   type TodaysOutfit,
 } from './presentation/hooks/useOutfits';

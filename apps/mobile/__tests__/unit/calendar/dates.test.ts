@@ -19,6 +19,7 @@ function event(fields: Partial<CalendarEvent>): CalendarEvent {
     occasion: null,
     dressCode: null,
     isFromGoogle: false,
+    timeZone: null,
     ...fields,
   };
 }

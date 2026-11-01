@@ -4,7 +4,9 @@ import type {
   EventRange,
   GoogleConnection,
   GoogleSyncOutcome,
+  PlanRequest,
   PlannedOutfit,
+  ScheduleRange,
 } from '../entities/CalendarEvent';
 
 export interface CalendarRepository {
@@ -19,8 +21,13 @@ export interface CalendarRepository {
   getGoogleConnection(signal?: AbortSignal): Promise<GoogleConnection>;
   syncGoogle(): Promise<GoogleSyncOutcome>;
   disconnectGoogle(): Promise<void>;
-  listPlannedOutfits(
-    eventId: string,
+  /** Every outfit planned within the range, for events and days alike. */
+  listSchedule(
+    range: ScheduleRange,
     signal?: AbortSignal,
   ): Promise<readonly PlannedOutfit[]>;
+  /** Plans the outfit; asking again for the same outfit and date changes nothing. */
+  planOutfit(request: PlanRequest): Promise<PlannedOutfit>;
+  /** Takes the outfit off the plan; the outfit itself stays. */
+  removePlan(scheduleId: string): Promise<void>;
 }

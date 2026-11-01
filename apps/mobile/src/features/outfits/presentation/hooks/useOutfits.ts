@@ -115,7 +115,10 @@ export function useSaveLook(): UseMutationResult<
   });
 }
 
-/** Deletes a kept outfit; its card, the count on Profile and today's "Saved" marks are read again. */
+/**
+ * Deletes a kept outfit; its card, the count on Profile and today's "Saved" marks are read again.
+ * The API removes the outfit's planned entries too, so the Calendar is read again as well.
+ */
 export function useDeleteOutfit(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
