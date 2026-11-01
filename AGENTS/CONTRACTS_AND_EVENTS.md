@@ -34,7 +34,7 @@
 | `catalog` *(Stage 2)* | `serendeva-ai` worker | `catalog:process` | 2 |
 | `platform` | **the API itself** (NestJS BullMQ processor) | `user:purge`, `user:export`, `assets:sweep-orphans`, `jobs:prune`, `email:send` | 4 |
 
-> **Listener gap (2026-11-01):** the API's `QueueEventsListener` listens to `garment`, `avatar` and `outfit` only. Results on `body` and `catalog` would not be persisted; add the listener before a producer or a worker handler for those queues goes live. The worker consumes only queues it has a handler for, which today is `outfit`.
+> **Listener gap (updated 2026-11-01):** the API's `QueueEventsListener` listens to `garment`, `body`, `avatar` and `outfit`. Results on `catalog` would not be persisted; add the listener before a producer or a worker handler for that queue goes live. The worker consumes only queues it has a handler for, which today is `outfit`; `body:measure` jobs wait in the `body` queue until a handler exists.
 
 > The AI repo consumes only the first five queues. The `platform` queue never leaves the platform — it exists so the API's own heavy/deferrable work (account purges, nightly sweeps, email) also obeys the "never block a request" rule.
 
@@ -122,7 +122,7 @@ const DEFAULT_JOB_OPTIONS = {
 ### 3.4 `body:measure`
 
 ```jsonc
-// NOTE (2026-11-01): no platform code enqueues body:measure; the live photo avatar flow sends the photos in avatar:generate (§3.5).
+// NOTE (2026-11-01): `POST /users/me/body-metrics/detect` enqueues body:measure (photos under tmp/body-photos/{userId}/{jobId}/); the photo avatar flow separately sends photos in avatar:generate (§3.5).
 // data — photo keys point into the TRANSIENT prefix (auto-deleted; see DATA_LIFECYCLE.md §3)
 {
   "frontPhotoKey": "tmp/body-photos/usr_1/job_abc/front.jpg",

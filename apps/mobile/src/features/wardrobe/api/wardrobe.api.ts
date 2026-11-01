@@ -1,5 +1,6 @@
 import type { UpdateGarmentInput } from '@serendeva/types';
 import { api, type Page } from '../../../core/api/client';
+import { localFilePart } from '../../../core/api/filePart';
 import type {
   Garment,
   WardrobeFilter,
@@ -42,12 +43,7 @@ export const wardrobeApi = {
   /** Uploads the photo; the API answers 202 with the garment already in PROCESSING. */
   create: (input: NewGarment): Promise<Garment> => {
     const form = new FormData();
-    // React Native's FormData streams a local file given as { uri, name, type }.
-    form.append('image', {
-      uri: input.photo.uri,
-      name: input.photo.fileName,
-      type: input.photo.mimeType,
-    } as unknown as Blob);
+    form.append('image', localFilePart(input.photo.uri));
     if (input.name) form.append('name', input.name);
     if (input.category) form.append('category', input.category);
     if (input.style) form.append('style', input.style);

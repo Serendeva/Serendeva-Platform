@@ -36,6 +36,12 @@ const PLATFORM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   TIMED_OUT: 'The job took too long and was cancelled. Please try again.',
   ENQUEUE_FAILED: 'The job could not be started. Please try again.',
   ATTEMPT_ABORTED: 'The request could not be completed. Please try again.',
+  // body:measure results the API refused to store (BodyMeasureResultHandler)
+  LOW_CONFIDENCE:
+    'We could not measure you reliably. Retake both photos in good light, standing straight, with the reference object fully visible.',
+  INVALID_MEASUREMENTS: 'The measurements looked wrong. Retake both photos and try again.',
+  INVALID_RESULT: 'The scan result could not be used. Please try again.',
+  CONSENT_REVOKED: 'Body-data consent is needed to store the result. Nothing was saved.',
 };
 const GENERIC_FAILURE = 'Processing failed. Please try again.';
 const MAX_ERROR_MESSAGE_LENGTH = 300;
@@ -46,6 +52,10 @@ const USER_FACING_WORKER_CODES: ReadonlySet<string> = new Set(WORKER_ERROR_CODES
 const STORAGE_PATH_PATTERN = /users\/|tmp\/|body-photos/i;
 
 type Projector = (row: JobRow) => Promise<JobResultView | null>;
+
+const storedBodyMeasureSchema = z
+  .object({ bodyMetricsId: z.string(), confidence: z.number() })
+  .strict();
 
 const storedRecommendationSchema = z
   .object({ outfitIds: z.array(z.string()), modelVersion: z.string() })
@@ -64,6 +74,7 @@ export class JobViewService {
   constructor(private readonly storage: StorageService) {
     this.projectors = {
       [JOB_TYPES.GARMENT_PROCESS]: (row) => this.projectGarment(row),
+      [JOB_TYPES.BODY_MEASURE]: (row) => this.projectBodyMeasure(row),
       [JOB_TYPES.AVATAR_GENERATE]: (row) => this.projectAvatar(row),
       [JOB_TYPES.AVATAR_RENDER_TRY_ON]: (row) => this.projectTryOn(row),
       [JOB_TYPES.OUTFIT_RECOMMEND]: (row) => this.projectRecommendation(row),
@@ -103,6 +114,12 @@ export class JobViewService {
   private async projectRecommendation(row: JobRow): Promise<JobResultView | null> {
     const parsed = storedRecommendationSchema.safeParse(row.result);
     return parsed.success ? { outfitIds: parsed.data.outfitIds } : null;
+  }
+
+  /** The handler rewrites the stored result to `{ bodyMetricsId, confidence }`: ids and a score, never the measurements (`GET /users/me/body-metrics` serves those). */
+  private async projectBodyMeasure(row: JobRow): Promise<JobResultView | null> {
+    const parsed = storedBodyMeasureSchema.safeParse(row.result);
+    return parsed.success ? parsed.data : null;
   }
 
   private async projectAvatar(row: JobRow): Promise<JobResultView | null> {

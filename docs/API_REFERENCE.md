@@ -48,7 +48,7 @@
 
 **Async work:** heavy operations (garment processing, avatar generation, try-on rendering) return `202` with a handle, and finish later. Track them with `GET /jobs/:jobId` / `GET /jobs?status=active` (§7). Finished jobs are also pushed over Socket.io (§7, _Realtime push_), but that push is only a hint.
 
-**Retrying safely (`Idempotency-Key`):** `POST /wardrobe/garments`, `POST /avatar` and `POST /outfits` accept an optional `Idempotency-Key` header: a client-generated UUID (8–128 characters: letters, digits, `_ . : -`; anything else is `400 VALIDATION_ERROR`). Send the same key when you retry the same request after a timeout or a lost response. The first successful response is kept for **24 hours** and a retry gets it back with the same status and body, plus the header `Idempotent-Replayed: true`, instead of creating the thing again. Rules: the same key with a different body, photo or endpoint → `409 IDEMPOTENCY_CONFLICT`; a retry while the first request is still running → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 5` (wait that long and send it again; note every retry still counts toward the route's rate limit, e.g. 5/min on `POST /avatar`, and an upload retry re-sends the file); a request that failed is not remembered, so after fixing it you can reuse the key. Keys are per user, and "the same request" means the same endpoint, body, uploaded files (and their form field names) and the same URL spelling: a different query-string order or a trailing slash counts as a different request (`409`). Without the header nothing changes. If the idempotency store (Redis) is unreachable the request is processed normally, just without the protection. Best effort, not a guarantee: if the idempotency store is briefly unavailable the request is processed normally (without protection), and a request that runs for more than 2 minutes can be overtaken by a retry. Limitation: a replayed body is the original one, so signed image URLs inside it may have expired — fetch the resource again (`GET`) for fresh ones.
+**Retrying safely (`Idempotency-Key`):** `POST /wardrobe/garments`, `POST /avatar`, `POST /outfits` and `POST /users/me/body-metrics/detect` accept an optional `Idempotency-Key` header: a client-generated UUID (8–128 characters: letters, digits, `_ . : -`; anything else is `400 VALIDATION_ERROR`). Send the same key when you retry the same request after a timeout or a lost response. The first successful response is kept for **24 hours** and a retry gets it back with the same status and body, plus the header `Idempotent-Replayed: true`, instead of creating the thing again. Rules: the same key with a different body, photo or endpoint → `409 IDEMPOTENCY_CONFLICT`; a retry while the first request is still running → `409 IDEMPOTENCY_IN_PROGRESS` with `Retry-After: 5` (wait that long and send it again; note every retry still counts toward the route's rate limit, e.g. 5/min on `POST /avatar`, and an upload retry re-sends the file); a request that failed is not remembered, so after fixing it you can reuse the key. Keys are per user, and "the same request" means the same endpoint, body, uploaded files (and their form field names) and the same URL spelling: a different query-string order or a trailing slash counts as a different request (`409`). Without the header nothing changes. If the idempotency store (Redis) is unreachable the request is processed normally, just without the protection. Best effort, not a guarantee: if the idempotency store is briefly unavailable the request is processed normally (without protection), and a request that runs for more than 2 minutes can be overtaken by a retry. Limitation: a replayed body is the original one, so signed image URLs inside it may have expired — fetch the resource again (`GET`) for fresh ones.
 
 **Dates:** ISO-8601 UTC strings (`2026-10-18T08:00:00.000Z`); date-only filters are `YYYY-MM-DD`.
 
@@ -174,14 +174,14 @@ After a `202` the client must drop its stored tokens and show the signed-out sta
 
 ### `PUT /users/me/consents/body-data` 🔒
 
-Grant or revoke consent to collect body metrics/photos. **Throttle: 20/min.** Status 200. Body: `{ "granted": true | false }`. Returns `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes but does not delete existing metrics.
+Grant or revoke consent to collect body metrics/photos. **Throttle: 20/min.** Status 200. Body: `{ "granted": true | false }`. Returns `{ "bodyDataConsent": boolean, "grantedAt": "<ISO>" | null }`. Idempotent (re-granting keeps the original `grantedAt`). Revoking blocks further body-data writes and cancels a body scan that is still running (its photos are deleted); it does not delete existing metrics.
 Errors: `404 USER_NOT_FOUND`. (An account pending deletion cannot reach this route: its tokens give `401`.)
 
 ### `PUT /users/me/body-metrics` 🔒
 
 Create or update **manual** measurements. **Requires consent.** **Throttle: 20/min.** Status 200.
 Body (≥ 1 field; omitted = unchanged, `null` = clear; a first write must contain at least one non-null value; no other keys, `source` is server-set): `height` 50–260 · `weight` 2–400 (kg) · `chest` 20–250 · `waist` 20–250 · `hips` 20–250 · `shoulderWidth` 10–100 · `armLength` 20–120 · `inseam` 20–130 · `neckCirc` 15–80 · `footLength` 10–40 · `footWidth` 4–20 (cm unless noted).
-Returns `{ "id", "height", "weight", "chest", "waist", "hips", "shoulderWidth", "armLength", "inseam", "neckCirc", "footLength", "footWidth", "source": "manual", "confidence": null, "updatedAt" }` (unset fields `null`).
+Returns `{ "id", "height", "weight", "chest", "waist", "hips", "shoulderWidth", "armLength", "inseam", "neckCirc", "footLength", "footWidth", "source": "manual", "confidence": null, "updatedAt" }` (unset fields `null`). A manual save always sets `source` back to `"manual"` (a photo scan sets it to `"photo"` with a `confidence`, see `POST .../detect`).
 Errors: `403 CONSENT_REQUIRED`, `404 USER_NOT_FOUND`, `400 VALIDATION_ERROR` (also when a first write contains only `null`s).
 
 ### `GET /users/me/body-metrics` 🔒
@@ -191,7 +191,23 @@ Errors: `404 BODY_METRICS_NOT_FOUND`.
 
 ### `DELETE /users/me/body-metrics` 🔒
 
-Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed.
+Delete the caller's measurements. **Throttle: 20/min.** `204`, idempotent, no consent needed. A body scan still running is cancelled first, so its late result cannot bring the numbers back.
+
+### `POST /users/me/body-metrics/detect` 🔒
+
+Measure the body from two photos. **Requires body-data consent and a verified email.** **Throttle: 5/min.** Status **202** (the scan runs in the background; the AI worker answers in about 10-30 s). `multipart/form-data`, 10 MB per file, JPEG/PNG/WebP (re-encoded, metadata stripped):
+- `frontPhoto` and `sidePhoto` (**both required**, one file each, standing straight, whole body in frame)
+- `referenceObject` (**required**): `A4_PAPER` or `CREDIT_CARD`, held flat in the photo as the scale reference. No other fields.
+
+Accepts `Idempotency-Key` (§1). A height you entered yourself with `PUT /users/me/body-metrics` (not one a previous scan produced) is sent along to improve the scale.
+Returns `{ "jobId", "status": "QUEUED", "estimatedSeconds": 20 }`. Track it with `GET /jobs/:jobId` or the `job:completed` / `job:failed` push (§7); the `result` is `{ bodyMetricsId, confidence }`. When it is `COMPLETED`, `GET /users/me/body-metrics` returns the new numbers with `source: "photo"` and the `confidence`.
+
+**What a scan changes:** the eight measured fields (`height`, `chest`, `waist`, `hips`, `shoulderWidth`, `armLength`, `inseam`, `neckCirc`) are replaced; `weight`, `footLength` and `footWidth` are never touched. A result is only stored if every number is inside the same ranges as `PUT /users/me/body-metrics` and the confidence is at least **0.5**; otherwise nothing changes and the job is `FAILED` with an error you can show (`LOW_CONFIDENCE`: retake the photos in good light; `INVALID_MEASUREMENTS`; or a worker code such as `LANDMARKS_NOT_FOUND` / `REFERENCE_OBJECT_NOT_FOUND`). A manual save made while a scan runs is overwritten by its result.
+
+**Photos are transient:** they are stored only under a temporary folder, never referenced from any record, and deleted as soon as the job ends, whatever the outcome (the worker deletes them too, and a nightly sweep is the last resort).
+
+**One scan at a time per user.** Withdrawing consent (`PUT .../consents/body-data`) or `DELETE /users/me/body-metrics` **cancels** a scan in flight (its job ends `FAILED` / `ATTEMPT_ABORTED`, its photos are deleted and a late result is ignored). A scan that never gets an answer is failed `TIMED_OUT` (after 15 min running or 60 min waiting) the next time you start one, so you can always scan again.
+Errors: `403 CONSENT_REQUIRED` · `403 EMAIL_NOT_VERIFIED` · `400 VALIDATION_ERROR` (a missing photo, a missing or unknown `referenceObject`, an unknown field) · `400 FILE_INVALID_TYPE` / `413 FILE_TOO_LARGE` (a photo that is not a usable image; nothing is kept and you can retry) · `409 JOB_ALREADY_ACTIVE` (a scan is already running) · `409 SCAN_CANCELLED` (consent was withdrawn, or the metrics deleted, while this request was still uploading; nothing was kept, start again if wanted) · `409 IDEMPOTENCY_*`.
 
 ### `POST /users/me/data-export` 🔒
 
@@ -408,12 +424,12 @@ Delete an outfit and its cached try-on renders. **Throttle: 20/min.** `204`. Als
 ```
 
 - `progress` is coarse: `100` once finished, otherwise `0`.
-- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` · `outfit:recommend` → `{ outfitIds }` (ids of the stored suggestions; possibly empty). Other job types return `null`. The try-on URLs in a job result are only good while that render is the current one: a superseded render's files are deleted a day after it is replaced, so read the current render from `POST /avatar/try-on` (200, cached), not from an old job.
-- `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`) have a fixed generic message; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
+- `result` (only when `COMPLETED`) is a safe projection per type: `garment:process` → `{ garmentId, category, primaryColor }` · `avatar:generate` → `{ avatarId }` · `avatar:render-try-on` → `{ avatarId, outfitId, previewUrl, sceneUrl, thumbnailUrl }` · `outfit:recommend` → `{ outfitIds }` (ids of the stored suggestions; possibly empty) · `body:measure` → `{ bodyMetricsId, confidence }` (never the measurements: read those with `GET /users/me/body-metrics`). Other job types return `null`. The try-on URLs in a job result are only good while that render is the current one: a superseded render's files are deleted a day after it is replaced, so read the current render from `POST /avatar/try-on` (200, cached), not from an old job.
+- `error` (only when `FAILED`): platform failures (`WORKER_FAILED`, `TIMED_OUT`, `ENQUEUE_FAILED`, `ATTEMPT_ABORTED`; and, for a rejected `body:measure` result, `LOW_CONFIDENCE`, `INVALID_MEASUREMENTS`, `INVALID_RESULT`, `CONSENT_REVOKED`) have a fixed message written by us; worker domain codes (e.g. `LANDMARKS_NOT_FOUND`) carry a user-facing message; anything else — including a missing or malformed code, reported as `UNKNOWN` — gets a generic message.
 
 ### `GET /jobs` 🔒
 
-The caller's jobs, newest first. Query: `status` = `active` (QUEUED + PROCESSING) | `QUEUED` | `PROCESSING` | `COMPLETED` | `FAILED` · `type` (e.g. `garment:process`, `avatar:generate`, `avatar:render-try-on`) · `page` · `pageSize`. Use `?status=active` to reconcile after reconnecting.
+The caller's jobs, newest first. Query: `status` = `active` (QUEUED + PROCESSING) | `QUEUED` | `PROCESSING` | `COMPLETED` | `FAILED` · `type` (e.g. `garment:process`, `body:measure`, `avatar:generate`, `avatar:render-try-on`) · `page` · `pageSize`. Use `?status=active` to reconcile after reconnecting.
 
 ### `GET /jobs/:jobId` 🔒
 
@@ -604,6 +620,8 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `PASSWORD_UNCHANGED`              | 400  | New password is the same as the current one (`POST /auth/change-password`)                   |
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
+| `EMAIL_NOT_VERIFIED`              | 403  | The route needs a verified email address (`POST /users/me/body-metrics/detect`)              |
+| `SCAN_CANCELLED`                  | 409  | A body scan was cancelled (consent withdrawn / metrics deleted) while it was being started   |
 | `BODY_METRICS_NOT_FOUND`          | 404  | No body metrics on file                                                                      |
 | `FILE_TOO_LARGE`                  | 413  | Upload over the 10 MB limit                                                                  |
 | `FILE_INVALID_TYPE`               | 400  | Upload is not a supported image                                                              |
@@ -635,4 +653,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · `POST /users/me/body-metrics/detect` · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create and outfit create accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
