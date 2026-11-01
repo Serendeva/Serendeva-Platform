@@ -88,6 +88,9 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:?}
       MOBILE_ORIGIN: ${MOBILE_ORIGIN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Required by the API itself (it refuses to start in production without them), so not defaulted here.
+      RESEND_API_KEY: ${RESEND_API_KEY:?}
+      EMAIL_FROM: ${EMAIL_FROM:?}
       THROTTLE_STORAGE: redis
       # Error tracking is optional: an empty SENTRY_DSN means it is off.
       SENTRY_DSN: ${SENTRY_DSN:-}

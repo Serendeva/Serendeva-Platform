@@ -190,6 +190,7 @@ jobs:
             -e WEB_ORIGIN=http://localhost:3000 -e MOBILE_ORIGIN=http://localhost:8081 \
             -e R2_ENDPOINT=http://localhost:9000 -e R2_ACCESS_KEY_ID=test -e R2_SECRET_ACCESS_KEY=test \
             -e R2_BUCKET_NAME=test-bucket -e INTERNAL_SERVICE_SECRET=ci-internal-secret-ci-internal-00 \
+            -e RESEND_API_KEY=re_ci_not_a_real_key -e EMAIL_FROM=ci@example.test \
             serendeva/api:ci
           for i in $(seq 1 30); do
             status=$(docker inspect -f '{{.State.Health.Status}}' api)
@@ -232,6 +233,8 @@ jobs:
           R2_SECRET_ACCESS_KEY=test
           R2_BUCKET_NAME=test-bucket
           WEB_ORIGIN=https://ci.example.test
+          RESEND_API_KEY=re_ci_not_a_real_key
+          EMAIL_FROM=ci@example.test
           BACKUP_DEST=file:///backups
           BACKUP_R2_ACCESS_KEY_ID=test
           BACKUP_R2_SECRET_ACCESS_KEY=test

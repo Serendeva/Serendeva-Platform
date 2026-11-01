@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule as NestConfigModule } from '@nestjs/config';
 import { appConfig } from './app.config';
 import { databaseConfig } from './database.config';
+import { emailConfig } from './email.config';
 import { googleConfig } from './google.config';
 import { jwtConfig } from './jwt.config';
 import { platformConfig } from './platform.config';
@@ -23,6 +24,7 @@ import { throttleConfig } from './throttle.config';
         storageConfig,
         jwtConfig,
         googleConfig,
+        emailConfig,
         throttleConfig,
         platformConfig,
         pushConfig,

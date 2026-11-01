@@ -55,6 +55,12 @@ destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.
 ## Operating notes
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
   line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
+- Email: `RESEND_API_KEY` and `EMAIL_FROM` are required in `.env.prod` (compose and the API both refuse to start without
+  them). Verify the sending domain in Resend first (add its DNS records and wait for "Verified"); until then Resend only
+  delivers to the account owner's address. Put them in `.env.prod` **before** deploying a build that contains the Resend
+  adapter. After the first deploy, register a throwaway account and check the verification mail really arrives
+  (inbox and spam), and that `docker compose logs api` shows `Emails are sent through Resend`. Mail failures log
+  `Could not send the ... email to user <id>` (no address or link).
 - Error tracking is optional. In `.env.prod` set `SENTRY_DSN` (empty = off), and optionally
   `SENTRY_ENVIRONMENT` (default `production`), `SENTRY_RELEASE` (the git SHA you pinned the images to, so
   events group by release) and `SENTRY_TRACES_SAMPLE_RATE` (0..1, default 0). Then `up -d` to recreate the API.

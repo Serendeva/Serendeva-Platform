@@ -108,11 +108,11 @@ Errors: `401 AUTH_VERIFICATION_TOKEN_INVALID`.
 
 ### `POST /auth/resend-verification` 🔒
 
-Re-send the verification email for the current account. **Throttle: 3/hour.** Status 200, no body. Returns bare `{ "success": true }`.
+Re-send the verification email for the current account. **Throttle: 3/hour.** Status 200, no body. Returns bare `{ "success": true }`. This call waits for the mail provider and reports a failure: `503 EMAIL_DELIVERY_FAILED` (try again later; the earlier link keeps working until the new one is issued, then only the new one does). Already-verified accounts get 200 and no mail. Registration and `forgot-password` do **not** wait for or report mail failures (see those endpoints).
 
 ### `POST /auth/forgot-password`
 
-Send a password reset email. **Always 200** (never reveals whether the account exists). **Throttle: 5/hour.** Body: `email`. Returns bare `{ "success": true }`.
+Send a password reset email. **Always 200** (never reveals whether the account exists, and the answer never depends on the mail: it is sent in the background, so a provider failure is only logged). **Throttle: 5/hour.** Body: `email`. Returns bare `{ "success": true }`.
 
 ### `POST /auth/reset-password`
 
@@ -613,6 +613,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401  | Email verification token invalid/expired                                                     |
 | `AUTH_RESET_TOKEN_INVALID`        | 401  | Password reset token invalid/expired                                                         |
 | `USER_EMAIL_EXISTS`               | 409  | Email already registered                                                                     |
+| `EMAIL_DELIVERY_FAILED`           | 503  | `resend-verification` only: the mail provider did not take the message; retry later         |
 | `USER_NOT_FOUND`                  | 404  | Account no longer exists                                                                     |
 | `ACCOUNT_DEACTIVATED`             | 403  | Account is pending deletion (second line of defence; its tokens normally get `401` first)    |
 | `REAUTH_FAILED`                   | 403  | Password / Google confirmation failed (account deletion, password change)                    |
