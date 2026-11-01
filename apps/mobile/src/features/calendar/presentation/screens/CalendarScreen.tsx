@@ -82,6 +82,9 @@ export function CalendarScreen(): ReactElement {
       ? 'failed'
       : 'ready';
 
+  // A refresh that failed after a good read keeps the last plan on screen, and says it may be old.
+  const isPlanStale = schedule.isError && schedule.data !== undefined;
+
   const selected = chosen ?? todayKey;
   const selectedDate = days.find(date => dayKey(date) === selected) ?? today;
   const dayEvents = byDay.get(selected) ?? [];
@@ -159,13 +162,16 @@ export function CalendarScreen(): ReactElement {
         <Text style={styles.dayHeading} accessibilityRole="header">
           {dayHeading(selectedDate, today)}
         </Text>
-        {planState === 'failed' ? (
+        {planState === 'failed' || isPlanStale ? (
           <View style={styles.notice}>
             <Text style={styles.noticeText}>
-              Couldn’t load your planned outfits
+              {isPlanStale
+                ? 'Couldn’t refresh your planned outfits. Showing the last update.'
+                : 'Couldn’t load your planned outfits'}
             </Text>
             <Button
               title="Try again"
+              accessibilityLabel="Retry planned outfits"
               variant="secondary"
               size="sm"
               onPress={() => void schedule.refetch()}

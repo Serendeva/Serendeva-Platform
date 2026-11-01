@@ -193,7 +193,7 @@ describe('plan an outfit for an event', () => {
       await see('Couldn’t load your planned outfits');
       expect(screen.queryByText('No outfit planned yet')).toBeNull();
       expect(screen.queryByRole('button', { name: /^Plan outfit/ })).toBeNull();
-      await press('Try again');
+      await press('Retry planned outfits');
       await seePlanned('Smart casual');
     });
   });
