@@ -18,7 +18,7 @@ Branch: `feature/SEV-19-outfit-recommendations` (off `develop`). Delivery: push 
 - controller → service → repository; controllers thin; Prisma only (raw SQL only inside migration files, with the `DATA_LIFECYCLE.md` §7 comment).
 - Store R2 **keys** in the DB, never URLs; **no storage keys in the snapshot or any response**; never log body metrics, tokens or snapshots.
 - Every new endpoint: Swagger decorators, `@UseGuards(JwtAuthGuard)`, rate limit, and a `docs/API_REFERENCE.md` entry (`apps/api/src/docs/__tests__/api-reference.spec.ts` fails otherwise).
-- Job results idempotent; terminal states immutable. Names from `AGENTS/CONTRACTS_AND_EVENTS.md`. Conventional commits; stage explicit paths; PR ≤ 2000 changed lines (split the reaper out if exceeded). End commit messages with the `Co-Authored-By` and `Claude-Session` trailers.
+- Job results idempotent; terminal states immutable. Names from `AGENTS/CONTRACTS_AND_EVENTS.md`. Conventional commits; stage explicit paths; PR ≤ 2000 changed lines (split the reaper out if exceeded). No AI attribution trailers on commits or PRs.
 - Verify with `pnpm --filter @serendeva/api typecheck`, `lint`, `exec vitest run` (e2e needs `docker compose up -d` Postgres+Redis).
 
 ## Review Focus

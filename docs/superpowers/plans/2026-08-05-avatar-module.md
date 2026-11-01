@@ -1374,7 +1374,6 @@ gh pr create --base develop --title "feat(avatar): avatar module — create/rege
 - [x] E2E: avatar.e2e-spec.ts (photo round-trip via real BullMQ Worker, BodyMetrics-based create, HTTP callback, regenerate-conflict 409, 404, delete)
 - [x] pnpm lint / typecheck / build / test all green
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
 EOF
 )"
 ```

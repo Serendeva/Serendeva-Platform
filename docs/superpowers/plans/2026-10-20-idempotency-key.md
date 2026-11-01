@@ -18,7 +18,7 @@
 - Only 2xx results are stored; a thrown error deletes the marker. Redis failure fails open (warn log).
 - Replay response header `Idempotent-Replayed: true`. Status is not stored.
 - No logging of bodies or keys' request data. Strict TS, no `any`, no `!`. Layering unchanged.
-- Stage explicit paths only; never `.vibe-wise/`. Commit trailers: `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` and `Claude-Session: https://claude.ai/code/session_01Bqjw3cfSGyNH5N6RRdTqbv`.
+- Stage explicit paths only; never `.vibe-wise/`. No AI attribution trailers on commits or PRs.
 
 ## Review Focus
 

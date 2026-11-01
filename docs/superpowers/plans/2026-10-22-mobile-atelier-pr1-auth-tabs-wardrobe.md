@@ -36,4 +36,4 @@ Follow-up for PRs 2/3: small buttons (`size="sm"`) get a vertical `hitSlop` (`co
 
 ## Definition of Done
 
-`DESIGN_SYSTEM.md` §11 for the screens touched (light checked; dark is a later PR), `PROGRESS.md` Phase 2/4 notes + a dated Changelog line, PR ≤ 2000 changed lines, explicit `git add` paths only, Conventional Commits with the Co-Authored-By trailer, independent Opus review before merge.
+`DESIGN_SYSTEM.md` §11 for the screens touched (light checked; dark is a later PR), `PROGRESS.md` Phase 2/4 notes + a dated Changelog line, PR ≤ 2000 changed lines, explicit `git add` paths only, Conventional Commits (no AI attribution trailer), independent Opus review before merge.

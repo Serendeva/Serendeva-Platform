@@ -89,4 +89,4 @@ Mutation-check candidates: remove the `isPending`/ref guard; drop the `meta` opt
 
 ## Definition of Done
 
-`DESIGN_SYSTEM.md` §11 for the three screens (light only), PROGRESS 2.5 consent item ticked only after tests prove the flow, 2.6b Phase 2/4/5 notes + dated Changelog line, placeholder ledger unchanged (or updated per owner answer 1), PR ≤ 2000 changed lines, explicit `git add` paths, Conventional Commits with the Co-Authored-By trailer, independent Opus review before merge, `graphify update .`.
+`DESIGN_SYSTEM.md` §11 for the three screens (light only), PROGRESS 2.5 consent item ticked only after tests prove the flow, 2.6b Phase 2/4/5 notes + dated Changelog line, placeholder ledger unchanged (or updated per owner answer 1), PR ≤ 2000 changed lines, explicit `git add` paths, Conventional Commits (no AI attribution trailer), independent Opus review before merge, `graphify update .`.

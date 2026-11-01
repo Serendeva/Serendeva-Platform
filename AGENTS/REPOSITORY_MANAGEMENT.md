@@ -84,7 +84,7 @@ Follow **Conventional Commits** exactly as defined in [`CODE_STANDARDS.md`](./CO
 
 - Scope = the affected module/service: `feat(wardrobe): ...` (platform), `fix(worker/garment): ...` / `feat(fim): ...` (ai).
 - Breaking changes: append `!` and a `BREAKING CHANGE:` footer → drives a **major** version bump (§7).
-- Keep the AI co-author trailer required by org policy on agent-authored commits.
+- **No AI attribution** on commits or pull requests: no `Co-Authored-By:` trailer naming an AI, no `Claude-Session:` link and no "Generated with …" line, even when the agent tooling offers one (owner's instruction). Write the message as the project's own Conventional Commit.
 
 ---
 
