@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { queryKeys } from '@serendeva/api-client';
 import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
 import { renderSignedInApp } from '../../helpers/app';
