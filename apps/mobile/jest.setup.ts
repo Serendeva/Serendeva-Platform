@@ -75,9 +75,9 @@ queryClient.setDefaultOptions({
   mutations: { gcTime: Infinity },
 });
 
-// React Native's FormData accepts a local file as { uri, name, type }; Node's (which Jest
-// runs on) would turn that into the string "[object Object]". This stand-in records the
-// parts as given, the way React Native would send them.
+// Node's FormData (which Jest runs on) would turn a non-Blob part into the string "[object Object]".
+// This stand-in records the parts as given. Local files go in as expo-file-system `File`s (see
+// src/core/api/filePart.ts): Expo SDK 57's fetch cannot encode React Native's { uri, name, type }.
 class TestFormData {
   readonly parts: [string, unknown][] = [];
 

@@ -84,12 +84,8 @@ describe('avatar and try-on', () => {
       const upload = backend.requests('POST', '/avatar')[0]?.body as {
         parts: [string, unknown][];
       };
-      expect(upload.parts).toEqual([
-        [
-          'frontPhoto',
-          { uri: PREPARED_URI, name: 'front.jpg', type: 'image/jpeg' },
-        ],
-      ]);
+      // A File part, not the { uri, name, type } object Expo SDK 57's fetch cannot encode.
+      expect(upload.parts).toEqual([['frontPhoto', expect.any(File)]]);
       // Body photos never outlive the upload.
       expect(localFiles().has(PREPARED_URI)).toBe(false);
 

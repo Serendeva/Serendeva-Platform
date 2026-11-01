@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { queryKeys } from '@serendeva/api-client';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, Linking, type AlertButton } from 'react-native';
@@ -458,14 +459,13 @@ describe('wardrobe', () => {
         ?.body as {
         parts: [string, unknown][];
       };
+      // A File part, not the { uri, name, type } object Expo SDK 57's fetch cannot encode.
       expect(upload.parts).toEqual([
-        [
-          'image',
-          { uri: PREPARED_URI, name: 'garment.jpg', type: 'image/jpeg' },
-        ],
+        ['image', expect.any(File)],
         ['name', 'Grey Hoodie'],
         ['category', 'TOP'],
       ]);
+      expect((upload.parts[0]?.[1] as File).uri).toBe(PREPARED_URI);
     });
 
     it('uploads with no name or category, leaving them to be detected', async () => {
