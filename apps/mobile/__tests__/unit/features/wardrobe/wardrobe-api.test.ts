@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { setApiAuthHandlers } from '../../../../src/core/api/client';
 import { wardrobeApi } from '../../../../src/features/wardrobe/api/wardrobe.api';
 import {
@@ -77,14 +78,7 @@ describe('wardrobe API', () => {
       expect(new URL(url).pathname).toBe('/api/v1/wardrobe/garments');
       expect(init.method).toBe('POST');
       expect((init.body as unknown as { parts: unknown[] }).parts).toEqual([
-        [
-          'image',
-          {
-            uri: 'file:///cache/p.jpg',
-            name: 'garment.jpg',
-            type: 'image/jpeg',
-          },
-        ],
+        ['image', expect.any(File)],
         ['name', 'Grey Hoodie'],
         ['category', 'TOP'],
         ['style', 'CASUAL'],
