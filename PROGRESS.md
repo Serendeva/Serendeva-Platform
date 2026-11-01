@@ -110,7 +110,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [~] Contract PR: Zod types + API stubs for `user`/`outfit`/`notification`/`vendor` + MSW mocks [Dimath + Malan]
 - [x] **`user`** core — `/users/me`, profile, body-metrics CRUD, `CONSENT_REQUIRED`, never-log [Dimath] _(merged to develop 2026-10-18)_
 - [ ] EAS dev-client verified on real Android + iPhone [Malan]
-- [ ] Worker reads `envelope.data`, implements v1.1.0 schemas [Chamath]
+- [x] Worker reads `envelope.data`, implements the schemas [Chamath] _(`serendeva-ai` validates the whole envelope and is pinned to contract 1.2.0; verified locally for `outfit:recommend` only, 2026-11-01; see §2.9)_
 - [ ] Resend email adapter behind `EMAIL_SERVICE` [Umaya]
 - [ ] Apple Developer account status confirmed [Chamath]
 
@@ -135,14 +135,14 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [~] `outfit` — daily suggestions + `outfit:recommend` result handling taken over by Dimath (fallback owner, nothing of Umaya's was in flight); still open: save/wear, event suggestions, weather, wardrobe-change cache invalidation, non-repetition tuning with the worker [Umaya/Dimath]
 - [ ] `vendor` — registration/roles, catalog CRUD + upload, hashed API keys, `catalog:process` [Dilma] _(PR open by W4 end)_
 - [x] Contract bump (additive): `catalog:process`, `size`, `analytics` [Dimath] _(contract 1.2.0 + HTTP types, 2026-10-21)_
-- [ ] Staging worker live (CPU-only) + `catalog:process` [Chamath]
+- [ ] Staging worker live (CPU-only) + `catalog:process` [Chamath] _(not verified; the worker has a handler for `outfit:recommend` only, see §2.9)_
 
 ### 2.3 Ops & reliability
 - [ ] Real `deploy-api.yml` / `deploy-web.yml` (build/push, `prisma migrate deploy`, swap) [Dimath]
 - [x] Prod compose (env, migrate step, healthchecks, non-root images) + nginx TLS + WS upgrade + `limit_req`; CI docker build [Dimath] (`build/SEV-33-harden-docker-images` #48, `build/SEV-35-prod-compose-nginx`; real certificate issuance still to be done on the server, see docs/DEPLOYMENT.md)
 - [ ] Sentry (api/web/mobile) [Dimath/Malan]
 - [ ] Nightly `pg_dump` → R2 + restore drill [Dimath]
-- [ ] Cross-repo round-trip vs real worker on staging [Dimath + Chamath]
+- [ ] Cross-repo round-trip vs real worker on staging [Dimath + Chamath] _(round trip for `outfit:recommend` verified locally against a real worker 2026-11-01; staging and the other job types not)_
 
 ### 2.4 Native AR (demo-critical)
 - [ ] Android ARCore Expo Module: GLB on plane → body-anchored overlay → 60 FPS + LOD; freeze TS bridge API (W5) [Dimath]
@@ -232,8 +232,27 @@ From an assessment of the code base against industry practice. Fixed items name 
 - [ ] **Web access token is kept in `localStorage`, against `SECURITY.md` §1.** Needs a web refresh flow (httpOnly cookie scoped to `/api/v1/auth`) and the API side; its own security PR [Dilma + Dimath]
 - [ ] Observability and operations: Sentry (api/web/mobile), backups, real deploy workflows (`deploy-*.yml` are stubs) [Dimath]
 - [ ] Run on real devices and under load: a device test pass for the mobile flows, a load/queue test against the latency budgets (§2.7) [Malan / Dimath]
-- [ ] The AI worker (`serendeva-ai`) does not exist yet; the Outfits and try-on tabs wait on it
+- [~] The AI worker (`serendeva-ai`) exists but handles `outfit:recommend` only, with a mock scorer (constant score, category-blind combinations). Garment processing, avatar generation and try-on have no handler, so those jobs wait in their queues; the Outfits tab gets low-quality suggestions and the try-on tab has nothing to render with. Status and platform-side actions: §2.9
 - [ ] Web: `next build` is verified only in CI; add Playwright smoke + axe (redesign plan Phase 6)
+
+### 2.9 AI worker (`serendeva-ai`) — status seen from this repo
+
+Source: its `PROGRESS.md` (read 2026-11-01, contract 1.2.0). The worker is a BullMQ consumer that never touches the database; it returns results as the BullMQ return value (the signed callback exists in the worker but no handler uses it).
+
+| Job type | Worker handler | What waits on it here |
+|---|---|---|
+| `outfit:recommend` | Built, mock scorer; verified end to end locally | Daily suggestions work but are low quality |
+| `garment:process` | Not built | Every garment upload stays `PROCESSING` |
+| `avatar:generate` | Not built | Avatar creation (photo-based and measurements-based) |
+| `avatar:render-try-on` | Not built | `POST /avatar/try-on` |
+| `garment:generate-3d` | Not built | Nothing verified here enqueues it |
+| `catalog:process`, `body:measure` | Not built | See the actions below |
+
+Platform-side actions this surfaced (none done yet):
+- [ ] `QueueEventsListener` listens to `garment`, `avatar`, `outfit` only (`LISTENED_QUEUES`). Add `catalog` before the `catalog:process` handler or the vendor module ships; add `body` only if `body:measure` is ever produced.
+- [ ] Nothing enqueues `body:measure`. Decide whether the product needs it: the photo-based `avatar:generate` carries `bodyPhotoKeys` and the worker must delete those photos and attest `photosDeleted`.
+- [ ] `CONTRACTS_AND_EVENTS.md` §3.1 specifies an R2 pointer (`{ inputKey }`) for `outfit:recommend` snapshots over 100 KB, but it is not in the schema and not produced. Implement it (with a contract bump) or remove it from the spec; a worker built to the current schema rejects that payload as malformed.
+- [ ] Capture one real payload per job type from the snapshot builders as shared fixtures for the worker's tests.
 
 ### Deferred / out
 - [-] Payments / subscriptions — out of scope
@@ -242,6 +261,8 @@ From an assessment of the code base against industry practice. Fixed items name 
 ---
 
 ## Changelog
+
+- **2026-11-01 (docs only, `docs/SEV-0-ai-worker-status`):** Brought the docs in line with the state of `serendeva-ai`. PROGRESS: ticked "Worker reads `envelope.data`", replaced "the AI worker does not exist yet" with its real state, added §2.9 (per-job worker status and four platform-side actions: `catalog`/`body` listeners, `body:measure` producer, the unimplemented `inputKey` pointer, shared fixtures). ARCHITECTURE and `CONTRACTS_AND_EVENTS`: the worker returns results as the BullMQ return value; the signed callback is a fallback no handler uses; `inputKey` and `body:measure` marked as not built; the worker's error codes now point to its own `AGENTS/CONTRACTS_AND_EVENTS.md`. No code change; not run.
 
 - **2026-10-26 (`chore/SEV-0-mobile-week-12-acceptance`, Malan):** Attempted the remaining native/live acceptance gate rather than marking it complete from mocks. Corrected earlier tool discovery: Xcode exists under `/Applications/Xcode.app`, and Android adb/emulator tools exist under `~/Library/Android/sdk`. With proper access, no iOS runtime/device or connected phone was listed; an existing Pixel 7 AVD was found but refuses to start with about 600 MB free disk. Native `expo prebuild --no-install --platform all` succeeded without tracked code/package changes; generated iOS camera/photo descriptions include body photos and Android's source manifest has CAMERA and removes RECORD_AUDIO. The merged manifest, APK and screen/GPU checks remain unverified: Gradle download was stopped for disk pressure, and only the interrupted download files created by this attempt were removed. Prebuild exposed missing Android system-theme support (`expo-system-ui@~57.0.4`); dependency/lockfile approval was requested and remains pending, so no dependency change was applied. The existing compiled API was temporarily started against local database/Redis and passed `/health` and `/health/ready`, then stopped; its missing Socket.io endpoint means this does not verify the current gateway. Rebuilding current backend output exposed stale Prisma generation and missing declared `@sentry/nestjs`; Prisma 7.8.0 generation succeeded, reducing build errors from 44 to nine Sentry-related errors. No backend source, database migrations or shared contracts changed. Added `apps/mobile/docs/week-12-acceptance.md` with exact results and resume requirements; mobile source remains at the previously verified 831-test checkpoint. Full week 12 acceptance remains unchecked pending disk/device/runtime access, dependency approval and live API/worker readiness. Only mobile documentation and this tracker changed; no PR opened.
 
