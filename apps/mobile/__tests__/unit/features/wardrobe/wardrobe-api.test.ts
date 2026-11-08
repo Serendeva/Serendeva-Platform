@@ -1,3 +1,4 @@
+import { File } from 'expo-file-system';
 import { setApiAuthHandlers } from '../../../../src/core/api/client';
 import { wardrobeApi } from '../../../../src/features/wardrobe/api/wardrobe.api';
 import {
@@ -32,7 +33,7 @@ describe('wardrobe API', () => {
       fetchMock.mockResolvedValue(ok([{ id: 'gar_1' }], { pagination }));
 
       const page = await wardrobeApi.list(
-        { category: 'TOP', favoritesOnly: true },
+        { category: 'TOP', isFavorite: true },
         2,
       );
 
@@ -49,7 +50,7 @@ describe('wardrobe API', () => {
 
     it('sends no favourite filter at all rather than isFavorite=false', async () => {
       fetchMock.mockResolvedValue(ok([], { pagination }));
-      await wardrobeApi.list({ favoritesOnly: false }, 1);
+      await wardrobeApi.list({ isFavorite: false }, 1);
       expect(new URL(call(fetchMock).url).searchParams.has('isFavorite')).toBe(
         false,
       );
@@ -77,14 +78,7 @@ describe('wardrobe API', () => {
       expect(new URL(url).pathname).toBe('/api/v1/wardrobe/garments');
       expect(init.method).toBe('POST');
       expect((init.body as unknown as { parts: unknown[] }).parts).toEqual([
-        [
-          'image',
-          {
-            uri: 'file:///cache/p.jpg',
-            name: 'garment.jpg',
-            type: 'image/jpeg',
-          },
-        ],
+        ['image', expect.any(File)],
         ['name', 'Grey Hoodie'],
         ['category', 'TOP'],
         ['style', 'CASUAL'],

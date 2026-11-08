@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JobsPruneHandler } from '../handlers/jobs-prune.handler';
 import {
+  DATA_EXPORT_RECORD_RETENTION_DAYS,
   JOBS_PRUNE_BATCH_SIZE,
   PROCESSING_JOB_RETENTION_DAYS,
   REFRESH_TOKEN_GRACE_DAYS,
@@ -10,12 +11,23 @@ import {
 const NOW = new Date('2026-10-21T03:00:00.000Z');
 const daysBefore = (days: number): Date => new Date(NOW.getTime() - days * 86_400_000);
 
-function makePrisma(jobBatches: string[][] = [], tokenBatches: string[][] = []) {
+function makePrisma(
+  jobBatches: string[][] = [],
+  tokenBatches: string[][] = [],
+  exportBatches: string[][] = [],
+) {
   const jobs = [...jobBatches];
   const tokens = [...tokenBatches];
+  const exportRows = [...exportBatches];
   const prisma = {
     processingJob: {
       findMany: vi.fn(async () => (jobs.shift() ?? []).map((id) => ({ id }))),
+      deleteMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => ({
+        count: where.id.in.length,
+      })),
+    },
+    dataExport: {
+      findMany: vi.fn(async () => (exportRows.shift() ?? []).map((id) => ({ id }))),
       deleteMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) => ({
         count: where.id.in.length,
       })),
@@ -65,6 +77,20 @@ describe('JobsPruneHandler', () => {
     );
   });
 
+  it('drops export records 30 days after they were requested, whatever their status', async () => {
+    const { prisma, handler } = makePrisma([], [], [['e1', 'e2']]);
+    const result = await handler.prune(NOW);
+    expect(DATA_EXPORT_RECORD_RETENTION_DAYS).toBe(30);
+    // The file itself is gone after 7 days (lifecycle rule); this only removes the record.
+    expect(prisma.dataExport.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { requestedAt: { lt: daysBefore(30) } } }),
+    );
+    expect(prisma.dataExport.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: ['e1', 'e2'] } },
+    });
+    expect(result.dataExports).toBe(2);
+  });
+
   it('deletes by id and reports how many rows went', async () => {
     const { prisma, handler } = makePrisma([['j1', 'j2']], [['t1']]);
     const result = await handler.prune(NOW);
@@ -72,7 +98,7 @@ describe('JobsPruneHandler', () => {
       where: { id: { in: ['j1', 'j2'] } },
     });
     expect(prisma.refreshToken.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['t1'] } } });
-    expect(result).toEqual({ processingJobs: 2, refreshTokens: 1 });
+    expect(result).toEqual({ processingJobs: 2, refreshTokens: 1, dataExports: 0 });
   });
 
   it('keeps going in batches until a short batch says the table is clear', async () => {
@@ -96,6 +122,6 @@ describe('JobsPruneHandler', () => {
     const result = await handler.prune(NOW);
     expect(prisma.processingJob.deleteMany).not.toHaveBeenCalled();
     expect(prisma.refreshToken.deleteMany).not.toHaveBeenCalled();
-    expect(result).toEqual({ processingJobs: 0, refreshTokens: 0 });
+    expect(result).toEqual({ processingJobs: 0, refreshTokens: 0, dataExports: 0 });
   });
 });

@@ -8,6 +8,8 @@ import {
   QUEUE_NAMES,
   type OutfitRecommendData,
   type OutfitResponse,
+  parsePreferenceValues,
+  type SnapshotPreferences,
 } from '@serendeva/types';
 import { z } from 'zod';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
@@ -30,6 +32,23 @@ const ACTIVE_STATUSES = ['QUEUED', 'PROCESSING'] as const;
 
 /** What the result handler stores on a finished run (`{ outfitIds, modelVersion }`). */
 const storedRunSchema = z.object({ outfitIds: z.array(z.string()) });
+
+/** The preferences a run was given: `payload.user.preferences` of the stored snapshot. */
+const snapshotPreferencesSchema = z.object({
+  user: z.object({ preferences: z.record(z.string(), z.unknown()) }),
+});
+
+/** Order matters (earlier styles may weigh more), so a reorder counts as a change. */
+function preferencesKey(preferences: SnapshotPreferences): string {
+  return JSON.stringify([preferences.preferredStyles ?? [], preferences.dislikedColors ?? []]);
+}
+
+interface CachedRun {
+  /** Loaded on demand: a run that is out of date is usually replaced without ever reading them. */
+  readonly loadOutfits: () => Promise<OutfitResponse[]>;
+  /** Whether the run was built from the preferences the user has now. */
+  readonly isCurrent: boolean;
+}
 
 export type DailySuggestionsResult =
   | { readonly kind: 'ready'; readonly outfits: OutfitResponse[] }
@@ -63,15 +82,22 @@ export class RecommendationService {
 
     await this.failStaleRuns(userId, now);
 
-    if (!options.refresh) {
-      const cached = await this.todaysOutfits(userId, now);
-      if (cached) return { kind: 'ready', outfits: cached };
-    }
+    // A finished run answers only while the user's preferences are still the ones it was built from.
+    const cached = options.refresh ? null : await this.todaysRun(userId, now);
+    if (cached?.isCurrent) return { kind: 'ready', outfits: await cached.loadOutfits() };
 
     const active = await this.activeRun(userId);
     if (active) return { kind: 'queued', jobId: active };
 
-    await this.assertQuota(userId, now);
+    try {
+      await this.assertQuota(userId, now);
+    } catch (err) {
+      // Out of runs: an out-of-date set beats an error for a user who only changed a preference.
+      if (cached && err instanceof RecommendationQuotaExceededException) {
+        return { kind: 'ready', outfits: await cached.loadOutfits() };
+      }
+      throw err;
+    }
 
     const { data, garmentCount } = await this.input.build(userId, now);
     if (garmentCount === 0) return { kind: 'ready', outfits: [] };
@@ -79,7 +105,7 @@ export class RecommendationService {
   }
 
   /** Today's finished run as outfits (an empty run is a valid answer), or null for a cache miss. */
-  private async todaysOutfits(userId: string, now: Date): Promise<OutfitResponse[] | null> {
+  private async todaysRun(userId: string, now: Date): Promise<CachedRun | null> {
     const run = await this.prisma.processingJob.findFirst({
       where: {
         userId,
@@ -89,18 +115,37 @@ export class RecommendationService {
         completedAt: { gte: utcDayStart(now) },
       },
       orderBy: { completedAt: 'desc' },
-      select: { result: true },
+      select: { result: true, payload: true },
     });
     const stored = storedRunSchema.safeParse(run?.result);
     if (!run || !stored.success) return null;
-    if (stored.data.outfitIds.length === 0) return [];
 
-    const rows = await this.prisma.outfit.findMany({
-      where: { userId, id: { in: stored.data.outfitIds } },
-      select: OUTFIT_SELECT,
-    });
-    rows.sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
-    return this.view.toResponses(rows);
+    const isCurrent = await this.hasCurrentPreferences(userId, run.payload);
+    const { outfitIds } = stored.data;
+    return {
+      isCurrent,
+      loadOutfits: async () => {
+        if (outfitIds.length === 0) return [];
+        const rows = await this.prisma.outfit.findMany({
+          where: { userId, id: { in: outfitIds } },
+          select: OUTFIT_SELECT,
+        });
+        rows.sort((a, b) => (b.matchScore ?? -1) - (a.matchScore ?? -1));
+        return this.view.toResponses(rows);
+      },
+    };
+  }
+
+  /**
+   * The cache is keyed by day, not by input, so it must notice a changed preference itself: the run's
+   * stored snapshot is compared with what the user has saved now, both read through the one shared
+   * parser (a run from before preferences existed counts as "none").
+   */
+  private async hasCurrentPreferences(userId: string, payload: unknown): Promise<boolean> {
+    const snapshot = snapshotPreferencesSchema.safeParse(payload);
+    const used = parsePreferenceValues(snapshot.success ? snapshot.data.user.preferences : {});
+    const current = await this.input.loadPreferences(userId);
+    return preferencesKey(used) === preferencesKey(current);
   }
 
   private async activeRun(userId: string): Promise<string | null> {

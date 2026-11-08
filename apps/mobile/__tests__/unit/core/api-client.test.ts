@@ -49,6 +49,26 @@ describe('api client', () => {
       expect(call(fetchMock).init.credentials).toBe('omit');
     });
 
+    it('adds the headers a caller asks for, without letting them replace its own', async () => {
+      fetchMock.mockResolvedValue(ok({}));
+
+      await api.post('/avatar', undefined, {
+        headers: {
+          'Idempotency-Key': 'key-1234-abcd',
+          Authorization: 'Bearer stolen',
+          Accept: 'text/plain',
+        },
+      });
+
+      const { init } = call(fetchMock);
+      expect(headersOf(init)['Idempotency-Key']).toBe('key-1234-abcd');
+      expect(headersOf(init).Authorization).toBe('Bearer access-1');
+      expect(headersOf(init).Accept).toBe('application/json');
+      // Nothing to send means no content type either.
+      expect(init.body).toBeUndefined();
+      expect(headersOf(init)['Content-Type']).toBeUndefined();
+    });
+
     it('serialises a JSON body with its content type', async () => {
       fetchMock.mockResolvedValue(ok({}));
       await api.post('/calendar/events', { title: 'Wedding' });
@@ -56,6 +76,21 @@ describe('api client', () => {
       const { init } = call(fetchMock);
       expect(bodyOf(init)).toEqual({ title: 'Wedding' });
       expect(headersOf(init)['Content-Type']).toBe('application/json');
+    });
+
+    it('sends a PUT with a JSON body and unwraps the response', async () => {
+      fetchMock.mockResolvedValue(ok({ bodyDataConsent: true }));
+
+      await expect(
+        api.put('/users/me/consents/body-data', { granted: true }),
+      ).resolves.toEqual({ bodyDataConsent: true });
+
+      const { url, init } = call(fetchMock);
+      expect(url).toBe(`${BASE}/users/me/consents/body-data`);
+      expect(init.method).toBe('PUT');
+      expect(bodyOf(init)).toEqual({ granted: true });
+      expect(headersOf(init)['Content-Type']).toBe('application/json');
+      expect(headersOf(init).Authorization).toBe('Bearer access-1');
     });
 
     it('leaves Content-Type to the runtime for multipart uploads (it carries the boundary)', async () => {

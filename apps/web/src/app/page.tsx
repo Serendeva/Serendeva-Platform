@@ -7,12 +7,14 @@ import styles from './landing.module.css';
 
 export default function LandingPage(): React.ReactNode {
   return (
-    <main className={styles.page}>
+    <div className={styles.page}>
       <LandingNav />
-      <HeroSection />
-      <AvatarFeatureSection />
-      <AiStylingSection />
-      <CtaFooterSection />
-    </main>
+      <main>
+        <HeroSection />
+        <AvatarFeatureSection />
+        <AiStylingSection />
+        <CtaFooterSection />
+      </main>
+    </div>
   );
 }

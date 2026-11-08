@@ -1,38 +1,63 @@
+import type { ReactElement } from 'react';
+import type { LucideIcon } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { colours } from '../tokens/colours';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
+import { fonts } from '../tokens/typography';
+import { COMPACT_CONTROL_HEIGHT, compactHitSlop } from '../tokens/touch';
+import { makeStyles } from '../theme/makeStyles';
+import { useTheme } from '../theme/ThemeProvider';
 
 interface ChipProps {
   readonly label: string;
+  /** A Lucide icon before the label; it takes the label's colour. */
+  readonly icon?: LucideIcon;
   readonly onPress: () => void;
   readonly selected?: boolean;
+  readonly disabled?: boolean;
   /** Shown after the label, e.g. how many items the choice contains. */
   readonly count?: number;
   /** `tab` when the chips switch what is shown below them; `button` (default) otherwise. */
   readonly accessibilityRole?: 'button' | 'tab';
 }
 
+const ICON_SIZE = 16;
+const ICON_STROKE = 1.5;
+
 /** A selectable pill — used for category tabs, filters and single-choice pickers. */
 export function Chip({
   label,
+  icon: Icon,
   onPress,
   selected = false,
+  disabled = false,
   count,
   accessibilityRole = 'button',
-}: ChipProps) {
+}: ChipProps): ReactElement {
+  const styles = useStyles();
+  const { colours } = useTheme();
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole={accessibilityRole}
       accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      hitSlop={compactHitSlop}
       style={({ pressed }) => [
         styles.chip,
         selected && styles.selected,
         pressed && styles.pressed,
+        disabled && styles.disabled,
       ]}
     >
+      {Icon ? (
+        <Icon
+          color={selected ? colours.onPrimary : colours.text}
+          size={ICON_SIZE}
+          strokeWidth={ICON_STROKE}
+        />
+      ) : null}
       <Text style={[styles.label, selected && styles.selectedLabel]}>
         {label}
       </Text>
@@ -45,35 +70,39 @@ export function Chip({
   );
 }
 
-const styles = StyleSheet.create({
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.full,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  selected: {
-    backgroundColor: colours.primary,
-    borderColor: colours.primary,
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  label: {
-    color: colours.text,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  count: {
-    color: colours.textSecondary,
-    fontSize: 12,
-  },
-  selectedLabel: {
-    color: colours.onPrimary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    disabled: { opacity: 0.5 },
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      minHeight: COMPACT_CONTROL_HEIGHT,
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.full,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    selected: {
+      backgroundColor: colours.primary,
+      borderColor: colours.primary,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    label: {
+      color: colours.text,
+      fontSize: 14,
+      fontFamily: fonts.semiBold,
+    },
+    count: {
+      color: colours.textSecondary,
+      fontSize: 12,
+      fontFamily: fonts.regular,
+    },
+    selectedLabel: {
+      color: colours.onPrimary,
+    },
+  }),
+);

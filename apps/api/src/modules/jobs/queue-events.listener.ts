@@ -2,11 +2,11 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Queue, QueueEvents } from 'bullmq';
 import type { QueueName } from '@serendeva/types';
-import { toBullConnection } from '../../infrastructure/queue/redis-connection';
+import { bullPrefixOption, toBullConnection } from '../../infrastructure/queue/redis-connection';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 
 /** Every queue that currently has a registered JobResultHandler. */
-const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar', 'outfit'];
+const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'body', 'avatar', 'outfit'];
 
 /**
  * Subscribes to BullMQ's `completed`/`failed` events -- the primary result
@@ -19,6 +19,7 @@ const LISTENED_QUEUES: readonly QueueName[] = ['garment', 'avatar', 'outfit'];
 export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(QueueEventsListener.name);
   private readonly connectionUrl: string;
+  private readonly prefix: string | undefined;
   private readonly events: QueueEvents[] = [];
   private readonly queues: Queue[] = [];
 
@@ -27,14 +28,16 @@ export class QueueEventsListener implements OnModuleInit, OnModuleDestroy {
     config: ConfigService,
   ) {
     this.connectionUrl = config.get<string>('redis.url') ?? 'redis://localhost:6379';
+    this.prefix = config.get<string>('redis.queuePrefix');
   }
 
   onModuleInit(): void {
     const connection = toBullConnection(this.connectionUrl);
 
     for (const queueName of LISTENED_QUEUES) {
-      const queue = new Queue(queueName, { connection });
-      const queueEvents = new QueueEvents(queueName, { connection });
+      const options = { connection, ...bullPrefixOption(this.prefix) };
+      const queue = new Queue(queueName, options);
+      const queueEvents = new QueueEvents(queueName, options);
 
       // `Queue`/`QueueEvents` are EventEmitters; ioredis connection errors emit 'error' on
       // them. By Node's EventEmitter contract, an 'error' event with zero listeners throws

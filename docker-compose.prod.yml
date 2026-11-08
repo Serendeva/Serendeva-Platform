@@ -88,7 +88,15 @@ services:
       WEB_ORIGIN: ${WEB_ORIGIN:?}
       MOBILE_ORIGIN: ${MOBILE_ORIGIN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # Required by the API itself (it refuses to start in production without them), so not defaulted here.
+      RESEND_API_KEY: ${RESEND_API_KEY:?}
+      EMAIL_FROM: ${EMAIL_FROM:?}
       THROTTLE_STORAGE: redis
+      # Error tracking is optional: an empty SENTRY_DSN means it is off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      SENTRY_RELEASE: ${SENTRY_RELEASE:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0}
       # nginx is the only thing in front of the API: trust exactly its X-Forwarded-For (per-IP rate limits)
       TRUST_PROXY_HOPS: '1'
     expose:
@@ -109,6 +117,44 @@ services:
       NODE_ENV: production
     expose:
       - '3000'
+
+  # Nightly encrypted pg_dump to R2, once a day at BACKUP_AT_UTC (after the API's 03:30 purge). Also runs the
+  # restore drill: `docker compose run --rm backup pg-restore-drill.sh` (docs/DEPLOYMENT.md "Backups").
+  # No registry image yet: build it on the server with `docker compose build backup`.
+  backup:
+    <<: *hardened
+    image: ${BACKUP_IMAGE:-serendeva-backup:local}
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      # Scratch dump + the last-success marker the healthcheck reads; owned by the container's non-root user.
+      - backup_work:/work
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:?}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      PGDATABASE: ${POSTGRES_DB:?}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?}
+      BACKUP_DEST: ${BACKUP_DEST:?}
+      BACKUP_AT_UTC: ${BACKUP_AT_UTC:-04:30}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-30}
+      # A token of its own, scoped to the backup bucket, so the API's R2 credentials cannot touch backups.
+      R2_ENDPOINT: ${R2_ENDPOINT:?}
+      R2_ACCESS_KEY_ID: ${BACKUP_R2_ACCESS_KEY_ID:?}
+      R2_SECRET_ACCESS_KEY: ${BACKUP_R2_SECRET_ACCESS_KEY:?}
+    healthcheck:
+      # Unhealthy when the last successful backup is older than 26 h.
+      test: ['CMD', '/usr/local/bin/backup-healthcheck.sh']
+      interval: 30m
+      timeout: 5s
+      retries: 1
 
   nginx:
     <<: *hardened
@@ -150,5 +196,6 @@ services:
 
 volumes:
   postgres_data:
+  backup_work:
   letsencrypt:
   acme_webroot:

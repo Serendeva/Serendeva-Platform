@@ -1,6 +1,7 @@
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
+import type { BodyDetectService } from '../body-detect/body-detect.service';
 import { AccountDeactivatedException, UserNotFoundException } from '../exceptions/user.exceptions';
 import { UserService } from '../user.service';
 
@@ -12,6 +13,7 @@ type UserRow = {
   role: 'CONSUMER';
   isVerified: boolean;
   isActive: boolean;
+  passwordHash: string | null;
   skinTone: string | null;
   bodyDataConsentAt: Date | null;
   createdAt: Date;
@@ -27,6 +29,7 @@ function makeDeps(seed?: Partial<UserRow>) {
     role: 'CONSUMER',
     isVerified: true,
     isActive: true,
+    passwordHash: '$argon2id$stored-hash',
     skinTone: null,
     bodyDataConsentAt: null,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -74,7 +77,15 @@ function makeDeps(seed?: Partial<UserRow>) {
       ),
     },
   };
-  return { prisma, service: new UserService(prisma as unknown as PrismaService) };
+  const bodyDetect = { cancelActive: vi.fn(async (): Promise<void> => undefined) };
+  return {
+    prisma,
+    bodyDetect,
+    service: new UserService(
+      prisma as unknown as PrismaService,
+      bodyDetect as unknown as BodyDetectService,
+    ),
+  };
 }
 
 describe('UserService', () => {
@@ -94,6 +105,32 @@ describe('UserService', () => {
   it('getProfile reports bodyDataConsent=true when the column is set', async () => {
     deps = makeDeps({ bodyDataConsentAt: new Date('2026-02-02T00:00:00.000Z') });
     expect((await deps.service.getProfile('u1')).bodyDataConsent).toBe(true);
+  });
+
+  it('getProfile reports hasPassword=true for an account with a password', async () => {
+    expect((await deps.service.getProfile('u1')).hasPassword).toBe(true);
+  });
+
+  it('getProfile reports hasPassword=false for a Google-only account (no password hash)', async () => {
+    deps = makeDeps({ passwordHash: null });
+    expect((await deps.service.getProfile('u1')).hasPassword).toBe(false);
+  });
+
+  it('never returns the password hash, only whether there is one', async () => {
+    const fetched = await deps.service.getProfile('u1');
+    const patched = await deps.service.updateProfile('u1', { firstName: 'Grace' });
+    for (const profile of [fetched, patched]) {
+      expect(profile).not.toHaveProperty('passwordHash');
+      expect(JSON.stringify(profile)).not.toContain('argon2id');
+    }
+    expect(patched.hasPassword).toBe(true);
+  });
+
+  it('asks the database for the hash only through the explicit field selection', async () => {
+    await deps.service.getProfile('u1');
+    expect(deps.prisma.user.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.objectContaining({ passwordHash: true }) }),
+    );
   });
 
   it('getProfile throws UserNotFoundException for an unknown id', async () => {
@@ -153,6 +190,24 @@ describe('UserService', () => {
     const result = await deps.service.setBodyDataConsent('u1', false);
     expect(result).toEqual({ bodyDataConsent: false, grantedAt: null });
     expect(deps.prisma.user.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('setBodyDataConsent(false) cancels a running body scan', async () => {
+    await deps.service.setBodyDataConsent('u1', false);
+    expect(deps.bodyDetect.cancelActive).toHaveBeenCalledWith('u1');
+  });
+
+  it('setBodyDataConsent(true) does not touch running scans', async () => {
+    await deps.service.setBodyDataConsent('u1', true);
+    expect(deps.bodyDetect.cancelActive).not.toHaveBeenCalled();
+  });
+
+  it('setBodyDataConsent(false) still succeeds when the scan cannot be cancelled', async () => {
+    deps.bodyDetect.cancelActive.mockRejectedValueOnce(new Error('db down'));
+    await expect(deps.service.setBodyDataConsent('u1', false)).resolves.toEqual({
+      bodyDataConsent: false,
+      grantedAt: null,
+    });
   });
 
   it('setBodyDataConsent(true) throws AccountDeactivatedException for a deactivated user', async () => {

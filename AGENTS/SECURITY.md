@@ -84,6 +84,8 @@ const hash = await argon2.hash(password, {
 |---|---|
 | **Password reset** | 32-byte random, stored **hashed**, single-use, 30-min expiry; success revokes all refresh-token families; `forgot-password` always answers 200 (no account-existence oracle) |
 | **Email verification** | Same construction, 24-h expiry; resend rate-limited 3/hour |
+| **Email delivery** | Sent through Resend (`RESEND_API_KEY`, `EMAIL_FROM`); production refuses to start without both, so the links (which hold live tokens) are never written to a log there. Registration and `forgot-password` send in the background and never wait on or report the provider's result (no account-existence oracle, no half-registered account); only `resend-verification` reports a failure (`503 EMAIL_DELIVERY_FAILED`). Delivery errors carry the HTTP status and Resend's error name only: never the address, link, token, key or response body. |
+| **Password change** (signed in, `POST /auth/change-password`) | The current password is re-proven first by the shared re-auth step (also used by account deletion), so a stolen access token alone cannot change it: a wrong password, or an account with no password (Google-only), is the identical `403 REAUTH_FAILED` (403, not 401, so the app does not treat it as an expired session), and wrong guesses share the login backoff above. The new password follows the registration rule and must differ from the current one. Success, in one transaction, writes the Argon2id hash, **revokes all refresh-token families** and records a `PASSWORD_CHANGE` audit row; the caller then gets one fresh family (new token pair + cookie), push tokens are deleted (as for a reset) and a notice email without link or secret is sent best-effort. Rate-limited 5/hour. **Known limit:** access tokens already issued stay valid until they expire (15 minutes, as for every endpoint, including after a reset), so another device that was signed in keeps working for up to that long; only its refresh ends at once. Closing that gap needs a session id in the access token (see §5.4b follow-up). |
 | **Login throttling** | Per-IP rate limit (§5.2) **plus** per-account exponential backoff (2^n s delay after 5 consecutive failures, reset on success) — IP limits alone don't stop distributed credential-stuffing against one account |
 
 ### 2.3 OAuth 2.0 Social Login
@@ -149,6 +151,8 @@ export class RolesGuard implements CanActivate {
   }
 }
 ```
+
+**Status (audited 2026-10-23, `docs/SECURITY_AUDIT_2026-10.md`):** there is no global JWT guard: each controller opts in, and `test/route-inventory.e2e-spec.ts` fails when a route is neither guarded nor in its reviewed public list. `@Roles` / `RolesGuard` are used by no route yet (vendor, analytics and admin are stubs), so the matrix above is not enforced anywhere; a route that uses `@Roles` without `RolesGuard` fails the same test.
 
 ---
 
@@ -217,6 +221,12 @@ export class RolesGuard implements CanActivate {
 | **Body metrics** | **Deliberate decision:** stored as plain numeric columns, protected by disk-level encryption + strict app-layer scoping + the vendor-isolation boundary — NOT app-layer encrypted at MVP, because encrypted floats can't be range-queried (size matching is the core feature) and the key would sit in the same process anyway. Revisit if compliance demands it; the mitigation is isolation, not ciphertext. |
 | **File Access** | Pre-signed URLs with 1-hour expiry for private assets; DB stores object keys only (`DATABASE_SCHEMA.md` §3.6) |
 
+**Evidence (2026-10-23):** `test/idor-sweep.e2e-spec.ts` asserts, for every id-taking route, that another user's id is answered exactly like an unknown id and changes nothing; `test/data-isolation.e2e-spec.ts` asserts that measurements, credentials and tokens stay out of logs (incl. failing writes and the OAuth `code`/`state`), responses, job payloads, Socket.io and push payloads. Request URLs are logged with credential query parameters redacted, and a Prisma error's message (which quotes the call arguments) is never logged for a 5xx.
+
+### 4.4 Error tracking (Sentry)
+
+Sentry is a third party, so it receives **no consumer data**: no request or response bodies, no cookies, no headers except `Content-Type` and `User-Agent`, no query-string values, no emails or IP addresses, no tokens or passwords, no body measurements, no local variables, no `extra` data or custom contexts. A signed-in user appears only as their opaque id. This is enforced in code, twice: the SDK's `dataCollection` options switch every category off (`sendDefaultPii` no longer exists in `@sentry/nestjs` v11, whose defaults collect everything), and `sentry-scrub.ts` rebuilds every event from an allow-list of fields and pattern-scrubs the strings that survive (JWTs, bearer tokens, signed-URL signatures, emails, `password=`/`token=` pairs, measurement keys, `tmp/body-photos/` keys). Only unexpected failures (non-HTTP errors and 5xx) are sent, never 4xx. Details and limits: `OPERATIONS_AND_RELIABILITY.md` section 3.3. Turn the project's "Prevent Storing of IP Addresses" setting on in Sentry as well.
+
 **Row-Level Security (honest status):** true Postgres RLS doesn't compose naturally with Prisma (single DB role, no per-request `SET`). MVP relies on **mandatory app-layer scoping** — every consumer-data query filters by the authenticated `userId`, enforced by code review + tests that assert cross-user access returns 404. Real RLS (via a session GUC set per transaction) is a Stage-2 hardening item, not something we claim today.
 
 ---
@@ -269,6 +279,12 @@ Strict-Transport-Security: max-age=31536000; includeSubDomains
 Referrer-Policy: strict-origin-when-cross-origin
 ```
 
+### 5.4b Push tokens
+
+An Expo push token is a credential: anyone holding one can push to that phone through Expo (unless `EXPO_ACCESS_TOKEN` enhanced security is on, which production should set). So: the token is accepted only in a request **body** (a URL lands in access logs), never returned by any endpoint, never logged (errors from the sender carry the status code, not the request), and belongs to **one account at a time** — registering it under another account moves it, so a handed-over phone stops receiving the old owner's pushes. Tokens are deleted on account-deletion request and on password reset or change (all sessions ended; the phone that changed its password registers its token again with its new session), and the sender skips deactivated accounts. A push shows on a lock screen: its text is generic and its `data` is `{ type, targetId }`, never a name, photo, measurement or error text.
+
+**Known limits (accepted, reviewed 2026-10-23).** (1) A push token is tied to an account, **not to a login session**: the access token carries no session id (`jti` is random), so the server cannot tell which phone a sign-out belongs to. The app unregisters its token on sign-out, the next account to register the same phone takes it over, Expo's `DeviceNotRegistered` deletes dead ones, and deletion, password reset and password change delete all of an account's; a phone signed out while offline can therefore keep getting the previous account's *generic* pushes (type + id, no names) until one of those happens. (2) Registering a token another account holds **moves it without proof of possession**: the legitimate case (the same phone, a different account) needs that to work silently, and the token is a secret only the phone and Expo know, so whoever has it can already push to the phone through Expo unless `EXPO_ACCESS_TOKEN` enhanced security is on (set it in production). (3) After a password reset or change, an access token issued before it stays valid until it expires (15 minutes, as for every endpoint), so it could register a token in that window. **Follow-up if these matter:** put the refresh family id (`sid`) in the access token, store it on `PushToken`, delete tokens when the family is revoked and refuse registration from a revoked family. That is a change to the auth core (one extra lookup per request), not to push.
+
 ### 5.5 WebSocket (Socket.io) Security
 
 The realtime gateway (`CONTRACTS_AND_EVENTS.md` §5) follows the same trust model as REST:
@@ -298,7 +314,7 @@ Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and r
 | Concern | Control |
 |---|---|
 | **Queue access** | Both droplets authenticate to **Upstash Redis** with its TLS endpoint + token; the token is never shipped to clients. Rotate on staff change. |
-| **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs and is IP/network-restricted where possible. |
+| **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs (`@ApiExcludeController`, asserted by the route-inventory test) and is IP/network-restricted where possible. |
 | **No direct DB access from worker** | The worker does **not** hold database credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
 | **Asset access** | The worker uses **scoped R2 credentials** limited to the asset prefixes it needs (`garments/*`, `avatars/*`), not full-bucket admin keys. |
 | **Least privilege** | Worker droplet firewall: outbound to Upstash/R2/API only; inbound SSH (key-only) from admin IPs. No public inbound app port unless the signed callback model is inverted. |
@@ -341,10 +357,10 @@ R2_ENDPOINT=...
 
 | Right | Implementation |
 |---|---|
-| **Right to Access** | `GET /user/data-export` — returns all user data as JSON |
+| **Right to Access** | `POST` + `GET /users/me/data-export` — an async export of the user's own data as one JSON file behind a 1-hour signed link (`DATA_LIFECYCLE.md` §4; never credentials, tokens, IPs or body photos) |
 | **Right to Deletion** | `DELETE /user/account` — cascading delete of all data + R2 assets |
-| **Right to Portability** | Export wardrobe, outfits, measurements as standardized format |
-| **Consent Management** | Explicit opt-in for body metric collection, photo processing. Stored as `User.bodyDataConsentAt` (null = no consent); set via `PUT /users/me/consents/body-data`; enforced by `BodyDataConsentGuard` on body-data write routes and on `POST /avatar` (photos and metrics-built avatars; it runs before the upload is parsed). Viewing/deleting an avatar and try-on need no consent. Revoking blocks further writes; existing data is deleted via `DELETE /users/me/body-metrics` |
+| **Right to Portability** | The same export: wardrobe, outfits, measurements and history as versioned JSON (`exportVersion`) |
+| **Consent Management** | Explicit opt-in for body metric collection, photo processing. Stored as `User.bodyDataConsentAt` (null = no consent); set via `PUT /users/me/consents/body-data`; enforced by `BodyDataConsentGuard` on body-data write routes and on `POST /avatar` (photos and metrics-built avatars; it runs before the upload is parsed). Viewing/deleting an avatar and try-on need no consent. Revoking blocks further writes and **cancels a body scan in flight** (job failed, photos deleted, a late worker result ignored; the result handler also re-checks consent before storing). Existing data is deleted via `DELETE /users/me/body-metrics`, which cancels a running scan first so its result cannot bring the data back |
 
 ---
 

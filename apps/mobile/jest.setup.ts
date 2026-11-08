@@ -7,6 +7,45 @@ import { queryClient } from './src/core/infrastructure/cache/queryClient';
 // This is the mock the library ships for exactly that reason.
 jest.mock('react-native-safe-area-context', () => mockSafeAreaContext);
 
+// Font loading is native and asynchronous; here the fonts are simply "loaded" and the app
+// renders at once. Everything else in expo-font stays real (icon libraries use it). A test
+// of the failure path overrides `useFonts` for its own duration.
+jest.mock('expo-font', () => ({
+  ...jest.requireActual('expo-font'),
+  useFonts: jest.fn(() => [true, null]),
+}));
+// The font packages are font-file references (require('./x.ttf')) that Jest has no use for.
+jest.mock('@expo-google-fonts/inter', () => ({
+  Inter_400Regular: 1,
+  Inter_500Medium: 2,
+  Inter_600SemiBold: 3,
+}));
+jest.mock('@expo-google-fonts/playfair-display', () => ({
+  PlayfairDisplay_600SemiBold: 4,
+  PlayfairDisplay_700Bold: 5,
+}));
+
+// Reanimated needs its native worklets runtime, which Jest has none of (importing it throws).
+// This stand-in runs animated styles once and never animates, which is all the components
+// need; `useReducedMotion` is a jest.fn so a test can switch the setting. (Gesture Handler
+// detects Reanimated and wraps its components, hence `createAnimatedComponent`.)
+jest.mock('react-native-reanimated', () => {
+  const { View } = jest.requireActual('react-native');
+  const identity = <T>(value: T): T => value;
+  const Easing = { linear: identity, inOut: identity, ease: identity };
+  return {
+    __esModule: true,
+    default: { View, createAnimatedComponent: identity },
+    Easing,
+    useReducedMotion: jest.fn(() => false),
+    useSharedValue: <T>(initial: T) => ({ value: initial }),
+    useAnimatedStyle: (factory: () => object) => factory(),
+    withRepeat: identity,
+    withTiming: identity,
+    cancelAnimation: jest.fn(),
+  };
+});
+
 // In-memory stand-in for the device keychain. Tests reach it through `expo-secure-store`
 // exactly as the app does; the store is emptied before every test.
 const mockSecureItems = new Map<string, string>();
@@ -36,9 +75,9 @@ queryClient.setDefaultOptions({
   mutations: { gcTime: Infinity },
 });
 
-// React Native's FormData accepts a local file as { uri, name, type }; Node's (which Jest
-// runs on) would turn that into the string "[object Object]". This stand-in records the
-// parts as given, the way React Native would send them.
+// Node's FormData (which Jest runs on) would turn a non-Blob part into the string "[object Object]".
+// This stand-in records the parts as given. Local files go in as expo-file-system `File`s (see
+// src/core/api/filePart.ts): Expo SDK 57's fetch cannot encode React Native's { uri, name, type }.
 class TestFormData {
   readonly parts: [string, unknown][] = [];
 
@@ -55,27 +94,24 @@ global.FormData = TestFormData as unknown as typeof FormData;
 // The 3D scene needs a GPU (expo-gl), which Jest does not have. Its stand-in renders a plain
 // view naming the model it was given and reports itself ready, as the real one does once the
 // model is placed; everything around it (download, gestures, states) runs for real.
-jest.mock(
-  './src/features/body-scan/presentation/components/AvatarScene',
-  () => {
-    const { createElement, useEffect } = jest.requireActual('react');
-    const { View } = jest.requireActual('react-native');
-    return {
-      AvatarScene: ({
-        modelUri,
-        onReady,
-      }: {
-        modelUri: string;
-        onReady?: () => void;
-      }) => {
-        useEffect(() => onReady?.(), [onReady]);
-        return createElement(View, {
-          accessibilityLabel: `3D scene: ${modelUri}`,
-        });
-      },
-    };
-  },
-);
+jest.mock('./src/core/capabilities/models/ModelScene', () => {
+  const { createElement, useEffect } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  return {
+    AvatarScene: ({
+      modelUri,
+      onReady,
+    }: {
+      modelUri: string;
+      onReady?: () => void;
+    }) => {
+      useEffect(() => onReady?.(), [onReady]);
+      return createElement(View, {
+        accessibilityLabel: `3D scene: ${modelUri}`,
+      });
+    },
+  };
+});
 
 // Socket.io: no server exists in tests (or yet, in the API). Each io() call returns a fake
 // socket that a test drives as the server would — accept, refuse, emit — through
@@ -143,6 +179,44 @@ jest.mock('expo-image-manipulator', () => ({
   ImageManipulator: { manipulate: jest.fn() },
 }));
 
+// The phone's date and time picker: a plain view carrying its props, so a test can read the
+// value and call `onChange` the way the native control would. Android's dialog is not exercised.
+jest.mock('@react-native-community/datetimepicker', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } =
+    jest.requireActual<typeof import('react-native')>('react-native');
+  return {
+    __esModule: true,
+    default: (props: Record<string, unknown>) =>
+      React.createElement(View, props),
+    DateTimePickerAndroid: { open: jest.fn() },
+  };
+});
+// Push notifications: the module is loaded on demand and never in Expo Go. Tests decide what the
+// phone answers (`getPermissionsAsync`, `getExpoPushTokenAsync`) and fire taps through the captured
+// response listener (`global.mockPushResponseListeners`).
+const mockPushResponseListeners: ((response: unknown) => void)[] = [];
+(
+  global as unknown as { mockPushResponseListeners: unknown[] }
+).mockPushResponseListeners = mockPushResponseListeners;
+jest.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { DEFAULT: 3 },
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  setNotificationChannelAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  setNotificationHandler: jest.fn(),
+  getLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+  addNotificationResponseReceivedListener: jest.fn(
+    (listener: (response: unknown) => void) => {
+      mockPushResponseListeners.push(listener);
+      return { remove: jest.fn() };
+    },
+  ),
+}));
+
 // File system: an in-memory set of files under a fake cache directory, so tests can check
 // what was downloaded and that body photos were deleted.
 const mockFiles = new Set<string>();
@@ -158,7 +232,7 @@ jest.mock('expo-file-system', () => {
       })
       .join('/');
   class MockFile {
-    readonly uri: string;
+    uri: string;
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = join(parts);
     }
@@ -167,6 +241,25 @@ jest.mock('expo-file-system', () => {
     }
     delete(): void {
       mockFiles.delete(this.uri);
+    }
+    get size(): number {
+      return this.exists ? 24 : 0;
+    }
+    open(): { readBytes: (length: number) => Uint8Array; close: () => void } {
+      if (!this.exists) throw new Error('File does not exist');
+      return {
+        readBytes: length =>
+          new Uint8Array([
+            0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 24, 0, 0, 0,
+          ]).slice(0, length),
+        close: () => undefined,
+      };
+    }
+    moveSync(target: MockFile): void {
+      if (!this.exists) throw new Error('File does not exist');
+      mockFiles.delete(this.uri);
+      this.uri = target.uri;
+      mockFiles.add(this.uri);
     }
     static downloadFileAsync = jest.fn(
       async (_url: string, destination: MockFile) => {
@@ -194,7 +287,12 @@ jest.mock('expo-file-system', () => {
         .map(uri => new MockFile(uri));
     }
   }
-  return { File: MockFile, Directory: MockDirectory, Paths: { cache } };
+  return {
+    File: MockFile,
+    Directory: MockDirectory,
+    Paths: { cache },
+    FileMode: { ReadOnly: 'r' },
+  };
 });
 
 /** Test access to the fake file system's contents (see __tests__/helpers/files.ts). */

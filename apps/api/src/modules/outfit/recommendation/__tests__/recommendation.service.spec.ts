@@ -1,6 +1,6 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@serendeva/database';
-import { QUEUE_NAMES, type OutfitRecommendData } from '@serendeva/types';
+import { QUEUE_NAMES, type OutfitRecommendData, type SnapshotPreferences } from '@serendeva/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JOB_ENDED_EVENT } from '../../../../infrastructure/queue/job-ended.event';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
@@ -20,7 +20,9 @@ function make(
   opts: {
     garments?: number;
     stale?: Array<{ id: string }>;
-    cachedJob?: { result: unknown } | null;
+    cachedJob?: { result: unknown; payload?: unknown } | null;
+    /** The caller's preferences as stored right now. */
+    prefs?: SnapshotPreferences;
     outfits?: Array<{ id: string; matchScore: number | null }>;
     activeJob?: { id: string } | null;
     runsToday?: number;
@@ -45,7 +47,10 @@ function make(
     removeJob: vi.fn(async (..._a: unknown[]) => undefined),
   };
   const events = { emit: vi.fn() };
-  const input = { build: vi.fn(async () => ({ data: DATA, garmentCount: opts.garments ?? 3 })) };
+  const input = {
+    build: vi.fn(async () => ({ data: DATA, garmentCount: opts.garments ?? 3 })),
+    loadPreferences: vi.fn(async (_userId: string) => opts.prefs ?? {}),
+  };
   const view = {
     toResponses: vi.fn(async (rows: ReadonlyArray<{ id: string }>) =>
       rows.map((r) => ({ id: r.id })),
@@ -164,6 +169,101 @@ describe('RecommendationService.getDaily', () => {
       const { getDaily, prisma } = make({ cachedJob: { result: { outfits: [] } } });
       await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
       expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when the preferences changed since the cached run was built', () => {
+      const RUN = { outfitIds: ['o_1'], modelVersion: 'fim-1' };
+      const withPrefs = (preferences: unknown): { result: unknown; payload: unknown } => ({
+        result: RUN,
+        payload: { user: { id: USER, preferences } },
+      });
+
+      it('starts a fresh run instead of serving the stale set', async () => {
+        const { getDaily, prisma, input } = make({
+          cachedJob: withPrefs({ preferredStyles: ['FORMAL'] }),
+          prefs: { preferredStyles: ['CASUAL'] },
+        });
+        await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+        expect(input.loadPreferences).toHaveBeenCalledWith(USER);
+        expect(prisma.outfit.findMany).not.toHaveBeenCalled();
+        expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+      });
+
+      it.each<[string, SnapshotPreferences, SnapshotPreferences]>([
+        [
+          'a style was added',
+          { preferredStyles: ['CASUAL'] },
+          { preferredStyles: ['CASUAL', 'SPORTY'] },
+        ],
+        ['a colour was disliked', {}, { dislikedColors: ['#FF0000'] }],
+        [
+          'every preference was cleared',
+          { preferredStyles: ['CASUAL'], dislikedColors: ['#FF0000'] },
+          {},
+        ],
+        [
+          'the order of styles changed',
+          { preferredStyles: ['CASUAL', 'SPORTY'] },
+          { preferredStyles: ['SPORTY', 'CASUAL'] },
+        ],
+      ])('treats the cache as stale when %s', async (_what, inRun, now) => {
+        const { getDaily, prisma } = make({ cachedJob: withPrefs(inRun), prefs: now });
+        await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+        expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+      });
+
+      it('still serves the cache when nothing changed, however the empty case is written', async () => {
+        const same = make({
+          cachedJob: withPrefs({ preferredStyles: ['CASUAL'], dislikedColors: ['#ff0000'] }),
+          prefs: { preferredStyles: ['CASUAL'], dislikedColors: ['#FF0000'] },
+          outfits: [{ id: 'o_1', matchScore: 80 }],
+        });
+        await expect(same.getDaily()).resolves.toEqual({ kind: 'ready', outfits: [{ id: 'o_1' }] });
+        expect(same.prisma.processingJob.create).not.toHaveBeenCalled();
+
+        for (const stored of [{}, undefined, 'junk']) {
+          const empty = make({ cachedJob: withPrefs(stored), prefs: {} });
+          await expect(empty.getDaily()).resolves.toMatchObject({ kind: 'ready' });
+        }
+      });
+
+      it('reads the cached run snapshot but looks up preferences only when there is a cached run', async () => {
+        const miss = make({ cachedJob: null });
+        await miss.getDaily();
+        expect(miss.input.loadPreferences).not.toHaveBeenCalled();
+
+        const hit = make({ cachedJob: withPrefs({}) });
+        await hit.getDaily();
+        expect(hit.prisma.processingJob.findFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ select: { result: true, payload: true } }),
+        );
+      });
+
+      it('reuses a run already in flight rather than starting another', async () => {
+        const { getDaily, prisma } = make({
+          cachedJob: withPrefs({ preferredStyles: ['FORMAL'] }),
+          prefs: {},
+          activeJob: { id: 'job_active' },
+        });
+        await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_active' });
+        expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      });
+
+      it("serves the stale set rather than a 429 once the day's runs are spent", async () => {
+        const { getDaily, prisma } = make({
+          cachedJob: withPrefs({ preferredStyles: ['FORMAL'] }),
+          prefs: {},
+          runsToday: DAILY_RUN_QUOTA,
+          outfits: [{ id: 'o_1', matchScore: 80 }],
+        });
+        await expect(getDaily()).resolves.toEqual({ kind: 'ready', outfits: [{ id: 'o_1' }] });
+        expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      });
+
+      it('still refuses with the quota error when there is nothing cached to fall back on', async () => {
+        const { getDaily } = make({ cachedJob: null, runsToday: DAILY_RUN_QUOTA });
+        await expect(getDaily()).rejects.toBeInstanceOf(RecommendationQuotaExceededException);
+      });
     });
 
     it('skips the cache on refresh and starts a new run', async () => {

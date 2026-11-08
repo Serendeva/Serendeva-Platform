@@ -1,14 +1,17 @@
+import type { ReactElement } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
   Button,
-  Screen,
-  colours,
+  makeStyles,
   radii,
+  Screen,
   spacing,
   typography,
 } from '../../../../design-system';
+
+import { useBodyDataConsent } from '../hooks/useBodyDataConsent';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'BodyScanIntro'>;
 
@@ -19,7 +22,17 @@ const TIPS = [
   'Use a plain background and good light.',
 ];
 
-export function BodyScanIntroScreen({ navigation }: Props) {
+export function BodyScanIntroScreen({ navigation }: Props): ReactElement {
+  const styles = useStyles();
+  const consent = useBodyDataConsent();
+
+  // The one gate in front of the camera. Anything but a known "allowed" (not allowed, not
+  // known, check failed) asks; granting again is harmless, so asking too often costs nothing.
+  const start = () => {
+    if (consent.data === true) navigation.navigate('BodyScanCamera');
+    else navigation.navigate('BodyDataConsent', { resume: 'BodyScanCamera' });
+  };
+
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -50,43 +63,47 @@ export function BodyScanIntroScreen({ navigation }: Props) {
           </Text>
         </View>
 
+        <Button title="Start" onPress={start} loading={consent.isPending} />
         <Button
-          title="Start"
-          onPress={() => navigation.navigate('BodyScanCamera')}
+          title="Use my measurements instead"
+          variant="secondary"
+          onPress={() => navigation.navigate('AvatarMeasurements')}
         />
       </ScrollView>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  content: {
-    padding: spacing.lg,
-    gap: spacing.lg,
-  },
-  title: {
-    ...typography.h2,
-    color: colours.text,
-  },
-  body: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-  card: {
-    gap: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colours.border,
-    backgroundColor: colours.surface,
-  },
-  cardTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: colours.text,
-  },
-  tip: {
-    ...typography.body,
-    color: colours.textSecondary,
-  },
-});
+const useStyles = makeStyles(colours =>
+  StyleSheet.create({
+    content: {
+      padding: spacing.lg,
+      gap: spacing.lg,
+    },
+    title: {
+      ...typography.h2,
+      color: colours.text,
+    },
+    body: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+    card: {
+      gap: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colours.border,
+      backgroundColor: colours.surface,
+    },
+    cardTitle: {
+      ...typography.body,
+      fontWeight: '600',
+      color: colours.text,
+    },
+    tip: {
+      ...typography.body,
+      color: colours.textSecondary,
+    },
+  }),
+);

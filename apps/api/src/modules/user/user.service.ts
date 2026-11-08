@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import type {
   BodyDataConsentResponse,
@@ -7,6 +7,7 @@ import type {
   UserProfileResponse,
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
+import { BodyDetectService } from './body-detect/body-detect.service';
 import { AccountDeactivatedException, UserNotFoundException } from './exceptions/user.exceptions';
 
 const PROFILE_SELECT = {
@@ -16,6 +17,8 @@ const PROFILE_SELECT = {
   lastName: true,
   role: true,
   isVerified: true,
+  // Read only to tell whether there is a password (toProfile maps it to `hasPassword`); never returned.
+  passwordHash: true,
   skinTone: true,
   bodyDataConsentAt: true,
   createdAt: true,
@@ -28,6 +31,7 @@ type ProfileRow = {
   lastName: string;
   role: Role;
   isVerified: boolean;
+  passwordHash: string | null;
   skinTone: string | null;
   bodyDataConsentAt: Date | null;
   createdAt: Date;
@@ -45,6 +49,7 @@ function toProfile(row: ProfileRow): UserProfileResponse {
     lastName: row.lastName,
     role: row.role,
     isVerified: row.isVerified,
+    hasPassword: row.passwordHash !== null,
     skinTone: row.skinTone,
     bodyDataConsent: row.bodyDataConsentAt !== null,
     createdAt: row.createdAt.toISOString(),
@@ -53,7 +58,12 @@ function toProfile(row: ProfileRow): UserProfileResponse {
 
 @Injectable()
 export class UserService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(UserService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly bodyDetect: BodyDetectService,
+  ) {}
 
   async getProfile(userId: string): Promise<UserProfileResponse> {
     const row = await this.prisma.user.findUnique({
@@ -101,6 +111,7 @@ export class UserService {
         if (isRecordNotFound(err)) throw new UserNotFoundException();
         throw err;
       }
+      await this.cancelScansAfterRevoke(userId);
       return { bodyDataConsent: false, grantedAt: null };
     }
 
@@ -124,5 +135,18 @@ export class UserService {
       bodyDataConsent: stored.bodyDataConsentAt !== null,
       grantedAt: stored.bodyDataConsentAt?.toISOString() ?? null,
     };
+  }
+
+  /**
+   * Withdrawing consent stops processing now: a scan in flight is cancelled and its photos deleted. Best
+   * effort, because the revocation itself is already stored and must never fail; if this step fails the
+   * result handler still refuses to write for an account without consent.
+   */
+  private async cancelScansAfterRevoke(userId: string): Promise<void> {
+    try {
+      await this.bodyDetect.cancelActive(userId);
+    } catch (err) {
+      this.logger.error(`Could not cancel the body scan after consent was revoked: ${String(err)}`);
+    }
   }
 }

@@ -83,6 +83,19 @@ import type { GarmentCreateInput } from './types';
 import { MAX_GARMENT_COUNT } from './constants';
 ```
 
+### 2.4 React Native (`apps/mobile`) and React (`apps/web`) conventions
+
+| Topic | Standard |
+|---|---|
+| **File names (mobile)** | Components and screens `PascalCase.tsx` (`WardrobeScreen.tsx`, `GarmentCard.tsx`); hooks `useThing.ts`; domain/data classes `PascalCase.ts`; helpers `camelCase.ts` or `kebab-case.ts` already in the folder; tests `kebab-case.test.ts(x)`. Match the folder you are in. The kebab-case rule in §2.2 applies to `apps/api`, `apps/web` and packages. |
+| **Components** | One component per file, named like the file; function components only; props as a `readonly` interface; explicit return type `ReactElement` (or `ReactElement \| null`) |
+| **Styling** | `StyleSheet.create` with tokens from the design system; no raw colour, size, font or radius in `features/` or `core/` (ESLint blocks colour literals). A real exception needs `// design-exception: <reason>` and a line in the PR |
+| **State and data** | Server data through TanStack Query hooks; local UI state with `useState`; no `.then()` chains; mutation callbacks may be used for navigation on success |
+| **Layering** | Simple features: `screens/ components/ hooks/ api/`. Complex features (`outfits`, `try-on`, `body-scan`): `presentation / domain / data`. Features never import each other; `core/` never imports `features/` |
+| **Icons** | Lucide, imported per icon (`lucide-react-native/icons/camera`) so the whole set is not bundled |
+| **Accessibility** | Every control has a role and label; targets ≥ 44 pt; status is never colour alone; decorative views are hidden from the reader; `accessibilityLiveRegion="polite"` for async status |
+| **Dependencies** | Expo-compatible only (runs in Expo Go); install with `npx expo install` |
+
 ---
 
 ## 3. NestJS Patterns
@@ -416,6 +429,11 @@ __tests__/
 | **Naming** | `should [expected behavior] when [condition]` |
 | **AAA Pattern** | Arrange → Act → Assert |
 | **No Sleep** | Never use `setTimeout` in tests; use proper async handling |
+| **Deterministic waits** | Wait for the condition you need (an `until` helper with a timeout, fake timers, an awaited event), never for elapsed time. Asserting that something does *not* happen is allowed only after the point where it would have happened |
+| **Flaky tests** | A test that fails sometimes is a defect with a cause. Never re-run to green, add retries, or raise a sleep; find the unstated ordering assumption and make it explicit |
+| **Seen failing** | A new or changed test must be shown to fail without the change it covers (revert or break it, then restore) |
+| **Naming** | `should [expected behaviour] when [condition]`, or a plain sentence stating the behaviour (`'keeps the form as it was when the picker is cancelled'`). Keep one style per file |
+| **Mobile tests** | Jest + React Native Testing Library through the real `App` and the fake backend in `__tests__/helpers/`; query by role, label and text a person would use; pure logic in `__tests__/unit/` |
 
 ### 6.3 Example Test
 
@@ -586,3 +604,21 @@ this.logger.error('3D generation failed', {
 | **README** | Each `apps/` and `packages/` folder | Setup, usage, environment variables |
 | **ADRs** | `docs/adr/` | Architecture Decision Records |
 | **Changelog** | Root `CHANGELOG.md` | Auto-generated from conventional commits |
+
+---
+
+## 11. Enforcement: what is checked by a machine and what by review
+
+Standards that are only written down drift. These are enforced; the rest rely on review and on the self-check in `AGENT_GUIDELINES.md` §2.5.
+
+| Standard | Enforced by |
+|---|---|
+| No `any`, no non-null `!` (mobile, tests included) | ESLint errors in `apps/mobile/eslint.config.js` |
+| No colour literals in `apps/mobile/src/features` and `src/core` | ESLint `no-restricted-syntax` error |
+| Explicit return types on public functions (mobile) | ESLint `explicit-module-boundary-types` error |
+| PR ≤ 2000 changed lines | `.github/workflows/pr-size.yml` (label `large-pr-approved` for a justified exception) |
+| App bundles for iOS and Android with no known startup crash | `pnpm --filter @serendeva/mobile bundle:check`, a CI step. Add a `{ text, why }` entry to `scripts/check-bundle.mjs` whenever a startup crash is traced to a library |
+| Lint, typecheck, build, tests, contract schema, Docker images | `.github/workflows/ci.yml` |
+| `PROGRESS.md`, docs, "Verified / Not verified", naming of booleans and handlers, accessibility, states shipped | Review, against the PR template checklist |
+
+When a review keeps finding the same mistake, turn it into a lint rule or a CI check and add a row here.

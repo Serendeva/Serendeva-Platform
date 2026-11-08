@@ -148,7 +148,7 @@ describe('RealtimeClient', () => {
     it('does not reconnect when the session cannot be renewed', async () => {
       const client = new RealtimeClient();
       client.start({
-        getAccessToken: () => 'old',
+        getAccessToken: () => null,
         refreshAccessToken: async () => null,
       });
       const socket = lastSocket();

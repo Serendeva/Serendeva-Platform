@@ -439,7 +439,16 @@ describe('Realtime gateway (e2e)', () => {
       const finished = await seedGarmentJob(user);
       const running = await seedGarmentJob(user);
 
-      await deliverResult(finished.jobId, finished.garmentId); // nobody is connected
+      // The callback answers before the server announces the result, so wait for the announcement to
+      // go out (into an empty room) before anyone connects; otherwise a slow runner lets the client
+      // connect first and receive it live, which is not what this test is about.
+      const announced = vi.spyOn(app.get(RealtimeGateway), 'emitToUser');
+      try {
+        await deliverResult(finished.jobId, finished.garmentId); // nobody is connected
+        await until('the announcement to be attempted', () => announced.mock.calls.length > 0);
+      } finally {
+        announced.mockRestore();
+      }
       const client = await connect(user.token);
       await new Promise((r) => setTimeout(r, 300));
 

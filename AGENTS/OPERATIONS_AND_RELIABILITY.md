@@ -58,9 +58,25 @@ The SRS's blanket "≤ 300 ms" (NFR-01) is refined into per-class p95 budgets. M
 
 | Stage | Tooling |
 |---|---|
-| MVP | **Sentry** (API + worker + mobile), structured logs, **bull-board** mounted at `/admin/queues` behind `ADMIN` role — queue depth, failures, retries at a glance |
+| MVP | **Sentry** (API wired, see 3.3.1; worker + mobile pending), structured logs, **bull-board** mounted at `/admin/queues` behind `ADMIN` role — queue depth, failures, retries at a glance |
 | Early production | Uptime monitor (BetterStack/UptimeRobot) on `/health`; Sentry cron-monitor on nightly sweeps; alert on: queue depth > 100, failed-job rate > 5%/15 min, p95 breach, Upstash daily command count > 80% of budget |
 | Stage 2 | Prometheus + Grafana only when someone will actually watch it — dashboards nobody reads are cost, not observability |
+
+#### 3.3.1 Sentry in the API (implemented)
+
+**Enable:** set `SENTRY_DSN` (Compose passes it through; empty = off). With no DSN nothing starts: no client, no network, no process hooks, so dev and tests are unaffected. Also: `SENTRY_ENVIRONMENT` (default `NODE_ENV`), `SENTRY_RELEASE` (optional, for example the git SHA of the images), `SENTRY_TRACES_SAMPLE_RATE` (0..1, default 0 = no performance traces; junk reads as 0). `apps/api/src/instrument.ts` starts it and is the first import of `main.ts`, because Sentry patches modules as they load.
+
+**What is reported (capture policy):** only unexpected errors, from `AllExceptionsFilter`: any non-`HttpException` and any `HttpException` with status >= 500. Never 4xx (validation, auth, 404, 409, 429) and never the `/health` probes (a failing readiness check would flood Sentry). Reporting is wrapped so it can never change the response or throw into the request. Each event carries one tag, `request_id` (pino-http's `req.id`, the same id as the log lines, so an event can be matched to logs) and `user.id` when signed in. **Limit:** pino-http's default id is a per-process counter, so it is not unique across restarts or instances; match on id plus time window and container until a real request-id generator (section 3.1) exists.
+
+**Release health is off:** the SDK's "sessions" (crash-free rate per release) are switched off at both of their sources (the `ProcessSession` integration and the HTTP integration's `sessions` option). Their items carry the client IP address and user agent and are built from the request scope, so they bypass `beforeSend`; CI found this because it has a release (the git SHA) and a laptop does not.
+
+**What is sent:** exception type and scrubbed message, stack frames (file, function, line, and the surrounding source lines), breadcrumbs reduced to category, scrubbed message and (for HTTP) method/URL/status, request method and URL without query values, `Content-Type` and `User-Agent`, `release`, `environment`, runtime and OS name/version, trace ids, `user.id`, `request_id`.
+
+**What is never sent** (`sentry-scrub.ts`, an allow-list, unit-tested per rule): request/response bodies, cookies, all other headers (`Authorization`, `Cookie`, `X-Forwarded-For`...), query-string values (keys are kept), `user` email/IP/username, `extra`, custom contexts, device/culture contexts, hostname, local variables, span data/tags. Strings that survive are scrubbed of JWTs, `Bearer`/`Basic` credentials, `X-Amz-*` signed-URL parameters and every `?a=b` value, emails, 40+ character hex strings, `password`/`token`/`secret`/`signature`/... key-value pairs, body-measurement keys (`height`, `chest`, ...), `tmp/body-photos/` keys, and anything longer than 8192 characters is cut. Depth, circular references and non-JSON values are handled; if scrubbing itself throws, the event is dropped, not sent raw. Logs and metrics are blocked outright.
+
+**Not scrubbed (by design or limit):** server IPs in connection errors (`ECONNREFUSED 10.0.0.5:5432`), file paths and source code in stack frames, error text that holds a secret in a shape no rule knows (a bare 20-character token with no key or scheme before it), SQL text in span descriptions when tracing is on, and the names (not values) of keys. Do not put secrets or personal data in error messages; the scrubber is the second line, not the first.
+
+**Shutdown:** `SentryLifecycle` flushes with `Sentry.close(2000)` on `SIGTERM` (`enableShutdownHooks`), so the failure that restarts a container is still delivered; a no-op without a DSN. Sentry's `OnUncaughtException` integration exits the process after reporting an uncaught exception, as Node would.
 
 ---
 
@@ -182,12 +198,13 @@ Scale triggers (measure, don't guess): API CPU > 70% sustained → bigger/more D
 
 | Asset | Mechanism | RPO / RTO |
 |---|---|---|
-| Postgres (all domain data) | Nightly `pg_dump` → R2 (encrypted); add WAL archiving to R2 for PITR when RPO matters | RPO ≤ 24 h (nightly), → ≈ 0 with WAL archiving; RTO < 1 h — restore the dump into a fresh Postgres, repoint `DATABASE_URL` |
+| Postgres (all domain data) | **Built:** nightly `pg_dump` → R2, AES-256 encrypted, sha256 sidecar, 30-day retention (`scripts/backup/`, the `backup` compose service, 04:30 UTC). **Future:** WAL archiving to R2 for PITR when RPO matters | RPO ≤ 24 h (nightly), → ≈ 0 with WAL archiving (not built); RTO < 1 h — restore the dump into a fresh Postgres, repoint `DATABASE_URL`. The drill (`pg-restore-drill.sh`) times download, decrypt and `pg_restore`; **record the measured seconds in `PROGRESS.md` after each quarterly drill** (none run against a real database yet). Server provisioning and DNS/env changes are on top of the measured time |
 | R2 user assets | Versioning on `users/*` + monthly `rclone` sync to a second bucket/account | RPO 1 mo (assets are re-derivable from originals; originals are what matters) |
 | Redis | **None — by design.** Queues/caches are rebuildable; `processing_jobs` is the durable record. Losing Redis loses in-flight jobs → the stuck-job sweeper (§4.1) fails + notifies them. Never put data you can't lose in Redis. |
 | Config/secrets | GitHub Environments + Doppler; rotation runbook in `infra/` | — |
 
 - **Before restoring Postgres from a backup, set `ORPHAN_SWEEP_MODE=off`** and keep it off until the restore is verified. Rows created after the backup are gone while their R2 files are not; the nightly R2 orphan sweep (`DATA_LIFECYCLE.md` §5) would take those files for orphans and delete them once they are a day old. The mode is `dry-run` unless the env var is exactly `delete`; switch it to `delete` only after reading the dry-run counts in the logs ("judged N, would delete M") for a few nights.
 - **Quarterly DR drill** (`REPOSITORY_MANAGEMENT.md` §13): restore the latest `pg_dump` (or PITR) into a fresh staging Postgres + point staging at it + spot-check signed URLs against the backup bucket. A backup that's never been restored is a hope, not a backup.
+  **As built:** `docker compose run --rm backup pg-restore-drill.sh` fetches the newest backup, verifies its checksum, decrypts, restores into a throwaway `restore_drill_*` database (it refuses any other name), checks `_prisma_migrations` against the checkout and prints row counts only, then drops the database. Steps and commands: `docs/DEPLOYMENT.md` "Backups". `backup` turns unhealthy when the last successful run is older than 26 h; wiring that to an alert is part of the monitoring work (§1).
 - **Migration safety:** `prisma migrate deploy` runs as a gated deploy step, always exercised against a throwaway Postgres (a CI `services: postgres` container, or staging) first. Destructive migrations (drop/rename) ship in two releases: additive + backfill first, removal after.
 - **Rollback:** immutable images tagged by SHA — rollback is redeploying the previous tag. A migration-dependent rollback needs the two-release pattern above; never `migrate down` in production against live data.
