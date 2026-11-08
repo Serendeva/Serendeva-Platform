@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { queryKeys } from '@serendeva/api-client';
 import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
 import { renderSignedInApp } from '../../helpers/app';
@@ -36,7 +36,7 @@ describe('calendar', () => {
       expect(screen.getByText('Planned')).toBeOnTheScreen();
     });
 
-    it('keeps the planned outfit visible when a refresh fails', async () => {
+    it('keeps the planned outfit visible and says so when a refresh fails', async () => {
       const backend = await renderSignedInApp();
       await openCalendar();
       await screen.findByLabelText('Planned outfit: Smart casual');
@@ -48,13 +48,27 @@ describe('calendar', () => {
         });
       });
 
-      // The last good plan stays; the "could not be read" notice is only for a plan never read.
+      expect(
+        await screen.findByText(
+          'Couldn’t refresh your planned outfits. Showing the last update.',
+        ),
+      ).toBeOnTheScreen();
       expect(
         screen.getByLabelText('Planned outfit: Smart casual'),
       ).toBeOnTheScreen();
       expect(
         screen.queryByText('Couldn’t load your planned outfits'),
       ).toBeNull();
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Retry planned outfits' }),
+      );
+      await waitFor(() =>
+        expect(
+          screen.queryByText(
+            'Couldn’t refresh your planned outfits. Showing the last update.',
+          ),
+        ).toBeNull(),
+      );
     });
 
     it('moves to another day from the strip, where an unplanned event says so', async () => {
