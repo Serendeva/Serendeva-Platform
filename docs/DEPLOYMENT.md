@@ -52,6 +52,39 @@ Pin `API_IMAGE`, `WEB_IMAGE` and `MIGRATE_IMAGE` in `.env.prod` to an exact tag 
 deploy and an easy rollback (set the previous tag, `up -d`). Never run `prisma migrate` down against live data;
 destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.md` §10).
 
+### Automated deploy (GitHub Actions) — written, not yet run
+`deploy-api.yml` and `deploy-web.yml` run when a `v*` tag is pushed (or by hand from the Actions tab). Both refuse
+any commit that is not on `main` (`.github/scripts/assert-on-main.sh`), so tag a commit only after the
+`develop` -> `main` promotion. Each one builds its image(s), pushes `ghcr.io/serendeva/serendeva-{api,migrate,web}`
+tagged with the git SHA (and the tag name), then `.github/scripts/deploy-to-droplet.sh` copies this revision's
+`docker-compose.prod.yml` and nginx templates to the server, pulls the images, runs `up -d --no-build --wait` for its
+own services only (`migrate` then `api`, or `web`) and reloads nginx. The images are pinned through the environment
+of the remote `docker compose` call, so `.env.prod` is not edited. Only one deploy runs at a time (`deploy-production`
+concurrency group). The API workflow also applies the migrations to a throwaway Postgres before it pushes anything.
+
+**Switched off until the server exists.** The build, the migration check and the image push run on every tag, but the
+server steps run only when the repository variable `DEPLOY_ENABLED` is `true`. Set it after the one-time setup above.
+
+In the repository's `production` environment (Settings -> Environments), set:
+
+| Kind | Name | Meaning |
+|---|---|---|
+| Variable | `DEPLOY_ENABLED` | `true` to let the workflows touch the server |
+| Variable | `DEPLOY_DOMAIN` | public host name, used for the health check after the swap |
+| Variable | `DEPLOY_PATH` | optional; directory with `.env.prod` and the compose file (default `/opt/serendeva`) |
+| Secret | `DEPLOY_HOST`, `DEPLOY_USER` | where the runner connects over SSH |
+| Secret | `DEPLOY_SSH_KEY` | private key of a deploy-only user that may run `docker compose` |
+| Secret | `DEPLOY_KNOWN_HOSTS` | the server's host key line (`ssh-keyscan -t ed25519 HOST`, checked by hand); the connection fails if it differs |
+
+First run: the first push creates the GHCR packages. The images carry an `org.opencontainers.image.source` label, which
+links the packages to this repository so the job's token can pull them on the server; confirm each package shows the
+repository under Package settings. The token is used for the length of the deploy and the server logs out afterwards.
+Also add a required reviewer to the `production` environment if deploys should wait for a person.
+
+**Rollback:** run the workflow again (Actions -> Deploy API / Deploy Web -> Run workflow) with the previous tag
+selected; its images are still in GHCR. A migration is not rolled back, so a release that dropped or renamed a column
+needs the two-release pattern first.
+
 ## Operating notes
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
   line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
