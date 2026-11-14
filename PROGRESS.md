@@ -4,7 +4,7 @@
 >
 > **Rule for agents & contributors:** before starting work, read this file to find the next unchecked item; after finishing, tick the box, add a dated note in the Changelog, and bump _Last updated_. Keep checkboxes honest — only tick what is done **and verified**. See `AGENTS/AGENT_GUIDELINES.md` §2 and `CLAUDE.md`.
 
-**Last updated:** 2026-10-24 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
+**Last updated:** 2026-11-14 · **Current phase:** Phase 0 **complete** ✅ → Phase 1 finishing → **Production Sprint (8 weeks, RC 2026-12-11)** · **Branch:** `develop`
 
 > **2026-10-18 re-plan:** deadline mid-Dec 2026; scope = consumer MVP to production quality + B2B vertical slice (best effort) + native AR in final demo. Plan: `docs/superpowers/plans/2026-10-18-production-readiness-plan.md`; schedule/owners: `AGENTS/TEAM_WORKLOAD.md`, `AGENTS/WORKLOAD_DISTRIBUTION.md`. The Production Sprint section below is the live checklist; tick per PR.
 
@@ -65,7 +65,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] `expo prebuild` generates `ios/`+`android/` (gitignored, regenerable); `expo install --fix` version-aligned (reanimated 4.5.0, screens 4.25.2, safe-area-context 5.7.0) _(verified in 0.8)_
 - [x] Actual UI/screens — **auth** (login/register), **wardrobe** (list/capture/upload/detail), **body-scan/avatar** (3D viewer via three.js + react-three-fiber + expo-gl, create/status), **try-on** (look builder + 3D result) all real and API-wired; **calendar** screen + **profile** screen built but calling backend modules that are still stubs (`/users/me`, calendar backend is done); **outfits** screen built with mock/local data only — `OutfitRemoteDataSource` is a literal stub, blocked on backend `outfit` module
 - [-] Native AR modules via Expo Modules API (Kotlin/Swift) — Stage 2
-- [ ] Physical-device run path — no Expo Go (SDK 57 + custom native modules require a dev client); need EAS dev-client build or `expo run:ios`/`expo run:android` from a machine with the matching native toolchain
+- [~] Physical-device run path — the app runs in Expo Go (SDK 57): `modules/` holds no custom native code (`AGENTS/MOBILE_ARCHITECTURE.md` §9.5; an Android emulator run in Expo Go is recorded in the 2026-11-01 changelog entry). A dev client (EAS build or `expo run:ios`/`expo run:android`) is needed only once a native module Expo Go lacks is added, such as the AR modules. Still open: a physical Android phone and an iPhone
 
 ### 0.7 Docker / CI / hooks
 
@@ -113,7 +113,6 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [x] Resend email adapter behind `EMAIL_SERVICE` [Umaya] _(built by Dimath's session, `feature/SEV-0-resend-email-adapter`, 2026-10-25; sends for real once `RESEND_API_KEY` + `EMAIL_FROM` are set and the sender domain is verified in Resend; not yet tried against the real service)_
 
 - [x] Worker reads `envelope.data`, implements the schemas [Chamath] _(`serendeva-ai` validates the whole envelope and is pinned to contract 1.2.0; verified locally for `outfit:recommend` only, 2026-11-01; see §2.9)_
-- [ ] Resend email adapter behind `EMAIL_SERVICE` [Umaya]
 - [ ] Apple Developer account status confirmed [Chamath]
 
 ### 2.2 Backend core (Gate 1)
@@ -142,8 +141,8 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 ### 2.3 Ops & reliability
 - [ ] Real `deploy-api.yml` / `deploy-web.yml` (build/push, `prisma migrate deploy`, swap) [Dimath]
 - [x] Prod compose (env, migrate step, healthchecks, non-root images) + nginx TLS + WS upgrade + `limit_req`; CI docker build [Dimath] (`build/SEV-33-harden-docker-images` #48, `build/SEV-35-prod-compose-nginx`; real certificate issuance still to be done on the server, see docs/DEPLOYMENT.md)
-- [ ] Sentry (api/web/mobile) [Dimath/Malan]
-- [ ] Nightly `pg_dump` → R2 + restore drill [Dimath]
+- [~] Sentry (api/web/mobile) [Dimath/Malan] — API done (`feature/SEV-0-sentry-api`, allow-list scrubbing, off without `SENTRY_DSN`; unit-tested, not tried against a real Sentry project); web and mobile not started
+- [~] Nightly `pg_dump` → R2 + restore drill [Dimath] — scripts and the `backup` compose service are built and exercised by `scripts/backup/test-backup-restore.sh` against a throwaway Postgres (`chore/SEV-0-ops-backups-deploy`); not yet run on a real server, against a real R2 bucket or with production data, so no measured restore time is recorded
 - [ ] Cross-repo round-trip vs real worker on staging [Dimath + Chamath] _(round trip for `outfit:recommend` verified locally against a real worker 2026-11-01; staging and the other job types not)_
 
 ### 2.4 Native AR (demo-critical)
@@ -152,7 +151,7 @@ Design spec: `docs/superpowers/specs/2026-07-12-scaffold-monorepo-design.md`
 - [ ] Mobile AR screen [Malan]
 
 ### 2.5 Mobile
-- [~] Calendar: plan an outfit for an event (`GET`/`POST`/`DELETE /schedule`; `feature/SEV-0-mobile-plan-event`) — built and tested against the fake backend; **unverified on a device**; open: day-level "Outfit for this day"
+- [~] Calendar: plan an outfit for an event (`GET`/`POST`/`DELETE /schedule`; merged to `develop` as #101 `feature/SEV-0-mobile-plan-event-v2`, integration test #104, stale-plan notice #105) — built and tested against the fake backend; **unverified on a device or the real API**; open: day-level "Outfit for this day"
 
 - [x] Profile wired to `/users/me` [Malan] — request/response wiring and account flows integration-tested; physical-device QA tracked separately
 - [~] Try-on screen real [Malan] — preview and opt-in full 3D outfit scene are API-wired and automated-tested (`feature/SEV-0-mobile-try-on-scene`); native GLB/textures/GPU and real-worker verification remain open
@@ -234,7 +233,7 @@ From an assessment of the code base against industry practice. Fixed items name 
 - [x] Standards only written down: ESLint errors for `any`, `!` and colour literals in mobile feature/core code; explicit return types as a ratcheted warning (`--max-warnings`, lower it as you fix); `AGENT_GUIDELINES.md` §2.5, `CODE_STANDARDS.md` §2.4/§11, PR template, `CLAUDE.md` "Before You Commit"
 - [x] Mobile return-type gaps (62 warnings) in older teammate code: all fixed; the rule is now a lint error
 - [ ] **Web access token is kept in `localStorage`, against `SECURITY.md` §1.** Needs a web refresh flow (httpOnly cookie scoped to `/api/v1/auth`) and the API side; its own security PR [Dilma + Dimath]
-- [ ] Observability and operations: Sentry (api/web/mobile), backups, real deploy workflows (`deploy-*.yml` are stubs) [Dimath]
+- [~] Observability and operations: Sentry API and nightly backups with a restore-drill script are built (see §2.3); still open: Sentry for web and mobile, a restore drill on a real server, real deploy workflows (`deploy-*.yml` are stubs) [Dimath]
 - [ ] Run on real devices and under load: a device test pass for the mobile flows, a load/queue test against the latency budgets (§2.7) [Malan / Dimath]
 - [~] The AI worker (`serendeva-ai`) exists but handles `outfit:recommend` only, with a mock scorer (constant score, category-blind combinations). Garment processing, avatar generation and try-on have no handler, so those jobs wait in their queues; the Outfits tab gets low-quality suggestions and the try-on tab has nothing to render with. Status and platform-side actions: §2.9
 - [ ] Web: `next build` is verified only in CI; add Playwright smoke + axe (redesign plan Phase 6)
@@ -267,6 +266,7 @@ Platform-side actions this surfaced (none done yet):
 
 ## Changelog
 
+- **2026-11-14 (docs only, `docs/SEV-0-correct-stale-progress-boxes`, BL-044):** Corrected boxes that no longer matched the code. §0.6: the Expo Go line said Expo Go cannot run the app, but `modules/` has no custom native code and the 2026-11-01 entry records an Expo Go run on an Android emulator; it now says a dev client is needed only for a native module Expo Go lacks, and the physical-phone run is still open. §2.1: removed the duplicate, unticked Resend adapter line (the ticked line above it stays, with its "not tried against the real service" note). §2.3 and §2.8: Sentry (API only) and the nightly backup are now `[~]` with what is built and what is not; §2.5: the calendar plan-event line now names the merged PRs (#101, #104, #105). Verified: each claim was checked against the code and `git log origin/develop` (Sentry files under `apps/api/src/infrastructure/observability/`, `scripts/backup/`, `ResendEmailService`, mobile calendar schedule code). Not verified: nothing was run; no checkbox was newly ticked.
 - **2026-11-01 (`fix/SEV-0-mobile-calendar-stale-plan-notice`):** Restored the stale-plan notice that the move to `GET /schedule` (#101) dropped: when a refresh fails after a good read the Calendar keeps the last plan and shows "Couldn’t refresh your planned outfits. Showing the last update." with a labelled **Retry planned outfits** action. A plan that was never read still shows the plan-D notice "Couldn’t load your planned outfits" with Try again. Both behaviours now match `docs/superpowers/plans/2026-10-24-mobile-completion-d.md` and the 2026-10-23 calendar-errors entry. Calendar integration tests: 4 suites, 61 pass; mobile lint and typecheck clean. Not verified on a device.
 
 - **2026-11-01 (`test/SEV-0-mobile-plan-outfit-integration`):** The Plan outfit integration test (`apps/mobile/__tests__/integration/calendar/plan-outfit.test.tsx`) moved out of the plan-event PR (#101) to keep it under the 2000-line cap. Calendar integration tests on develop: 4 suites, 61 tests pass. Test only; no source change.
