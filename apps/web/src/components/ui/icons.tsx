@@ -43,3 +43,31 @@ export function CalendarIcon(props: IconProps): ReactNode {
     </svg>
   );
 }
+
+// `data-icon` names the glyph for tests and for assistive-technology-free state checks; the SVG itself stays decorative.
+export function CheckCircleIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="check">
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.5 2.5 2.5 4.5-5" />
+    </svg>
+  );
+}
+
+export function AlertCircleIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="alert">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 8v4.5M12 16h.01" />
+    </svg>
+  );
+}
+
+export function LockIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="lock">
+      <rect x="4" y="10.5" width="16" height="10" rx="2" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+    </svg>
+  );
+}
