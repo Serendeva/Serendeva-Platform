@@ -25,15 +25,5 @@
         "message": "Use a spacing token (var(--space-*)) instead of px (AGENTS/DESIGN_SYSTEM.md §10)."
       }
     ]
-  },
-  "overrides": [
-    {
-      "files": ["src/app/globals.css"],
-      "rules": {
-        "color-no-hex": null,
-        "function-disallowed-list": null,
-        "declaration-no-important": null
-      }
-    }
-  ]
+  }
 }
