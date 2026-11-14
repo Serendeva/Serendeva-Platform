@@ -134,3 +134,36 @@
   background: var(--color-surface);
   box-shadow: var(--shadow-1);
 }
+
+/* Segmented control (theme toggle). Selected state is shape + weight, not colour alone. */
+.segmented {
+  display: inline-flex;
+  gap: var(--space-1);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
+  background: var(--color-surface);
+}
+
+.segment {
+  min-height: 2.25rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background-color var(--duration-quick) var(--ease-standard);
+}
+
+.segment:hover {
+  background: var(--color-surface-muted);
+}
+
+.segment[aria-pressed='true'] {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}

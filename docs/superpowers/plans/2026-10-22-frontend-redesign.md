@@ -28,7 +28,7 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - **Verify:** `pnpm test --filter=@serendeva/mobile`, typecheck, lint; bundle on Android; screenshot light + dark
 
 ## Phase 3 — Web foundation (`apps/web`)
-- [ ] Import `tokens.css` in `globals.css`; delete ad-hoc variables/hex literals; `next/font` for Playfair Display + Inter; no-flash theme script + cookie
+- [x] Import `tokens.css` in `globals.css`; delete ad-hoc variables/hex literals; `next/font` for Playfair Display + Inter; no-flash theme script + cookie
 - [ ] Add approved deps (Radix primitives, lucide-react, TanStack Table, Recharts if not present)
 - [ ] Kit in `src/components/ui/`: `Button` (real variants), `Input`/`FormField`, `Card`, `Badge`, `Chip`, `Skeleton`, `EmptyState`, `ErrorState`, `Toast`, `Dialog`, `Menu`, `Tabs`, `Table`, `Stat`, `JobStatus`, `PrivacyNote`
 - [ ] `/design` gallery route (dev only; excluded from prod build)

@@ -66,7 +66,7 @@ Tokens live in **`packages/ui/src/tokens/`** (TypeScript, pure data, no React, n
 - `@serendeva/ui/tokens` → typed objects for React Native.
 - `@serendeva/ui/tokens.css` → CSS custom properties for web (`:root` light, `[data-theme='dark']` and `prefers-color-scheme: dark` dark).
 
-Until `packages/ui` is built (plan Phase 1) the same values are mirrored by hand in `apps/web/src/app/globals.css` and `apps/mobile/src/design-system/tokens/` — **keep the three in sync; this table is the arbiter**. Never copy a token value into a component. Web uses CSS Modules + `var(--…)`; mobile uses `StyleSheet` + imported tokens (no Tamagui).
+Web imports `@serendeva/ui/tokens.css` in `layout.tsx` and defines no token of its own (`globals.css` keeps only web layout values). Mobile still mirrors the values by hand in `apps/mobile/src/design-system/tokens/` until it imports `@serendeva/ui/tokens` (plan Phase 2) — **keep the two in sync; this table is the arbiter**. Never copy a token value into a component. Web uses CSS Modules + `var(--…)`; mobile uses `StyleSheet` + imported tokens (no Tamagui).
 
 ### 3.1 Colour — "Ivory & Ink" with a champagne accent
 
