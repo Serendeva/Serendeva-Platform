@@ -11,12 +11,12 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - [ ] Trademark search done for mark A (app icon/favicon only; swap to A2 or B if it fails) (WIPO / NIPO / USPTO) before store release; then finalise the outlined SVGs in `packages/ui/src/brand/` (wordmark, app icon, favicon, monochrome)
 
 ## Phase 1 — Tokens + guardrails (`packages/ui`) — unblocks everything
-- [ ] `packages/ui/src/tokens/{colour,typography,space,radius,elevation,motion,z,chart}.ts` with light + dark values from `DESIGN_SYSTEM.md` §3
-- [ ] Build script emits `dist/tokens.css` (`:root` + `[data-theme='dark']`) and typed exports; `package.json` `exports` for `@serendeva/ui/tokens` and `@serendeva/ui/tokens.css`
-- [ ] `scripts/check-contrast.ts` (WCAG ratio for every text/bg, accent/bg, borderStrong/surface pair) wired into `pnpm test` of the package; fails below the floors in §3.1
-- [ ] Unit tests: token shape complete for both themes, no missing keys, contrast script mutation-checked
+- [x] `packages/ui/src/tokens/{colour,typography,space,radius,elevation,motion,z,chart}.ts` with light + dark values from `DESIGN_SYSTEM.md` §3
+- [x] Build script emits `dist/tokens.css` (`:root` + `[data-theme='dark']`) and typed exports; `package.json` `exports` for `@serendeva/ui/tokens` and `@serendeva/ui/tokens.css`
+- [x] `scripts/check-contrast.ts` (WCAG ratio for every text/bg, accent/bg, borderStrong/surface pair) wired into `pnpm test` of the package; fails below the floors in §3.1
+- [x] Unit tests: token shape complete for both themes, no missing keys, contrast script mutation-checked
 - [ ] Web Stylelint config (no raw colours / `!important` outside `tokens.css`); mobile ESLint `no-restricted-syntax` for colour literals in `src/features/**`
-- [ ] Update `TECH_STACK.md` (§3.1 Styling: tokens in `@serendeva/ui`, Tamagui not adopted), `FOLDER_STRUCTURE.md` (`packages/ui` description)
+- [x] Update `TECH_STACK.md` (§3.1 Styling: tokens in `@serendeva/ui`, Tamagui not adopted), `FOLDER_STRUCTURE.md` (`packages/ui` description)
 - **Verify:** `pnpm --filter=@serendeva/ui test lint typecheck build`
 
 ## Phase 2 — Mobile foundation (`apps/mobile/src/design-system`)
