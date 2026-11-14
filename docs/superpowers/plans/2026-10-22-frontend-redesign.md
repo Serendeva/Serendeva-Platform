@@ -15,7 +15,7 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - [x] Build script emits `dist/tokens.css` (`:root` + `[data-theme='dark']`) and typed exports; `package.json` `exports` for `@serendeva/ui/tokens` and `@serendeva/ui/tokens.css`
 - [x] `scripts/check-contrast.ts` (WCAG ratio for every text/bg, accent/bg, borderStrong/surface pair) wired into `pnpm test` of the package; fails below the floors in §3.1
 - [x] Unit tests: token shape complete for both themes, no missing keys, contrast script mutation-checked
-- [ ] Web Stylelint config (no raw colours / `!important` outside `tokens.css`); mobile ESLint `no-restricted-syntax` for colour literals in `src/features/**`
+- [x] Web Stylelint config (no raw colours / `!important` outside `tokens.css`); mobile ESLint `no-restricted-syntax` for colour literals in `src/features/**`
 - [x] Update `TECH_STACK.md` (§3.1 Styling: tokens in `@serendeva/ui`, Tamagui not adopted), `FOLDER_STRUCTURE.md` (`packages/ui` description)
 - **Verify:** `pnpm --filter=@serendeva/ui test lint typecheck build`
 
