@@ -80,7 +80,7 @@ We evaluated both extensively:
 | **Storage** | **MMKV** | 30x faster than AsyncStorage for key-value persistence. |
 | **Forms** | **React Hook Form** + **Zod** | Performant form handling with shared validation schemas. |
 
-### 3.2 B2B Web Portal
+### 3.2 Web (marketing site and vendor portal)
 
 | Component | Choice | Justification |
 |---|---|---|

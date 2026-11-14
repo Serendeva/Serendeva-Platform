@@ -32,7 +32,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Séréndeva spans **two independently deployable repositories** that share **no code** — they communicate only through **Upstash Redis (BullMQ queue)**, **Cloudflare R2 (object storage)**, and a **versioned contract schema**:
 
-- **`serendeva-platform`** (this repo) — TypeScript Turborepo: NestJS API, Next.js B2B web, Expo (prebuild, New Architecture) React Native mobile, shared packages. Deploys to Droplet A.
+- **`serendeva-platform`** (this repo) — TypeScript Turborepo: NestJS API, Next.js web (marketing landing page and the vendor portal, for vendors only; general users use the mobile app), Expo (prebuild, New Architecture) React Native mobile, shared packages. Deploys to Droplet A.
 - **`serendeva-ai`** (separate repo/host) — **all** Python/AI code: the CV/3D **worker** *and* the **FIM** (Fashion Intelligence Model). Deploys to Droplet B.
 
 Consequences you must respect:

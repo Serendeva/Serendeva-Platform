@@ -2,7 +2,7 @@
 
 AI-powered digital wardrobe & fashion intelligence platform. Digitize your closet, generate a size-accurate 3D avatar, and get context-aware outfit recommendations — with a B2B layer for fashion brands (cross-vendor size mapping, catalog-based suggestions).
 
-This repo (`serendeva-platform`) is the TypeScript monorepo: NestJS API, Next.js B2B web portal, Expo (prebuild) mobile app, and shared packages. The AI/Python worker and recommendation model live in a separate `serendeva-ai` repo.
+This repo (`serendeva-platform`) is the TypeScript monorepo: NestJS API, Next.js web (marketing landing page and the vendor portal, for vendors only; general users use the mobile app), Expo (prebuild) mobile app, and shared packages. The AI/Python worker and recommendation model live in a separate `serendeva-ai` repo.
 
 See [`AGENTS/`](./AGENTS) for full project docs (architecture, tech stack, security, API design, database schema, repository management). [`PROGRESS.md`](./PROGRESS.md) tracks what's actually built vs. planned, and [`docs/PULL_REQUEST_TRACKER.md`](./docs/PULL_REQUEST_TRACKER.md) records PR dates and ownership.
 
@@ -95,7 +95,7 @@ Scope any of these to one workspace with Turbo's filter, e.g. `pnpm test --filte
 |---|---|
 | API | http://localhost:3001 |
 | API health check | http://localhost:3001/health |
-| Web portal | http://localhost:3000 |
+| Web (landing page + vendor portal) | http://localhost:3000 |
 | Mobile (Metro) | http://localhost:8081 |
 | Postgres | localhost:5432 |
 | Redis | localhost:6379 |
