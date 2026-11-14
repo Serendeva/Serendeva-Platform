@@ -24,7 +24,7 @@ serendeva-platform/
 │   ├── utils/                         # Common utility functions
 │   ├── api-client/                    # TanStack Query hooks & API client
 │   ├── config/                        # Shared ESLint, Prettier, TS configs
-│   └── ui/                            # Shared UI components (Tamagui)
+│   └── ui/                            # Design tokens (tokens/), contrast rules (contrast/), CSS generator (css/); no components, no Tamagui
 │
 ├── docker/                            # Docker configurations (this repo only)
 │   ├── api.Dockerfile
