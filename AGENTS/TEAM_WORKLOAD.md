@@ -11,6 +11,7 @@
 ## 1. Scope (confirmed 2026-10-18)
 
 - **Stage 1 consumer MVP** to production quality (deploy, monitoring, backups, tests, security review).
+- **Audience split (2026-11-14):** general users use the mobile app only. The web app is the marketing/branding site and the vendor portal (vendors only); it has no consumer features.
 - **B2B portal — best-effort vertical slice** (`vendor` catalog + API keys, rule-based `size`, k=20 `analytics`, web dashboard on real data).
 - **Native AR in the final demo** — Android (ARCore) primary; iOS (ARKit) via Chamath's Mac, Dimath is fallback.
 - Out: payments/subscriptions, full `admin` (reduced to Bull Board + deactivate-user).

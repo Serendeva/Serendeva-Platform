@@ -10,7 +10,7 @@ Séréndeva runs on **two repositories** under one GitHub organisation (`serende
 
 | Repository | Contents | Language | Deploys to |
 |---|---|---|---|
-| **`serendeva-platform`** *(this repo)* | Turborepo monorepo: NestJS core API, Next.js B2B web, React Native/Expo mobile, shared packages (incl. the **contract schemas**), Prisma schema, IaC folder | TypeScript | Droplet A (App) |
+| **`serendeva-platform`** *(this repo)* | Turborepo monorepo: NestJS core API, Next.js web (marketing landing page and the vendor portal, for vendors only; general users use the mobile app), React Native/Expo mobile, shared packages (incl. the **contract schemas**), Prisma schema, IaC folder | TypeScript | Droplet A (App) |
 | **`serendeva-ai`** | **All AI/Python**: the **worker** (background removal, classification, body landmarks, 3D mesh, size estimation) **and** the **FIM** (Fashion Intelligence Model — training + inference) | Python | Droplet B (AI Worker) `+` optional GPU/FIM host |
 
 **Why two repos (not one mega-repo, not five):**

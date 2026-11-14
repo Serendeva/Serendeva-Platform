@@ -100,9 +100,9 @@ The hardest problem in the project. Two sub-problems:
 
 | Role | Platform | Capabilities |
 |---|---|---|
-| **Consumer** | Mobile App (React Native) | Digitize wardrobe, create avatar, try-on, get suggestions, schedule outfits |
-| **Brand Partner** | Web Portal (Next.js) | Upload catalogs, view analytics, manage product listings, access recommendation API |
-| **System Admin** | Web Portal (Next.js) | User moderation, taxonomy management, system health monitoring, queue management |
+| **Consumer** | Mobile App (React Native), mobile only; the website has no consumer features | Digitize wardrobe, create avatar, try-on, get suggestions, schedule outfits |
+| **Brand Partner** | Vendor portal on the web (Next.js), vendors only | Upload catalogs, view analytics, manage product listings, access recommendation API |
+| **System Admin** | Admin tooling (Bull Board and account deactivation); not part of the vendor portal | User moderation, taxonomy management, system health monitoring, queue management |
 
 ---
 

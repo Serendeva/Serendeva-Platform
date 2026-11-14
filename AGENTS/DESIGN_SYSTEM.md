@@ -41,8 +41,8 @@
 Two audiences, one language:
 
 - **Consumer (mobile)** — emotional, image-led, gesture-driven. Follows the system light/dark setting (manual override in Profile).
-- **Vendor / B2B (web portal)** — analytical, dense where needed. Same tokens, type and components; only density differs (§4.4).
-- **Landing** — the most editorial use of the same system: it **is** Web-Dilma (§4.3).
+- **Vendor / B2B (web portal)** — for vendors only; analytical, dense where needed. Same tokens, type and components; only density differs (§4.4). General users never use the web app.
+- **Landing (marketing and branding)** — the most editorial use of the same system: it **is** Web-Dilma (§4.3).
 
 ---
 
@@ -390,6 +390,8 @@ Tone: **calm, specific, warm, brief** — the Web-Dilma copy is the reference ("
 Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the rules above. "Kit" lists the components it is made of; all screens also need the §0.6 states. Mobile frames in Figma (`Atelier / Mobile / Light`, page Séréndeva v2) are the visual reference for ten screens: Login, Wardrobe, Add garment, Garment detail, Body data consent, Avatar try-on, Outfits, Calendar, Profile and Avatar ready (body-scan result). They already use Playfair, ivory and black. Checked against the canvas 2026-10-22: buttons are instances of the kit `Button` (44 px tall, 20 px radius, which only looks pill-like), inputs are 48 px tall with 12 px radius and a `borderStrong` stroke, and the tab is labelled "Avatar" (§4.1); all match this doc. There is no dark variant of the mobile frames yet; dark follows from the tokens (§3.1).
 
 ### 13.1 Web (`apps/web`)
+
+> Audience (2026-11-14): `/` is marketing; the other routes are the vendor portal, for vendors only. `/dashboard` and `/catalog` currently read the signed-in user's own wardrobe and avatar (built before the `vendor` module); that is interim and must move to vendor catalog data.
 
 | Route | Layout | Kit |
 |---|---|---|

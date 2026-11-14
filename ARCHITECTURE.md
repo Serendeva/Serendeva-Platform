@@ -267,7 +267,9 @@ Vendor ─┬── CatalogItem ──┬── Catalog3DAsset (1:1)
 
 ---
 
-## 7. The Web App — Next.js 15 (B2B Portal)
+## 7. The Web App — Next.js 15 (marketing site + vendor portal)
+
+**Who uses what (2026-11-14):** general users use the mobile app only; the web app has no consumer features. The web app is (1) the public marketing and branding site (the landing page) and (2) the vendor portal, for vendors only. The vendor routes below are placeholders. The dashboard and catalog pages currently read the signed-in user's own wardrobe, stats and avatar (`useGarments`, `useWardrobeStats`, `useAvatar`) because they were built before the `vendor` module existed; that is interim and must be re-pointed to vendor catalog data.
 
 **Routes:**
 | Path | Purpose | Status |
