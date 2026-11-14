@@ -1,23 +1,112 @@
 name: Deploy API
 
-# STARTING POINT — wire up registry + Droplet A host/secrets before enabling.
+# Builds the API and migrator images, checks that the migrator applies cleanly to an empty Postgres, pushes
+# both to GHCR and rolls Droplet A forward. Triggered by a `v*` tag. To roll back, run this workflow again
+# (Actions -> Deploy API -> Run workflow) with the previous tag selected: its images are still in GHCR.
+# Required secrets, variables and the first-run steps: docs/DEPLOYMENT.md "Deploying". The server steps run only
+# when the variable DEPLOY_ENABLED is `true`; until Droplet A exists the workflow stops after pushing the images.
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
 
+# Deploy API and Deploy Web share one host and one compose project: never run two at once, and never cancel
+# one half way (a cancelled swap can leave the stack between two versions).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  API_IMAGE_NAME: ghcr.io/serendeva/serendeva-api
+  MIGRATE_IMAGE_NAME: ghcr.io/serendeva/serendeva-migrate
+
 jobs:
   deploy:
+    # Only `main` or a release tag may start a deploy; a run from any other branch is skipped before it costs
+    # anything. The assert-on-main step below then checks that the commit really is on main.
+    if: ${{ github.ref == 'refs/heads/main' || github.ref_type == 'tag' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: production
     steps:
       - uses: actions/checkout@v5
-      - name: Build & push API image
+        with:
+          fetch-depth: 0 # assert-on-main.sh needs the history of main
+
+      - name: Only commits that are on main may be deployed
+        run: bash .github/scripts/assert-on-main.sh
+
+      - name: Build the API and migrator images
         run: |
-          echo "TODO: docker build -f docker/api.Dockerfile . && push to registry"
-      - name: Run migrations (gated)
+          source_url="https://github.com/${GITHUB_REPOSITORY}"
+          for target in runtime migrate; do
+            case "$target" in
+              runtime) image="$API_IMAGE_NAME" ;;
+              migrate) image="$MIGRATE_IMAGE_NAME" ;;
+            esac
+            # The source label links the GHCR package to this repository, which is what lets the job's token
+            # pull it again on the server.
+            docker build -f docker/api.Dockerfile --target "$target" \
+              --label "org.opencontainers.image.source=$source_url" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              -t "$image:$GITHUB_SHA" .
+          done
+
+      # The same check the docker CI job runs, repeated here because this is the last gate before production.
+      - name: The migrator applies cleanly to an empty Postgres
         run: |
-          echo "TODO: prisma migrate deploy against production DATABASE_URL"
-      - name: Deploy to Droplet A
+          docker network create deploy-check
+          docker run -d --name db --network deploy-check -e POSTGRES_USER=serendeva \
+            -e POSTGRES_PASSWORD=serendeva -e POSTGRES_DB=serendeva postgres:17-alpine
+          # -h 127.0.0.1: the image's init server listens on the unix socket only, a bare pg_isready passes too early
+          timeout 90 bash -c 'until docker exec db pg_isready -h 127.0.0.1 -U serendeva; do sleep 1; done'
+          docker run --rm --network deploy-check \
+            -e DATABASE_URL='postgresql://serendeva:serendeva@db:5432/serendeva?schema=public' \
+            "$MIGRATE_IMAGE_NAME:$GITHUB_SHA"
+
+      - name: Push the images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          echo "TODO: pull image + health-checked container swap behind Nginx"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for image in "$API_IMAGE_NAME" "$MIGRATE_IMAGE_NAME"; do
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              docker tag "$image:$GITHUB_SHA" "$image:$GITHUB_REF_NAME"
+              docker push "$image:$GITHUB_REF_NAME"
+            fi
+            docker push "$image:$GITHUB_SHA"
+          done
+          docker logout ghcr.io
+
+      # Nothing is provisioned yet (BL-063), so the server steps stay off until the repository variable
+      # DEPLOY_ENABLED is set to `true` in the production environment. Building, the migration check and the
+      # push above still run, so a tag proves the images build and the migrations apply.
+      - name: Server deploy is switched off
+        if: ${{ vars.DEPLOY_ENABLED != 'true' }}
+        run: echo "::notice::Images were built and pushed, but DEPLOY_ENABLED is not 'true', so Droplet A was not touched."
+
+      - name: Roll Droplet A forward
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # `migrate` runs first and gates `api` (docker-compose.prod.yml); a failed migration leaves the
+          # previous API running.
+          DEPLOY_PULL="migrate api" \
+          DEPLOY_UP="api" \
+          DEPLOY_IMAGE_ENV="API_IMAGE=$API_IMAGE_NAME:$GITHUB_SHA MIGRATE_IMAGE=$MIGRATE_IMAGE_NAME:$GITHUB_SHA SENTRY_RELEASE=$GITHUB_SHA" \
+            bash .github/scripts/deploy-to-droplet.sh
+
+      - name: The public health check answers
+        if: ${{ vars.DEPLOY_ENABLED == 'true' }}
+        run: curl -fsS --retry 10 --retry-delay 5 --retry-all-errors "https://${{ vars.DEPLOY_DOMAIN }}/health"
