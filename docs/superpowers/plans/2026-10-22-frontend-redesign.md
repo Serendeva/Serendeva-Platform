@@ -31,8 +31,8 @@ Each phase = one PR (≤ 2000 changed lines), branch `feature/SEV-<n>-<summary>`
 - [x] Import `tokens.css` in `globals.css`; delete ad-hoc variables/hex literals; `next/font` for Playfair Display + Inter; no-flash theme script + cookie
 - [ ] Add approved deps (Radix primitives, lucide-react, TanStack Table, Recharts if not present)
 - [ ] Kit in `src/components/ui/`: `Button` (real variants), `Input`/`FormField`, `Card`, `Badge`, `Chip`, `Skeleton`, `EmptyState`, `ErrorState`, `Toast`, `Dialog`, `Menu`, `Tabs`, `Table`, `Stat`, `JobStatus`, `PrivacyNote`
-- [ ] `/design` gallery route (dev only; excluded from prod build)
-- [ ] `error-messages.ts` mapping API error codes → friendly copy
+- [x] `/design` gallery route (dev only; excluded from prod build)
+- [x] `error-messages.ts` mapping API error codes → friendly copy
 - **Verify:** `pnpm test --filter=@serendeva/web`, build, axe on gallery
 
 ## Phase 4 — Restyle existing surfaces (in place, no new features)

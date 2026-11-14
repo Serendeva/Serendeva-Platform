@@ -167,3 +167,284 @@
   background: var(--color-primary);
   color: var(--color-on-primary);
 }
+
+/* Skeleton: a placeholder that pulses softly; still under reduced motion (globals.css). */
+.skeleton {
+  background: var(--color-surface-muted);
+  animation: pulse 1.2s var(--ease-standard) infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Empty and error states */
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-12) var(--space-6);
+  text-align: center;
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-title2-size);
+  font-weight: var(--type-title2-weight);
+  line-height: var(--type-title2-line-height);
+}
+
+.emptyMessage {
+  max-width: 28rem;
+  margin: 0 0 var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+
+.errorState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background: var(--color-danger-tint);
+  color: var(--color-danger);
+}
+
+.errorMessage {
+  flex: 1;
+  margin: 0;
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line-height);
+}
+
+/* Privacy note */
+.privacyNote {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  background: var(--color-surface-muted);
+}
+
+.privacyNote p {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line-height);
+}
+
+/* Chip: 36 px high with a 44 px touch target (the pseudo-element grows the hit area, not the shape). */
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  padding: var(--space-1) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+  cursor: pointer;
+  transition: background-color var(--duration-quick) var(--ease-standard);
+}
+
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -0.25rem 0;
+}
+
+.chip:hover {
+  background: var(--color-surface-muted);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.chipCount {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* Stat */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.statLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+}
+
+.statValue {
+  font-family: var(--font-display);
+  font-size: var(--type-metric-size);
+  font-weight: var(--type-metric-weight);
+  letter-spacing: var(--type-metric-tracking);
+  line-height: var(--type-metric-line-height);
+  font-variant-numeric: tabular-nums;
+}
+
+.statDelta {
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-small-size);
+}
+
+/* Form field: label above, helper or error below; the error is icon + text, never colour alone. */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.fieldLabel {
+  color: var(--color-text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+}
+
+.input {
+  min-height: 3rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--type-body-size);
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.fieldHelper,
+.fieldError {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line-height);
+}
+
+.fieldHelper {
+  color: var(--color-text-secondary);
+}
+
+.fieldError {
+  color: var(--color-danger);
+}
+
+/* Job status: the async pattern (DESIGN_SYSTEM.md §7.1). */
+.jobStatus {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.jobRow,
+.jobInfo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.jobInfo {
+  flex: 1;
+}
+
+.jobThumbnail {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.jobText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.jobTitle {
+  font-size: var(--type-body-small-size);
+  font-weight: 600;
+}
+
+.jobMessage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-small-size);
+}
+
+.jobOk {
+  color: var(--color-success);
+}
+
+.jobFailed {
+  color: var(--color-danger);
+}
+
+/* A 2 px indeterminate bar: the API reports no percentage. */
+.progress {
+  height: 2px;
+  overflow: hidden;
+  background: var(--color-surface-muted);
+}
+
+.progressSegment {
+  width: 40%;
+  height: 100%;
+  background: var(--color-text);
+  animation: sweep 1.2s linear infinite;
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}

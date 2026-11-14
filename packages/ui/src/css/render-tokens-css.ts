@@ -18,9 +18,14 @@ const INDENT = '  ';
 type Declaration = readonly [name: string, value: string];
 type Theme = 'light' | 'dark';
 
+/** `surfaceMuted` -> `surface-muted`: every multi-word token name is kebab-case in CSS. */
+function kebab(name: string): string {
+  return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
+}
+
 /** `surfaceMuted` -> `--color-surface-muted`. */
 export function colourVariableName(name: string): string {
-  return `--color-${name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+  return `--color-${kebab(name)}`;
 }
 
 function rem(px: number): string {
@@ -54,11 +59,12 @@ function themeDeclarations(theme: Theme): Declaration[] {
 function typeDeclarations(): Declaration[] {
   return TYPE_STYLE_NAMES.flatMap((name): Declaration[] => {
     const style = typography[name];
+    const prefix = `--type-${kebab(name)}`;
     return [
-      [`--type-${name}-size`, rem(style.web.size)],
-      [`--type-${name}-line-height`, rem(style.web.lineHeight)],
-      [`--type-${name}-weight`, String(style.weight)],
-      [`--type-${name}-tracking`, `${style.tracking}em`],
+      [`${prefix}-size`, rem(style.web.size)],
+      [`${prefix}-line-height`, rem(style.web.lineHeight)],
+      [`${prefix}-weight`, String(style.weight)],
+      [`${prefix}-tracking`, `${style.tracking}em`],
     ];
   });
 }

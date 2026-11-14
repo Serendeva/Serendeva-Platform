@@ -1,0 +1,70 @@
+/* Design gallery layout only; the components keep their own styles (src/components/ui). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  width: min(100%, var(--container));
+  margin: 0 auto;
+  padding: var(--space-16) var(--gutter);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 28rem;
+}
+
+.swatch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--type-body-small-size);
+}
+
+.swatchColour {
+  height: 3rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.inverse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6);
+  background: var(--color-inverse);
+}
+
+/* Items of different heights (Stats with and without a delta) line up at the top. */
+.rowTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8);
+}
