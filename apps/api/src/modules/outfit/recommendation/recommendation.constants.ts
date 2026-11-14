@@ -7,6 +7,14 @@ export const STALE_RUN_MS = 10 * 60 * 1000;
 /** Most garments described to the worker (most recently worn/created first). */
 export const SNAPSHOT_GARMENT_CAP = 200;
 
+/**
+ * Largest `data` of an `outfit:recommend` job, in bytes of JSON. The contract keeps payloads under 100 KB
+ * (CONTRACTS_AND_EVENTS.md §3.1); 90 KB leaves room for the envelope around `data`. The garment cap above bounds
+ * the count, this bounds the size: the worker writes `tags`, `colorPalette` and `fabric`, which the contract
+ * does not limit.
+ */
+export const SNAPSHOT_MAX_BYTES = 90 * 1024;
+
 /** How far back worn outfits are described, for non-repetition. */
 export const RECENT_OUTFIT_DAYS = 14;
 

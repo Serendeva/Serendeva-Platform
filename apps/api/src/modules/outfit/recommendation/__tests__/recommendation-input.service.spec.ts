@@ -2,7 +2,11 @@ import { outfitRecommendDataSchema } from '@serendeva/types';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import { RecommendationInputService } from '../recommendation-input.service';
-import { RECENT_OUTFIT_DAYS, SNAPSHOT_GARMENT_CAP } from '../recommendation.constants';
+import {
+  RECENT_OUTFIT_DAYS,
+  SNAPSHOT_GARMENT_CAP,
+  SNAPSHOT_MAX_BYTES,
+} from '../recommendation.constants';
 
 const NOW = new Date('2026-10-19T09:30:00.000Z');
 const USER = 'u_1';
@@ -165,6 +169,39 @@ describe('RecommendationInputService.build', () => {
     expect(garmentCount).toBe(1);
     expect(data.garments).toEqual([{ ...GARMENT, lastWornAt: '2026-10-10T08:00:00.000Z' }]);
     expect(JSON.stringify(data)).not.toMatch(/ImageKey|thumbnailKey|users\//);
+  });
+
+  it('keeps the snapshot under the payload budget by dropping the oldest-ranked garments, whatever the tags hold', async () => {
+    // The worker writes `tags`, `colorPalette` and `fabric`, and the contract does not bound them, so the
+    // 200-garment cap alone cannot promise a size. 200 garments with 100 long tags each is about 440 KB.
+    const heavyTags = Array.from({ length: 100 }, (_, i) => `a-rather-long-tag-number-${i}`);
+    const garments = Array.from({ length: SNAPSHOT_GARMENT_CAP }, (_, i) => ({
+      ...GARMENT,
+      id: `g_${i}`,
+      tags: heavyTags,
+    }));
+    const { service } = make({ garments });
+
+    const { data, garmentCount } = await service.build(USER, NOW);
+
+    expect(Buffer.byteLength(JSON.stringify(data))).toBeLessThanOrEqual(SNAPSHOT_MAX_BYTES);
+    expect(garmentCount).toBeGreaterThan(0);
+    expect(garmentCount).toBeLessThan(SNAPSHOT_GARMENT_CAP);
+    expect(garmentCount).toBe(data.garments.length);
+    // The query ranks best first, so the garments that stay are the leading ones, in the same order.
+    expect(data.garments.map((g) => g.id)).toEqual(
+      garments.slice(0, garmentCount).map((g) => g.id),
+    );
+    expect(outfitRecommendDataSchema.parse(data)).toEqual(data);
+  });
+
+  it('does not drop anything from a snapshot that already fits', async () => {
+    const garments = Array.from({ length: SNAPSHOT_GARMENT_CAP }, (_, i) => ({
+      ...GARMENT,
+      id: `g_${i}`,
+    }));
+    const { service } = make({ garments });
+    expect((await service.build(USER, NOW)).garmentCount).toBe(SNAPSHOT_GARMENT_CAP);
   });
 
   it('reports zero garments so the caller can skip the run', async () => {

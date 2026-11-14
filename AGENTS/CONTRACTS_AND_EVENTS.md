@@ -74,9 +74,8 @@ const DEFAULT_JOB_OPTIONS = {
 
 **Hard rules:**
 - Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
-- Payloads must stay **< 100 KB**. If the input snapshot is bigger (large wardrobes in `outfit:recommend`), the API writes it to `tmp/jobs/{jobId}/input.json` in R2 and the payload carries `{ "inputKey": "tmp/jobs/…" }` instead.
-  > **Not built (2026-11-01):** the pointer is in no schema and no producer writes `tmp/jobs/{jobId}/input.json`; `serendeva-ai` validates `data` against the schema and would reject a pointer-only payload as malformed. Implementing it needs a contract bump (the data shape becomes a union) and a worker change; until then an oversized snapshot is a platform problem to solve by trimming, not by sending a pointer.
-- The worker never reads the database. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
+- Payloads must stay **< 100 KB**. There is no pointer-to-R2 form: the worker reads `data` from the payload only. The producer keeps the payload inside the limit itself. For `outfit:recommend` the API caps the snapshot at 200 garments and then drops the lowest-ranked garments until `data` is at most 90 KB of JSON (`SNAPSHOT_MAX_BYTES`, `apps/api/src/modules/outfit/recommendation/`), logging the counts when it does. A job type that can outgrow the limit needs the same guard in its producer.
+- The worker never reads the database. Everything it needs is in the payload. This is what keeps the two-repo boundary real.
 
 ### 3.2 `garment:process`
 
@@ -203,7 +202,7 @@ const DEFAULT_JOB_OPTIONS = {
 ### 3.7 `outfit:recommend`
 
 ```jsonc
-// data — a SNAPSHOT; worker never queries the DB. >100KB → R2 pointer (§3.1).
+// data — a SNAPSHOT; worker never queries the DB. Kept under 100 KB by the producer (§3.1).
 {
   "requestType": "DAILY",                     // "DAILY" | "EVENT"
   "date": "2026-07-09",
@@ -388,7 +387,6 @@ vendors/{vendorId}/catalog/{catalogItemId}/model.glb              # optional 3D 
 vendors/{vendorId}/catalog/{catalogItemId}/texture.jpg
 vendors/{vendorId}/catalog/{catalogItemId}/model-thumb.webp
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
-tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
 tmp/exports/{userId}/{exportId}.json                          # GDPR export (user:export) — 7d lifecycle rule; one fixed key per export; deleted by user:purge
 public/…                                                      # marketing/static only; nothing user-derived
 ```

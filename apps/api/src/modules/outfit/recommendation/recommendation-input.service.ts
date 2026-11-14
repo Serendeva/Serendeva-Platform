@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   PREFERENCE_KEY,
   parseStoredPreferences,
@@ -6,7 +6,13 @@ import {
   type SnapshotPreferences,
 } from '@serendeva/types';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
-import { MAX_RESULTS, RECENT_OUTFIT_DAYS, SNAPSHOT_GARMENT_CAP } from './recommendation.constants';
+import {
+  MAX_RESULTS,
+  RECENT_OUTFIT_DAYS,
+  SNAPSHOT_GARMENT_CAP,
+  SNAPSHOT_MAX_BYTES,
+} from './recommendation.constants';
+import { takeGarmentsWithinBudget } from './snapshot-budget';
 
 const PREFERENCE_KEYS: readonly string[] = Object.values(PREFERENCE_KEY);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -24,6 +30,8 @@ export interface RecommendationInput {
  */
 @Injectable()
 export class RecommendationInputService {
+  private readonly logger = new Logger(RecommendationInputService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async build(userId: string, now: Date): Promise<RecommendationInput> {
@@ -61,6 +69,11 @@ export class RecommendationInputService {
       }),
     ]);
 
+    const describedGarments = garments.map((g) => ({
+      ...g,
+      lastWornAt: g.lastWornAt?.toISOString() ?? null,
+    }));
+
     const data: OutfitRecommendData = {
       requestType: 'DAILY',
       date: now.toISOString().slice(0, 10),
@@ -78,7 +91,7 @@ export class RecommendationInputService {
         skinTone: user?.skinTone ?? null,
         preferences,
       },
-      garments: garments.map((g) => ({ ...g, lastWornAt: g.lastWornAt?.toISOString() ?? null })),
+      garments: [],
       recentOutfits: worn.map((w) => ({
         outfitId: w.outfitId,
         garmentIds: w.outfit.items.flatMap((i) => (i.garmentId === null ? [] : [i.garmentId])),
@@ -86,7 +99,16 @@ export class RecommendationInputService {
       })),
       catalogCandidates: [],
     };
-    return { data, garmentCount: garments.length };
+
+    // The payload must stay under the contract's size limit (CONTRACTS_AND_EVENTS.md §3.1). The worker has no
+    // way to read a bigger one, so the snapshot is trimmed here, from the lowest-ranked garment up.
+    const kept = takeGarmentsWithinBudget(data, describedGarments, SNAPSHOT_MAX_BYTES);
+    if (kept.length < describedGarments.length) {
+      this.logger.warn(
+        `Snapshot trimmed to fit ${SNAPSHOT_MAX_BYTES} bytes: kept ${kept.length} of ${describedGarments.length} garments`,
+      );
+    }
+    return { data: { ...data, garments: kept }, garmentCount: kept.length };
   }
 
   /**
