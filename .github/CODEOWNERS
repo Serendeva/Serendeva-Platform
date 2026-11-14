@@ -1,7 +1,7 @@
 # Default owners for everything in this repo.
-# Replace with real GitHub teams/usernames before enabling branch protection.
-* @serendeva/maintainers
+# The org has no teams yet, so owners are people. Not enforced: branch protection is unavailable on the free plan.
+* @DimathJayasinghe
 
 # Cross-repo contract — changes here affect serendeva-ai. Review carefully.
-/packages/types/src/contracts.ts @serendeva/maintainers
-/AGENTS/                          @serendeva/maintainers
+/packages/types/src/contracts.ts @DimathJayasinghe
+/AGENTS/                          @DimathJayasinghe
