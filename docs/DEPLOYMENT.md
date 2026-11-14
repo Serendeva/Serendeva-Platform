@@ -65,7 +65,7 @@ concurrency group). The API workflow also applies the migrations to a throwaway 
 **Switched off until the server exists.** The build, the migration check and the image push run on every tag, but the
 server steps run only when the repository variable `DEPLOY_ENABLED` is `true`. Set it after the one-time setup above.
 
-In the repository's `production` environment (Settings -> Environments), set:
+In the repository's `production` environment (Settings -> Environments; it does not exist until a workflow first references it), set:
 
 | Kind | Name | Meaning |
 |---|---|---|
@@ -80,6 +80,24 @@ First run: the first push creates the GHCR packages. The images carry an `org.op
 links the packages to this repository so the job's token can pull them on the server; confirm each package shows the
 repository under Package settings. The token is used for the length of the deploy and the server logs out afterwards.
 Also add a required reviewer to the `production` environment if deploys should wait for a person.
+
+**What actually protects production (read before setting `DEPLOY_ENABLED=true`).** The "commit must be on `main`" check
+(`assert-on-main.sh`) and the job `if` live in the workflow file, so they only guard against a mistake: anyone who can
+push a branch or a tag can change the file that is checked. The real gate is GitHub's own settings, and on 2026-11-14 they
+are **not available** to this repository: the organisation is on the free plan and the repository is private, so branch
+protection, tag rulesets and environment protection rules (required reviewers, "Deployment branches and tags") all
+return "Upgrade to GitHub Pro". The only environment that exists is `serendev`; there is no `production` one, and the
+workflows create it with no rules on their first run. Until the plan changes, treat every member with write access as
+able to deploy and to read the `production` secrets, and keep that list short. Then, in order of value:
+
+1. After upgrading (or making the repository public): restrict the `production` environment to `main` and to `v*` tags,
+   add a ruleset so only maintainers can create `v*` tags, and require a reviewer. Then the checks above are an
+   extra layer, not the only one.
+2. Put the deploy secrets in the `production` environment, not at repository level, so a workflow that does not name
+   that environment cannot read them.
+3. Limit what the SSH key can do on the server: a dedicated deploy user in the `docker` group is root-equivalent, so
+   prefer an `authorized_keys` entry with `command="/opt/serendeva/deploy-entry.sh"`, `restrict`, which runs only the
+   pull / up / reload steps. (Not built.)
 
 **Rollback:** run the workflow again (Actions -> Deploy API / Deploy Web -> Run workflow) with the previous tag
 selected; its images are still in GHCR. A migration is not rolled back, so a release that dropped or renamed a column
