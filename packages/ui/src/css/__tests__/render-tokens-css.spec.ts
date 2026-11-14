@@ -82,12 +82,16 @@ describe('renderTokensCss', () => {
     const root = blockFor(css, ':root');
     for (const name of TYPE_STYLE_NAMES) {
       for (const part of ['size', 'line-height', 'weight', 'tracking']) {
-        expect(root, `${name} ${part}`).toMatch(new RegExp(`--type-${name}-${part}: `));
+        const kebabName = colourVariableName(name).replace('--color-', '');
+        expect(root, `${name} ${part}`).toMatch(new RegExp(`--type-${kebabName}-${part}: `));
       }
     }
     expect(root).toContain('--type-body-size: 1rem;');
     expect(root).toContain('--type-label-tracking: 0.1em;');
     expect(root).toContain('--type-display-size: 4rem;');
+    // Multi-word style names are kebab-case, like the colour variables.
+    expect(root).toContain('--type-body-small-size: 0.875rem;');
+    expect(root).not.toMatch(/--type-[a-z]+[A-Z]/);
   });
 
   it('should reference the next/font variables for the font stacks', () => {
