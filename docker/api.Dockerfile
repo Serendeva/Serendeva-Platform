@@ -17,11 +17,19 @@ COPY . .
 RUN pnpm install --frozen-lockfile --filter "@serendeva/api..."
 RUN pnpm --filter "@serendeva/api..." build
 # Isolated, prod-only deployment of the API (pnpm 9: `deploy` copies workspace packages, dist included).
-RUN pnpm --filter @serendeva/api deploy --prod /out/api-full
+# `.npmrc` sets node-linker=hoisted for React Native. Hoisting flattens two versions of one package into one
+# slot, and here it kept file-type 21 (from @nestjs/common) and dropped the API's own file-type 16, so
+# `fromBuffer` did not exist and every garment upload returned 500. The API needs no flat tree: link it
+# the pnpm way, where each package resolves the version it declared.
+RUN pnpm --config.node-linker=isolated --filter @serendeva/api deploy --prod /out/api-full
+# Fail the build, not the first upload, if the deployed tree holds another major version than the API declared.
+RUN node docker/check-deployed-deps.cjs /out/api-full
 # A deploy reinstalls node_modules without a generated Prisma client, and the prod tree has no prisma CLI:
 # generate with the workspace CLI, pointed at the deployed schema, so the client lands in the deployed tree.
+# The schema is addressed by its real path: Prisma looks for @prisma/client next to it, and in the linked
+# tree that sibling exists only beside the real package folder, not beside the top-level symlink.
 RUN pnpm --filter @serendeva/database exec prisma generate \
-    --schema /out/api-full/node_modules/@serendeva/database/prisma/schema.prisma
+    --schema "$(realpath /out/api-full/node_modules/@serendeva/database/prisma/schema.prisma)"
 # Only what runs: compiled output, dependencies, manifest (no api src/ or configs; workspace packages
 # bring along whatever their `files` allow).
 RUN mkdir /out/api && cd /out/api-full && cp -r dist node_modules package.json /out/api/
