@@ -109,7 +109,7 @@ No server exists yet, so acceptance that said "on staging" runs on one machine i
 files go to the real `serendeva-staging` R2 bucket. It is not production: `NODE_ENV=staging`, no nginx, no TLS,
 the API listens on `127.0.0.1:3001` only, and Postgres and Redis hold throwaway data in a named volume.
 
-**Needs:** Docker with the compose plugin, Node 22, `openssl`, and the AI repository checked out **next to this
+**Needs:** Docker with the compose plugin, Node 22.2 or later, `openssl`, and the AI repository checked out **next to this
 one** (`../Serendeva-AI`; the worker image is built from it).
 
 ```sh
