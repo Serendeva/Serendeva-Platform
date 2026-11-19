@@ -1,0 +1,107 @@
+# Local rig: API, Postgres, Redis and the AI worker on one machine, against the real `serendeva-staging`
+# R2 bucket. No server exists yet, so "on staging" acceptance runs here (docs/DEPLOYMENT.md, "Local rig";
+# docs/decisions/no-server-local-rig-fallback.md).
+#
+# Start it with `pnpm rig:up` (scripts/rig/up.sh), which checks the env files first. Not production:
+# NODE_ENV is `staging`, nothing is behind nginx or TLS, and Postgres and Redis hold throwaway data.
+#
+# Values both sides must agree on (the signing secret) live once, in rig.env, and are interpolated into
+# both services below, so the two cannot drift. R2 credentials are deliberately separate: the API and the
+# worker each use their own token, kept in their own file (api-r2.env, worker-r2.env).
+#
+# The worker is built from the sibling checkout ../Serendeva-AI (next to this repository).
+name: serendeva-rig
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: serendeva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/rig/up.sh to create rig.env}
+      POSTGRES_DB: serendeva
+    volumes:
+      - rig_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U serendeva']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: docker/api.Dockerfile
+      target: migrate
+    restart: 'no'
+    environment:
+      DATABASE_URL: postgresql://serendeva:${POSTGRES_PASSWORD:?}@postgres:5432/serendeva
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/api.Dockerfile
+      target: runtime
+    restart: unless-stopped
+    env_file:
+      - api-r2.env
+    environment:
+      # Neither `production` (it demands a real Resend key and sender) nor `development` (its logger needs
+      # pino-pretty, a dev dependency the runtime image does not carry): JSON logs, email links logged only.
+      NODE_ENV: staging
+      PORT: '3001'
+      DATABASE_URL: postgresql://serendeva:${POSTGRES_PASSWORD:?}@postgres:5432/serendeva
+      REDIS_URL: redis://redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?}
+      TOMBSTONE_HMAC_SECRET: ${TOMBSTONE_HMAC_SECRET:?}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
+      WEB_ORIGIN: http://localhost:3000
+      TRUST_PROXY_HOPS: '0'
+      PUSH_ENABLED: 'false'
+      # The rig shares a bucket with other people's staging data: the nightly sweep must never delete there.
+      ORPHAN_SWEEP_MODE: 'off'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    # Loopback only: the rig is not exposed to the network (a tunnel is a separate owner decision).
+    ports:
+      - '127.0.0.1:3001:3001'
+
+  worker:
+    build:
+      context: ../../../Serendeva-AI
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    env_file:
+      - worker-r2.env
+    environment:
+      APP_ENV: development
+      REDIS_URL: redis://redis:6379/0
+      # Reaches the API over the compose network, for the signed fallback callback.
+      PLATFORM_API_URL: http://api:3001
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
+      DEBUG_ROUTES_ENABLED: 'false'
+    depends_on:
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+# Named volume, so a restart keeps the data; `pnpm rig:down -v` wipes it.
+volumes:
+  rig_postgres_data:
