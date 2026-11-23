@@ -1,0 +1,27 @@
+{
+  "contractVersion": "1.2.0",
+  "jobId": "fixture-job-avatar-render-try-on",
+  "traceId": "fixture-trace-avatar-render-try-on",
+  "userId": "fixture-user-avatar-render-try-on",
+  "enqueuedAt": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "avatarId": "fixture-avatar-render-try-on",
+    "avatarMeshKey": "users/fixture-user-avatar-render-try-on/avatar/fixture-avatar-render-try-on/model.glb",
+    "outfitId": "fixture-outfit-render-try-on",
+    "items": [
+      {
+        "outfitItemId": "fixture-outfit-item-render-try-on",
+        "garmentId": "fixture-garment-render-try-on",
+        "catalogItemId": null,
+        "category": "TOP",
+        "processedImageKey": "users/fixture-user-avatar-render-try-on/garments/fixture-garment-render-try-on/processed.webp",
+        "meshKey": null,
+        "textureKey": null
+      }
+    ],
+    "options": {
+      "output": "BOTH",
+      "pose": "FRONT_STANDING"
+    }
+  }
+}

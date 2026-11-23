@@ -4,6 +4,7 @@ import {
   CONTRACT_VERSION,
   JOB_TYPES,
   avatarGenerateDataSchema,
+  avatarRenderTryOnDataSchema,
   garmentProcessDataSchema,
   jobEnvelopeSchema,
 } from '../index';
@@ -19,6 +20,11 @@ const JOB_FIXTURES = [
     jobType: JOB_TYPES.AVATAR_GENERATE,
     fileName: 'avatar-generate.json',
     dataSchema: avatarGenerateDataSchema,
+  },
+  {
+    jobType: JOB_TYPES.AVATAR_RENDER_TRY_ON,
+    fileName: 'avatar-render-try-on.json',
+    dataSchema: avatarRenderTryOnDataSchema,
   },
 ] as const;
 

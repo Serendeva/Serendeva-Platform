@@ -17,6 +17,8 @@
     "capture:garment-process-fixture:overwrite": "BL096_OVERWRITE_GARMENT_PROCESS_FIXTURE=1 vitest run --config vitest.capture.config.ts",
     "capture:avatar-generate-fixture": "vitest run --config vitest.avatar-capture.config.ts",
     "capture:avatar-generate-fixture:overwrite": "BL096_OVERWRITE_AVATAR_GENERATE_FIXTURE=1 vitest run --config vitest.avatar-capture.config.ts",
+    "capture:avatar-render-try-on-fixture": "vitest run --config vitest.try-on-capture.config.ts",
+    "capture:avatar-render-try-on-fixture:overwrite": "BL096_OVERWRITE_AVATAR_RENDER_TRY_ON_FIXTURE=1 vitest run --config vitest.try-on-capture.config.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

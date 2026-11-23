@@ -23,6 +23,13 @@ pnpm --filter @serendeva/api capture:avatar-generate-fixture
 pnpm --filter @serendeva/api capture:avatar-generate-fixture:overwrite
 ```
 
+For `avatar-render-try-on.json`, use:
+
+```sh
+pnpm --filter @serendeva/api capture:avatar-render-try-on-fixture
+pnpm --filter @serendeva/api capture:avatar-render-try-on-fixture:overwrite
+```
+
 The command runs `WardrobeService.createGarment()` with synthetic Prisma, storage and image test doubles,
 then uses the real `QueueService` to form the envelope. Only the BullMQ `Queue` class is mocked; its
 `add()` call records the queue name, job name, options and exact envelope argument.
@@ -44,3 +51,11 @@ passed and the storage upload double is asserted unused. The expected measuremen
 including that weight and foot measurements are omitted. The same timestamp and ID normalization policy
 applies: only the validated `enqueuedAt` is replaced with the fixed fixture timestamp; all synthetic IDs,
 skin tone and mapped measurement values are asserted and retained as generated.
+
+For `avatar-render-try-on.json`, the command invokes `TryOnService.request()` with synthetic READY avatar,
+outfit and garment rows. `buildTryOnInput()` runs as part of the real producer path, and the producer's
+output/pose options and selected renderable garment item are asserted. The Prisma transaction, reads,
+and job insert are test doubles; signed-URL storage is synthetic and is not used for this queued request.
+Only the BullMQ `Queue` class is mocked at `add()`. The result is a producer-generated envelope at that
+boundary, not evidence of Redis persistence or AI-worker receipt. Only the validated live `enqueuedAt` is
+normalized; deterministic synthetic IDs and R2-shaped object keys are retained as generated.
