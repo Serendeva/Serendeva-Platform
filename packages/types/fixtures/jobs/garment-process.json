@@ -1,0 +1,14 @@
+{
+  "contractVersion": "1.2.0",
+  "jobId": "fixture-job-garment-process",
+  "traceId": "fixture-trace-garment-process",
+  "userId": "fixture-user-1",
+  "enqueuedAt": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "garmentId": "fixture-garment-1",
+    "originalImageKey": "users/fixture-user-1/garments/fixture-garment-1/original.jpg",
+    "options": {
+      "generate3d": false
+    }
+  }
+}
