@@ -40,7 +40,31 @@ const JOB_FIXTURES = [
   },
 ] as const;
 
+const CAPTURED_JOB_TYPES = [
+  JOB_TYPES.GARMENT_PROCESS,
+  JOB_TYPES.AVATAR_GENERATE,
+  JOB_TYPES.AVATAR_RENDER_TRY_ON,
+  JOB_TYPES.OUTFIT_RECOMMEND,
+  JOB_TYPES.BODY_MEASURE,
+] as const;
+
+const JOB_TYPES_WITHOUT_VERIFIED_PRODUCERS = [
+  JOB_TYPES.GARMENT_GENERATE_3D,
+  JOB_TYPES.CATALOG_PROCESS,
+] as const;
+
 describe('captured AI job fixtures', () => {
+  it('registers exactly the five verified producer captures', () => {
+    expect(JOB_FIXTURES.map(({ jobType }) => jobType)).toEqual(CAPTURED_JOB_TYPES);
+  });
+
+  it.each(JOB_TYPES_WITHOUT_VERIFIED_PRODUCERS)(
+    '%s is excluded from the producer-captured fixture registry',
+    (jobType) => {
+      expect(JOB_FIXTURES.map(({ jobType: capturedType }) => capturedType)).not.toContain(jobType);
+    },
+  );
+
   it.each(JOB_FIXTURES)('$jobType validates envelope and inner data', async (fixtureSpec) => {
     const fixturePath = resolve(process.cwd(), 'fixtures/jobs', fixtureSpec.fileName);
     const fixtureText = await readFile(fixturePath, 'utf8');

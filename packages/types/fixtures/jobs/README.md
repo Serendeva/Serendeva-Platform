@@ -4,6 +4,28 @@ Fixtures in this directory are intended to be captured by running actual platfor
 the real `QueueService.enqueue()` implementation. They are captured at the call boundary to BullMQ's
 `Queue.add()`.
 
+## Current coverage
+
+Five job types have genuine producer-generated fixtures, registered in
+`packages/types/src/__tests__/job-fixtures.spec.ts`:
+
+| Job type | Fixture | Coverage |
+| --- | --- | --- |
+| `garment:process` | `garment-process.json` | Producer-captured envelope and schema validation |
+| `avatar:generate` | `avatar-generate.json` | Producer-captured envelope and schema validation |
+| `avatar:render-try-on` | `avatar-render-try-on.json` | Producer-captured envelope and schema validation |
+| `outfit:recommend` | `outfit-recommend.json` | Producer-captured envelope and schema validation |
+| `body:measure` | `body-measure.json` | Producer-captured envelope and schema validation |
+
+The remaining two job data schemas are covered by schema tests, but have no producer-captured fixture:
+
+| Job type | Status | Evidence and work needed to unblock capture |
+| --- | --- | --- |
+| `garment:generate-3d` | Unavailable: no verified platform producer is implemented | `garmentGenerate3dDataSchema` is tested in `contracts.spec.ts`. Implement a platform producer that obtains the garment's processed image key and required length/width measurements, enqueues through `QueueService`, and has producer tests; then capture its `Queue.add()` arguments. |
+| `catalog:process` | Unavailable: no verified platform producer is implemented | `catalogProcessDataSchema` is tested in `contracts.spec.ts`. Implement the vendor catalog processing producer and its source data flow, enqueue through `QueueService`, and add producer tests; then capture its `Queue.add()` arguments. |
+
+Queue-name mappings, contract schemas, documentation examples, and schema-valid examples do not establish that a platform producer exists. No JSON example is being presented as a captured fixture for these two jobs. The fixture validation suite asserts that only the five verified captures are registered.
+
 For `garment-process.json`, capture without overwriting an existing fixture:
 
 ```sh
