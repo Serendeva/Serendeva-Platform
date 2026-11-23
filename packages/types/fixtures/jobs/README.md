@@ -16,6 +16,13 @@ If replacing an existing capture is deliberate, use the explicit overwrite comma
 pnpm --filter @serendeva/api capture:garment-process-fixture:overwrite
 ```
 
+For `avatar-generate.json`, the corresponding commands are:
+
+```sh
+pnpm --filter @serendeva/api capture:avatar-generate-fixture
+pnpm --filter @serendeva/api capture:avatar-generate-fixture:overwrite
+```
+
 The command runs `WardrobeService.createGarment()` with synthetic Prisma, storage and image test doubles,
 then uses the real `QueueService` to form the envelope. Only the BullMQ `Queue` class is mocked; its
 `add()` call records the queue name, job name, options and exact envelope argument.
@@ -30,3 +37,10 @@ fixture is stable. This changes only the clock value, not its format or presence
 payload fields are not normalized. User, trace, job and garment IDs come from deterministic synthetic
 arguments/test doubles and are asserted against the capture; they are not rewritten after capture. The
 original-image key is asserted from the producer's user/garment IDs and storage-double result.
+
+For `avatar-generate.json`, the command invokes `AvatarService.createOrRegenerate()` through the existing-
+metrics path. Synthetic body metrics and skin tone are provided by Prisma test doubles; no body photos are
+passed and the storage upload double is asserted unused. The expected measurement projection is asserted,
+including that weight and foot measurements are omitted. The same timestamp and ID normalization policy
+applies: only the validated `enqueuedAt` is replaced with the fixed fixture timestamp; all synthetic IDs,
+skin tone and mapped measurement values are asserted and retained as generated.

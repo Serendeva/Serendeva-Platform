@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { CONTRACT_VERSION, JOB_TYPES, garmentProcessDataSchema, jobEnvelopeSchema } from '../index';
+import {
+  CONTRACT_VERSION,
+  JOB_TYPES,
+  avatarGenerateDataSchema,
+  garmentProcessDataSchema,
+  jobEnvelopeSchema,
+} from '../index';
 import { describe, expect, it } from 'vitest';
 
 const JOB_FIXTURES = [
@@ -8,6 +14,11 @@ const JOB_FIXTURES = [
     jobType: JOB_TYPES.GARMENT_PROCESS,
     fileName: 'garment-process.json',
     dataSchema: garmentProcessDataSchema,
+  },
+  {
+    jobType: JOB_TYPES.AVATAR_GENERATE,
+    fileName: 'avatar-generate.json',
+    dataSchema: avatarGenerateDataSchema,
   },
 ] as const;
 

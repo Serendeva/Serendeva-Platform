@@ -1,0 +1,22 @@
+{
+  "contractVersion": "1.2.0",
+  "jobId": "fixture-job-avatar-generate",
+  "traceId": "fixture-trace-avatar-generate",
+  "userId": "fixture-user-avatar",
+  "enqueuedAt": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "avatarId": "fixture-avatar-1",
+    "measurements": {
+      "heightCm": 174.3,
+      "chestCm": 91.2,
+      "waistCm": 77.4,
+      "hipsCm": 96.1,
+      "shoulderWidthCm": 43.8,
+      "armLengthCm": 60.7,
+      "inseamCm": 80.2,
+      "neckCircCm": 36.5
+    },
+    "skinTone": "#73543A",
+    "bodyPhotoKeys": null
+  }
+}
