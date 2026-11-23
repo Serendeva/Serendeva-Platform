@@ -37,6 +37,13 @@ pnpm --filter @serendeva/api capture:outfit-recommend-fixture
 pnpm --filter @serendeva/api capture:outfit-recommend-fixture:overwrite
 ```
 
+For `body-measure.json`, use:
+
+```sh
+pnpm --filter @serendeva/api capture:body-measure-fixture
+pnpm --filter @serendeva/api capture:body-measure-fixture:overwrite
+```
+
 The command runs `WardrobeService.createGarment()` with synthetic Prisma, storage and image test doubles,
 then uses the real `QueueService` to form the envelope. Only the BullMQ `Queue` class is mocked; its
 `add()` call records the queue name, job name, options and exact envelope argument.
@@ -75,3 +82,11 @@ read queries, event emitter and view service are test doubles. No storage keys, 
 read or sent. Only BullMQ's `Queue` is mocked at `add()`. The fixture is the generated envelope at that
 boundary, not evidence of Redis persistence or AI-worker receipt. Only the validated live `enqueuedAt` is
 normalized; deterministic synthetic IDs and snapshot values are retained as generated.
+
+For `body-measure.json`, the command invokes the real `BodyDetectService.detect()` and real
+`QueueService.enqueue()`. It passes two in-memory synthetic image files and a synthetic manual-height
+record; the storage test double returns keys from the producer's real transient body-photo path without
+uploading data externally. The generated keys, reference object and declared height are asserted. Only
+BullMQ's `Queue` is mocked at `add()`. This records the actual producer-generated envelope at that call
+boundary; it is not evidence of Redis persistence or AI-worker receipt. Only the validated live
+`enqueuedAt` is normalized; deterministic synthetic IDs and payload values are retained as generated.

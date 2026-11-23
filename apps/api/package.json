@@ -21,6 +21,8 @@
     "capture:avatar-render-try-on-fixture:overwrite": "BL096_OVERWRITE_AVATAR_RENDER_TRY_ON_FIXTURE=1 vitest run --config vitest.try-on-capture.config.ts",
     "capture:outfit-recommend-fixture": "vitest run --config vitest.outfit-capture.config.ts",
     "capture:outfit-recommend-fixture:overwrite": "BL096_OVERWRITE_OUTFIT_RECOMMEND_FIXTURE=1 vitest run --config vitest.outfit-capture.config.ts",
+    "capture:body-measure-fixture": "vitest run --config vitest.body-measure-capture.config.ts",
+    "capture:body-measure-fixture:overwrite": "BL096_OVERWRITE_BODY_MEASURE_FIXTURE=1 vitest run --config vitest.body-measure-capture.config.ts",
     "clean": "rm -rf dist"
   },
   "dependencies": {

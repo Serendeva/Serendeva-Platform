@@ -5,6 +5,7 @@ import {
   JOB_TYPES,
   avatarGenerateDataSchema,
   avatarRenderTryOnDataSchema,
+  bodyMeasureDataSchema,
   garmentProcessDataSchema,
   jobEnvelopeSchema,
   outfitRecommendDataSchema,
@@ -31,6 +32,11 @@ const JOB_FIXTURES = [
     jobType: JOB_TYPES.OUTFIT_RECOMMEND,
     fileName: 'outfit-recommend.json',
     dataSchema: outfitRecommendDataSchema,
+  },
+  {
+    jobType: JOB_TYPES.BODY_MEASURE,
+    fileName: 'body-measure.json',
+    dataSchema: bodyMeasureDataSchema,
   },
 ] as const;
 

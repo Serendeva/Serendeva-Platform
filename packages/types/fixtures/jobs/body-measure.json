@@ -1,0 +1,13 @@
+{
+  "contractVersion": "1.2.0",
+  "jobId": "fixture-job-body-measure",
+  "traceId": "fixture-trace-body-measure",
+  "userId": "fixture-user-body-measure",
+  "enqueuedAt": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "frontPhotoKey": "tmp/body-photos/fixture-user-body-measure/fixture-job-body-measure/front.jpg",
+    "sidePhotoKey": "tmp/body-photos/fixture-user-body-measure/fixture-job-body-measure/side.jpg",
+    "referenceObject": "A4_PAPER",
+    "declaredHeightCm": 171.6
+  }
+}
