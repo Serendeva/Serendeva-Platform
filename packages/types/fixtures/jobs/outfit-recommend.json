@@ -1,0 +1,52 @@
+{
+  "contractVersion": "1.2.0",
+  "jobId": "fixture-job-outfit-recommend",
+  "traceId": "fixture-trace-outfit-recommend",
+  "userId": "fixture-user-outfit-recommend",
+  "enqueuedAt": "2026-01-01T00:00:00.000Z",
+  "data": {
+    "requestType": "DAILY",
+    "date": "2026-10-19",
+    "occasion": null,
+    "calendarEventId": null,
+    "weather": null,
+    "constraints": {
+      "includeVendorItems": false,
+      "budget": null,
+      "currency": "USD",
+      "maxResults": 5
+    },
+    "user": {
+      "id": "fixture-user-outfit-recommend",
+      "skinTone": "#c68642",
+      "preferences": {
+        "preferredStyles": ["CASUAL"],
+        "dislikedColors": ["#FF0000"]
+      }
+    },
+    "garments": [
+      {
+        "id": "fixture-garment-outfit-recommend",
+        "category": "TOP",
+        "style": "CASUAL",
+        "season": ["SUMMER"],
+        "primaryColor": "#112233",
+        "secondaryColor": null,
+        "colorPalette": ["#112233"],
+        "fabric": "cotton",
+        "tags": ["linen"],
+        "wearCount": 3,
+        "lastWornAt": "2026-10-10T08:00:00.000Z",
+        "isFavorite": true
+      }
+    ],
+    "recentOutfits": [
+      {
+        "outfitId": "fixture-worn-outfit-outfit-recommend",
+        "garmentIds": ["fixture-garment-outfit-recommend"],
+        "wornAt": "2026-10-17T07:00:00.000Z"
+      }
+    ],
+    "catalogCandidates": []
+  }
+}

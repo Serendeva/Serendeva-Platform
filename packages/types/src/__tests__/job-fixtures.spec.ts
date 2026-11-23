@@ -7,6 +7,7 @@ import {
   avatarRenderTryOnDataSchema,
   garmentProcessDataSchema,
   jobEnvelopeSchema,
+  outfitRecommendDataSchema,
 } from '../index';
 import { describe, expect, it } from 'vitest';
 
@@ -25,6 +26,11 @@ const JOB_FIXTURES = [
     jobType: JOB_TYPES.AVATAR_RENDER_TRY_ON,
     fileName: 'avatar-render-try-on.json',
     dataSchema: avatarRenderTryOnDataSchema,
+  },
+  {
+    jobType: JOB_TYPES.OUTFIT_RECOMMEND,
+    fileName: 'outfit-recommend.json',
+    dataSchema: outfitRecommendDataSchema,
   },
 ] as const;
 

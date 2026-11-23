@@ -30,6 +30,13 @@ pnpm --filter @serendeva/api capture:avatar-render-try-on-fixture
 pnpm --filter @serendeva/api capture:avatar-render-try-on-fixture:overwrite
 ```
 
+For `outfit-recommend.json`, use:
+
+```sh
+pnpm --filter @serendeva/api capture:outfit-recommend-fixture
+pnpm --filter @serendeva/api capture:outfit-recommend-fixture:overwrite
+```
+
 The command runs `WardrobeService.createGarment()` with synthetic Prisma, storage and image test doubles,
 then uses the real `QueueService` to form the envelope. Only the BullMQ `Queue` class is mocked; its
 `add()` call records the queue name, job name, options and exact envelope argument.
@@ -59,3 +66,12 @@ and job insert are test doubles; signed-URL storage is synthetic and is not used
 Only the BullMQ `Queue` class is mocked at `add()`. The result is a producer-generated envelope at that
 boundary, not evidence of Redis persistence or AI-worker receipt. Only the validated live `enqueuedAt` is
 normalized; deterministic synthetic IDs and R2-shaped object keys are retained as generated.
+
+For `outfit-recommend.json`, the command invokes the real `RecommendationInputService.build()` through
+`RecommendationService.getDaily()` (which starts the run) and the real `QueueService.enqueue()`. Synthetic
+Prisma rows supply one READY garment, skin tone, stored style/color preferences and one recent worn outfit;
+the real preference parser, snapshot projection and date serialization produce the payload. The job row,
+read queries, event emitter and view service are test doubles. No storage keys, photos, or body metrics are
+read or sent. Only BullMQ's `Queue` is mocked at `add()`. The fixture is the generated envelope at that
+boundary, not evidence of Redis persistence or AI-worker receipt. Only the validated live `enqueuedAt` is
+normalized; deterministic synthetic IDs and snapshot values are retained as generated.
