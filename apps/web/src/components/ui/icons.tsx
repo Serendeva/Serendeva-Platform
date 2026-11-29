@@ -63,6 +63,14 @@ export function AlertCircleIcon(props: IconProps): ReactNode {
   );
 }
 
+export function CloseIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="close">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
 export function LockIcon(props: IconProps): ReactNode {
   return (
     <svg {...svgProps(props)} data-icon="lock">
