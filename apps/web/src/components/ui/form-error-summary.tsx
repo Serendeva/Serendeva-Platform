@@ -36,7 +36,7 @@ export function FormErrorSummary({
         <p className={styles.summaryTitle}>Check these fields</p>
         <ul className={styles.summaryList}>
           {errors.map(({ fieldId, message }) => (
-            <li key={fieldId}>
+            <li key={`${fieldId}:${message}`}>
               <a
                 className={styles.summaryLink}
                 href={`#${fieldId}`}

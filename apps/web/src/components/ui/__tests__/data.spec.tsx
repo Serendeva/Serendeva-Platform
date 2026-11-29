@@ -1,3 +1,4 @@
+import { isValidElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { FormErrorSummary } from '../form-error-summary';
@@ -116,6 +117,29 @@ describe('FormErrorSummary', () => {
     expect(html).toContain('data-icon="alert"');
     expect(html).toMatch(/<a [^>]*href="#name"[^>]*>Enter a name\.<\/a>/);
     expect(html).toMatch(/<a [^>]*href="#price"[^>]*>Enter a price\.<\/a>/);
+  });
+});
+
+describe('FormErrorSummary with two errors on one field', () => {
+  it('should keep each as its own list entry', () => {
+    const tree = FormErrorSummary({
+      errors: [
+        { fieldId: 'price', message: 'Enter a price.' },
+        { fieldId: 'price', message: 'Use numbers only.' },
+      ],
+    });
+    // React needs a distinct key per entry, or it can drop or repeat one when the list changes.
+    const keys: string[] = [];
+    const visit = (node: React.ReactNode): void => {
+      if (Array.isArray(node)) node.forEach(visit);
+      else if (isValidElement<{ children?: React.ReactNode }>(node)) {
+        if (node.type === 'li') keys.push(String(node.key));
+        visit(node.props.children);
+      }
+    };
+    visit(tree);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(2);
   });
 });
 
