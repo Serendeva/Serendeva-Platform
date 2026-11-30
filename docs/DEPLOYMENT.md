@@ -5,6 +5,9 @@ One droplet runs nginx (TLS), the API (+ the `platform` queue worker), the web p
 another host (`serendeva-ai`) and talks to the API only through Redis, R2 and the signed
 `/internal/jobs/:id/callback`.
 
+Landing on a new server for the first time? Follow the ordered checklist in `docs/SERVER_LANDING.md`; this file holds
+the detail of each step.
+
 ## What the stack guarantees
 - Compose refuses to start when a required variable is empty (`${NAME:?}`); the API itself refuses to start in
   production with weak, missing, shared or default JWT secrets, and the purge job refuses to run without a
@@ -49,7 +52,9 @@ $C ps                         # api and web should be "healthy"
 curl -fsS https://$DOMAIN/health
 ```
 Pin `API_IMAGE`, `WEB_IMAGE` and `MIGRATE_IMAGE` in `.env.prod` to an exact tag (the git SHA) for a repeatable
-deploy and an easy rollback (set the previous tag, `up -d`). Never run `prisma migrate` down against live data;
+deploy and an easy rollback (set the previous tag, `up -d`). The deploy workflows push only the SHA and the tag name,
+never `:latest`, which is what the compose file falls back to when a variable is empty: the first manual `up -d`
+therefore fails to pull until the three variables name a tag that exists. Never run `prisma migrate` down against live data;
 destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.md` §10).
 
 ### Automated deploy (GitHub Actions) — written, not yet run
