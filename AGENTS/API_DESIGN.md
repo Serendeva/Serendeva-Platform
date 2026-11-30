@@ -617,10 +617,10 @@ Remove a planned outfit. `204`; `404 SCHEDULE_NOT_FOUND` for someone else's and 
 ## 9. Vendor Endpoints (B2B — Stage 2)
 
 ### `POST /vendors/register`
-Register as a vendor partner.
+Register as a vendor partner. **Implemented (BL-056).** The caller must be a signed-in consumer with a verified email; one transaction creates the vendor, a `VENDOR_ADMIN` membership and sets the account's role to `VENDOR_ADMIN`. `409 VENDOR_ALREADY_REGISTERED` when the account already belongs to a vendor or is not a plain consumer. Rate limit 5/hour. Exact shapes: `docs/API_REFERENCE.md` "Vendors".
 
 ### `GET /vendors/me`
-Get vendor profile.
+Get vendor profile. **Implemented (BL-056).** Roles `VENDOR_MEMBER`, `VENDOR_ADMIN`; the first route that uses `@Roles` + `RolesGuard`.
 
 ### `POST /vendors/me/catalog`
 Upload/sync product catalog.
@@ -662,7 +662,7 @@ Every aggregate is a bucket that is either **visible** (`suppressed: false` plus
 ```
 
 ### `POST /vendors/me/api-keys`
-Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored.
+Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored. **Implemented (BL-056):** `VENDOR_ADMIN` only, rate limit 5/hour, `Cache-Control: no-store`; the schema holds one key per vendor, so a new key replaces the old one at once; `403 VENDOR_INACTIVE` for a deactivated vendor. Nothing verifies the key yet.
 
 > **Request/response types for this section** live in `@serendeva/types` (`vendor.ts`, `size.ts`, `analytics.ts`) and are authored ahead of the endpoints: money is a decimal string (`"49.90"`), `productUrl` must be `https`, create bodies are `.strict()` (a client cannot set `vendorId` or `isVerified`), and no vendor-facing shape contains a user id or body measurement (a test walks every schema for forbidden field names). Catalog photo processing is the `catalog:process` job (`CONTRACTS_AND_EVENTS.md` §3.8).
 
@@ -844,6 +844,8 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
+| `VENDOR_ALREADY_REGISTERED` | 409 | The account already belongs to a vendor, or is not a plain consumer account |
+| `VENDOR_INACTIVE` | 403 | The vendor is deactivated; an API key cannot be minted |
 | `FILE_TOO_LARGE` | 413 | Upload exceeds max size (both the upload middleware and the image sanitizer report this) |
 | `PAYLOAD_TOO_LARGE` | 413 | Any other request body over the server limit |
 | `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |

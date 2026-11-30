@@ -24,6 +24,8 @@ export const SECRET_KEYS: readonly string[] = [
   'secret',
   'familyid',
   'internalservicesecret',
+  'apikey',
+  'apikeyhash',
 ];
 
 /** Auth routes hand the caller their OWN new session tokens: that is their documented response. */
