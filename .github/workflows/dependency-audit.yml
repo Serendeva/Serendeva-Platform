@@ -6,7 +6,7 @@ name: Dependency audit
 # ship in a server image are fixed. Accepted advisories are listed, with a reason, in the same file and in the
 # root package.json (`pnpm.auditConfig.ignoreGhsas`).
 #
-# It needs no install: `pnpm audit` reads pnpm-lock.yaml and asks the registry (run time: see docs/DEPENDENCY_AUDIT.md).
+# It needs no install: `pnpm audit` reads pnpm-lock.yaml and asks the registry (about 20 seconds).
 # Scheduled workflows run only from the default branch (`main`), so nothing fires until this file is promoted
 # there. The pull_request trigger runs it when this file itself changes, which is how a change here is proved.
 on:
@@ -31,9 +31,9 @@ jobs:
     # Skip drafts like CI does (every run is billed).
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
-    # `pnpm audit` over the whole lockfile took 41 minutes on a busy workstation; 30 lets the first run finish so its
-    # real duration can be recorded in docs/DEPENDENCY_AUDIT.md. Tighten it once that is known.
-    timeout-minutes: 30
+    # A run took 19 seconds on GitHub (the same audit took 41 minutes on a busy workstation), so ten minutes is
+    # generous: a hang is the failure to notice, not to wait for.
+    timeout-minutes: 10
     # A pull request that edits this file must not be blocked by a finding that already exists on develop: the
     # run still prints the findings, which is what proves the workflow works. The scheduled run is never lenient.
     continue-on-error: ${{ github.event_name == 'pull_request' }}

@@ -18,10 +18,8 @@ which needs the owner's explicit ask) switches both on. The audit workflow also 
 is how it is proved before promotion.
 
 **Cost.** Dependabot PRs start CI runs (about 20 billed minutes each), hence the grouping and the caps. The audit itself
-needs no install. Its run time is not known yet: on the maintainer's machine `pnpm audit --prod` took 41 minutes (628 s of
-CPU, a 103 MB report) on a busy machine. The workflow's timeout is 30 minutes so the first run on GitHub can finish and be
-measured; if it is slow, cut it down before it bills weekly (for example by auditing a pruned lockfile of the two server
-images) rather than keeping a long timeout.
+needs no install and took **19 seconds** on GitHub (job 141677034802 of PR #242). The same command took 41 minutes on the
+maintainer's workstation while it was busy, so a slow local run says nothing about the workflow.
 
 ## The first scan (2026-11-30)
 
@@ -104,11 +102,16 @@ fixed; read its changelog when it arrives.
 4. Switch the gate to `high` (decision 2).
 5. Add the audit to the deploy workflows (decision 4), once it runs fast enough to sit in a deploy.
 
+## Verified
+
+- The workflow ran on GitHub on PR #242: 19 seconds, 155 findings (14 low, 59 moderate, 77 high, 5 critical), the same
+  counts as the local scan. It listed 4 critical advisories (three for `next`, one for `proxy-addr`) and not
+  `shell-quote`, so `pnpm.auditConfig.ignoreGhsas` filters as intended with pnpm 9.12.3 (the summary line still counts
+  the ignored one, which is why it says 5).
+- The step failed on those criticals, and the pull request stayed unblocked (`continue-on-error` for that event).
+
 ## Not verified
 
-- A run of the workflow on GitHub (it has not run; it needs a pull request to trigger it, and `main` for the schedule).
+- The scheduled trigger (it fires only from `main`).
 - That `dependabot.yml` is accepted and opens the PRs described (GitHub reads it from `main` only).
-- That `pnpm.auditConfig.ignoreGhsas` filters as intended with pnpm 9.12.3 (the option exists in the installed pnpm; the
-  first run is the test).
-- Whether the weekly run is fast enough (see Cost).
 - Exploitability of any finding. The "ships in" column comes from dependency paths, not from running the code.
