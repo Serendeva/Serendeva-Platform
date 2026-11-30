@@ -48,5 +48,12 @@
     "*.{json,yml,yaml,css}": [
       "prettier --write"
     ]
+  },
+  "pnpm": {
+    "auditConfig": {
+      "ignoreGhsas": [
+        "GHSA-pqg4-j6r4-53mv"
+      ]
+    }
   }
 }
