@@ -28,6 +28,7 @@
     "generate:contract-schema": "turbo run generate:contract-schema --filter=@serendeva/types",
     "rig:up": "bash scripts/rig/up.sh",
     "rig:smoke": "node --env-file=docker/rig/rig.env scripts/rig/smoke.mjs",
+    "rig:test-storage": "bash scripts/rig/test-storage.sh",
     "rig:logs": "docker compose --env-file docker/rig/rig.env -f docker/rig/docker-compose.rig.yml logs --tail 100",
     "rig:down": "docker compose --env-file docker/rig/rig.env -f docker/rig/docker-compose.rig.yml down",
     "prepare": "husky"
