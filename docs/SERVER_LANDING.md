@@ -56,7 +56,9 @@ R2 tokens scope per bucket, not per prefix, so the number of buckets is the numb
 
 Three tokens in all: API (Object Read and Write on assets and worker), worker-write, worker-read. Until the worker bucket is
 set up, leave `R2_WORKER_BUCKET_NAME` unset on the API: it then uses the assets bucket for both, as before, and the
-worker keeps its old token. The two old single-bucket tokens are revoked afterwards (#227).
+worker keeps its old token. Switch the API and the worker **together**, with no job queued or running (they must agree on
+where results and body photos live; see Rollout in `docs/decisions/worker-bucket.md`). The two old single-bucket tokens
+are revoked afterwards (#227).
 
 Give every production token a TTL and put the expiry date in the team calendar. Create the tokens with the Cloudflare
 dashboard and type them straight into the env files; do not paste them into a chat, an issue or a commit.

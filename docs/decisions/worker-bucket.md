@@ -55,12 +55,25 @@ result up again. The copy runs in `JobResultService.handle`, before the database
 Prisma transaction), so the duplicate-delivery and lost-race rules are unchanged. Copying is idempotent: a second delivery
 copies the same bytes again.
 
-## Rollout without a flag day
+## Rollout
 
 `R2_WORKER_BUCKET_NAME` is optional. When it is unset or equals `R2_BUCKET_NAME`, the API runs as before with one bucket:
 the ownership check still runs (it costs nothing and closes the hole today), the copy is skipped, and nothing else moves.
-The split turns on when the owner creates the second bucket and sets the variable on both hosts. The worker side is the
-same: `R2_WORKER_BUCKET_NAME` and a second read-only credential, with the old single-bucket behaviour when unset.
+The split turns on when the owner creates the second bucket and sets the variables on both hosts. The worker side is the
+same: `R2_ASSETS_BUCKET_NAME` and a second read-only credential, with the old single-bucket behaviour when unset.
+
+**The switch itself is one coordinated step, not a rolling one.** The two sides must agree on where results and body
+photos live, and there is no fallback for a mismatch:
+
+- API on two buckets, worker still on one: the worker writes its results into the assets bucket, the API looks for them
+  in the worker bucket and fails every job `RESULT_ASSET_MISSING`; body photos are staged in the worker bucket, where
+  the old worker does not read.
+- Worker on two buckets, API still on one: results sit in the worker bucket, and with one bucket the API copies nothing,
+  so the entity goes ready with keys that do not exist in the assets bucket; body photos are staged in the assets bucket,
+  where the new worker does not read.
+
+So wait until no job is queued or running, then change both hosts and restart them together. Nothing is in production
+yet, so there is nothing to drain today.
 
 ## Cleanup
 
@@ -97,5 +110,5 @@ refused. Cross-bucket `CopyObject` and token scoping on **real R2** are not veri
    `R2_SECRET_ACCESS_KEY`, and `R2_ASSETS_BUCKET_NAME=serendeva-assets` with the worker-read token in
    `R2_ASSETS_ACCESS_KEY_ID` and `R2_ASSETS_SECRET_ACCESS_KEY`. The worker refuses to start if the two buckets or the two
    access keys are the same.
-5. Roll out in this order so nothing breaks: API first (it works with the second bucket unset or set), then the worker.
-   Until the worker is switched it keeps writing results where it always did, and the API accepts them.
+5. Switch both hosts together, with no job queued or running (see Rollout): stop the worker, set the variables on both
+   hosts, start the API, then the worker. Do not run one side on two buckets and the other on one.
