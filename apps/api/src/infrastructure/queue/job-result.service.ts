@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from './job-ended.event';
 import type { JobResultHandler } from './job-result-handler.interface';
+import { ResultAssetsService, type ResultAssets } from './result-assets.service';
 
 const DOMAIN_EVENT_BY_JOB_TYPE: Partial<Record<JobType, string>> = {
   'garment:process': 'garment.processed',
@@ -35,6 +36,7 @@ export class JobResultService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: EventEmitter2,
+    private readonly resultAssets: ResultAssetsService,
   ) {}
 
   register(handler: JobResultHandler): void {
@@ -103,33 +105,35 @@ export class JobResultService {
     });
   }
 
-  async handle(envelope: ResultEnvelope): Promise<HandleOutcome> {
-    const job = await this.prisma.processingJob.findUnique({ where: { id: envelope.jobId } });
+  async handle(received: ResultEnvelope): Promise<HandleOutcome> {
+    const job = await this.prisma.processingJob.findUnique({ where: { id: received.jobId } });
     if (!job) {
-      this.logger.warn(`Result for unknown jobId ${envelope.jobId} (type ${envelope.type})`);
+      this.logger.warn(`Result for unknown jobId ${received.jobId} (type ${received.type})`);
       return 'unknown-job';
     }
     if (job.status === 'COMPLETED' || job.status === 'FAILED') {
-      this.logger.debug(`Ignoring duplicate result for already-terminal job ${envelope.jobId}`);
+      this.logger.debug(`Ignoring duplicate result for already-terminal job ${received.jobId}`);
       return 'already-terminal';
     }
 
-    const handler = this.handlers.get(envelope.type as JobType);
+    const handler = this.handlers.get(received.type as JobType);
     if (!handler) {
       this.logger.error(
-        `No JobResultHandler registered for job type ${envelope.type} (jobId ${envelope.jobId})`,
+        `No JobResultHandler registered for job type ${received.type} (jobId ${received.jobId})`,
       );
       return 'no-handler';
     }
 
     if (
       job.contractVersion &&
-      envelope.contractVersion.split('.')[0] !== job.contractVersion.split('.')[0]
+      received.contractVersion.split('.')[0] !== job.contractVersion.split('.')[0]
     ) {
       this.logger.error(
-        `contractVersion major mismatch for job ${envelope.jobId}: job=${job.contractVersion} result=${envelope.contractVersion}`,
+        `contractVersion major mismatch for job ${received.jobId}: job=${job.contractVersion} result=${received.contractVersion}`,
       );
     }
+
+    const { envelope, stagedKeys } = await this.settleResultAssets(handler, job, received);
 
     // Contract intends `error` to always be set on a FAILED envelope, but the
     // envelope schema doesn't encode that dependency in its types -- fall back
@@ -175,8 +179,13 @@ export class JobResultService {
 
     if (entityId === null) {
       this.logger.debug(`Lost transition race for job ${envelope.jobId}; skipping handler`);
+      await this.resultAssets.release(stagedKeys);
       return 'lost-race';
     }
+
+    // The result is committed (or was already applied by the delivery that won): the staged files in the
+    // worker bucket have done their job.
+    await this.resultAssets.release(stagedKeys);
 
     const domainEvent = DOMAIN_EVENT_BY_JOB_TYPE[envelope.type as JobType];
     if (domainEvent && envelope.status === 'COMPLETED') {
@@ -184,6 +193,47 @@ export class JobResultService {
     }
     this.announceJobEnded(job.id, job.userId);
     return 'applied';
+  }
+
+  /**
+   * Before the transaction (never an S3 call inside a Prisma transaction): proves that the files a
+   * completed result names belong to the job, and copies them into the assets bucket. A result that
+   * fails the proof is turned into a failure, so the entity is never marked ready with a key that is
+   * not in the assets bucket. A storage outage throws, and the delivery is retried.
+   */
+  private async settleResultAssets(
+    handler: JobResultHandler,
+    job: { id: string; userId: string | null; entityId: string | null },
+    received: ResultEnvelope,
+  ): Promise<{ envelope: ResultEnvelope; stagedKeys: readonly string[] }> {
+    if (received.status !== 'COMPLETED' || !handler.resultAssets) {
+      return { envelope: received, stagedKeys: [] };
+    }
+    let assets: ResultAssets;
+    try {
+      assets = handler.resultAssets(job, received.result);
+    } catch {
+      // A malformed result: `onCompleted` parses the same data and rejects it as it always did.
+      return { envelope: received, stagedKeys: [] };
+    }
+    const promoted = await this.resultAssets.promote(assets);
+    if (promoted.status === 'promoted') return { envelope: received, stagedKeys: promoted.keys };
+    return {
+      envelope: {
+        ...received,
+        status: 'FAILED',
+        result: null,
+        error: {
+          code: promoted.code,
+          message:
+            promoted.code === 'RESULT_KEYS_INVALID'
+              ? 'The worker returned files that do not belong to this job.'
+              : 'The worker did not leave the files it reported.',
+          retryable: false,
+        },
+      },
+      stagedKeys: [],
+    };
   }
 
   /**

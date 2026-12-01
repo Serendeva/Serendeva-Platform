@@ -51,7 +51,14 @@ R2 tokens scope per bucket, not per prefix, so the number of buckets is the numb
 |---|---|---|---|
 | assets (`R2_BUCKET_NAME`) | API | API token, Object Read and Write on this bucket only | the files users upload |
 | backups (`BACKUP_DEST`) | `backup` container | its own token, this bucket only | never the assets bucket; add a lifecycle rule that expires objects after 35 days |
-| worker (after BL-140) | AI worker | its own token, this bucket only | until BL-140 lands, the worker shares the assets bucket and its prefix limit is enforced only by its adapter |
+| worker (`R2_WORKER_BUCKET_NAME`, e.g. `serendeva-worker`) | AI worker (write), API (read, write, delete) | worker-write token: Object Read and Write on this bucket only | where the worker leaves results and where body photos are staged; add a lifecycle rule that expires objects after 1 day. The API copies a result to the assets bucket after checking it belongs to the job (`docs/decisions/worker-bucket.md`) |
+| assets, read by the worker | AI worker | worker-read token: Object Read on the assets bucket only | the worker never writes the assets bucket. It can still read all of it |
+
+Three tokens in all: API (Object Read and Write on assets and worker), worker-write, worker-read. Until the worker bucket is
+set up, leave `R2_WORKER_BUCKET_NAME` unset on the API: it then uses the assets bucket for both, as before, and the
+worker keeps its old token. Switch the API and the worker **together**, with no job queued or running (they must agree on
+where results and body photos live; see Rollout in `docs/decisions/worker-bucket.md`). The two old single-bucket tokens
+are revoked afterwards (#227).
 
 Give every production token a TTL and put the expiry date in the team calendar. Create the tokens with the Cloudflare
 dashboard and type them straight into the env files; do not paste them into a chat, an issue or a commit.
@@ -119,7 +126,8 @@ The AI repository has no CI and no deploy workflow; the worker is deployed by ha
 1. Copy `docker-compose.prod.yml` from `serendeva-ai` and build or pull the worker image.
 2. Env file (kept in the team's secret store, never in git): the same `REDIS_URL` as the API;
    `QUEUE_PREFIX` empty, because the production compose file does not pass a prefix to the API;
-   `PLATFORM_API_URL=https://DOMAIN`; `INTERNAL_SERVICE_SECRET` equal to the API's; the worker's R2 values; the provider
+   `PLATFORM_API_URL=https://DOMAIN`; `INTERNAL_SERVICE_SECRET` equal to the API's; the worker's R2 values (`R2_BUCKET_NAME`
+   is the worker bucket with the worker-write token; `R2_ASSETS_BUCKET_NAME` and `R2_ASSETS_ACCESS_KEY_ID` / `R2_ASSETS_SECRET_ACCESS_KEY` are the assets bucket with the worker-read token); the provider
    keys for the adapters that are switched on.
 3. `docker compose -f docker-compose.prod.yml up -d`.
 

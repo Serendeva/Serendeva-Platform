@@ -42,6 +42,9 @@ const PLATFORM_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   INVALID_MEASUREMENTS: 'The measurements looked wrong. Retake both photos and try again.',
   INVALID_RESULT: 'The scan result could not be used. Please try again.',
   CONSENT_REVOKED: 'Body-data consent is needed to store the result. Nothing was saved.',
+  // a result whose files the API refused to promote (ResultAssetsService, docs/decisions/worker-bucket.md)
+  RESULT_KEYS_INVALID: 'The result could not be used. Please try again.',
+  RESULT_ASSET_MISSING: 'The result could not be used. Please try again.',
 };
 const GENERIC_FAILURE = 'Processing failed. Please try again.';
 const MAX_ERROR_MESSAGE_LENGTH = 300;

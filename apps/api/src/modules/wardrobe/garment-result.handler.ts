@@ -3,6 +3,8 @@ import type { Prisma } from '@serendeva/database';
 import { garmentProcessResultSchema, JOB_TYPES } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 import type { JobResultHandler } from '../../infrastructure/queue/job-result-handler.interface';
+import type { ResultAssets } from '../../infrastructure/queue/result-assets.service';
+import { garmentFolder } from '../../infrastructure/storage/asset-folders';
 
 const CLASSIFICATION_CONFIDENCE_THRESHOLD = 0.6;
 
@@ -14,6 +16,14 @@ export class GarmentResultHandler implements JobResultHandler, OnModuleInit {
 
   onModuleInit(): void {
     this.jobResults.register(this);
+  }
+
+  resultAssets(
+    job: { id: string; userId: string | null; entityId: string | null },
+    rawResult: unknown,
+  ): ResultAssets {
+    const result = garmentProcessResultSchema.parse(rawResult);
+    return { folder: garmentFolder(job), keys: [result.processedImageKey, result.thumbnailKey] };
   }
 
   async onCompleted(

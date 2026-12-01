@@ -394,7 +394,7 @@ public/…                                                      # marketing/stat
 **Rules:**
 - The **database stores keys, never URLs** (`DATABASE_SCHEMA.md` §3.6). Response DTOs mint signed GET URLs (1 h expiry) at read time. Clients must treat asset URLs as ephemeral and re-fetch, never persist them.
 - Everything under `users/` and `tmp/` is private; there is no public ACL on those prefixes, ever.
-- The AI worker's R2 credential is scoped to `users/*`, `vendors/*`, `tmp/*` — it cannot touch `public/` or bucket settings.
+- The AI worker's R2 credential is scoped to `users/*`, `vendors/*`, `tmp/*` — it cannot touch `public/` or bucket settings. R2 tokens scope to a whole bucket, not a prefix, so with the worker-bucket split (`docs/decisions/worker-bucket.md`) the worker holds **two** tokens: read and write on its own bucket, read only on the assets bucket. It never writes the assets bucket. The API copies a finished result across, and only keys inside the job's own folder (`users/{userId}/garments/{garmentId}/` and the avatar and try-on equivalents); a result naming any other key fails the job with `RESULT_KEYS_INVALID`, and a key the worker never wrote fails it with `RESULT_ASSET_MISSING`. Body photos stage in the worker bucket under `tmp/body-photos/`.
 - Key paths embed ids so `user:purge` is a prefix delete (`users/{userId}/`) — cheap and complete.
 
 ---

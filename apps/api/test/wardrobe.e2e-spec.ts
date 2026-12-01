@@ -149,8 +149,8 @@ describe('Wardrobe (e2e)', () => {
         status: 'COMPLETED',
         entityId: garmentId,
         result: {
-          processedImageKey: `users/x/garments/${garmentId}/processed.png`,
-          thumbnailKey: `users/x/garments/${garmentId}/thumb.webp`,
+          processedImageKey: `users/${job?.userId}/garments/${garmentId}/processed.png`,
+          thumbnailKey: `users/${job?.userId}/garments/${garmentId}/thumb.webp`,
           classification: {
             category: 'TOP',
             style: 'CASUAL',
@@ -214,8 +214,8 @@ describe('Wardrobe (e2e)', () => {
       status: 'COMPLETED',
       entityId: garmentId,
       result: {
-        processedImageKey: `users/x/garments/${garmentId}/processed.png`,
-        thumbnailKey: `users/x/garments/${garmentId}/thumb.webp`,
+        processedImageKey: `users/${job.userId}/garments/${garmentId}/processed.png`,
+        thumbnailKey: `users/${job.userId}/garments/${garmentId}/thumb.webp`,
         classification: {
           category: 'BOTTOM',
           style: null,
@@ -249,6 +249,62 @@ describe('Wardrobe (e2e)', () => {
     expect(updated.category).toBeNull(); // low confidence -- left for user confirmation
   });
 
+  it("fails the job, and never marks the garment READY, when a result names another user's files", async () => {
+    const accessToken = await registerAndLogin(app, 'stranger-key@e2e-wardrobe.test');
+    const image = await makeValidJpegBuffer();
+    const uploadRes = await request(app.getHttpServer())
+      .post('/api/v1/wardrobe/garments')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .attach('image', image, 'shirt.jpg')
+      .expect(202);
+    const garmentId = uploadRes.body.data.id as string;
+    const job = await prisma.processingJob.findFirstOrThrow({ where: { entityId: garmentId } });
+
+    const rawBody = JSON.stringify({
+      contractVersion: '1.0.0',
+      jobId: job.id,
+      type: 'garment:process',
+      status: 'COMPLETED',
+      entityId: garmentId,
+      result: {
+        // Another account's garment folder: a worker bug or a compromised worker could name this.
+        processedImageKey: 'users/someone-else/garments/their-garment/processed.png',
+        thumbnailKey: `users/${job.userId}/garments/${garmentId}/thumb.webp`,
+        classification: {
+          category: 'TOP',
+          style: null,
+          primaryColor: '#445566',
+          secondaryColor: null,
+          colorPalette: ['#445566'],
+          fabric: null,
+          tags: [],
+          confidence: 0.9,
+        },
+        detectedMeasurements: null,
+      },
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      workerVersion: 'e2e-callback@1.0.0',
+    });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+
+    await request(app.getHttpServer())
+      .post(`/internal/jobs/${job.id}/callback`)
+      .set('Content-Type', 'application/json')
+      .set('X-Serendeva-Timestamp', timestamp)
+      .set('X-Serendeva-Signature', signCallback(timestamp, rawBody))
+      .send(rawBody)
+      .expect(200);
+
+    const failedJob = await prisma.processingJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(failedJob.status).toBe('FAILED');
+    expect(failedJob.errorCode).toBe('RESULT_KEYS_INVALID');
+    const garment = await prisma.garment.findUniqueOrThrow({ where: { id: garmentId } });
+    expect(garment.status).not.toBe('READY');
+    expect(garment.processedImageKey).toBeNull();
+  });
+
   it('rejects a callback with an invalid signature', async () => {
     const body = JSON.stringify({ jobId: 'job_nonexistent' });
     const timestamp = String(Math.floor(Date.now() / 1000));
@@ -279,8 +335,8 @@ describe('Wardrobe (e2e)', () => {
       status: 'COMPLETED',
       entityId: garmentId,
       result: {
-        processedImageKey: 'k1',
-        thumbnailKey: 'k2',
+        processedImageKey: `users/${job.userId}/garments/${garmentId}/processed.png`,
+        thumbnailKey: `users/${job.userId}/garments/${garmentId}/thumb.webp`,
         classification: {
           category: 'DRESS',
           style: null,

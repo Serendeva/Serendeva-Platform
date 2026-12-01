@@ -4,6 +4,7 @@ import type { ResultEnvelope } from '@serendeva/types';
 import { JOB_ENDED_EVENT } from '../job-ended.event';
 import { JobResultService } from '../job-result.service';
 import type { JobResultHandler } from '../job-result-handler.interface';
+import type { PromoteResult, ResultAssetsService } from '../result-assets.service';
 
 function makeEnvelope(overrides: Partial<ResultEnvelope> = {}): ResultEnvelope {
   return {
@@ -69,15 +70,28 @@ function makeHandler(jobType = 'garment:process'): JobResultHandler & {
   };
 }
 
+function makeResultAssets(promoted: PromoteResult = { status: 'promoted', keys: [] }) {
+  return {
+    promote: vi.fn(async (_assets: unknown): Promise<PromoteResult> => promoted),
+    release: vi.fn(async (_keys: readonly string[]): Promise<void> => undefined),
+  };
+}
+
 describe('JobResultService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let events: EventEmitter2;
   let service: JobResultService;
+  let resultAssets: ReturnType<typeof makeResultAssets>;
 
   beforeEach(() => {
     prisma = makePrisma();
     events = { emit: vi.fn() } as unknown as EventEmitter2;
-    service = new JobResultService(prisma as never, events);
+    resultAssets = makeResultAssets();
+    service = new JobResultService(
+      prisma as never,
+      events,
+      resultAssets as unknown as ResultAssetsService,
+    );
   });
 
   it('should no-op when the jobId is unknown', async () => {
@@ -240,7 +254,11 @@ describe('JobResultService', () => {
       return call === 1 ? { count: 1 } : { count: 0 };
     });
     const racyEvents = { emit: vi.fn() } as unknown as EventEmitter2;
-    const racyService = new JobResultService(racyPrisma as never, racyEvents);
+    const racyService = new JobResultService(
+      racyPrisma as never,
+      racyEvents,
+      resultAssets as unknown as ResultAssetsService,
+    );
     const handler = makeHandler();
     racyService.register(handler);
 
@@ -255,6 +273,128 @@ describe('JobResultService', () => {
     expect(racyEvents.emit).toHaveBeenCalledWith(JOB_ENDED_EVENT, {
       jobId: 'job_1',
       userId: 'usr_1',
+    });
+  });
+
+  describe('result files (docs/decisions/worker-bucket.md)', () => {
+    const FILES = [
+      'users/usr_1/garments/gar_1/processed.png',
+      'users/usr_1/garments/gar_1/thumb.webp',
+    ];
+
+    function handlerWithFiles(): ReturnType<typeof makeHandler> {
+      return Object.assign(makeHandler(), {
+        resultAssets: vi.fn(() => ({ folder: 'users/usr_1/garments/gar_1/', keys: FILES })),
+      });
+    }
+
+    it('promotes the files before the transaction and releases the staged copies after the commit', async () => {
+      const order: string[] = [];
+      const handler = handlerWithFiles();
+      resultAssets.promote.mockImplementation(async () => {
+        order.push('promote');
+        return { status: 'promoted', keys: FILES };
+      });
+      prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
+        order.push('transaction');
+        return fn(prisma.tx);
+      });
+      resultAssets.release.mockImplementation(async () => {
+        order.push('release');
+      });
+      service.register(handler);
+
+      await expect(service.handle(makeEnvelope())).resolves.toBe('applied');
+
+      expect(order).toEqual(['promote', 'transaction', 'release']);
+      expect(resultAssets.promote).toHaveBeenCalledWith({
+        folder: 'users/usr_1/garments/gar_1/',
+        keys: FILES,
+      });
+      expect(resultAssets.release).toHaveBeenCalledWith(FILES);
+      expect(handler.onCompleted).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails the job instead of completing it when the files are not the job's own", async () => {
+      resultAssets.promote.mockResolvedValue({ status: 'refused', code: 'RESULT_KEYS_INVALID' });
+      const handler = handlerWithFiles();
+      service.register(handler);
+
+      await expect(service.handle(makeEnvelope())).resolves.toBe('applied');
+
+      expect(handler.onCompleted).not.toHaveBeenCalled();
+      expect(handler.onFailed).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ code: 'RESULT_KEYS_INVALID', retryable: false }),
+      );
+      expect(prisma.jobs.get('job_1')).toMatchObject({
+        status: 'FAILED',
+        errorCode: 'RESULT_KEYS_INVALID',
+      });
+      expect(resultAssets.release).toHaveBeenCalledWith([]);
+    });
+
+    it('fails the job when a staged file is missing from the worker bucket', async () => {
+      resultAssets.promote.mockResolvedValue({ status: 'refused', code: 'RESULT_ASSET_MISSING' });
+      service.register(handlerWithFiles());
+
+      await service.handle(makeEnvelope());
+
+      expect(prisma.jobs.get('job_1')).toMatchObject({
+        status: 'FAILED',
+        errorCode: 'RESULT_ASSET_MISSING',
+      });
+    });
+
+    it('leaves the job untouched when storage is down, so the delivery can be retried', async () => {
+      resultAssets.promote.mockRejectedValue(new Error('connect ECONNREFUSED'));
+      const handler = handlerWithFiles();
+      service.register(handler);
+
+      await expect(service.handle(makeEnvelope())).rejects.toThrow('ECONNREFUSED');
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.jobs.get('job_1')?.status).toBe('PROCESSING');
+      expect(handler.onCompleted).not.toHaveBeenCalled();
+    });
+
+    it('still lets the handler reject a malformed result, as it always did', async () => {
+      const handler = Object.assign(makeHandler(), {
+        resultAssets: vi.fn(() => {
+          throw new Error('malformed result');
+        }),
+      });
+      service.register(handler);
+
+      await expect(service.handle(makeEnvelope())).resolves.toBe('applied');
+
+      expect(resultAssets.promote).not.toHaveBeenCalled();
+      expect(handler.onCompleted).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not look at files for a failed result', async () => {
+      const handler = handlerWithFiles();
+      service.register(handler);
+
+      await service.handle(
+        makeEnvelope({
+          status: 'FAILED',
+          result: null,
+          error: { code: 'X', message: 'broke', retryable: false },
+        }),
+      );
+
+      expect(handler.resultAssets).not.toHaveBeenCalled();
+      expect(resultAssets.promote).not.toHaveBeenCalled();
+    });
+
+    it('does not look at files for a job type whose result names none', async () => {
+      service.register(makeHandler());
+
+      await service.handle(makeEnvelope());
+
+      expect(resultAssets.promote).not.toHaveBeenCalled();
     });
   });
 

@@ -8,12 +8,14 @@ import {
 } from '../../../infrastructure/queue/job-result.service';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../../../infrastructure/storage/worker-storage.service';
 import type { PlatformJobHandler } from '../platform-job-handler.interface';
 import { R2OrphanSweeper, type SweepScope } from '../r2-orphan-sweeper.service';
 import {
   BODY_PHOTO_MAX_AGE_MS,
   QUEUE_BY_JOB_TYPE,
   STALE_PROCESSING_MS,
+  STAGED_RESULT_MAX_AGE_MS,
   STALE_QUEUED_MS,
   STUCK_UPLOAD_MAX_AGE_MS,
   SWEEP_BATCH_SIZE,
@@ -49,6 +51,8 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
  *   the row is marked `FAILED` (R2 before the row: a surviving row is visible, an orphaned object is not).
  * - Transient body photos older than a day are deleted, a third layer behind the worker and the R2
  *   lifecycle rule (DATA_LIFECYCLE.md §1).
+ * - With a separate worker bucket (docs/decisions/worker-bucket.md), results the API never promoted
+ *   (a failed job, a crash after the copy) are deleted from it after a day.
  *
  * - Last, R2 objects under `users/` that no row owns (`R2OrphanSweeper`): files a crash or a superseded
  *   render left behind, found by walking the bucket and checking each key against the rows.
@@ -64,6 +68,7 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly workerStorage: WorkerStorageService,
     private readonly jobResults: JobResultService,
     private readonly queue: QueueService,
     private readonly orphans: R2OrphanSweeper,
@@ -85,6 +90,11 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
       failed: 1,
     });
 
+    const staged = await this.guarded('staged results', () => this.sweepStagedResults(now), {
+      stagedDeleted: 0,
+      failed: 1,
+    });
+
     // Last, so the rows the upload sweep just settled are what the bucket is compared against.
     const objects = await this.guarded('R2 objects', () => this.sweepOrphanObjects(now), {
       orphanObjectsDeleted: 0,
@@ -96,8 +106,8 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
       recovered: jobs.recovered,
       failedUploads: uploads.failedUploads,
       bodyPhotosDeleted: photos.bodyPhotosDeleted,
-      orphanObjectsDeleted: objects.orphanObjectsDeleted,
-      failed: jobs.failed + uploads.failed + photos.failed + objects.failed,
+      orphanObjectsDeleted: objects.orphanObjectsDeleted + staged.stagedDeleted,
+      failed: jobs.failed + uploads.failed + photos.failed + staged.failed + objects.failed,
     };
     this.logger.log(
       `assets:sweep-orphans timed out ${result.timedOut} jobs, recovered ${result.recovered}, ` +
@@ -253,15 +263,38 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
 
   async sweepBodyPhotos(now: Date): Promise<{ bodyPhotosDeleted: number; failed: number }> {
     try {
-      const bodyPhotosDeleted = await this.storage.deleteOlderThan(
-        'tmp/body-photos/',
-        ago(now, BODY_PHOTO_MAX_AGE_MS),
-      );
+      const cutoff = ago(now, BODY_PHOTO_MAX_AGE_MS);
+      let bodyPhotosDeleted = await this.workerStorage.deleteOlderThan('tmp/body-photos/', cutoff);
+      if (this.hasSeparateWorkerBucket()) {
+        // Photos staged before the split may still sit in the assets bucket.
+        bodyPhotosDeleted += await this.storage.deleteOlderThan('tmp/body-photos/', cutoff);
+      }
       return { bodyPhotosDeleted, failed: 0 };
     } catch (err) {
       this.logger.error(`Could not sweep transient body photos: ${String(err)}`);
       return { bodyPhotosDeleted: 0, failed: 1 };
     }
+  }
+
+  /**
+   * Deletes results the API never promoted from the worker's bucket. Only with a separate worker bucket:
+   * in one-bucket mode `users/` is the real assets folder and nothing may be deleted by age.
+   */
+  async sweepStagedResults(now: Date): Promise<{ stagedDeleted: number; failed: number }> {
+    if (!this.hasSeparateWorkerBucket()) return { stagedDeleted: 0, failed: 0 };
+    try {
+      const cutoff = ago(now, STAGED_RESULT_MAX_AGE_MS);
+      const users = await this.workerStorage.deleteOlderThan('users/', cutoff);
+      const vendors = await this.workerStorage.deleteOlderThan('vendors/', cutoff);
+      return { stagedDeleted: users + vendors, failed: 0 };
+    } catch (err) {
+      this.logger.error(`Could not sweep staged results: ${String(err)}`);
+      return { stagedDeleted: 0, failed: 1 };
+    }
+  }
+
+  private hasSeparateWorkerBucket(): boolean {
+    return this.workerStorage.bucketName !== this.storage.bucketName;
   }
 
   async sweepOrphanObjects(
