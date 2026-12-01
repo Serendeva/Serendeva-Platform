@@ -175,6 +175,8 @@ describe('Realtime gateway (e2e)', () => {
 
   /** Delivers a COMPLETED result through the real signed worker callback. */
   async function deliverResult(jobId: string, garmentId: string): Promise<void> {
+    // The result's files must sit in the job owner's own folder.
+    const { userId } = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
     const rawBody = JSON.stringify({
       contractVersion: '1.1.0',
       jobId,
@@ -182,8 +184,8 @@ describe('Realtime gateway (e2e)', () => {
       status: 'COMPLETED',
       entityId: garmentId,
       result: {
-        processedImageKey: `users/x/garments/${garmentId}/processed.png`,
-        thumbnailKey: `users/x/garments/${garmentId}/thumb.webp`,
+        processedImageKey: `users/${userId}/garments/${garmentId}/processed.png`,
+        thumbnailKey: `users/${userId}/garments/${garmentId}/thumb.webp`,
         classification: {
           category: 'TOP',
           style: null,
