@@ -9,7 +9,7 @@
 ## Contents
 
 1. [Conventions](#1-conventions)
-2. [Auth](#2-auth) · 3. [Users](#3-users-profile-consent-body-metrics) · 4. [Wardrobe](#4-wardrobe) · 5. [Avatar & try-on](#5-avatar--try-on) · 6. [Outfits](#6-outfits) · 7. [Jobs](#7-jobs) · 8. [Calendar](#8-calendar) · [Schedule](#schedule) · [Push notifications](#push-notifications)
+2. [Auth](#2-auth) · 3. [Users](#3-users-profile-consent-body-metrics) · 4. [Wardrobe](#4-wardrobe) · 5. [Avatar & try-on](#5-avatar--try-on) · 6. [Outfits](#6-outfits) · 7. [Jobs](#7-jobs) · 8. [Calendar](#8-calendar) · [Schedule](#schedule) · [Vendors](#vendors) · [Push notifications](#push-notifications)
 3. [Operational endpoints](#9-operational-endpoints-not-for-clients) · 10. [Enums](#10-enum-reference) · 11. [Error codes](#11-error-codes) · 12. [Not implemented yet](#12-documented-but-not-implemented-yet)
 
 ---
@@ -546,6 +546,35 @@ Query: `from` and `to` (**both required**, `YYYY-MM-DD`, inclusive, `to` ≥ `fr
 
 ---
 
+## Vendors
+
+B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor's catalog, size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
+
+```json
+{ "id": "…", "name": "Atelier Nine", "slug": "atelier-nine", "logoUrl": null, "websiteUrl": "https://atelier.example/" | null,
+  "contactEmail": "hello@atelier.example", "isVerified": false, "isActive": true }
+```
+
+`isVerified` is set by an administrator later (not built); a new vendor starts `false`. `slug` comes from the name (lower-case ASCII); when it is taken, a short random suffix is added.
+
+### `POST /vendors/register` 🔒
+
+**Throttle: 5/hour.** Needs a **verified email** (`403 EMAIL_NOT_VERIFIED`). Body (unknown keys are `400`, so a client cannot set `isVerified`, `vendorId` or a key): `name` (**required**, 2–120) · `contactEmail` (**required**, a valid address, stored lower-case) · `websiteUrl` (optional, `https` only, no credentials in the link). Status **201** with the vendor.
+
+One transaction creates the vendor, makes the caller its `VENDOR_ADMIN` member and changes the account's role to `VENDOR_ADMIN`. The role is read from the account on every request, so the **same access token** reaches the vendor routes at once. Errors: `409 VENDOR_ALREADY_REGISTERED` (the caller already belongs to a vendor, or is not a plain consumer account; two parallel calls from one account get one `201` and one `409`) · `400 VALIDATION_ERROR`.
+
+### `GET /vendors/me` 🔒
+
+Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). The caller's own vendor. Errors: `404 VENDOR_NOT_FOUND` (a vendor role with no vendor behind it).
+
+### `POST /vendors/me/api-keys` 🔒
+
+**Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **201**: `{ "apiKey": "srd_…", "createdAt": "<ISO instant>" }`, with `Cache-Control: no-store`.
+
+The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+
+---
+
 ## Push notifications
 
 Phones register an **Expo push token** so the API can notify them when something they waited on is done. A token is a credential (whoever holds it can push to that phone), so it is only ever sent _to_ the API: no endpoint returns one, none is logged, and it travels in the request body, not the URL.
@@ -648,9 +677,12 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `SCHEDULE_DATE_OUTSIDE_EVENT`     | 400  | `date` is not one of the event's days                                                        |
 | `SCHEDULE_SLOT_TAKEN`             | 409  | The day (or event) already has a different outfit planned                                    |
 | `SCHEDULE_LIMIT_EXCEEDED`         | 409  | 400 upcoming planned outfits reached                                                         |
+| `VENDOR_NOT_FOUND`                | 404  | A vendor role with no vendor behind it (`GET /vendors/me`, `POST /vendors/me/api-keys`)       |
+| `VENDOR_ALREADY_REGISTERED`       | 409  | The account already belongs to a vendor, or is not a plain consumer account                   |
+| `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted                                       |
 
 ---
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor, catalog, analytics, size-recommendation and admin APIs · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor catalog, size charts, analytics, size-recommendation and admin APIs (only vendor registration, the profile and the API key exist) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

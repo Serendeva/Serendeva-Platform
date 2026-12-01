@@ -154,6 +154,8 @@ export class RolesGuard implements CanActivate {
 
 **Status (audited 2026-10-23, `docs/SECURITY_AUDIT_2026-10.md`):** there is no global JWT guard: each controller opts in, and `test/route-inventory.e2e-spec.ts` fails when a route is neither guarded nor in its reviewed public list. `@Roles` / `RolesGuard` are used by no route yet (vendor, analytics and admin are stubs), so the matrix above is not enforced anywhere; a route that uses `@Roles` without `RolesGuard` fails the same test.
 
+**Update 2026-11-30 (BL-056):** the vendor account routes (`GET /vendors/me`, `POST /vendors/me/api-keys`) are the first to use `@Roles` with `RolesGuard`, so the vendor-admin and vendor-member rows are now enforced for those routes; the rest of the matrix (catalog, analytics, admin) still has nothing to enforce. The role is read from the account row on every request. Vendor API keys are 256 random bits shown once and stored as a SHA-256 hash.
+
 ---
 
 ## 4. Data Protection
