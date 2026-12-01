@@ -6,6 +6,7 @@ import {
   PURGE_CLAIM_STALE_MS,
   PURGE_REDIS_KEYS,
   userPurgePrefixes,
+  workerPurgePrefixes,
 } from '../platform.constants';
 
 const NOW = new Date('2026-12-01T03:30:00.000Z');
@@ -16,6 +17,7 @@ interface Opts {
   claimed?: boolean | ((id: string) => boolean);
   dueBatches?: string[][];
   r2Fails?: string;
+  workerR2Fails?: boolean;
   email?: string | null;
   secret?: string;
   pending?: number;
@@ -88,6 +90,12 @@ function setup(opts: Opts = {}) {
       if (opts.r2Fails && prefix.startsWith(opts.r2Fails)) throw new Error('r2 down');
     }),
   };
+  const workerStorage = {
+    deletePrefix: vi.fn(async (prefix: string) => {
+      calls.push(`worker:${prefix}`);
+      if (opts.workerR2Fails) throw new Error('worker bucket down');
+    }),
+  };
   const redis = {
     unlink: vi.fn(async (..._keys: string[]) => {
       calls.push('redis');
@@ -102,11 +110,12 @@ function setup(opts: Opts = {}) {
   const handler = new UserPurgeHandler(
     prisma as never,
     storage as never,
+    workerStorage as never,
     cache as never,
     calendar as never,
     config as never,
   );
-  return { handler, prisma, tx, storage, redis, calendar, calls };
+  return { handler, prisma, tx, storage, workerStorage, redis, calendar, calls };
 }
 
 describe('UserPurgeHandler.purgeUser', () => {
@@ -151,7 +160,10 @@ describe('UserPurgeHandler.purgeUser', () => {
   it('erases in the documented order: Google grant, R2, Redis, then one database transaction', async () => {
     const { handler, calls } = setup();
     await handler.purgeUser('usr_1', NOW);
-    const r2 = userPurgePrefixes('usr_1').map((p) => `r2:${p}`);
+    const r2 = [
+      ...userPurgePrefixes('usr_1').map((p) => `r2:${p}`),
+      ...workerPurgePrefixes('usr_1').map((p) => `worker:${p}`),
+    ];
     const idx = (c: string): number => calls.indexOf(c);
     expect(idx('claim')).toBeLessThan(idx('google'));
     expect(idx('google')).toBeLessThan(idx(r2[0] ?? ''));
@@ -165,6 +177,29 @@ describe('UserPurgeHandler.purgeUser', () => {
       'tmp/body-photos/usr_1/',
       'tmp/exports/usr_1/',
     ]);
+  });
+
+  it("also erases the account's folders in the AI worker's bucket", () => {
+    expect(workerPurgePrefixes('usr_1')).toEqual(['users/usr_1/', 'tmp/body-photos/usr_1/']);
+  });
+
+  it("deletes those folders from the worker's bucket on a purge, not only from the assets bucket", async () => {
+    const { handler, workerStorage } = setup();
+
+    await handler.purgeUser('usr_1', NOW);
+
+    expect(workerStorage.deletePrefix.mock.calls.map((c) => c[0])).toEqual(
+      workerPurgePrefixes('usr_1'),
+    );
+  });
+
+  it("leaves the database untouched when the worker's bucket cannot be cleared", async () => {
+    const { handler, tx, calls } = setup({ workerR2Fails: true });
+
+    await expect(handler.purgeUser('usr_1', NOW)).rejects.toThrow('worker bucket down');
+
+    expect(calls).not.toContain('db:begin');
+    expect(tx.user.delete).not.toHaveBeenCalled();
   });
 
   it('leaves the database untouched and the claim in place when R2 fails, so the next run finishes it', async () => {
