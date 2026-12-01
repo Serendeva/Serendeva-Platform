@@ -1,13 +1,15 @@
-# Local rig: API, Postgres, Redis and the AI worker on one machine, against the real `serendeva-staging`
-# R2 bucket. No server exists yet, so "on staging" acceptance runs here (docs/DEPLOYMENT.md, "Local rig";
-# docs/decisions/no-server-local-rig-fallback.md).
+# Local rig: API, Postgres, Redis, a local S3 server and the AI worker on one machine. No server exists
+# yet, so "on staging" acceptance runs here (docs/DEPLOYMENT.md, "Local rig";
+# docs/decisions/no-server-local-rig-fallback.md). The S3 server stands in for Cloudflare R2, so no
+# Cloudflare token is needed: `pnpm rig:up` generates every credential into rig.env.
 #
-# Start it with `pnpm rig:up` (scripts/rig/up.sh), which checks the env files first. Not production:
-# NODE_ENV is `staging`, nothing is behind nginx or TLS, and Postgres and Redis hold throwaway data.
+# Start it with `pnpm rig:up` (scripts/rig/up.sh). Not production: NODE_ENV is `staging`, nothing is
+# behind nginx or TLS, and Postgres, Redis and S3 hold throwaway data.
 #
-# Values both sides must agree on (the signing secret) live once, in rig.env, and are interpolated into
-# both services below, so the two cannot drift. R2 credentials are deliberately separate: the API and the
-# worker each use their own token, kept in their own file (api-r2.env, worker-r2.env).
+# Two buckets and three S3 users, with real policies (scripts/rig/provision-s3.mjs), mirror the split in
+# docs/decisions/worker-bucket.md: the API reads and writes both buckets; the worker may only READ the
+# assets bucket and may read and write its own bucket. Values both sides must agree on (the signing
+# secret) live once, in rig.env, and are interpolated into both services below, so the two cannot drift.
 #
 # The worker is built from the sibling checkout ../Serendeva-AI (next to this repository).
 name: serendeva-rig
@@ -49,14 +51,29 @@ services:
       postgres:
         condition: service_healthy
 
+  # Stands in for Cloudflare R2. Published on loopback so `pnpm rig:up` can create the buckets and users.
+  s3:
+    image: rustfs/rustfs:1.0.6
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ROOT_USER:?run scripts/rig/up.sh to create rig.env}
+      RUSTFS_SECRET_KEY: ${S3_ROOT_PASSWORD:?}
+    volumes:
+      - rig_s3_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/health']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '127.0.0.1:9000:9000'
+
   api:
     build:
       context: ../..
       dockerfile: docker/api.Dockerfile
       target: runtime
     restart: unless-stopped
-    env_file:
-      - api-r2.env
     environment:
       # Neither `production` (it demands a real Resend key and sender) nor `development` (its logger needs
       # pino-pretty, a dev dependency the runtime image does not carry): JSON logs, email links logged only.
@@ -71,12 +88,20 @@ services:
       WEB_ORIGIN: http://localhost:3000
       TRUST_PROXY_HOPS: '0'
       PUSH_ENABLED: 'false'
-      # The rig shares a bucket with other people's staging data: the nightly sweep must never delete there.
+      # The API's own S3 user: read and write on both buckets.
+      R2_ENDPOINT: http://s3:9000
+      R2_ACCESS_KEY_ID: ${S3_API_ACCESS_KEY:?}
+      R2_SECRET_ACCESS_KEY: ${S3_API_SECRET_KEY:?}
+      R2_BUCKET_NAME: ${S3_ASSETS_BUCKET:?}
+      R2_WORKER_BUCKET_NAME: ${S3_WORKER_BUCKET:?}
+      # A throwaway rig has nothing to clean up, and the nightly sweep must never run against real data.
       ORPHAN_SWEEP_MODE: 'off'
     depends_on:
       migrate:
         condition: service_completed_successfully
       redis:
+        condition: service_healthy
+      s3:
         condition: service_healthy
     # Loopback only: the rig is not exposed to the network (a tunnel is a separate owner decision).
     ports:
@@ -87,10 +112,17 @@ services:
       context: ../../../Serendeva-AI
       dockerfile: Dockerfile.worker
     restart: unless-stopped
-    env_file:
-      - worker-r2.env
     environment:
       APP_ENV: development
+      # The worker's own bucket, read and write (it holds body photos and results waiting to be promoted).
+      R2_ENDPOINT_URL: http://s3:9000
+      R2_ACCESS_KEY_ID: ${S3_WORKER_WRITE_ACCESS_KEY:?}
+      R2_SECRET_ACCESS_KEY: ${S3_WORKER_WRITE_SECRET_KEY:?}
+      R2_BUCKET_NAME: ${S3_WORKER_BUCKET:?}
+      # The assets bucket, read only: where garment originals and finished assets live.
+      R2_ASSETS_BUCKET_NAME: ${S3_ASSETS_BUCKET:?}
+      R2_ASSETS_ACCESS_KEY_ID: ${S3_WORKER_READ_ACCESS_KEY:?}
+      R2_ASSETS_SECRET_ACCESS_KEY: ${S3_WORKER_READ_SECRET_KEY:?}
       REDIS_URL: redis://redis:6379/0
       # Reaches the API over the compose network, for the signed fallback callback.
       PLATFORM_API_URL: http://api:3001
@@ -99,9 +131,12 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      s3:
+        condition: service_healthy
       api:
         condition: service_healthy
 
-# Named volume, so a restart keeps the data; `pnpm rig:down -v` wipes it.
+# Named volumes, so a restart keeps the data; `pnpm rig:down -v` wipes them.
 volumes:
   rig_postgres_data:
+  rig_s3_data:
