@@ -97,6 +97,25 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
 
+  # Portal journeys (sign in, dashboard) in Chromium with axe checks. The API is mocked in the tests.
+  test-web-e2e:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run build --filter=@serendeva/web
+      - run: pnpm --filter @serendeva/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @serendeva/web test:e2e
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: apps/web/test-results/
+          retention-days: 7
+
   # Decides what a PR can affect from its file list. Pushes to main run everything. A path that is not
   # listed here counts as code, so a new directory errs on the side of running the checks.
   changes:
