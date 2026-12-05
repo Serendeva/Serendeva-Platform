@@ -178,7 +178,7 @@ export function WardrobeScreen(): ReactElement {
                 onPress={() => void garments.fetchNextPage()}
               />
             </View>
-          ) : null
+          ) : undefined
         }
         refreshControl={
           <RefreshControl

@@ -5,7 +5,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
@@ -46,8 +46,8 @@ export function ChangePasswordScreen({ navigation }: Props): ReactElement {
     confirmPassword: '',
   });
   const [errors, setErrors] = useState<FieldErrors<ChangePasswordValues>>({});
-  const newRef = useRef<TextInput>(null);
-  const confirmRef = useRef<TextInput>(null);
+  const newRef = useRef<TextInputInstance>(null);
+  const confirmRef = useRef<TextInputInstance>(null);
 
   const header = (
     <ScreenHeader title="Change password" onBack={navigation.goBack} />

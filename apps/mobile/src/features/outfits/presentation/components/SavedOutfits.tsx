@@ -109,7 +109,7 @@ export function SavedOutfits({ onTryOn }: SavedOutfitsProps): ReactElement {
           <Text style={styles.error} accessibilityRole="alert">
             {describeOutfitError(error)}
           </Text>
-        ) : null
+        ) : undefined
       }
       renderItem={({ item }) => (
         <OutfitCard
@@ -132,7 +132,7 @@ export function SavedOutfits({ onTryOn }: SavedOutfitsProps): ReactElement {
       ListFooterComponent={
         saved.isFetchingNextPage ? (
           <ActivityIndicator color={colours.text} />
-        ) : null
+        ) : undefined
       }
       refreshControl={
         <RefreshControl

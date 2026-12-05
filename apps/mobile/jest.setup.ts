@@ -245,13 +245,21 @@ jest.mock('expo-file-system', () => {
     get size(): number {
       return this.exists ? 24 : 0;
     }
-    open(): { readBytes: (length: number) => Uint8Array; close: () => void } {
+    open(): {
+      readBytes: (length: number) => Promise<Uint8Array>;
+      readBytesSync: (length: number) => Uint8Array;
+      close: () => void;
+    } {
       if (!this.exists) throw new Error('File does not exist');
+      // A GLB 2 header declaring a 24-byte file, which is what `size` reports.
+      const header = (length: number): Uint8Array =>
+        new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 24, 0, 0, 0]).slice(
+          0,
+          length,
+        );
       return {
-        readBytes: length =>
-          new Uint8Array([
-            0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0, 24, 0, 0, 0,
-          ]).slice(0, length),
+        readBytes: async length => header(length),
+        readBytesSync: header,
         close: () => undefined,
       };
     }

@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { isApiError } from '../../../core/api/errors';
 import type { AuthStackParamList } from '../../../core/navigation/AuthNavigator';
@@ -26,10 +26,10 @@ const EMPTY: RegisterValues = {
 export function RegisterScreen({ navigation }: Props): ReactElement {
   const [values, setValues] = useState<RegisterValues>(EMPTY);
   const [errors, setErrors] = useState<FieldErrors<RegisterValues>>({});
-  const lastNameRef = useRef<TextInput>(null);
-  const emailRef = useRef<TextInput>(null);
-  const passwordRef = useRef<TextInput>(null);
-  const confirmRef = useRef<TextInput>(null);
+  const lastNameRef = useRef<TextInputInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const confirmRef = useRef<TextInputInstance>(null);
   const register = useRegister();
 
   const setField = (field: keyof RegisterValues) => (text: string) => {
