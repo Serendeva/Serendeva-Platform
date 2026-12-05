@@ -8,6 +8,7 @@ import {
 } from '@serendeva/types';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { StorageService } from '../../infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../../infrastructure/storage/worker-storage.service';
 import { ATTEMPT_FAILED_MESSAGE, settleFailedAttempt } from './avatar-attempt';
 import { QueueService } from '../../infrastructure/queue/queue.service';
 import {
@@ -27,6 +28,8 @@ export class AvatarService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    // Body photos live in the worker's bucket, never in the assets bucket (docs/decisions/worker-bucket.md).
+    private readonly workerStorage: WorkerStorageService,
     private readonly queue: QueueService,
   ) {}
 
@@ -84,7 +87,7 @@ export class AvatarService {
       const bodyPhotoKeys: string[] = [];
       if (photos.frontPhoto) {
         bodyPhotoKeys.push(
-          await this.storage.uploadSanitized(
+          await this.workerStorage.uploadSanitized(
             photos.frontPhoto,
             `tmp/body-photos/${userId}/${job.id}/front`,
           ),
@@ -92,7 +95,7 @@ export class AvatarService {
       }
       if (photos.sidePhoto) {
         bodyPhotoKeys.push(
-          await this.storage.uploadSanitized(
+          await this.workerStorage.uploadSanitized(
             photos.sidePhoto,
             `tmp/body-photos/${userId}/${job.id}/side`,
           ),
@@ -162,7 +165,7 @@ export class AvatarService {
         ['remove queued job', () => this.queue.removeJob(QUEUE_NAMES.AVATAR, jobId)],
         [
           'delete body photos',
-          () => this.storage.deletePrefix(`tmp/body-photos/${userId}/${jobId}/`),
+          () => this.workerStorage.deletePrefix(`tmp/body-photos/${userId}/${jobId}/`),
         ],
       );
     }

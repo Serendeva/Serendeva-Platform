@@ -6,6 +6,7 @@ import { ACCOUNT_DELETION_GRACE_DAYS, JOB_TYPES } from '@serendeva/types';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../../../infrastructure/storage/worker-storage.service';
 import { GoogleCalendarSyncService } from '../../calendar/google-calendar-sync.service';
 import type { PlatformJobHandler } from '../platform-job-handler.interface';
 import {
@@ -15,6 +16,7 @@ import {
   PURGE_MIN_SECRET_LENGTH,
   PURGE_REDIS_KEYS,
   userPurgePrefixes,
+  workerPurgePrefixes,
 } from '../platform.constants';
 
 export interface UserPurgeResult {
@@ -48,6 +50,7 @@ export class UserPurgeHandler implements PlatformJobHandler {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly workerStorage: WorkerStorageService,
     private readonly cache: CacheService,
     private readonly calendar: GoogleCalendarSyncService,
     private readonly config: ConfigService,
@@ -128,6 +131,7 @@ export class UserPurgeHandler implements PlatformJobHandler {
 
     await this.calendar.disconnectForErasure(userId);
     for (const prefix of userPurgePrefixes(userId)) await this.storage.deletePrefix(prefix);
+    for (const prefix of workerPurgePrefixes(userId)) await this.workerStorage.deletePrefix(prefix);
     await this.cache.client.unlink(...PURGE_REDIS_KEYS.map((key) => key(userId)));
 
     await this.prisma.$transaction(async (tx) => {

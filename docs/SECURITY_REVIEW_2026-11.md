@@ -49,6 +49,8 @@ Legend: **Code** = read in the source this pass; **Test** = a repo test covers i
 
 No new authorization or data-isolation hole was found in this pass.
 
+**Update 2026-11-30 (BL-139):** finding 1 is addressed on paper: a weekly `pnpm audit` workflow and a `dependabot.yml` now exist and, once promoted to `main`, run. The first scan answered the open question below: `pnpm audit --prod` does return (it took 41 minutes), and it reports 5 critical and 77 high advisories in production dependencies. Triage, accepted advisories and follow-ups: `docs/DEPENDENCY_AUDIT.md`. Not closed: SECURITY.md 6.4 also promises that deploys are blocked on critical findings, which the weekly run does not do.
+
 ## Needs a running system (not checked)
 
 - `pnpm audit` itself: it was started for this review and returned nothing within 100 seconds (no registry answer from the review machine), so **the dependency vulnerability state is unknown**.

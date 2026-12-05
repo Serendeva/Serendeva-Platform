@@ -27,6 +27,16 @@ export const userPurgePrefixes = (userId: string): string[] => [
 ];
 
 /**
+ * Folders of an account in the AI worker's bucket (docs/decisions/worker-bucket.md): its body photos in
+ * flight and any result waiting to be promoted. Deleted as well as `userPurgePrefixes`; with one bucket
+ * both lists point at the same place and deleting twice is harmless.
+ */
+export const workerPurgePrefixes = (userId: string): string[] => [
+  `users/${userId}/`,
+  `tmp/body-photos/${userId}/`,
+];
+
+/**
  * Redis keys that belong to one account (CONTRACTS_AND_EVENTS.md §7) and can outlive it. The other
  * per-user namespaces (`idem:`, `cache:wardrobe:`, `cache:suggestions:`) expire within 24 hours and an
  * account that has been inactive for 30 days cannot create new ones, so nothing is left to scan for.
@@ -53,6 +63,8 @@ export const STALE_QUEUED_MS = 60 * 60_000;
 export const STUCK_UPLOAD_MAX_AGE_MS = MS_PER_DAY;
 /** Body photos are transient: the worker deletes them in minutes, the R2 lifecycle rule within 24 h. */
 export const BODY_PHOTO_MAX_AGE_MS = MS_PER_DAY;
+/** A result the API did not promote within a day (failed job, crash) is deleted from the worker's bucket. */
+export const STAGED_RESULT_MAX_AGE_MS = MS_PER_DAY;
 
 /**
  * An R2 object under `users/` is only judged after this long: the row is written before the upload and

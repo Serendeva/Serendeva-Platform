@@ -50,10 +50,15 @@ async function registerAndLogin(
   return token;
 }
 
-function makeAvatarResult(overrides: Partial<Record<string, unknown>> = {}) {
+/** A result whose files are inside the job's own folder, as the platform requires of every worker result. */
+function makeAvatarResult(
+  job: { userId: string | null; entityId: string | null },
+  overrides: Partial<Record<string, unknown>> = {},
+) {
+  const folder = `users/${job.userId}/avatar/${job.entityId}`;
   return {
-    meshKey: 'users/x/avatar/x/model.glb',
-    thumbnailKey: 'users/x/avatar/x/thumb.webp',
+    meshKey: `${folder}/model.glb`,
+    thumbnailKey: `${folder}/thumb.webp`,
     polyCount: 15000,
     fileSizeBytes: 2400000,
     photosDeleted: true,
@@ -171,7 +176,7 @@ describe('Avatar (e2e)', () => {
         type: 'avatar:generate',
         status: 'COMPLETED',
         entityId: job.entityId,
-        result: makeAvatarResult(),
+        result: makeAvatarResult(job),
         error: null,
         startedAt: new Date().toISOString(),
         finishedAt: new Date().toISOString(),
@@ -365,7 +370,7 @@ describe('Avatar (e2e)', () => {
       type: 'avatar:generate',
       status: 'COMPLETED',
       entityId: job.entityId,
-      result: makeAvatarResult(),
+      result: makeAvatarResult(job),
       error: null,
       startedAt: new Date().toISOString(),
       finishedAt: new Date().toISOString(),

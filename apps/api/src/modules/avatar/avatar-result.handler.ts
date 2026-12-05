@@ -4,6 +4,8 @@ import { avatarGenerateResultSchema, JOB_TYPES } from '@serendeva/types';
 import { JobResultService } from '../../infrastructure/queue/job-result.service';
 import { settleFailedAttempt } from './avatar-attempt';
 import type { JobResultHandler } from '../../infrastructure/queue/job-result-handler.interface';
+import type { ResultAssets } from '../../infrastructure/queue/result-assets.service';
+import { avatarFolder } from '../../infrastructure/storage/asset-folders';
 
 @Injectable()
 export class AvatarResultHandler implements JobResultHandler, OnModuleInit {
@@ -14,6 +16,14 @@ export class AvatarResultHandler implements JobResultHandler, OnModuleInit {
 
   onModuleInit(): void {
     this.jobResults.register(this);
+  }
+
+  resultAssets(
+    job: { id: string; userId: string | null; entityId: string | null },
+    rawResult: unknown,
+  ): ResultAssets {
+    const result = avatarGenerateResultSchema.parse(rawResult);
+    return { folder: avatarFolder(job), keys: [result.meshKey, result.thumbnailKey] };
   }
 
   async onCompleted(
