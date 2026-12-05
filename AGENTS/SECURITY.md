@@ -154,6 +154,8 @@ export class RolesGuard implements CanActivate {
 
 **Status (audited 2026-10-23, `docs/SECURITY_AUDIT_2026-10.md`):** there is no global JWT guard: each controller opts in, and `test/route-inventory.e2e-spec.ts` fails when a route is neither guarded nor in its reviewed public list. `@Roles` / `RolesGuard` are used by no route yet (vendor, analytics and admin are stubs), so the matrix above is not enforced anywhere; a route that uses `@Roles` without `RolesGuard` fails the same test.
 
+**Update 2026-11-30 (BL-056):** the vendor account routes (`GET /vendors/me`, `POST /vendors/me/api-keys`) are the first to use `@Roles` with `RolesGuard`, so the vendor-admin and vendor-member rows are now enforced for those routes; the rest of the matrix (catalog, analytics, admin) still has nothing to enforce. The role is read from the account row on every request. Vendor API keys are 256 random bits shown once and stored as a SHA-256 hash.
+
 ---
 
 ## 4. Data Protection
@@ -316,7 +318,7 @@ Because the **AI worker runs on a separate droplet** (`serendeva-ai` repo) and r
 | **Queue access** | Both droplets authenticate to **Upstash Redis** with its TLS endpoint + token; the token is never shipped to clients. Rotate on staff change. |
 | **Worker → API callback** | The worker calls `POST /internal/jobs/:id/callback` with an **HMAC signature** (`X-Serendeva-Signature`) over the raw body using a shared `INTERNAL_SERVICE_SECRET`. The API rejects unsigned/expired (timestamped) requests. This path is **not** exposed through the public API docs (`@ApiExcludeController`, asserted by the route-inventory test) and is IP/network-restricted where possible. |
 | **No direct DB access from worker** | The worker does **not** hold database credentials. It reports results via queue/callback only; the API is the sole writer of domain tables. (Optional: a narrowly-scoped, separate DB role if direct writes ever become necessary.) |
-| **Asset access** | The worker uses **scoped R2 credentials** limited to the asset prefixes it needs (`garments/*`, `avatars/*`), not full-bucket admin keys. |
+| **Asset access** | The worker uses **scoped R2 credentials**, not full-bucket admin keys. R2 scopes a token to a bucket, not a prefix, so the worker has its own bucket (read and write) and a **read-only** token for the assets bucket; the API checks every key a result names belongs to the job's own folder before copying it across (`docs/decisions/worker-bucket.md`). **Still open:** the read-only token can read the whole assets bucket, including `tmp/exports/`. |
 | **Least privilege** | Worker droplet firewall: outbound to Upstash/R2/API only; inbound SSH (key-only) from admin IPs. No public inbound app port unless the signed callback model is inverted. |
 | **Secret isolation** | The two repos have **independent secret stores** (GitHub Environments / DO app-level env). A leak in one repo does not expose the other's full secret set; only the shared `INTERNAL_SERVICE_SECRET` and Upstash/R2 tokens overlap. |
 
@@ -334,6 +336,7 @@ JWT_REFRESH_SECRET=<256-bit>
 R2_ACCESS_KEY_ID=...
 R2_SECRET_ACCESS_KEY=...
 R2_BUCKET_NAME=...
+R2_WORKER_BUCKET_NAME=...         # optional: the AI worker's own bucket (docs/decisions/worker-bucket.md)
 R2_ENDPOINT=...
 ```
 

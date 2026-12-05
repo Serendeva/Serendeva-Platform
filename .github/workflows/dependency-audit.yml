@@ -1,0 +1,51 @@
+name: Dependency audit
+
+# Weekly `pnpm audit` of the production dependencies (SECURITY.md 6.4, BL-139). It fails when an advisory of
+# critical severity is reported, so a finding shows up as a red run and an email, not as a line nobody reads.
+# High-severity findings are triaged in docs/DEPENDENCY_AUDIT.md; the gate moves to `high` once the ones that
+# ship in a server image are fixed. Accepted advisories are listed, with a reason, in the same file and in the
+# root package.json (`pnpm.auditConfig.ignoreGhsas`).
+#
+# It needs no install: `pnpm audit` reads pnpm-lock.yaml and asks the registry (about 20 seconds).
+# Scheduled workflows run only from the default branch (`main`), so nothing fires until this file is promoted
+# there. The pull_request trigger runs it when this file itself changes, which is how a change here is proved.
+on:
+  schedule:
+    - cron: '17 4 * * 1' # Mondays, 04:17 UTC (off the hour: GitHub delays jobs queued at the top of it)
+  workflow_dispatch:
+  pull_request:
+    # ready_for_review: a draft PR skips the job below, so it has to run when the draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/dependency-audit.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    # Skip drafts like CI does (every run is billed).
+    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    # A run took 19 seconds on GitHub (the same audit took 41 minutes on a busy workstation), so ten minutes is
+    # generous: a hang is the failure to notice, not to wait for.
+    timeout-minutes: 10
+    # A pull request that edits this file must not be blocked by a finding that already exists on develop: the
+    # run still prints the findings, which is what proves the workflow works. The scheduled run is never lenient.
+    continue-on-error: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      # The root `engines` field asks for Node 22 or later; do not rely on the runner image's default.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # Production dependencies only: a vulnerable build tool is real but is not code that serves a request.
+      # No `--ignore-registry-errors`: when the registry does not answer (it did not on 14 Nov) the step must
+      # fail, because a green run has to mean "audited", never "could not ask".
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level critical
