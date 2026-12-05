@@ -1,6 +1,6 @@
 # Séréndeva Mobile
 
-The consumer app: wardrobe, 3D avatar and try-on, built with **Expo SDK 57 (prebuild + dev client)**, React Native 0.86 (New Architecture), React Navigation and TanStack Query. Architecture and folder rules: [`AGENTS/MOBILE_ARCHITECTURE.md`](../../AGENTS/MOBILE_ARCHITECTURE.md).
+The consumer app: wardrobe, 3D avatar and try-on, built with **Expo SDK 58 (prebuild + dev client)**, React Native 0.88 (New Architecture), React Navigation and TanStack Query. Architecture and folder rules: [`AGENTS/MOBILE_ARCHITECTURE.md`](../../AGENTS/MOBILE_ARCHITECTURE.md).
 
 ## Run it
 
@@ -30,7 +30,7 @@ echo 'EXPO_PUBLIC_API_URL=http://<your-lan-ip>:3001/api/v1' > apps/mobile/.env
 pnpm --filter @serendeva/mobile go
 ```
 
-The Expo Go app must support SDK 57. What Expo Go cannot do: the `serendeva://` deep links and the app's bundle identifier (`com.serendeva.mobile.dev`) are not registered, there are no push tokens, and any native module added later needs a development build. Use the dev build for anything beyond UI checks.
+The Expo Go app must support SDK 58. What Expo Go cannot do: the `serendeva://` deep links and the app's bundle identifier (`com.serendeva.mobile.dev`) are not registered, there are no push tokens, and any native module added later needs a development build. Use the dev build for anything beyond UI checks.
 
 **Rebuild the dev client** (`ios` / `android` above) whenever a native module is added or `app.config.ts` plugins change. Current native modules: `expo-secure-store`, `expo-image-picker`, `expo-image-manipulator`, `expo-gl`, `expo-asset`, `expo-file-system`, `expo-font`, `react-native-svg` (icons). The Atelier restyle added `react-native-svg`, so a dev client built before it must be rebuilt. `expo-font` is part of `expo` already, and the Inter and Playfair font packages are JavaScript plus font files loaded at runtime, so neither needs a rebuild.
 

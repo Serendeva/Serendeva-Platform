@@ -179,7 +179,7 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
           ListHeaderComponent={
             days.length > 1 ? (
               <DayChoice days={days} chosen={day} onChoose={setPickedDay} />
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <OutfitPickRow
@@ -206,7 +206,7 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
           ListFooterComponent={
             saved.isFetchingNextPage ? (
               <ActivityIndicator color={colours.text} />
-            ) : null
+            ) : undefined
           }
         />
         <View style={styles.footer}>

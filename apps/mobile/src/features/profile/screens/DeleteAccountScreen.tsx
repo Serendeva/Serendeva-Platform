@@ -6,7 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
-  type TextInput,
+  type TextInputInstance,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
@@ -40,7 +40,7 @@ export function DeleteAccountScreen({ navigation }: Props): ReactElement {
   const remove = useDeleteAccount();
   const [typedEmail, setTypedEmail] = useState('');
   const [password, setPassword] = useState('');
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
 
   const email = user?.email ?? '';
   const canDelete =
