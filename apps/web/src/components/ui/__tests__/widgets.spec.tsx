@@ -5,8 +5,8 @@ import { Dialog } from '../dialog';
 import { Menu } from '../menu';
 import { Tabs, type TabItem } from '../tabs';
 
-// No DOM here: these check the server-rendered markup. Focus, Escape and arrow keys come from Radix
-// and are checked in a browser on /design.
+// No DOM here: these check the server-rendered markup. Focus, Escape and arrow keys are covered in
+// widgets.behaviour.spec.tsx (jsdom).
 const render = (element: React.ReactElement): string => renderToStaticMarkup(element);
 const noop = (): void => undefined;
 
