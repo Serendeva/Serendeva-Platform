@@ -148,7 +148,7 @@ Cache-aside pattern only (read → miss → fill). No write-through complexity a
 
 | Call | Timeout | Breaker (opossum) | Degradation when open |
 |---|---|---|---|
-| MET Norway (weather) | 3 s | none yet (no breaker library installed; a failure costs one 3 s wait per run, and a stored forecast is used when there is one) | Recommend without weather context (flag `weather: null`) |
+| MET Norway (weather) | 3 s | 50% errors / 30 s window | Recommend without weather context (flag `weather: null`); a stored forecast is used first when there is one |
 | Google Calendar | 5 s | same | Serve app-local events only, banner "Google sync unavailable" |
 | R2 (per op) | 10 s (30 s uploads) | none — retry ×2 jittered | Fail the request; assets are core |
 | Postgres query | 8 s statement timeout | none | Error — investigate, don't mask |
