@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
@@ -67,7 +67,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
       - run: pnpm exec turbo run test --filter=@serendeva/api
@@ -93,7 +93,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
 
@@ -103,14 +103,14 @@ jobs:
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run build --filter=@serendeva/web
       - run: pnpm --filter @serendeva/web exec playwright install --with-deps chromium
       - run: pnpm --filter @serendeva/web test:e2e
       - name: Upload Playwright traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: apps/web/test-results/
@@ -132,7 +132,7 @@ jobs:
       mobile: ${{ steps.diff.outputs.mobile }}
       docker: ${{ steps.diff.outputs.docker }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -159,10 +159,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build API runtime image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -170,7 +170,7 @@ jobs:
           load: true
           tags: serendeva/api:ci
       - name: Build migrator image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -178,7 +178,7 @@ jobs:
           load: true
           tags: serendeva/migrate:ci
       - name: Build web image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/web.Dockerfile
