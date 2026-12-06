@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && node --test test/routes.e2e.mjs",
     "test:unit": "vitest run",
+    "test:e2e": "playwright test",
     "clean": "rm -rf .next"
   },
   "dependencies": {
@@ -28,6 +29,8 @@
     "react-dom": "19.2.3"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@serendeva/config": "workspace:*",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

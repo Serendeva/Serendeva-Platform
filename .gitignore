@@ -58,3 +58,7 @@ graphify-out/
 
 # Local rig (docker/rig): real R2 credentials and generated secrets, never committed
 docker/rig/*.env
+
+# Playwright output
+test-results/
+playwright-report/
