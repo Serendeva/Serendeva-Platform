@@ -16,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Stat } from '@/components/ui/stat';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { errorMessageFor } from '@/lib/error-messages';
+import { DataSection } from './data-section';
 import styles from './design.module.css';
 import { WidgetsSection } from './widgets-section';
 
@@ -169,6 +170,7 @@ export function DesignGallery(): ReactNode {
         </div>
       </Section>
       <WidgetsSection />
+      <DataSection />
     </main>
   );
 }
