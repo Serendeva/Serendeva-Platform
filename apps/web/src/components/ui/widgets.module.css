@@ -1,0 +1,178 @@
+/* Dialog, Menu and Tabs: Radix primitives in Atelier tokens (AGENTS/DESIGN_SYSTEM.md §5.1). */
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--color-overlay);
+  animation: fadeIn var(--duration-normal) var(--ease-decelerate);
+}
+
+/* Centred without a transform, so a long dialog scrolls inside itself on small screens. */
+.dialog {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: min(32rem, calc(100% - var(--space-8)));
+  height: fit-content;
+  max-height: calc(100% - var(--space-8));
+  margin: auto;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-2);
+  animation: fadeIn var(--duration-normal) var(--ease-decelerate);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+.dialogHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.dialogTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-title2-size);
+  font-weight: var(--type-title2-weight);
+  line-height: var(--type-title2-line-height);
+  overflow-wrap: anywhere;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--color-surface-muted);
+}
+
+.dialogDescription {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
+
+.dialogActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.menu {
+  z-index: var(--z-dropdown);
+  min-width: 12rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-1);
+  background: var(--color-surface);
+  color: var(--color-text);
+  box-shadow: var(--shadow-2);
+}
+
+/* A menu opened from inside a dialog has to sit above it, not behind. */
+:global(body):has([role='dialog']) .menu {
+  z-index: var(--z-modal);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-radius: var(--radius-sm);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line-height);
+  cursor: pointer;
+  user-select: none;
+}
+
+.menuItem[data-highlighted] {
+  background: var(--color-surface-muted);
+}
+
+.menuItem[data-disabled] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.destructive {
+  color: var(--color-danger);
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Scrolls sideways rather than wrapping when the tabs outgrow a narrow screen. */
+.tabList {
+  display: flex;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* Selected state is an underline plus the text colour, never colour alone. */
+.tab {
+  min-height: 2.75rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-4);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: var(--type-label-size);
+  font-weight: var(--type-label-weight);
+  letter-spacing: var(--type-label-tracking);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  background: var(--color-surface-muted);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[data-state='active'] {
+  border-bottom-color: var(--color-text);
+  color: var(--color-text);
+}
+
+.tab:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.tabPanel {
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line-height);
+}
