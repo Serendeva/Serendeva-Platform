@@ -55,3 +55,10 @@ graphify-out/
 # Claude Code — machine-local settings/state (project hook config IS committed)
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
+
+# Local rig (docker/rig): real R2 credentials and generated secrets, never committed
+docker/rig/*.env
+
+# Playwright output
+test-results/
+playwright-report/

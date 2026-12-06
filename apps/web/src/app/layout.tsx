@@ -1,7 +1,10 @@
 import type { Metadata } from 'next';
 import { Inter, Playfair_Display } from 'next/font/google';
+import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
+import { THEME_COOKIE, parseThemePreference, themeAttributeFor } from '@/lib/theme';
 import { Providers } from './providers';
+import '@serendeva/ui/tokens.css';
 import './globals.css';
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
@@ -17,9 +20,18 @@ export const metadata: Metadata = {
   description: 'Digital wardrobe, avatar, and styling tools for the Séréndeva platform.',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }): ReactNode {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}): Promise<ReactNode> {
+  // Read on the server so the first paint already has the right theme (no flash). With no cookie the
+  // attribute is left off and `prefers-color-scheme` decides.
+  const stored = (await cookies()).get(THEME_COOKIE)?.value;
+  const theme = themeAttributeFor(parseThemePreference(stored));
+
   return (
-    <html lang="en" className={`${inter.variable} ${playfair.variable}`}>
+    <html lang="en" data-theme={theme} className={`${inter.variable} ${playfair.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

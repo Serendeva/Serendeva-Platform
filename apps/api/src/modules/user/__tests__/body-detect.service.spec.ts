@@ -5,7 +5,7 @@ import { JobAlreadyActiveException } from '../../../common/exceptions/job-alread
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JOB_ENDED_EVENT } from '../../../infrastructure/queue/job-ended.event';
 import type { QueueService } from '../../../infrastructure/queue/queue.service';
-import type { StorageService } from '../../../infrastructure/storage/storage.service';
+import type { WorkerStorageService } from '../../../infrastructure/storage/worker-storage.service';
 import { BodyDetectService } from '../body-detect/body-detect.service';
 import { ScanCancelledException } from '../exceptions/user.exceptions';
 
@@ -40,7 +40,7 @@ function makeDeps() {
       findUnique: track('findHeight', null as { height: number | null; source: string } | null),
     },
   };
-  const storage = {
+  const workerStorage = {
     uploadSanitized: vi.fn(async (_file: unknown, prefix: string) => {
       calls.push(`upload ${prefix.split('/').pop()}`);
       return `${prefix}.jpg`;
@@ -51,11 +51,11 @@ function makeDeps() {
   const events = { emit: vi.fn((..._args: unknown[]) => true) };
   const service = new BodyDetectService(
     prisma as unknown as PrismaService,
-    storage as unknown as StorageService,
+    workerStorage as unknown as WorkerStorageService,
     queue as unknown as QueueService,
     events as never,
   );
-  return { calls, prisma, storage, queue, events, service };
+  return { calls, prisma, workerStorage, queue, events, service };
 }
 
 describe('BodyDetectService.detect', () => {
@@ -127,9 +127,9 @@ describe('BodyDetectService.detect', () => {
     deps.prisma.processingJob.create.mockRejectedValueOnce(uniqueViolation());
     const err = await detect().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(JobAlreadyActiveException);
-    expect(deps.storage.uploadSanitized).not.toHaveBeenCalled();
+    expect(deps.workerStorage.uploadSanitized).not.toHaveBeenCalled();
     expect(deps.queue.enqueue).not.toHaveBeenCalled();
-    expect(deps.storage.deletePrefix).not.toHaveBeenCalled();
+    expect(deps.workerStorage.deletePrefix).not.toHaveBeenCalled();
   });
 
   it('rethrows any other claim error untouched', async () => {
@@ -148,13 +148,13 @@ describe('BodyDetectService.detect', () => {
       // ...it is pulled from the queue in case the enqueue got through...
       expect(deps.queue.removeJob).toHaveBeenCalledWith('body', JOB);
       // ...and the photos go now, not at the nightly sweep
-      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+      expect(deps.workerStorage.deletePrefix).toHaveBeenCalledWith(FOLDER);
     };
 
     it('undoes everything and rethrows when the second photo is rejected', async () => {
       const bad = new BadRequestException('not an image');
-      deps.storage.uploadSanitized.mockImplementationOnce(async () => `${FOLDER}front.jpg`);
-      deps.storage.uploadSanitized.mockRejectedValueOnce(bad);
+      deps.workerStorage.uploadSanitized.mockImplementationOnce(async () => `${FOLDER}front.jpg`);
+      deps.workerStorage.uploadSanitized.mockRejectedValueOnce(bad);
       await expect(detect()).rejects.toBe(bad);
       expectUndone();
       expect(deps.queue.enqueue).not.toHaveBeenCalled();
@@ -175,7 +175,7 @@ describe('BodyDetectService.detect', () => {
       deps.prisma.processingJob.updateMany.mockRejectedValueOnce(new Error('db down'));
       deps.queue.removeJob.mockRejectedValueOnce(new Error('redis down too'));
       await expect(detect()).rejects.toBe(original);
-      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+      expect(deps.workerStorage.deletePrefix).toHaveBeenCalledWith(FOLDER);
     });
   });
 
@@ -185,7 +185,7 @@ describe('BodyDetectService.detect', () => {
       deps.prisma.processingJob.updateMany.mockResolvedValueOnce({ count: 0 });
       await expect(detect()).rejects.toBeInstanceOf(ScanCancelledException);
       expect(deps.queue.enqueue).not.toHaveBeenCalled();
-      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+      expect(deps.workerStorage.deletePrefix).toHaveBeenCalledWith(FOLDER);
       expect(deps.queue.removeJob).toHaveBeenCalledWith('body', JOB);
     });
 
@@ -196,14 +196,14 @@ describe('BodyDetectService.detect', () => {
         where: { id: JOB, status: 'FAILED', errorCode: 'ATTEMPT_ABORTED' },
       });
       expect(deps.queue.removeJob).toHaveBeenCalledWith('body', JOB);
-      expect(deps.storage.deletePrefix).toHaveBeenCalledWith(FOLDER);
+      expect(deps.workerStorage.deletePrefix).toHaveBeenCalledWith(FOLDER);
     });
 
     it('a worker that already answered (a finished scan, not a cancel) is not treated as cancelled', async () => {
       // findFirst only matches FAILED + ATTEMPT_ABORTED; a COMPLETED job does not
       deps.prisma.processingJob.findFirst.mockResolvedValueOnce(null);
       await expect(detect()).resolves.toMatchObject({ jobId: JOB });
-      expect(deps.storage.deletePrefix).not.toHaveBeenCalled();
+      expect(deps.workerStorage.deletePrefix).not.toHaveBeenCalled();
     });
   });
 

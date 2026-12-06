@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { AssetsSweepOrphansHandler } from '../handlers/assets-sweep-orphans.handler';
 import {
   BODY_PHOTO_MAX_AGE_MS,
+  STAGED_RESULT_MAX_AGE_MS,
   STALE_PROCESSING_MS,
   STALE_QUEUED_MS,
   STUCK_UPLOAD_MAX_AGE_MS,
@@ -26,6 +27,10 @@ interface Opts {
   bodyPhotosFail?: boolean;
   orphanObjectsDeleted?: number;
   orphanSweepFails?: boolean;
+  /** The worker has its own bucket (docs/decisions/worker-bucket.md); default: one shared bucket. */
+  separateWorkerBucket?: boolean;
+  stagedDeleted?: number;
+  legacyBodyPhotosDeleted?: number;
 }
 
 function setup(opts: Opts = {}) {
@@ -62,13 +67,23 @@ function setup(opts: Opts = {}) {
     ),
   };
   const storage = {
+    bucketName: 'assets',
     deletePrefix: vi.fn(async (prefix: string) => {
       calls.push(`r2:${prefix}`);
       if (opts.r2Fails && prefix.includes(opts.r2Fails)) throw new Error('r2 down');
     }),
-    deleteOlderThan: vi.fn(async (_prefix: string, _cutoff: Date) => {
+    // Only photos staged before the split can still be here.
+    deleteOlderThan: vi.fn(
+      async (_prefix: string, _cutoff: Date) => opts.legacyBodyPhotosDeleted ?? 0,
+    ),
+  };
+  const workerStorage = {
+    bucketName: opts.separateWorkerBucket ? 'worker' : 'assets',
+    deleteOlderThan: vi.fn(async (prefix: string, _cutoff: Date) => {
       if (opts.bodyPhotosFail) throw new Error('r2 down');
-      return opts.bodyPhotosDeleted ?? 0;
+      return prefix === 'tmp/body-photos/'
+        ? (opts.bodyPhotosDeleted ?? 0)
+        : (opts.stagedDeleted ?? 0);
     }),
   };
   const orphans = {
@@ -86,11 +101,12 @@ function setup(opts: Opts = {}) {
   const handler = new AssetsSweepOrphansHandler(
     prisma as never,
     storage as never,
+    workerStorage as never,
     jobResults as never,
     queue as never,
     orphans as never,
   );
-  return { handler, prisma, jobResults, queue, storage, orphans, calls };
+  return { handler, prisma, jobResults, queue, storage, workerStorage, orphans, calls };
 }
 
 const job = (id: string, type = 'garment:process') => ({ id, type, contractVersion: '1.2.0' });
@@ -319,15 +335,42 @@ describe('AssetsSweepOrphansHandler.sweepStuckUploads', () => {
 
 describe('AssetsSweepOrphansHandler.sweepBodyPhotos', () => {
   it('deletes transient body photos older than 24 hours (defence in depth behind the worker and the R2 lifecycle rule)', async () => {
-    const { handler, storage } = setup({ bodyPhotosDeleted: 4 });
+    const { handler, workerStorage } = setup({ bodyPhotosDeleted: 4 });
     await expect(handler.sweepBodyPhotos(NOW)).resolves.toEqual({
       bodyPhotosDeleted: 4,
+      failed: 0,
+    });
+    expect(workerStorage.deleteOlderThan).toHaveBeenCalledWith(
+      'tmp/body-photos/',
+      ago(BODY_PHOTO_MAX_AGE_MS),
+    );
+  });
+
+  it('with its own worker bucket, also clears photos staged in the assets bucket before the split', async () => {
+    const { handler, storage } = setup({
+      separateWorkerBucket: true,
+      bodyPhotosDeleted: 4,
+      legacyBodyPhotosDeleted: 2,
+    });
+
+    await expect(handler.sweepBodyPhotos(NOW)).resolves.toEqual({
+      bodyPhotosDeleted: 6,
       failed: 0,
     });
     expect(storage.deleteOlderThan).toHaveBeenCalledWith(
       'tmp/body-photos/',
       ago(BODY_PHOTO_MAX_AGE_MS),
     );
+  });
+
+  it('with one shared bucket, does not sweep the same folder twice', async () => {
+    const { handler, storage } = setup({ bodyPhotosDeleted: 4, legacyBodyPhotosDeleted: 99 });
+
+    await expect(handler.sweepBodyPhotos(NOW)).resolves.toEqual({
+      bodyPhotosDeleted: 4,
+      failed: 0,
+    });
+    expect(storage.deleteOlderThan).not.toHaveBeenCalled();
   });
 
   it('reports a failure instead of throwing', async () => {
@@ -368,9 +411,9 @@ describe('AssetsSweepOrphansHandler.handle', () => {
   });
 
   it('a refused or failed R2 orphan sweep does not stop the others, and fails the job so the alert fires', async () => {
-    const { handler, storage } = setup({ orphanSweepFails: true, bodyPhotosDeleted: 2 });
+    const { handler, workerStorage } = setup({ orphanSweepFails: true, bodyPhotosDeleted: 2 });
     await expect(handler.handle({} as never)).rejects.toThrow(/1 failure/);
-    expect(storage.deleteOlderThan).toHaveBeenCalled();
+    expect(workerStorage.deleteOlderThan).toHaveBeenCalled();
   });
 
   it('a failing earlier sweep does not stop the R2 orphan sweep either', async () => {
@@ -388,12 +431,42 @@ describe('AssetsSweepOrphansHandler.handle', () => {
   });
 
   it('one sweep failing does not stop the others, and the job fails at the end so the alert fires', async () => {
-    const { handler, storage } = setup({
+    const { handler, workerStorage } = setup({
       jobBatches: [[job('bad')], []],
       handleFails: 'bad',
       bodyPhotosDeleted: 2,
     });
     await expect(handler.handle({} as never)).rejects.toThrow(/1 failure/);
-    expect(storage.deleteOlderThan).toHaveBeenCalled();
+    expect(workerStorage.deleteOlderThan).toHaveBeenCalled();
+  });
+});
+
+describe('AssetsSweepOrphansHandler.sweepStagedResults', () => {
+  it('with its own worker bucket, deletes results the API never promoted after a day', async () => {
+    const { handler, workerStorage } = setup({ separateWorkerBucket: true, stagedDeleted: 3 });
+
+    await expect(handler.sweepStagedResults(NOW)).resolves.toEqual({ stagedDeleted: 6, failed: 0 });
+    expect(workerStorage.deleteOlderThan).toHaveBeenCalledWith(
+      'users/',
+      ago(STAGED_RESULT_MAX_AGE_MS),
+    );
+    expect(workerStorage.deleteOlderThan).toHaveBeenCalledWith(
+      'vendors/',
+      ago(STAGED_RESULT_MAX_AGE_MS),
+    );
+  });
+
+  it('with one shared bucket, deletes nothing: users/ there is the real data', async () => {
+    const { handler, workerStorage, storage } = setup({ stagedDeleted: 3 });
+
+    await expect(handler.sweepStagedResults(NOW)).resolves.toEqual({ stagedDeleted: 0, failed: 0 });
+    expect(workerStorage.deleteOlderThan).not.toHaveBeenCalled();
+    expect(storage.deleteOlderThan).not.toHaveBeenCalled();
+  });
+
+  it('reports a failure instead of throwing', async () => {
+    const { handler } = setup({ separateWorkerBucket: true, bodyPhotosFail: true });
+
+    await expect(handler.sweepStagedResults(NOW)).resolves.toEqual({ stagedDeleted: 0, failed: 1 });
   });
 });

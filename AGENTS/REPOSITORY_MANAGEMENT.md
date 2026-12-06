@@ -10,7 +10,7 @@ Séréndeva runs on **two repositories** under one GitHub organisation (`serende
 
 | Repository | Contents | Language | Deploys to |
 |---|---|---|---|
-| **`serendeva-platform`** *(this repo)* | Turborepo monorepo: NestJS core API, Next.js B2B web, React Native/Expo mobile, shared packages (incl. the **contract schemas**), Prisma schema, IaC folder | TypeScript | Droplet A (App) |
+| **`serendeva-platform`** *(this repo)* | Turborepo monorepo: NestJS core API, Next.js web (marketing landing page and the vendor portal, for vendors only; general users use the mobile app), React Native/Expo mobile, shared packages (incl. the **contract schemas**), Prisma schema, IaC folder | TypeScript | Droplet A (App) |
 | **`serendeva-ai`** | **All AI/Python**: the **worker** (background removal, classification, body landmarks, 3D mesh, size estimation) **and** the **FIM** (Fashion Intelligence Model — training + inference) | Python | Droplet B (AI Worker) `+` optional GPU/FIM host |
 
 **Why two repos (not one mega-repo, not five):**
@@ -62,7 +62,9 @@ hotfix/vX.Y.Z   ← branched from main for urgent prod fixes, merged to main + d
 
 ## 3. Branch Protection Rules
 
-Configure on `main` **and** `develop` in **both** repos (Settings → Branches):
+> **Status (2026-11-14): not enforced.** The org is on the GitHub free plan, which refuses branch protection and rulesets on private repos (HTTP 403 "Upgrade to GitHub Pro"). The owner accepted running without enforcement for now. The rules below are therefore a **team convention**, kept by discipline: no direct pushes to `develop` or `main`, PRs only, draft until local checks pass. Revisit when the org moves to a paid plan; the same upgrade also unlocks environment protection for the deploy workflows (`docs/DEPLOYMENT.md`).
+
+Configure on `main` **and** `develop` in **both** repos (Settings → Branches) once the plan allows it:
 
 - ✅ Require a pull request before merging — **no direct pushes**.
 - ✅ Require **≥ 1 approval** (≥ 2 for `main` on release PRs); dismiss stale approvals on new commits.
@@ -274,8 +276,8 @@ Each repo owns its pipeline; shared logic can live in **reusable workflows** (a 
 A repo is in good standing when all of these are true:
 
 - [ ] `README.md` (what it is, how to run, env vars) + `CONTRIBUTING.md` (branching model for *this* repo)
-- [ ] `LICENSE`, `CODEOWNERS`, `.github/` templates (PR + issue) present
-- [ ] Branch protection on `main` + `develop` with required checks
+- [x] `LICENSE`, `CODEOWNERS`, `.github/` templates (PR + issue) present _(platform; the AI repo has `LICENSE` only)_
+- [ ] Branch protection on `main` + `develop` with required checks _(blocked by the free plan; accepted for now, 2026-11-14)_
 - [ ] CI green on `develop`; deploys gated behind tags
 - [ ] Conventional commits enforced (commitlint) + generated changelog
 - [ ] Renovate/Dependabot + CodeQL + secret scanning enabled

@@ -74,9 +74,8 @@ const DEFAULT_JOB_OPTIONS = {
 
 **Hard rules:**
 - Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
-- Payloads must stay **< 100 KB**. If the input snapshot is bigger (large wardrobes in `outfit:recommend`), the API writes it to `tmp/jobs/{jobId}/input.json` in R2 and the payload carries `{ "inputKey": "tmp/jobs/…" }` instead.
-  > **Not built (2026-11-01):** the pointer is in no schema and no producer writes `tmp/jobs/{jobId}/input.json`; `serendeva-ai` validates `data` against the schema and would reject a pointer-only payload as malformed. Implementing it needs a contract bump (the data shape becomes a union) and a worker change; until then an oversized snapshot is a platform problem to solve by trimming, not by sending a pointer.
-- The worker never reads the database. Everything it needs is in the payload (or the R2 pointer). This is what keeps the two-repo boundary real.
+- Payloads must stay **< 100 KB**. There is no pointer-to-R2 form: the worker reads `data` from the payload only. The producer keeps the payload inside the limit itself. For `outfit:recommend` the API caps the snapshot at 200 garments and then drops the lowest-ranked garments until `data` is at most 90 KB of JSON (`SNAPSHOT_MAX_BYTES`, `apps/api/src/modules/outfit/recommendation/`), logging the counts when it does. A job type that can outgrow the limit needs the same guard in its producer.
+- The worker never reads the database. Everything it needs is in the payload. This is what keeps the two-repo boundary real.
 
 ### 3.2 `garment:process`
 
@@ -203,7 +202,7 @@ const DEFAULT_JOB_OPTIONS = {
 ### 3.7 `outfit:recommend`
 
 ```jsonc
-// data — a SNAPSHOT; worker never queries the DB. >100KB → R2 pointer (§3.1).
+// data — a SNAPSHOT; worker never queries the DB. Kept under 100 KB by the producer (§3.1).
 {
   "requestType": "DAILY",                     // "DAILY" | "EVENT"
   "date": "2026-07-09",
@@ -388,7 +387,6 @@ vendors/{vendorId}/catalog/{catalogItemId}/model.glb              # optional 3D 
 vendors/{vendorId}/catalog/{catalogItemId}/texture.jpg
 vendors/{vendorId}/catalog/{catalogItemId}/model-thumb.webp
 tmp/body-photos/{userId}/{jobId}/{front|side}.jpg             # TRANSIENT — 24h lifecycle rule (DATA_LIFECYCLE.md §3)
-tmp/jobs/{jobId}/input.json                                   # oversized job payloads — 7d lifecycle rule
 tmp/exports/{userId}/{exportId}.json                          # GDPR export (user:export) — 7d lifecycle rule; one fixed key per export; deleted by user:purge
 public/…                                                      # marketing/static only; nothing user-derived
 ```
@@ -396,7 +394,7 @@ public/…                                                      # marketing/stat
 **Rules:**
 - The **database stores keys, never URLs** (`DATABASE_SCHEMA.md` §3.6). Response DTOs mint signed GET URLs (1 h expiry) at read time. Clients must treat asset URLs as ephemeral and re-fetch, never persist them.
 - Everything under `users/` and `tmp/` is private; there is no public ACL on those prefixes, ever.
-- The AI worker's R2 credential is scoped to `users/*`, `vendors/*`, `tmp/*` — it cannot touch `public/` or bucket settings.
+- The AI worker's R2 credential is scoped to `users/*`, `vendors/*`, `tmp/*` — it cannot touch `public/` or bucket settings. R2 tokens scope to a whole bucket, not a prefix, so with the worker-bucket split (`docs/decisions/worker-bucket.md`) the worker holds **two** tokens: read and write on its own bucket, read only on the assets bucket. It never writes the assets bucket. The API copies a finished result across, and only keys inside the job's own folder (`users/{userId}/garments/{garmentId}/` and the avatar and try-on equivalents); a result naming any other key fails the job with `RESULT_KEYS_INVALID`, and a key the worker never wrote fails it with `RESULT_ASSET_MISSING`. Body photos stage in the worker bucket under `tmp/body-photos/`.
 - Key paths embed ids so `user:purge` is a prefix delete (`users/{userId}/`) — cheap and complete.
 
 ---
@@ -407,7 +405,7 @@ public/…                                                      # marketing/stat
 |---|---|---|---|
 | `bull:{queue}:*` | `bull:garment:…` | managed by BullMQ | BullMQ — never touch manually |
 | `cache:wardrobe:{userId}:*` | `cache:wardrobe:usr_1:list:p1` | 5 min | Wardrobe module (invalidate on any garment mutation) |
-| `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
+| `cache:weather:{lat},{lon}` | `cache:weather:6.93,79.86` | 6 h (fresh until MET Norway's `Expires`, then revalidated with `If-Modified-Since`) | Outfit event suggestions; one entry per ~1 km cell holds the whole forecast (coordinates rounded to 2 decimals) |
 | `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
 | `rl:http:{throttler:key}` | `rl:http:{default:3f2a…}` (+ `…:block` while blocked) | the route's window; the block lasts `blockDuration` | HTTP rate limiting (`RedisThrottlerStorage`): one atomic Lua script per request (fixed window), over a dedicated no-offline-queue connection, so every API instance shares the same limits; `key` is the throttler guard's hashed route + client. Falls back to per-process counters while Redis is unhealthy (circuit breaker, 5 s cooldown). Per-IP limits need `TRUST_PROXY_HOPS` (1 behind nginx) or every client shares one counter. `THROTTLE_STORAGE=memory` keeps counters per process (tests) |
 | `rl:{scope}:{id}` | `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Reserved for non-HTTP limiters |

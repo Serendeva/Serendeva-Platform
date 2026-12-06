@@ -5,6 +5,9 @@ One droplet runs nginx (TLS), the API (+ the `platform` queue worker), the web p
 another host (`serendeva-ai`) and talks to the API only through Redis, R2 and the signed
 `/internal/jobs/:id/callback`.
 
+Landing on a new server for the first time? Follow the ordered checklist in `docs/SERVER_LANDING.md`; this file holds
+the detail of each step.
+
 ## What the stack guarantees
 - Compose refuses to start when a required variable is empty (`${NAME:?}`); the API itself refuses to start in
   production with weak, missing, shared or default JWT secrets, and the purge job refuses to run without a
@@ -49,8 +52,123 @@ $C ps                         # api and web should be "healthy"
 curl -fsS https://$DOMAIN/health
 ```
 Pin `API_IMAGE`, `WEB_IMAGE` and `MIGRATE_IMAGE` in `.env.prod` to an exact tag (the git SHA) for a repeatable
-deploy and an easy rollback (set the previous tag, `up -d`). Never run `prisma migrate` down against live data;
+deploy and an easy rollback (set the previous tag, `up -d`). The deploy workflows push only the SHA and the tag name,
+never `:latest`, which is what the compose file falls back to when a variable is empty: the first manual `up -d`
+therefore fails to pull until the three variables name a tag that exists. Never run `prisma migrate` down against live data;
 destructive migrations ship in two releases (`AGENTS/OPERATIONS_AND_RELIABILITY.md` §10).
+
+### Automated deploy (GitHub Actions) — written, not yet run
+`deploy-api.yml` and `deploy-web.yml` run when a `v*` tag is pushed (or by hand from the Actions tab). Both refuse
+any commit that is not on `main` (`.github/scripts/assert-on-main.sh`), so tag a commit only after the
+`develop` -> `main` promotion. Each one builds its image(s), pushes `ghcr.io/serendeva/serendeva-{api,migrate,web}`
+tagged with the git SHA (and the tag name), then `.github/scripts/deploy-to-droplet.sh` copies this revision's
+`docker-compose.prod.yml` and nginx templates to the server, pulls the images, runs `up -d --no-build --wait` for its
+own services only (`migrate` then `api`, or `web`) and reloads nginx. The images are pinned through the environment
+of the remote `docker compose` call, so `.env.prod` is not edited. Only one deploy runs at a time (`deploy-production`
+concurrency group). The API workflow also applies the migrations to a throwaway Postgres before it pushes anything.
+
+**Switched off until the server exists.** The build, the migration check and the image push run on every tag, but the
+server steps run only when the repository variable `DEPLOY_ENABLED` is `true`. Set it after the one-time setup above.
+
+In the repository's `production` environment (Settings -> Environments; it does not exist until a workflow first references it), set:
+
+| Kind | Name | Meaning |
+|---|---|---|
+| Variable | `DEPLOY_ENABLED` | `true` to let the workflows touch the server |
+| Variable | `DEPLOY_DOMAIN` | public host name, used for the health check after the swap |
+| Variable | `DEPLOY_PATH` | optional; directory with `.env.prod` and the compose file (default `/opt/serendeva`) |
+| Secret | `DEPLOY_HOST`, `DEPLOY_USER` | where the runner connects over SSH |
+| Secret | `DEPLOY_SSH_KEY` | private key of a deploy-only user that may run `docker compose` |
+| Secret | `DEPLOY_KNOWN_HOSTS` | the server's host key line (`ssh-keyscan -t ed25519 HOST`, checked by hand); the connection fails if it differs |
+
+First run: the first push creates the GHCR packages. The images carry an `org.opencontainers.image.source` label, which
+links the packages to this repository so the job's token can pull them on the server; confirm each package shows the
+repository under Package settings. The token is used for the length of the deploy and the server logs out afterwards.
+Also add a required reviewer to the `production` environment if deploys should wait for a person.
+
+**What actually protects production (read before setting `DEPLOY_ENABLED=true`).** The "commit must be on `main`" check
+(`assert-on-main.sh`) and the job `if` live in the workflow file, so they only guard against a mistake: anyone who can
+push a branch or a tag can change the file that is checked. The real gate is GitHub's own settings, and on 2026-11-14 they
+are **not available** to this repository: the organisation is on the free plan and the repository is private, so branch
+protection, tag rulesets and environment protection rules (required reviewers, "Deployment branches and tags") all
+return "Upgrade to GitHub Pro". The only environment that exists is `serendev`; there is no `production` one, and the
+workflows create it with no rules on their first run. Until the plan changes, treat every member with write access as
+able to deploy and to read the `production` secrets, and keep that list short. Then, in order of value:
+
+1. After upgrading (or making the repository public): restrict the `production` environment to `main` and to `v*` tags,
+   add a ruleset so only maintainers can create `v*` tags, and require a reviewer. Then the checks above are an
+   extra layer, not the only one.
+2. Put the deploy secrets in the `production` environment, not at repository level, so a workflow that does not name
+   that environment cannot read them.
+3. Limit what the SSH key can do on the server: a dedicated deploy user in the `docker` group is root-equivalent, so
+   prefer an `authorized_keys` entry with `command="/opt/serendeva/deploy-entry.sh"`, `restrict`, which runs only the
+   pull / up / reload steps. (Not built.)
+
+**Rollback:** run the workflow again (Actions -> Deploy API / Deploy Web -> Run workflow) with the previous tag
+selected; its images are still in GHCR. A migration is not rolled back, so a release that dropped or renamed a column
+needs the two-release pattern first.
+
+## Local rig (no server needed)
+No server exists yet, so acceptance that said "on staging" runs on one machine instead
+(`docs/decisions/no-server-local-rig-fallback.md`). One command starts the API, Postgres, Redis, a local S3 server
+(RustFS, standing in for Cloudflare R2) and the AI worker. No Cloudflare account or token is needed: the S3 server
+holds two buckets, `serendeva-assets` and `serendeva-worker`, and three users whose policies match the production
+split (`docs/decisions/worker-bucket.md`). It is not production: `NODE_ENV=staging`, no nginx, no TLS, the API
+listens on `127.0.0.1:3001` only (the S3 server on `127.0.0.1:9000`), and everything lives in named volumes.
+
+**Needs:** Docker with the compose plugin, Node 22.2 or later, `openssl`, and the AI repository checked out **next to this
+one** (`../Serendeva-AI`; the worker image is built from it).
+
+```sh
+pnpm rig:up       # generates docker/rig/rig.env, starts the S3 server and provisions it, builds the images,
+                  # runs the migrations, starts everything and waits until it is healthy
+pnpm rig:smoke    # checks the stack end to end (below)
+pnpm rig:test-storage  # proves the bucket policies and the ownership check against the S3 server (below)
+pnpm rig:logs     # the last 100 lines of every service
+pnpm rig:down     # stop it; add -v to wipe the database volume
+```
+
+**Files in `docker/rig/` (the `*.env` files are git-ignored):**
+
+| File | Holds |
+|---|---|
+| `docker-compose.rig.yml` | the stack; the signing secret is interpolated into both the API and the worker |
+| `rig.env` | generated by `rig:up`: database password, JWT secrets, `INTERNAL_SERVICE_SECRET`, and the S3 server's admin login, bucket names and one access key pair per role. Only ever added to, never overwritten |
+
+`rig:up` creates the buckets, users and policies itself (`scripts/rig/provision-s3.mjs`, safe to run again). The users:
+
+| User | Can do |
+|---|---|
+| API | read and write both buckets |
+| worker, write | read, write and delete in `serendeva-worker` only |
+| worker, read-only | read `serendeva-assets` only |
+
+Nothing is printed but names. The old `api-r2.env` and `worker-r2.env` files are no longer used and can be deleted.
+
+**What `pnpm rig:smoke` proves:** the API is ready; a new account can upload two garment photos (each answered
+`202`, the original written to the assets bucket before the job exists) and each leaves a queued `garment:process`
+job; the result files are staged in the worker bucket, the signed callback names them, and the API copies them into
+the assets bucket and releases the staged copies; a callback naming **another user's key** fails the job
+(`RESULT_KEYS_INVALID`) and leaves that user's file untouched; a real `outfit:recommend` round trip completes
+(API -> Redis -> worker -> result -> API) and returns at least one outfit. It then deletes the garments it created.
+Output never contains a secret or a signed URL. Failures say which step failed.
+
+**What `pnpm rig:test-storage` proves** (needs `rig:up` first): against the real S3 server, the worker's write
+user cannot write the assets bucket, its read-only user cannot write or delete there or touch the worker bucket, a
+result's files are copied across and the staged copies released, a stranger's key is refused and writes nothing,
+and a file the worker never staged fails the result. Real Cloudflare R2 is not covered: cross-bucket copy and
+token scoping there are still unverified.
+
+**What it does not prove:**
+- **Garment processing.** The worker registers only `outfit:recommend`; `garment:process` has no handler yet
+  (BL-103). To get READY garments for the recommendation, the smoke posts a result to the API's signed callback,
+  signing as the worker would. That exercises the callback and result handler, not the worker.
+- Anything about TLS, nginx, a domain, or the production compose file.
+- The account it registers stays in the rig database (account deletion has a 30-day grace period); `rig:down -v`
+  clears it.
+
+The S3 server's data is the rig's own, so the API's orphan sweep is still set to `off` there: it is not what the rig
+is for, and `rig:down -v` wipes the buckets anyway.
 
 ## Operating notes
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that

@@ -13,7 +13,7 @@ serendeva-platform/
 │
 ├── apps/                              # Deployable applications (this repo)
 │   ├── api/                           # NestJS backend (core API gateway)
-│   ├── web/                           # Next.js B2B portal
+│   ├── web/                           # Next.js: marketing landing page + vendor portal (vendors only)
 │   └── mobile/                        # Expo (prebuild) + React Navigation consumer app
 │                                      # NOTE: all AI/Python (worker + FIM) is a
 │                                      #       SEPARATE repo, not an app here (serendeva-ai)
@@ -24,7 +24,7 @@ serendeva-platform/
 │   ├── utils/                         # Common utility functions
 │   ├── api-client/                    # TanStack Query hooks & API client
 │   ├── config/                        # Shared ESLint, Prettier, TS configs
-│   └── ui/                            # Shared UI components (Tamagui)
+│   └── ui/                            # Design tokens (tokens/), contrast rules (contrast/), CSS generator (css/); no components, no Tamagui
 │
 ├── docker/                            # Docker configurations (this repo only)
 │   ├── api.Dockerfile
@@ -322,7 +322,9 @@ serendeva-ai/                          # ← separate repository & droplet(s)
 
 ---
 
-## 4. `apps/web/` — Next.js B2B Portal
+## 4. `apps/web/` — Next.js (marketing site + vendor portal)
+
+> **Audience (2026-11-14):** the landing page is marketing and branding; `(auth)` and `(dashboard)` are the vendor portal, for vendors only. General users use the mobile app and have no web features.
 
 ```
 apps/web/

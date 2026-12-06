@@ -1,0 +1,144 @@
+# Local rig: API, Postgres, Redis, a local S3 server and the AI worker on one machine. No server exists
+# yet, so "on staging" acceptance runs here (docs/DEPLOYMENT.md, "Local rig";
+# docs/decisions/no-server-local-rig-fallback.md). The S3 server stands in for Cloudflare R2, so no
+# Cloudflare token is needed: `pnpm rig:up` generates every credential into rig.env.
+#
+# Start it with `pnpm rig:up` (scripts/rig/up.sh). Not production: NODE_ENV is `staging`, nothing is
+# behind nginx or TLS, and Postgres, Redis and S3 hold throwaway data.
+#
+# Two buckets and three S3 users, with real policies (scripts/rig/provision-s3.mjs), mirror the split in
+# docs/decisions/worker-bucket.md: the API reads and writes both buckets; the worker may only READ the
+# assets bucket and may read and write its own bucket. Values both sides must agree on (the signing
+# secret) live once, in rig.env, and are interpolated into both services below, so the two cannot drift.
+#
+# The worker is built from the sibling checkout ../Serendeva-AI (next to this repository).
+name: serendeva-rig
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: serendeva
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/rig/up.sh to create rig.env}
+      POSTGRES_DB: serendeva
+    volumes:
+      - rig_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U serendeva']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ../..
+      dockerfile: docker/api.Dockerfile
+      target: migrate
+    restart: 'no'
+    environment:
+      DATABASE_URL: postgresql://serendeva:${POSTGRES_PASSWORD:?}@postgres:5432/serendeva
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Stands in for Cloudflare R2. Published on loopback so `pnpm rig:up` can create the buckets and users.
+  s3:
+    image: rustfs/rustfs:1.0.6
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ROOT_USER:?run scripts/rig/up.sh to create rig.env}
+      RUSTFS_SECRET_KEY: ${S3_ROOT_PASSWORD:?}
+    volumes:
+      - rig_s3_data:/data
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://localhost:9000/health']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - '127.0.0.1:9000:9000'
+
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/api.Dockerfile
+      target: runtime
+    restart: unless-stopped
+    environment:
+      # Neither `production` (it demands a real Resend key and sender) nor `development` (its logger needs
+      # pino-pretty, a dev dependency the runtime image does not carry): JSON logs, email links logged only.
+      NODE_ENV: staging
+      PORT: '3001'
+      DATABASE_URL: postgresql://serendeva:${POSTGRES_PASSWORD:?}@postgres:5432/serendeva
+      REDIS_URL: redis://redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?}
+      TOMBSTONE_HMAC_SECRET: ${TOMBSTONE_HMAC_SECRET:?}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
+      WEB_ORIGIN: http://localhost:3000
+      TRUST_PROXY_HOPS: '0'
+      PUSH_ENABLED: 'false'
+      # Event-suggestion weather (MET Norway) stays off unless you export a real app name plus contact.
+      WEATHER_USER_AGENT: ${WEATHER_USER_AGENT:-}
+      # The API's own S3 user: read and write on both buckets.
+      R2_ENDPOINT: http://s3:9000
+      R2_ACCESS_KEY_ID: ${S3_API_ACCESS_KEY:?}
+      R2_SECRET_ACCESS_KEY: ${S3_API_SECRET_KEY:?}
+      R2_BUCKET_NAME: ${S3_ASSETS_BUCKET:?}
+      R2_WORKER_BUCKET_NAME: ${S3_WORKER_BUCKET:?}
+      # A throwaway rig has nothing to clean up, and the nightly sweep must never run against real data.
+      ORPHAN_SWEEP_MODE: 'off'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+    # Loopback only: the rig is not exposed to the network (a tunnel is a separate owner decision).
+    ports:
+      - '127.0.0.1:3001:3001'
+
+  worker:
+    build:
+      context: ../../../Serendeva-AI
+      dockerfile: Dockerfile.worker
+    restart: unless-stopped
+    environment:
+      APP_ENV: development
+      # The worker's own bucket, read and write (it holds body photos and results waiting to be promoted).
+      R2_ENDPOINT_URL: http://s3:9000
+      R2_ACCESS_KEY_ID: ${S3_WORKER_WRITE_ACCESS_KEY:?}
+      R2_SECRET_ACCESS_KEY: ${S3_WORKER_WRITE_SECRET_KEY:?}
+      R2_BUCKET_NAME: ${S3_WORKER_BUCKET:?}
+      # The assets bucket, read only: where garment originals and finished assets live.
+      R2_ASSETS_BUCKET_NAME: ${S3_ASSETS_BUCKET:?}
+      R2_ASSETS_ACCESS_KEY_ID: ${S3_WORKER_READ_ACCESS_KEY:?}
+      R2_ASSETS_SECRET_ACCESS_KEY: ${S3_WORKER_READ_SECRET_KEY:?}
+      REDIS_URL: redis://redis:6379/0
+      # Reaches the API over the compose network, for the signed fallback callback.
+      PLATFORM_API_URL: http://api:3001
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
+      DEBUG_ROUTES_ENABLED: 'false'
+    depends_on:
+      redis:
+        condition: service_healthy
+      s3:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+
+# Named volumes, so a restart keeps the data; `pnpm rig:down -v` wipes them.
+volumes:
+  rig_postgres_data:
+  rig_s3_data:

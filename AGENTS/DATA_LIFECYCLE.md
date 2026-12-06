@@ -11,11 +11,11 @@ There are **two different kinds of photos** with opposite lifecycles. Conflating
 | Photo kind | Contains | Lifecycle |
 |---|---|---|
 | **Garment photos** (flat-lay clothing) | An object the user owns — not biometric | **Persistent.** Stored under `users/{userId}/garments/…`; they *are* the digital wardrobe. Deleted with the garment or the account. |
-| **Body photos** (full-body, front/side) | The user's body — biometric-adjacent, Critical class | **Transient. Never persisted.** Uploaded only to `tmp/body-photos/{userId}/{jobId}/`, consumed by exactly one `body:measure` / `avatar:generate` job, then destroyed. |
+| **Body photos** (full-body, front/side) | The user's body — biometric-adjacent, Critical class | **Transient. Never persisted.** Uploaded only to `tmp/body-photos/{userId}/{jobId}/` (in the worker's own bucket once the worker-bucket split is on), consumed by exactly one `body:measure` / `avatar:generate` job, then destroyed. |
 
 **Body-photo destruction is defense-in-depth (four layers):**
 1. **Worker deletes** the input objects immediately after inference and attests with `photosDeleted: true` in the result (`CONTRACTS_AND_EVENTS.md` §3.4).
-2. **R2 lifecycle rule** deletes anything under `tmp/body-photos/` after 24 h — catches crashed jobs and worker bugs.
+2. **R2 lifecycle rule** deletes anything under `tmp/body-photos/` after 24 h — catches crashed jobs and worker bugs. With the worker-bucket split the rule lives on the **worker** bucket, where the photos are, and that bucket's 1-day expiry also clears any result file the API never promoted. The API's orphan sweep deletes `tmp/body-photos/` older than a day in the worker bucket, and also in the assets bucket when the two differ. A second sweep deletes staged results (`users/` and `vendors/` older than a day) from the worker bucket; it **never runs when there is one bucket**, because there `users/` is the real data.
 3. **The API deletes the folder itself the moment a `body:measure` job ends** (completed, failed, timed out or cancelled), whatever `photosDeleted` says (`BodyPhotoCleanupListener`, on `job.ended`), so a misbehaving worker can no longer keep photos for a day.
 4. **No schema column** may reference a body photo. The `Avatar` model stores no `frontPhotoUrl`/`sidePhotoUrl` (removed — see `DATABASE_SCHEMA.md`); only derived outputs (measurements, mesh) persist.
 

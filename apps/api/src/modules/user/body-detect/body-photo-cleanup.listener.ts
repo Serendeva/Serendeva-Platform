@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
-import { StorageService } from '../../../infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../../../infrastructure/storage/worker-storage.service';
 import { BODY_MEASURE_JOB_TYPE, bodyPhotoFolder } from './body-detect.constants';
 
 /**
@@ -20,7 +20,7 @@ export class BodyPhotoCleanupListener {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    private readonly workerStorage: WorkerStorageService,
   ) {}
 
   @OnEvent(JOB_ENDED_EVENT)
@@ -31,7 +31,7 @@ export class BodyPhotoCleanupListener {
         select: { id: true },
       });
       if (!job) return; // another job type, or not this user's job
-      await this.storage.deletePrefix(bodyPhotoFolder(userId, jobId));
+      await this.workerStorage.deletePrefix(bodyPhotoFolder(userId, jobId));
     } catch (err) {
       this.logger.error(`Could not delete the body photos of job ${jobId}: ${String(err)}`);
     }

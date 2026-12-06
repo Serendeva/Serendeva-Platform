@@ -35,6 +35,7 @@ describe('Data isolation (e2e)', () => {
   let owner: AuditUser;
   let logs: LogCapture;
   let sessionAfterLogin: { accessToken: string; refreshToken: string };
+  let vendorApiKey = '';
   const recorded: Recorded[] = [];
   const envelopes: PushEnvelope[] = [];
   const socketPayloads: Array<{ event: string; payload: unknown }> = [];
@@ -134,6 +135,23 @@ describe('Data isolation (e2e)', () => {
     }
     await call('POST data-export', 'post', '/users/me/data-export');
 
+    // A vendor admin is still the owner of consumer data: the vendor routes must carry none of it.
+    await db.user.update({ where: { id: owner.id }, data: { isVerified: true } });
+    await call('POST vendors/register', 'post', '/vendors/register', {
+      name: 'Isolation Vendor',
+      contactEmail: `vendor${DOMAIN}`,
+    });
+    await call('GET vendors/me', 'get', '/vendors/me');
+    // The one route that hands out a secret: the key is its documented answer, once.
+    const minted = await call(
+      'POST vendors/me/api-keys',
+      'post',
+      '/vendors/me/api-keys',
+      undefined,
+      ['apikey'],
+    );
+    vendorApiKey = (minted.body as { data?: { apiKey?: string } }).data?.apiKey ?? '';
+
     // The auth routes legitimately return the caller's own session tokens: only those keys are allowed.
     const login = await ctx
       .http()
@@ -198,6 +216,7 @@ describe('Data isolation (e2e)', () => {
   afterAll(async () => {
     socket?.disconnect();
     logs?.stop();
+    await db?.vendor.deleteMany({ where: { contactEmail: { contains: DOMAIN } } });
     await ctx?.cleanup();
     await ctx?.close();
   });
@@ -206,6 +225,10 @@ describe('Data isolation (e2e)', () => {
   async function secretValues(): Promise<string[]> {
     const user = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
     const hashes = await db.refreshToken.findMany({ where: { userId: owner.id } });
+    const vendor = await db.vendor.findFirst({
+      where: { contactEmail: { contains: DOMAIN } },
+      select: { apiKeyHash: true },
+    });
     return [
       user.passwordHash ?? '',
       ...hashes.map((h) => h.tokenHash),
@@ -214,6 +237,8 @@ describe('Data isolation (e2e)', () => {
       PUSH_TOKEN,
       GOOGLE_ENC.access,
       GOOGLE_ENC.refresh,
+      vendorApiKey,
+      vendor?.apiKeyHash ?? '',
     ];
   }
 
@@ -242,7 +267,12 @@ describe('Data isolation (e2e)', () => {
       for (const r of recorded) {
         // An auth route hands back the caller's own session token: that value is its documented answer.
         const own = r.allowKeys
-          ? values.filter((v) => v !== owner.refreshToken && v !== sessionAfterLogin.refreshToken)
+          ? values.filter(
+              (v) =>
+                v !== owner.refreshToken &&
+                v !== sessionAfterLogin.refreshToken &&
+                v !== vendorApiKey,
+            )
           : values;
         expectNoSecrets(r.label, r.body, { allowKeys: r.allowKeys, values: own });
       }
@@ -256,6 +286,20 @@ describe('Data isolation (e2e)', () => {
       expect(status('GET body-metrics')).toBe(true);
       expect(status('GET google sync status')).toBe(true);
       expect(status('GET avatar')).toBe(true);
+      expect(status('POST vendors/register')).toBe(true);
+      expect(status('GET vendors/me')).toBe(true);
+      expect(status('POST vendors/me/api-keys')).toBe(true);
+      expect(vendorApiKey).toMatch(/^srd_/);
+    });
+
+    it('keep the account owner and the body measurements out of the vendor routes', () => {
+      const vendorLabels = ['POST vendors/register', 'GET vendors/me', 'POST vendors/me/api-keys'];
+      for (const label of vendorLabels) {
+        const body = JSON.stringify(recorded.find((r) => r.label === label)?.body);
+        expect(body, label).toContain('"success":true');
+        expect(body, `${label} names the owner`).not.toContain(owner.id);
+        for (const canary of CANARIES) expect(body, `${label} has ${canary}`).not.toContain(canary);
+      }
     });
 
     it('do not echo the measurements back from the rejected writes', () => {

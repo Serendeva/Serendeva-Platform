@@ -80,7 +80,7 @@ We evaluated both extensively:
 | **Storage** | **MMKV** | 30x faster than AsyncStorage for key-value persistence. |
 | **Forms** | **React Hook Form** + **Zod** | Performant form handling with shared validation schemas. |
 
-### 3.2 B2B Web Portal
+### 3.2 Web (marketing site and vendor portal)
 
 | Component | Choice | Justification |
 |---|---|---|
@@ -132,7 +132,7 @@ We evaluated both extensively:
 | **Redis** | Upstash | Free → $10/mo | Cache + BullMQ queues |
 | **Object Storage** | Cloudflare R2 | ~$0.015/GB | 2D/3D asset storage (zero egress) |
 | **Auth (Optional)** | In-house JWT | $0 | Custom JWT auth (no external provider needed) |
-| **Weather** | OpenWeatherMap | Free (1000 req/day) | Weather data for outfit context |
+| **Weather** | MET Norway Locationforecast | Free (no key; identifying `User-Agent`, credit "Data from MET Norway") | Weather data for outfit context, fetched by the API (owner decision 2026-12-05, BL-124; replaces OpenWeatherMap) |
 | **Background Removal** | rembg (self-hosted) | $0 | Open-source, runs in FastAPI worker |
 
 ### 5.2 Required (Stage 2)

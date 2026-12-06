@@ -9,6 +9,7 @@ import {
 import { JobResultService } from '../../../infrastructure/queue/job-result.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
 import type { JobResultHandler } from '../../../infrastructure/queue/job-result-handler.interface';
+import type { ResultAssets } from '../../../infrastructure/queue/result-assets.service';
 import { keysInsideTryOnFolder, tryOnJobFolder } from './try-on-keys';
 
 type JobRef = { id: string; userId: string | null; entityId: string | null };
@@ -50,6 +51,16 @@ export class AvatarTryOnResultHandler implements JobResultHandler, OnModuleInit 
 
   onModuleInit(): void {
     this.jobResults.register(this);
+  }
+
+  resultAssets(job: JobRef, rawResult: unknown): ResultAssets {
+    const result = avatarRenderTryOnResultSchema.parse(rawResult);
+    // The job's own entity (the outfit it was queued for) decides the folder, not what the result claims.
+    const folder =
+      job.userId !== null && job.entityId !== null
+        ? tryOnJobFolder(job.userId, job.entityId, job.id)
+        : null;
+    return { folder, keys: [result.previewKey, result.sceneKey, result.thumbnailKey] };
   }
 
   async onCompleted(

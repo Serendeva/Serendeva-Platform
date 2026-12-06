@@ -8,6 +8,7 @@ import { AppModule } from '../src/app.module';
 import { CacheService } from '../src/infrastructure/cache/cache.service';
 import { PrismaService } from '../src/infrastructure/database/prisma.service';
 import { S3_CLIENT, StorageService } from '../src/infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../src/infrastructure/storage/worker-storage.service';
 import { UserPurgeHandler } from '../src/modules/platform/handlers/user-purge.handler';
 
 const DOMAIN = '@e2e-purge.test';
@@ -24,6 +25,7 @@ describe('user:purge (e2e)', () => {
   let redis: CacheService['client'];
   let handler: UserPurgeHandler;
   let deletePrefix: ReturnType<typeof vi.fn>;
+  let workerDeletePrefix: ReturnType<typeof vi.fn>;
   let seq = 0;
   const hashes: string[] = [];
   const previousSecret = process.env.TOMBSTONE_HMAC_SECRET;
@@ -42,10 +44,16 @@ describe('user:purge (e2e)', () => {
     handler = moduleRef.get(UserPurgeHandler);
     deletePrefix = vi.fn(async () => undefined);
     vi.spyOn(moduleRef.get(StorageService), 'deletePrefix').mockImplementation(deletePrefix);
+    // The purge also clears the worker's bucket (the same one when there is one bucket).
+    workerDeletePrefix = vi.fn(async () => undefined);
+    vi.spyOn(moduleRef.get(WorkerStorageService), 'deletePrefix').mockImplementation(
+      workerDeletePrefix,
+    );
   });
 
   afterEach(async () => {
     deletePrefix.mockClear();
+    workerDeletePrefix.mockClear();
     const users = await prisma.user.findMany({
       where: { email: { endsWith: DOMAIN } },
       select: { id: true },
@@ -170,6 +178,8 @@ describe('user:purge (e2e)', () => {
     expect(deletePrefix).toHaveBeenCalledWith(`users/${user.id}/`);
     expect(deletePrefix).toHaveBeenCalledWith(`tmp/body-photos/${user.id}/`);
     expect(deletePrefix).toHaveBeenCalledWith(`tmp/exports/${user.id}/`);
+    expect(workerDeletePrefix).toHaveBeenCalledWith(`users/${user.id}/`);
+    expect(workerDeletePrefix).toHaveBeenCalledWith(`tmp/body-photos/${user.id}/`);
 
     expect(await redis.exists(`rl:login-fail:${user.id}`)).toBe(0);
     expect(await redis.exists(`auth:pwreset:${user.id}`)).toBe(0);

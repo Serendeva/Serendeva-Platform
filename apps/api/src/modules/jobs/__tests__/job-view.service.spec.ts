@@ -329,6 +329,18 @@ describe('JobViewService - errors', () => {
     expect(view.error?.message).not.toBe(code);
   });
 
+  it.each(['RESULT_KEYS_INVALID', 'RESULT_ASSET_MISSING'])(
+    'shows a fixed message for %s and never the stored one',
+    async (code) => {
+      const { service } = makeService();
+      const view = await service.toResponse(
+        failed({ errorCode: code, errorMessage: 'users/usr_9/garments/gar_9/processed.png' }),
+      );
+      expect(view.error?.code).toBe(code);
+      expect(view.error?.message).toBe('The result could not be used. Please try again.');
+    },
+  );
+
   it('passes a worker domain error message through, capped at 300 characters', async () => {
     const { service } = makeService();
     const view = await service.toResponse(

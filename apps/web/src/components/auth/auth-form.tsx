@@ -1,22 +1,17 @@
 'use client';
 
-import { ApiClientError, useLogin, useRegister } from '@serendeva/api-client';
+import { useLogin, useRegister } from '@serendeva/api-client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import { persistSession } from '@/lib/auth';
+import { errorMessageFor } from '@/lib/error-messages';
 import { Button } from '@/components/ui/button';
 import styles from '@/app/(auth)/auth.module.css';
 
 interface AuthFormProps {
   readonly mode: 'login' | 'register';
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof ApiClientError) return error.message;
-  if (error instanceof Error) return error.message;
-  return 'The request could not be completed.';
 }
 
 export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
@@ -49,7 +44,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
       setMessage(isRegister ? 'Account created. Opening your dashboard.' : 'Signed in.');
       router.push('/dashboard');
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(errorMessageFor(err));
     }
   }
 

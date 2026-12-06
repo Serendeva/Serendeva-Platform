@@ -12,7 +12,7 @@ import { JobAlreadyActiveException } from '../../../common/exceptions/job-alread
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
-import { StorageService } from '../../../infrastructure/storage/storage.service';
+import { WorkerStorageService } from '../../../infrastructure/storage/worker-storage.service';
 import { ScanCancelledException } from '../exceptions/user.exceptions';
 import {
   BODY_DETECT_ESTIMATED_SECONDS,
@@ -44,7 +44,8 @@ export class BodyDetectService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly storage: StorageService,
+    // Body photos live in the worker's bucket (docs/decisions/worker-bucket.md).
+    private readonly workerStorage: WorkerStorageService,
     private readonly queue: QueueService,
     private readonly events: EventEmitter2,
   ) {}
@@ -65,11 +66,11 @@ export class BodyDetectService {
     const jobId = await this.claimJob(userId, traceId);
 
     try {
-      const frontPhotoKey = await this.storage.uploadSanitized(
+      const frontPhotoKey = await this.workerStorage.uploadSanitized(
         frontPhoto,
         `${bodyPhotoFolder(userId, jobId)}front`,
       );
-      const sidePhotoKey = await this.storage.uploadSanitized(
+      const sidePhotoKey = await this.workerStorage.uploadSanitized(
         sidePhoto,
         `${bodyPhotoFolder(userId, jobId)}side`,
       );
@@ -246,7 +247,7 @@ export class BodyDetectService {
           }),
       ],
       ['remove queued job', () => this.queue.removeJob(QUEUE_NAMES.BODY, jobId)],
-      ['delete body photos', () => this.storage.deletePrefix(bodyPhotoFolder(userId, jobId))],
+      ['delete body photos', () => this.workerStorage.deletePrefix(bodyPhotoFolder(userId, jobId))],
     ];
     for (const [name, run] of steps) {
       try {

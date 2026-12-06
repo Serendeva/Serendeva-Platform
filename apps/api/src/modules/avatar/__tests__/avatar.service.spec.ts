@@ -117,14 +117,34 @@ function makeQueue() {
 describe('AvatarService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let storage: ReturnType<typeof makeStorage>;
+  let workerStorage: ReturnType<typeof makeStorage>;
   let queue: ReturnType<typeof makeQueue>;
   let service: AvatarService;
 
   beforeEach(() => {
     prisma = makePrisma();
     storage = makeStorage();
+    workerStorage = makeStorage();
     queue = makeQueue();
-    service = new AvatarService(prisma as never, storage as never, queue as never);
+    service = new AvatarService(
+      prisma as never,
+      storage as never,
+      workerStorage as never,
+      queue as never,
+    );
+  });
+
+  it("stages body photos in the worker's bucket and never in the assets bucket", async () => {
+    prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+
+    await service.createOrRegenerate(
+      'usr_1',
+      { frontPhoto: makeFile('front.jpg'), sidePhoto: makeFile('side.jpg') },
+      'trace_1',
+    );
+
+    expect(workerStorage.uploadSanitized).toHaveBeenCalledTimes(2);
+    expect(storage.uploadSanitized).not.toHaveBeenCalled();
   });
 
   it('creates an avatar from an uploaded front photo', async () => {
@@ -147,7 +167,7 @@ describe('AvatarService', () => {
         data: expect.objectContaining({ userId: 'usr_1', status: 'GENERATING' }),
       }),
     );
-    expect(storage.uploadSanitized).toHaveBeenCalledWith(
+    expect(workerStorage.uploadSanitized).toHaveBeenCalledWith(
       expect.objectContaining({ originalname: 'front.jpg' }),
       'tmp/body-photos/usr_1/job_1/front',
     );
@@ -187,7 +207,7 @@ describe('AvatarService', () => {
       'trace_1',
     );
 
-    expect(storage.uploadSanitized).not.toHaveBeenCalled();
+    expect(workerStorage.uploadSanitized).not.toHaveBeenCalled();
     expect(queue.enqueue).toHaveBeenCalledWith(
       'avatar',
       'avatar:generate',
@@ -333,7 +353,7 @@ describe('AvatarService', () => {
 
   it('keeps a previously generated avatar usable (READY, old mesh) when a regeneration attempt fails mid-sequence', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
-    storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+    workerStorage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
 
     await expect(
       service.createOrRegenerate(
@@ -361,7 +381,7 @@ describe('AvatarService', () => {
 
   it('also fails the job row it created, so no phantom QUEUED job lingers after a rejected upload', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
-    storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+    workerStorage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
 
     await expect(
       service.createOrRegenerate(
@@ -391,7 +411,7 @@ describe('AvatarService', () => {
     });
 
     it("settles only this attempt's own job, or one that has not been recorded yet", async () => {
-      storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+      workerStorage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
       await expect(attempt()).rejects.toThrow('R2 unreachable');
       expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -409,22 +429,22 @@ describe('AvatarService', () => {
     it('deletes the transient body photos already uploaded for the aborted attempt', async () => {
       queue.enqueue.mockRejectedValueOnce(new Error('redis down'));
       await expect(attempt()).rejects.toThrow('redis down');
-      expect(storage.deletePrefix).toHaveBeenCalledWith('tmp/body-photos/usr_1/job_1/');
+      expect(workerStorage.deletePrefix).toHaveBeenCalledWith('tmp/body-photos/usr_1/job_1/');
     });
 
     it('always rethrows the ORIGINAL error, even when cleanup itself fails, and still tries every step', async () => {
-      storage.uploadSanitized.mockRejectedValue(new Error('original failure'));
+      workerStorage.uploadSanitized.mockRejectedValue(new Error('original failure'));
       // The first updateMany is the claim (must succeed); every later one is cleanup (fails).
       const claim = prisma.avatar.updateMany.getMockImplementation();
       prisma.avatar.updateMany
         .mockImplementationOnce(claim as never)
         .mockRejectedValue(new Error('db down during settle'));
       queue.removeJob.mockRejectedValue(new Error('redis down during remove'));
-      storage.deletePrefix.mockRejectedValue(new Error('r2 down during cleanup'));
+      workerStorage.deletePrefix.mockRejectedValue(new Error('r2 down during cleanup'));
       await expect(attempt()).rejects.toThrow('original failure');
       expect(prisma.processingJob.updateMany).toHaveBeenCalled();
       expect(queue.removeJob).toHaveBeenCalled();
-      expect(storage.deletePrefix).toHaveBeenCalled();
+      expect(workerStorage.deletePrefix).toHaveBeenCalled();
     });
   });
 
@@ -460,7 +480,7 @@ describe('AvatarService', () => {
 
   it('marks the avatar FAILED and rethrows if upload fails mid-sequence', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
-    storage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
+    workerStorage.uploadSanitized.mockRejectedValue(new Error('R2 unreachable'));
 
     await expect(
       service.createOrRegenerate(
@@ -481,7 +501,7 @@ describe('AvatarService', () => {
   // matching zero rows), not a Prisma P2025 that masks the original error.
   it('rethrows the original error, not a Prisma not-found, when the Avatar row is deleted before the catch block runs', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
-    storage.uploadSanitized.mockImplementationOnce(async () => {
+    workerStorage.uploadSanitized.mockImplementationOnce(async () => {
       // Simulate the row vanishing mid-flight, right before the catch block's mark-FAILED
       // update runs.
       await prisma.avatar.delete({ where: { id: 'avt_1' } });
