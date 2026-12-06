@@ -88,6 +88,8 @@ services:
       WEB_ORIGIN: http://localhost:3000
       TRUST_PROXY_HOPS: '0'
       PUSH_ENABLED: 'false'
+      # Event-suggestion weather (MET Norway) stays off unless you export a real app name plus contact.
+      WEATHER_USER_AGENT: ${WEATHER_USER_AGENT:-}
       # The API's own S3 user: read and write on both buckets.
       R2_ENDPOINT: http://s3:9000
       R2_ACCESS_KEY_ID: ${S3_API_ACCESS_KEY:?}
