@@ -32,9 +32,8 @@ test.describe('Sign in', () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-    expect(await page.evaluate(() => window.localStorage.getItem('accessToken'))).toBe(
-      'access-token',
-    );
+    // The token is held in memory only, never in storage script can read.
+    expect(await page.evaluate(() => window.localStorage.getItem('accessToken'))).toBeNull();
   });
 
   test('should explain a rejected sign-in and stay on the page', async ({ page }) => {

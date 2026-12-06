@@ -18,6 +18,12 @@ import type {
 export interface ApiClientOptions {
   readonly baseUrl: string;
   readonly getToken?: () => string | null | undefined;
+  /**
+   * Called when a request gets a 401, to get a new access token (the web portal renews through its
+   * refresh cookie). The request is retried once with it; `null` means the session is gone. Never
+   * used for `/auth/*` routes, so a failed sign-in or refresh is not retried.
+   */
+  readonly refreshAccessToken?: () => Promise<string | null>;
 }
 
 export class ApiClientError extends Error {
@@ -68,25 +74,30 @@ function appendGarmentFields(
  * Thin fetch wrapper that unwraps the standard response envelope
  * ({ success, data } | { success, error }) and attaches the bearer token.
  */
-export function createApiClient({ baseUrl, getToken }: ApiClientOptions) {
+export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiClientOptions) {
   async function request<T>(
     path: string,
     init?: Omit<RequestInit, 'body'> & { readonly body?: RequestBody },
   ): Promise<T> {
-    const token = getToken?.();
     const body = init?.body;
     const isFormData = body instanceof FormData;
-    const headers = {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    };
-    const res = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      credentials: 'include',
-      headers,
-      body: isFormData ? body : body === undefined ? undefined : JSON.stringify(body),
-    });
+    const send = (token: string | null | undefined): Promise<Response> =>
+      fetch(`${baseUrl}${path}`, {
+        ...init,
+        credentials: 'include',
+        headers: {
+          ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...init?.headers,
+        },
+        body: isFormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    let res = await send(getToken?.());
+    if (res.status === 401 && refreshAccessToken && !path.startsWith('/auth/')) {
+      const renewed = await refreshAccessToken();
+      if (renewed) res = await send(renewed);
+    }
     if (res.status === 204) return undefined as T;
 
     const responseBody = (await res.json()) as ApiResponse<T>;

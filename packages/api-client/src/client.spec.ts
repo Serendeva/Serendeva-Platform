@@ -109,3 +109,54 @@ describe('createApiClient', () => {
     );
   });
 });
+
+describe('createApiClient on a 401', () => {
+  const unauthorized = (): Response =>
+    jsonResponse(
+      { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
+      { status: 401 },
+    );
+  const authHeader = (call: unknown[]): unknown =>
+    (call[1] as { headers: Record<string, string> }).headers.Authorization;
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should renew the token once and retry the request with it', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { totalCount: 1 } }));
+    const refreshAccessToken = vi.fn().mockResolvedValue('new-token');
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => 'old-token',
+      refreshAccessToken,
+    });
+
+    await expect(api.get('/wardrobe/stats')).resolves.toEqual({ totalCount: 1 });
+    expect(refreshAccessToken).toHaveBeenCalledOnce();
+    expect(authHeader(fetchMock.mock.calls[0] ?? [])).toBe('Bearer old-token');
+    expect(authHeader(fetchMock.mock.calls[1] ?? [])).toBe('Bearer new-token');
+  });
+
+  it('should reject with the 401 when the session cannot be renewed', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
+    const api = createApiClient({ baseUrl: 'http://api', refreshAccessToken: async () => null });
+
+    await expect(api.get('/wardrobe/stats')).rejects.toMatchObject({ status: 401 });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('should not renew for auth routes, so a wrong password is not retried', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
+    const refreshAccessToken = vi.fn();
+    const api = createApiClient({ baseUrl: 'http://api', refreshAccessToken });
+
+    await expect(
+      api.auth.login({ email: 'vendor@example.com', password: 'wrong' }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+});

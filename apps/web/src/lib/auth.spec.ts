@@ -1,6 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import type { AuthResponse } from '@serendeva/types';
-import * as auth from './auth';
+import { describe, expect, it, vi } from 'vitest';
+import { createSessionStore, removeLegacyTokens } from './auth';
 
 class MemoryStorage implements Storage {
   private readonly values = new Map<string, string>();
@@ -30,29 +29,65 @@ class MemoryStorage implements Storage {
   }
 }
 
-const session: AuthResponse = {
-  accessToken: 'access-token',
-  refreshToken: 'refresh-token',
-  user: {
-    id: 'user-1',
-    email: 'user@example.com',
-    firstName: 'Ada',
-    lastName: 'Lovelace',
-    role: 'CONSUMER',
-    isVerified: false,
-  },
-};
+describe('createSessionStore', () => {
+  it('should hold the access token in memory until cleared', () => {
+    const store = createSessionStore();
+    store.setSession({ accessToken: 'access-token' });
+    expect(store.getAccessToken()).toBe('access-token');
 
-describe('persistSession', () => {
-  it('keeps the browser session without exposing the refresh token to JavaScript storage', () => {
-    expect(auth.persistSession).toBeTypeOf('function');
+    store.clear();
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it('should share one refresh call between renewals made at the same time', async () => {
+    const store = createSessionStore();
+    const refresh = vi.fn().mockResolvedValue({ accessToken: 'renewed' });
+
+    const results = await Promise.all([
+      store.renew(refresh),
+      store.renew(refresh),
+      store.renew(refresh),
+    ]);
+
+    expect(results).toEqual(['renewed', 'renewed', 'renewed']);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(store.getAccessToken()).toBe('renewed');
+  });
+
+  it('should refresh again once the previous renewal has finished', async () => {
+    const store = createSessionStore();
+    const refresh = vi
+      .fn()
+      .mockResolvedValueOnce({ accessToken: 'first' })
+      .mockResolvedValueOnce({ accessToken: 'second' });
+
+    await store.renew(refresh);
+    await expect(store.renew(refresh)).resolves.toBe('second');
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('should end the session when the refresh is rejected', async () => {
+    const store = createSessionStore();
+    store.setSession({ accessToken: 'stale' });
+
+    await expect(store.renew(() => Promise.reject(new Error('401')))).resolves.toBeNull();
+    expect(store.getAccessToken()).toBeNull();
+  });
+});
+
+describe('removeLegacyTokens', () => {
+  it('should delete every token an earlier build left in storage', () => {
     const storage = new MemoryStorage();
-    storage.setItem('refreshToken', 'legacy-refresh-token');
+    storage.setItem('accessToken', 'old');
+    storage.setItem('currentUser', '{}');
+    storage.setItem('refreshToken', 'old');
+    storage.setItem('theme', 'dark');
 
-    auth.persistSession(session, storage);
+    removeLegacyTokens(storage);
 
-    expect(storage.getItem('accessToken')).toBe('access-token');
-    expect(storage.getItem('currentUser')).toBe(JSON.stringify(session.user));
+    expect(storage.getItem('accessToken')).toBeNull();
+    expect(storage.getItem('currentUser')).toBeNull();
     expect(storage.getItem('refreshToken')).toBeNull();
+    expect(storage.getItem('theme')).toBe('dark');
   });
 });
