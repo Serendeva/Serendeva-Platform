@@ -110,6 +110,7 @@ fixed; read its changelog when it arrives.
   `shell-quote`, so `pnpm.auditConfig.ignoreGhsas` filters as intended with pnpm 9.12.3 (the summary line still counts
   the ignored one, which is why it says 5).
 - The step failed on those criticals, and the pull request stayed unblocked (`continue-on-error` for that event).
+- 2026-12-07, after the three bumps: the audit step found no critical row (workflow run 47689404423 by hand on `fix/SEV-0-critical-advisories`, and the `audit` check of PR #254, both green). The first manual run, 47689232446, had the same clean audit step but the job was red for the cache reason below.
 - 2026-12-07, run by hand on `fix/SEV-0-critical-advisories`: the audit step passed (no critical row; the summary's "1 critical" is the ignored `shell-quote`), but the job was red because `actions/setup-node@v5` tried to save a pnpm cache after a job that installs nothing. The workflow now sets `package-manager-cache: false`.
 
 ## Not verified
