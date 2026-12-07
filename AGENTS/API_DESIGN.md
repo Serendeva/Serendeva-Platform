@@ -623,16 +623,16 @@ Register as a vendor partner. **Implemented (BL-056).** The caller must be a sig
 Get vendor profile. **Implemented (BL-056).** Roles `VENDOR_MEMBER`, `VENDOR_ADMIN`; the first route that uses `@Roles` + `RolesGuard`.
 
 ### `POST /vendors/me/catalog`
-Upload/sync product catalog.
+Upload/sync product catalog. **Implemented (BL-057)** as one item per request (multipart, photo in `image`); bulk sync is not built. `GET /vendors/me/catalog/:id` and `PATCH` exist too; contract in `docs/API_REFERENCE.md`.
 
 ### `GET /vendors/me/catalog`
-List vendor's catalog items.
+List vendor's catalog items. **Implemented (BL-057).**
 
 ### `PUT /vendors/me/catalog/:id`
-Full update of a catalog item (create new items with `POST /vendors/me/catalog`; a POST to an id-addressed resource was a REST smell). `PATCH` for partial updates (stock, price).
+**Implemented (BL-057).** Full update of a catalog item (create new items with `POST /vendors/me/catalog`; a POST to an id-addressed resource was a REST smell). `PATCH` for partial updates (stock, price).
 
 ### `DELETE /vendors/me/catalog/:id`
-Remove a catalog item.
+Remove a catalog item. **Implemented (BL-057).**
 
 ### `POST /vendors/me/size-charts`
 Upload size chart for a category.
@@ -845,7 +845,8 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
 | `VENDOR_NOT_FOUND` | 404 | Vendor doesn't exist |
 | `VENDOR_ALREADY_REGISTERED` | 409 | The account already belongs to a vendor, or is not a plain consumer account |
-| `VENDOR_INACTIVE` | 403 | The vendor is deactivated; an API key cannot be minted |
+| `VENDOR_INACTIVE` | 403 | The vendor is deactivated; an API key cannot be minted and the catalog cannot be changed |
+| `CATALOG_ITEM_NOT_FOUND` | 404 | Catalog item missing or another vendor's |
 | `FILE_TOO_LARGE` | 413 | Upload exceeds max size (both the upload middleware and the image sanitizer report this) |
 | `PAYLOAD_TOO_LARGE` | 413 | Any other request body over the server limit |
 | `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |

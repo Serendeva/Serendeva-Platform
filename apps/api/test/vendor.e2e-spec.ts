@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bearer, createAuditApp, type AuditApp, type AuditUser } from './support/audit-app';
 
@@ -284,6 +285,213 @@ describe('Vendors (e2e)', () => {
       const res = await ctx.http().post(API_KEYS).set(bearer(admin)).expect(403);
       expect(res.body.error.code).toBe('VENDOR_INACTIVE');
       expect(await storedKeyHash(admin.id)).toBe(before);
+    });
+  });
+
+  describe('/vendors/me/catalog (BL-057)', () => {
+    const CATALOG = `${API}/vendors/me/catalog`;
+    let photo: Buffer;
+
+    beforeAll(async () => {
+      photo = await sharp({
+        create: { width: 400, height: 400, channels: 3, background: { r: 200, g: 180, b: 150 } },
+      })
+        .jpeg()
+        .toBuffer();
+    });
+
+    /** Adds an item the way the portal does: multipart fields plus the photo in `image`. */
+    async function addItem(
+      user: AuditUser,
+      fields: Record<string, string | string[]> = {},
+    ): Promise<Record<string, unknown>> {
+      const req = ctx.http().post(CATALOG).set(bearer(user));
+      const all: Record<string, string | string[]> = {
+        name: 'Linen shirt',
+        category: 'TOP',
+        price: '49.9',
+        productUrl: 'https://shop.example/linen',
+        availableSizes: ['S', 'M'],
+        ...fields,
+      };
+      for (const [key, value] of Object.entries(all)) {
+        for (const entry of Array.isArray(value) ? value : [value]) req.field(key, entry);
+      }
+      const res = await req.attach('image', photo, 'shirt.jpg');
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      return res.body.data as Record<string, unknown>;
+    }
+
+    it('adds an item from multipart fields, stores the photo key and returns only a signed URL', async () => {
+      const admin = await vendorAdmin('Catalog Vendor');
+      const vendorId = (await ctx.http().get(ME).set(bearer(admin)).expect(200)).body.data.id;
+
+      const item = await addItem(admin, { inStock: 'false', estimatedDeliveryDays: '5' });
+
+      expect(item).toMatchObject({
+        name: 'Linen shirt',
+        price: '49.90',
+        currency: 'USD',
+        availableSizes: ['S', 'M'],
+        inStock: false,
+        estimatedDeliveryDays: 5,
+        isActive: true,
+        thumbnailUrl: null,
+        has3dAsset: false,
+      });
+      // Only a short-lived signed URL leaves the server: no field carries the bare R2 key.
+      expect(item.imageUrl).toMatch(/X-Amz-Signature=/);
+      expect(item).not.toHaveProperty('imageKey');
+      const row = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+      expect(row.vendorId).toBe(vendorId);
+      expect(row.imageKey).toMatch(
+        new RegExp(`^vendors/${vendorId}/catalog/${row.id}/original\\.`),
+      );
+      expect(String(item.imageUrl)).toContain(row.imageKey);
+      expect(item).not.toHaveProperty('vendorId');
+    });
+
+    it('refuses an item without a photo and creates no row', async () => {
+      const admin = await vendorAdmin();
+      const before = await ctx.prisma.catalogItem.count();
+      await ctx
+        .http()
+        .post(CATALOG)
+        .set(bearer(admin))
+        .field('name', 'No photo')
+        .field('category', 'TOP')
+        .field('price', '10.00')
+        .field('productUrl', 'https://shop.example/x')
+        .expect(400);
+      expect(await ctx.prisma.catalogItem.count()).toBe(before);
+    });
+
+    it('refuses a consumer with 403', async () => {
+      const consumer = await verifiedUser();
+      await ctx.http().get(CATALOG).set(bearer(consumer)).expect(403);
+    });
+
+    it('lists only the caller’s items, paginated', async () => {
+      const admin = await vendorAdmin();
+      const other = await vendorAdmin();
+      const mine = await addItem(admin);
+      await addItem(other);
+
+      const res = await ctx.http().get(`${CATALOG}?pageSize=10`).set(bearer(admin)).expect(200);
+
+      expect(res.body.data.map((item: { id: string }) => item.id)).toEqual([mine.id]);
+      expect(res.body.meta.pagination).toMatchObject({ page: 1, pageSize: 10, total: 1 });
+    });
+
+    it('answers 404 for another vendor’s item on every route and leaves it untouched', async () => {
+      const owner = await vendorAdmin();
+      const intruder = await vendorAdmin();
+      const item = await addItem(owner);
+      const url = `${CATALOG}/${String(item.id)}`;
+
+      for (const res of [
+        await ctx.http().get(url).set(bearer(intruder)),
+        await ctx.http().patch(url).set(bearer(intruder)).send({ inStock: false }),
+        await ctx
+          .http()
+          .put(url)
+          .set(bearer(intruder))
+          .field('name', 'Taken')
+          .field('category', 'TOP')
+          .field('price', '1.00')
+          .field('productUrl', 'https://shop.example/x'),
+        await ctx.http().delete(url).set(bearer(intruder)),
+      ]) {
+        expect(res.status).toBe(404);
+        expect(res.body.error.code).toBe('CATALOG_ITEM_NOT_FOUND');
+      }
+      const row = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+      expect(row).toMatchObject({ name: 'Linen shirt', inStock: true });
+    });
+
+    it('patches only the fields sent and refuses an empty patch', async () => {
+      const admin = await vendorAdmin();
+      const item = await addItem(admin, { description: 'Soft' });
+      const url = `${CATALOG}/${String(item.id)}`;
+
+      const res = await ctx
+        .http()
+        .patch(url)
+        .set(bearer(admin))
+        .send({ price: '39.5' })
+        .expect(200);
+      expect(res.body.data).toMatchObject({ price: '39.50', description: 'Soft', inStock: true });
+
+      await ctx.http().patch(url).set(bearer(admin)).send({}).expect(400);
+      await ctx.http().patch(url).set(bearer(admin)).send({ generate3d: true }).expect(400);
+    });
+
+    it('replaces every field on PUT, resetting what is left out, and keeps the photo', async () => {
+      const admin = await vendorAdmin();
+      const item = await addItem(admin, { description: 'Soft', inStock: 'false' });
+      const before = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+
+      const res = await ctx
+        .http()
+        .put(`${CATALOG}/${String(item.id)}`)
+        .set(bearer(admin))
+        .field('name', 'Linen shirt v2')
+        .field('category', 'TOP')
+        .field('price', '45.00')
+        .field('productUrl', 'https://shop.example/linen')
+        .expect(200);
+
+      expect(res.body.data).toMatchObject({
+        name: 'Linen shirt v2',
+        description: null,
+        inStock: true,
+        availableSizes: [],
+      });
+      const after = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+      expect(after.imageKey).toBe(before.imageKey);
+    });
+
+    it('deletes an item with 204', async () => {
+      const admin = await vendorAdmin();
+      const item = await addItem(admin);
+
+      await ctx
+        .http()
+        .delete(`${CATALOG}/${String(item.id)}`)
+        .set(bearer(admin))
+        .expect(204);
+
+      expect(await ctx.prisma.catalogItem.count({ where: { id: String(item.id) } })).toBe(0);
+    });
+
+    it('refuses changes from a deactivated vendor but still lists', async () => {
+      const admin = await vendorAdmin();
+      await addItem(admin);
+      await ctx.prisma.vendor.updateMany({
+        where: { members: { some: { userId: admin.id } } },
+        data: { isActive: false },
+      });
+
+      const res = await ctx
+        .http()
+        .post(CATALOG)
+        .set(bearer(admin))
+        .field('name', 'Late')
+        .field('category', 'TOP')
+        .field('price', '1.00')
+        .field('productUrl', 'https://shop.example/x')
+        .attach('image', photo, 'shirt.jpg')
+        .expect(403);
+      expect(res.body.error.code).toBe('VENDOR_INACTIVE');
+      await ctx.http().get(CATALOG).set(bearer(admin)).expect(200);
     });
   });
 });
