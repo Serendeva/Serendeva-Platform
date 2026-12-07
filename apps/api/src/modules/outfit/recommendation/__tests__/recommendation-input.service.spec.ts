@@ -1,7 +1,7 @@
 import { outfitRecommendDataSchema } from '@serendeva/types';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
-import { RecommendationInputService } from '../recommendation-input.service';
+import { dailyContext, RecommendationInputService } from '../recommendation-input.service';
 import {
   RECENT_OUTFIT_DAYS,
   SNAPSHOT_GARMENT_CAP,
@@ -75,6 +75,43 @@ describe('RecommendationInputService.build', () => {
       weather: null,
       constraints: { includeVendorItems: false, budget: null, currency: 'USD', maxResults: 5 },
     });
+  });
+
+  it('describes a calendar event when given its context, keeping the same snapshot of the user and closet', async () => {
+    const { service } = make();
+    const weather = { tempC: 29.5, condition: 'RAIN', isDaytime: true };
+    const { data } = await service.build(USER, NOW, {
+      requestType: 'EVENT',
+      date: '2026-12-08',
+      occasion: 'WORK',
+      calendarEventId: 'evt_1',
+      weather,
+    });
+    expect(outfitRecommendDataSchema.parse(data)).toEqual(data);
+    expect(data).toMatchObject({
+      requestType: 'EVENT',
+      date: '2026-12-08',
+      occasion: 'WORK',
+      calendarEventId: 'evt_1',
+      weather,
+    });
+    const daily = await service.build(USER, NOW);
+    expect(data.garments).toEqual(daily.data.garments);
+    expect(data.user).toEqual(daily.data.user);
+  });
+
+  it('keeps the daily payload the same byte for byte, in the same key order', async () => {
+    const { service } = make();
+    const implicit = await service.build(USER, NOW);
+    const explicit = await service.build(USER, NOW, dailyContext(NOW));
+    expect(JSON.stringify(explicit.data)).toBe(JSON.stringify(implicit.data));
+    expect(Object.keys(implicit.data).slice(0, 5)).toEqual([
+      'requestType',
+      'date',
+      'occasion',
+      'calendarEventId',
+      'weather',
+    ]);
   });
 
   it('sends only skin tone and the two preference keys about the user', async () => {

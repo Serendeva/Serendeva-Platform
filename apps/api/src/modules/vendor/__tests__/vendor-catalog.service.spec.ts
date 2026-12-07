@@ -132,7 +132,9 @@ describe('VendorCatalogService', () => {
     });
 
     it('should drop only the row when the photo is rejected, since nothing reached R2', async () => {
-      deps.storage.uploadSanitized.mockRejectedValueOnce(new InvalidFileTypeException());
+      deps.storage.uploadSanitized.mockRejectedValueOnce(
+        new InvalidFileTypeException('unrecognized or unsupported image format'),
+      );
 
       await expect(deps.service.create('user_1', INPUT, image())).rejects.toBeInstanceOf(
         InvalidFileTypeException,

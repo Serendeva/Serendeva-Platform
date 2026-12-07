@@ -51,6 +51,10 @@
     ]
   },
   "pnpm": {
+    "overrides": {
+      "proxy-addr@<2.0.8": "^2.0.8",
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
+    },
     "auditConfig": {
       "ignoreGhsas": [
         "GHSA-pqg4-j6r4-53mv"
