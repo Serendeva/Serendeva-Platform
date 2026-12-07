@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import type { CreateCatalogItemInput } from '@serendeva/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +80,12 @@ function makeDeps(vendor = { vendorId: 'ven_1', isActive: true }) {
         const row = find(where);
         if (row) rows.delete(row.id);
         calls.push('row:deleteMany');
+        return { count: row ? 1 : 0 };
+      }),
+      updateMany: vi.fn(async ({ where, data }: { where: Where; data: Partial<Row> }) => {
+        const row = find(where);
+        if (row) Object.assign(row, data);
+        calls.push('row:updateMany');
         return { count: row ? 1 : 0 };
       }),
     },
@@ -235,6 +241,37 @@ describe('VendorCatalogService', () => {
       expect(replaced.description).toBeNull();
       expect(replaced.imageKey).toBe(item.imageKey);
       expect(deps.storage.deleteObject).not.toHaveBeenCalled();
+      // Without a photo the key is not written at all, so it cannot undo another request's photo.
+      const lastUpdate = deps.prisma.catalogItem.update.mock.calls.at(-1)?.[0];
+      expect(lastUpdate?.data).not.toHaveProperty('imageKey');
+    });
+
+    it('should refuse with 409 and remove its upload when another request changed the photo', async () => {
+      const item = await deps.service.create('user_1', INPUT, image());
+      const newKey = `vendors/ven_1/catalog/${item.id}/original.png`;
+      deps.storage.uploadSanitized.mockImplementationOnce(async () => {
+        // Another PUT saves its photo while this one is uploading.
+        const row = deps.rows.get(item.id);
+        if (row) row.imageKey = `vendors/ven_1/catalog/${item.id}/original.webp`;
+        return newKey;
+      });
+
+      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+      expect(deps.storage.deleteObject).toHaveBeenCalledWith(newKey);
+      expect(deps.rows.get(item.id)?.imageKey).toBe(
+        `vendors/ven_1/catalog/${item.id}/original.webp`,
+      );
+    });
+
+    it('should put an item left without a photo live with its first photo', async () => {
+      deps.seed({ id: 'cat_bare', vendorId: 'ven_1', imageKey: '', name: 'Bare', isActive: false });
+
+      const replaced = await deps.service.replace('user_1', 'cat_bare', INPUT, image());
+
+      expect(replaced).toMatchObject({ isActive: true });
+      expect(replaced.imageKey).toBe('vendors/ven_1/catalog/cat_bare/original.jpg');
     });
 
     it('should delete the old photo when the new one has another key', async () => {
@@ -262,10 +299,10 @@ describe('VendorCatalogService', () => {
       const item = await deps.service.create('user_1', INPUT, image());
       const newKey = `vendors/ven_1/catalog/${item.id}/original.png`;
       deps.storage.uploadSanitized.mockResolvedValueOnce(newKey);
-      deps.prisma.catalogItem.update.mockRejectedValueOnce(new Error('P2025: gone'));
+      deps.prisma.catalogItem.updateMany.mockRejectedValueOnce(new Error('database down'));
 
       await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toThrow(
-        'P2025',
+        'database down',
       );
       expect(deps.storage.deleteObject).toHaveBeenCalledWith(newKey);
       expect(deps.storage.deleteObject).not.toHaveBeenCalledWith(item.imageKey);

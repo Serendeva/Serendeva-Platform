@@ -355,7 +355,6 @@ describe('Vendors (e2e)', () => {
 
     it('refuses an item without a photo and creates no row', async () => {
       const admin = await vendorAdmin();
-      const before = await ctx.prisma.catalogItem.count();
       await ctx
         .http()
         .post(CATALOG)
@@ -365,7 +364,11 @@ describe('Vendors (e2e)', () => {
         .field('price', '10.00')
         .field('productUrl', 'https://shop.example/x')
         .expect(400);
-      expect(await ctx.prisma.catalogItem.count()).toBe(before);
+      // Scoped to this vendor: other suites create and delete catalog rows in parallel.
+      const ownItems = await ctx.prisma.catalogItem.count({
+        where: { vendor: { members: { some: { userId: admin.id } } } },
+      });
+      expect(ownItems).toBe(0);
     });
 
     it('refuses a consumer with 403', async () => {
@@ -457,6 +460,67 @@ describe('Vendors (e2e)', () => {
         where: { id: String(item.id) },
       });
       expect(after.imageKey).toBe(before.imageKey);
+    });
+
+    it('replaces the photo on PUT: a new format gets a new key', async () => {
+      const admin = await vendorAdmin();
+      const item = await addItem(admin);
+      const before = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+      const png = await sharp({
+        create: {
+          width: 400,
+          height: 400,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0.5 },
+        },
+      })
+        .png()
+        .toBuffer();
+
+      await ctx
+        .http()
+        .put(`${CATALOG}/${String(item.id)}`)
+        .set(bearer(admin))
+        .field('name', 'Linen shirt')
+        .field('category', 'TOP')
+        .field('price', '49.90')
+        .field('productUrl', 'https://shop.example/linen')
+        .attach('image', png, 'shirt.png')
+        .expect(200);
+
+      const after = await ctx.prisma.catalogItem.findUniqueOrThrow({
+        where: { id: String(item.id) },
+      });
+      expect(before.imageKey).toMatch(/\/original\.jpg$/);
+      expect(after.imageKey).toBe(before.imageKey.replace(/\.jpg$/, '.png'));
+    });
+
+    it('refuses a photo that is not usable and leaves no row', async () => {
+      const admin = await vendorAdmin();
+      const tiny = await sharp({
+        create: { width: 32, height: 32, channels: 3, background: { r: 1, g: 2, b: 3 } },
+      })
+        .jpeg()
+        .toBuffer();
+
+      const res = await ctx
+        .http()
+        .post(CATALOG)
+        .set(bearer(admin))
+        .field('name', 'Too small')
+        .field('category', 'TOP')
+        .field('price', '10.00')
+        .field('productUrl', 'https://shop.example/x')
+        .attach('image', tiny, 'tiny.jpg')
+        .expect(400);
+
+      expect(res.body.error.code).toBe('FILE_INVALID_TYPE');
+      const ownItems = await ctx.prisma.catalogItem.count({
+        where: { vendor: { members: { some: { userId: admin.id } } } },
+      });
+      expect(ownItems).toBe(0);
     });
 
     it('deletes an item with 204', async () => {

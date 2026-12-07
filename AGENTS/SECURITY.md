@@ -156,7 +156,7 @@ export class RolesGuard implements CanActivate {
 
 **Update 2026-11-30 (BL-056):** the vendor account routes (`GET /vendors/me`, `POST /vendors/me/api-keys`) are the first to use `@Roles` with `RolesGuard`, so the vendor-admin and vendor-member rows are now enforced for those routes; the rest of the matrix (catalog, analytics, admin) still has nothing to enforce. The role is read from the account row on every request. Vendor API keys are 256 random bits shown once and stored as a SHA-256 hash.
 
-**Update 2026-12-06 (BL-057):** the vendor catalog routes (`/vendors/me/catalog`, all five methods plus `GET :id`) use `@Roles(VENDOR_MEMBER, VENDOR_ADMIN)` with `RolesGuard`, and every query is scoped to the caller's vendor (another vendor's item is `404`, the same as a missing one). Covered by `test/data-isolation.e2e-spec.ts` and `test/idor-sweep.e2e-spec.ts`. Analytics and admin still have nothing to enforce.
+**Update 2026-12-06 (BL-057):** the vendor catalog routes (`/vendors/me/catalog`, all five methods plus `GET :id`) use `@Roles(VENDOR_MEMBER, VENDOR_ADMIN)` with `RolesGuard`, and every query is scoped to the caller's vendor (another vendor's item is `404`, the same as a missing one). Covered by `test/idor-sweep.e2e-spec.ts` (another vendor's id on `GET`, `PUT`, `PATCH` and `DELETE`), `test/data-isolation.e2e-spec.ts` (the reads carry no consumer data) and `test/vendor.e2e-spec.ts` (the list holds only the caller's items). Analytics and admin still have nothing to enforce.
 
 ---
 

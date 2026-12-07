@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import {
   buildPaginationMeta,
   type CreateCatalogItemInput,
@@ -119,8 +119,10 @@ export class VendorCatalogService {
 
   /**
    * `PUT`: every field is replaced (fields left out take their schema defaults). A new photo is
-   * optional. It is written to the item's `original.<ext>`, so a photo in the same format replaces
-   * the old object in place; one in another format gets a new key and the old object is removed.
+   * optional; without one the stored photo is not touched. A photo is written to the item's
+   * `original.<ext>` (CONTRACTS_AND_EVENTS.md §3.8), so one in the same format replaces the old
+   * object in place, before the row is saved: a PUT that then fails has still changed the photo.
+   * One in another format gets a new key, and the old object is removed once the row points away.
    */
   async replace(
     userId: string,
@@ -130,31 +132,48 @@ export class VendorCatalogService {
   ): Promise<CatalogItemRow> {
     const vendorId = await this.vendorIdFor(userId, { forWrite: true });
     const { imageKey: oldImageKey } = await this.findOwned(vendorId, itemId);
-    const imageKey = image
-      ? await this.storage.uploadSanitized(image, `${itemFolder(vendorId, itemId)}original`)
-      : oldImageKey;
-    let updated: CatalogItemRow;
-    try {
-      updated = await this.prisma.catalogItem.update({
+    const columns = {
+      description: null,
+      style: null,
+      primaryColor: null,
+      estimatedDeliveryDays: null,
+      ...toColumns(input),
+    };
+    if (!image) {
+      return this.prisma.catalogItem.update({
         where: { id: itemId, vendorId },
-        data: {
-          description: null,
-          style: null,
-          primaryColor: null,
-          estimatedDeliveryDays: null,
-          ...toColumns(input),
-          imageKey,
-        },
+        data: columns,
         select: CATALOG_ITEM_SELECT,
       });
+    }
+
+    const imageKey = await this.storage.uploadSanitized(
+      image,
+      `${itemFolder(vendorId, itemId)}original`,
+    );
+    let savedCount: number;
+    try {
+      ({ count: savedCount } = await this.prisma.catalogItem.updateMany({
+        // Saved only while the row still has the photo read above. If another PUT changed it in
+        // the meantime, this one must not point the row at an object that request may delete.
+        where: { id: itemId, vendorId, imageKey: oldImageKey },
+        // An item left without a photo by a failed create goes live with its first photo.
+        data: { ...columns, imageKey, ...(oldImageKey ? {} : { isActive: true }) },
+      }));
     } catch (error) {
-      // The row was not changed (or is gone): a photo under a new key would belong to nothing.
       if (imageKey !== oldImageKey) await this.deleteObjectQuietly(imageKey);
       throw error;
     }
+    if (savedCount === 0) {
+      if (imageKey !== oldImageKey) await this.deleteObjectQuietly(imageKey);
+      await this.findOwned(vendorId, itemId); // 404 when the item was deleted meanwhile
+      throw new ConflictException(
+        "The item's photo was changed by another request. Load the item again and retry.",
+      );
+    }
     // The change is saved; failing to remove the replaced photo must not turn that into an error.
     if (oldImageKey && imageKey !== oldImageKey) await this.deleteObjectQuietly(oldImageKey);
-    return updated;
+    return this.findOwned(vendorId, itemId);
   }
 
   /** `PATCH`: only the fields sent change (stock, price and the like). */

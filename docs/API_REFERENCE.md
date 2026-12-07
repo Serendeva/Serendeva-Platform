@@ -615,7 +615,7 @@ One item. Errors: `404 CATALOG_ITEM_NOT_FOUND`.
 
 ### `PUT /vendors/me/catalog/:id` 🔒
 
-`multipart/form-data`, the same fields as `POST`: **every field is replaced**: a field left out takes its default, not its old value (`description`, `style`, `primaryColor` and `estimatedDeliveryDays` become `null`, `availableSizes` `[]`, `inStock` `true`, `currency` `USD`). Send the whole item; use `PATCH` to change a few fields. `image` is optional here: without it the photo stays; with it the photo is replaced (and the old object deleted when the new one has another key). Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `400` · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
+`multipart/form-data`, the same fields as `POST`: **every field is replaced**: a field left out takes its default, not its old value (`description`, `style`, `primaryColor` and `estimatedDeliveryDays` become `null`, `availableSizes` `[]`, `inStock` `true`, `currency` `USD`). Send the whole item; use `PATCH` to change a few fields. `image` is optional here: without it the stored photo is not touched. With it the photo is replaced; a photo in another format gets a new key and the old object is deleted, and an item that had no photo (see below) becomes active. A photo in the **same format overwrites the stored one in place before the item is saved**, so a `PUT` that fails after the upload has still changed the photo (the key layout of `CONTRACTS_AND_EVENTS.md` §3.8 has one `original.<ext>` per item). If another request changed the photo while this one was uploading, nothing is saved, this upload is removed and the answer is `409 CONFLICT`: load the item and send it again. Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `409 CONFLICT` · `400` · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
 
 ### `PATCH /vendors/me/catalog/:id` 🔒
 
@@ -625,7 +625,7 @@ JSON with **at least one** stored item field (an empty body, or one with only `g
 
 Status **204**. The item's photos are deleted from R2 first, then the row. Deleting is permanent and also removes the item from consumers' saved outfits and its analytics events (database cascade). Errors: `404 CATALOG_ITEM_NOT_FOUND`.
 
-`isActive` is not a field a vendor sets: a new item is active once its photo is stored. The `isActive` list filter finds items left inactive, such as one whose photo upload failed and could not be cleaned up.
+`isActive` is not a field a vendor sets: a new item is active once its photo is stored. An item whose create failed half-way and could not be cleaned up stays inactive with `imageUrl: null`; the `isActive=false` list filter finds it, and a `PUT` with a photo makes it active (or `DELETE` it).
 
 ---
 
@@ -740,4 +740,4 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor size charts, analytics, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · vendor size charts, analytics, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
