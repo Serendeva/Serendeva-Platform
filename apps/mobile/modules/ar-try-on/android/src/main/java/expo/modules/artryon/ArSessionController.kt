@@ -337,6 +337,8 @@ internal class ArSessionController(
         modelRenderer = ModelRenderer().also { it.setSurface(overlaySurface, overlayFlags) }
         bindCameraTexture()
         isGeometryDirty = true
+        // A session stopped while paused leaves the draw loop paused; onResume does nothing if it is running.
+        target.resumeRendering()
         created.resume()
         frameStats = intervalMs?.let { FrameStatsTracker(it, target.refreshRateHz) }
         lastTracking = null
