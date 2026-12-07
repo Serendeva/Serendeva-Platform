@@ -2,7 +2,7 @@
 
 The TypeScript interface between the AR screen (BL-081) and the native AR modules: Android with ARCore (BL-078) and, later, iOS with ARKit (BL-080). It lives in `apps/mobile/src/native/ar/`. The screen and the native code are written against it separately, which is why it is frozen first.
 
-**Status:** published for review by Malan (screen) and whoever builds the Android module. Nothing native exists yet; this PR adds types, a safe stand-in and the code that chooses between them.
+**Status:** the contract is published for review by Malan (screen). The Android module (BL-078, section 10) now implements it; the iOS module (BL-080) does not exist yet.
 
 ## 1. The freeze rule
 
@@ -87,3 +87,18 @@ Occlusion by the person's body, light matching, recording or screenshots, severa
 
 - **Malan:** is a `file://` GLB plus `modelId` enough for the screen, or should the module also take a remote URL and cache it? Do you want `planesChanged`, or only `trackingChanged`? Should the camera permission stay inside the module (section 6.4)?
 - **Android builder:** is body anchoring realistic in the time left, or should `canAnchorToBody` be false in the demo and the demo be plane-only?
+
+## 10. The Android module (BL-078)
+
+`apps/mobile/modules/ar-try-on/` implements this contract with ARCore (session, tracking, planes, hit tests) and Filament (the models). Its README explains the design, the pinned versions and how to run it. Decisions that bear on the contract:
+
+- `canAnchorToBody` is `false` and a `BODY` placement rejects with `BODY_ANCHOR_UNSUPPORTED`, as section 5 anticipated. A body-anchored overlay needs a pose model and is a separate piece of work.
+- Placement is on horizontal planes only; the model's lowest point sits on the surface.
+- `startSession` asks for the camera permission itself (section 6.4) and rejects with `UNSUPPORTED` when Google Play Services for AR is missing or old; it does not send the user to the Play Store.
+- ARCore's `PAUSED` tracking with a named cause maps to `LIMITED`; without one it maps to `NOT_TRACKING` with `INITIALIZING`.
+- The camera is released when the app goes to the background, whether or not the screen called `pauseSession`; the screen's own `pauseSession`/`resumeSession` calls are idempotent.
+- `apps/mobile/__tests__/unit/native/ar-android-module.test.ts` compares the Kotlin enums, call names and bridge version with `types.ts`.
+
+**Verified (2026-12-07, Android 15 emulator, plain emulated camera, no physical phone):** the camera feed with a Filament model drawn over it; `getAvailability`; start, pause, resume, stop and restart; load, unload, update and remove; the camera permission refusal; backgrounding the app; removing the view; frames per second about 60 (a host GPU, not a phone).
+
+**Not verified:** plane detection, `TRACKING` and a tap placing a model, because the emulated camera has no motion data and ARCore's motion tracker aborts there; the Virtual Scene camera, which ARCore cannot open on Android 15 and 17 emulator images (it asks for camera `0`, the image numbers it `10`); everything on a physical phone, including the frame rate. BL-078's "frame rate recorded on a real device" is therefore still open.
