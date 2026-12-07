@@ -388,7 +388,17 @@ Today's outfit suggestions built from the caller's own closet. **Throttle: 20/mi
 - **`202`** with `{ "jobId" }` when a run was started or is already in flight (only one runs at a time). Track it with `GET /jobs/:jobId`; you are also pushed `job:completed` and `outfit:suggested` over Socket.io (§7), then call this endpoint again for the `200`.
 
 Query: `refresh=true|false` — skip today's finished run and start a new one (still reuses a run already in flight; counts toward the daily limit). No other parameters (`400 VALIDATION_ERROR`).
+A run for one of your calendar events (`POST /outfits/suggestions/event`) counts as the run in flight: the request is then refused with `409 JOB_ALREADY_ACTIVE`.
 "Today" is the UTC day. **Limits:** 20 runs per user per day (failed and empty runs count; a run that could not be queued does not); then `429 RATE_LIMIT_EXCEEDED`. A run stuck for more than 10 minutes is failed (`TIMED_OUT`) the next time you call. Changing your style preferences (`PUT /users/me/preferences`) starts a new run on the next call (it counts toward the daily limit; if the limit is already spent you are served the earlier set instead of an error). Known limitation: changing the closet mid-day does not change today's suggestions until midnight UTC or `?refresh=true`. The AI is only given skin tone, style/colour preferences, garment attributes and what you wore in the last 14 days — never body measurements, photos or storage keys.
+
+### `POST /outfits/suggestions/event` 🔒
+
+Outfit suggestions for one of the caller's calendar events, from their own closet. **Throttle: 20/min.** Body: `{ "calendarEventId": string, "refresh"?: boolean }` (nothing else; `400 VALIDATION_ERROR`). Answers like the daily suggestions: **`200`** with `OutfitResponse[]` (best match first, `isGenerated: true`, `isSaved: false`, with `reasoning`; possibly empty) when a finished set exists, or **`202`** with `{ "jobId" }` when a run was started or is already in flight for this event. Track it with `GET /jobs/:jobId`; you are also pushed `job:completed` and `outfit:suggested` (§7), then call this endpoint again for the `200`.
+
+The worker is told the event's date (in the event's own timezone), its `occasion`, and, when the event has a latitude and longitude, the forecast for its start. The forecast comes from MET Norway Locationforecast through the platform; it never fails the request: with no place on the event, an event that is past or more than about nine days away, weather switched off on the server, or any trouble reaching MET Norway, the run goes ahead without weather. Suggestions are not planned outfits: nothing is added to the schedule (use `POST /schedule`).
+
+A finished set is kept for the event until the event is edited, the style preferences change, or `refresh=true`. A new run counts toward the same 20 runs per user per day as the daily suggestions; when they are spent and an out-of-date set exists, that set is served instead of an error. A user has one active run at a time, whatever it is for: while the daily suggestions or another event are being chosen this answers `409 JOB_ALREADY_ACTIVE`, and the same applies to the daily route the other way round. Weather data from MET Norway ([NLOD 2.0 / CC BY 4.0](https://api.met.no/doc/License)): credit "Data from MET Norway" wherever the forecast is shown to the user.
+Errors: `404 CALENDAR_EVENT_NOT_FOUND` (also for another user's event) · `409 JOB_ALREADY_ACTIVE` · `429 RATE_LIMIT_EXCEEDED` · `400 VALIDATION_ERROR`.
 
 ### `GET /outfits/:id` 🔒
 
@@ -668,7 +678,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `IDEMPOTENCY_CONFLICT`            | 409  | `Idempotency-Key` already used for a different request                                       |
 | `IDEMPOTENCY_IN_PROGRESS`         | 409  | First request with this `Idempotency-Key` is still running; retry shortly (`Retry-After: 5`) |
 | `JOB_NOT_FOUND`                   | 404  | Job missing or not the caller's                                                              |
-| `JOB_ALREADY_ACTIVE`              | 409  | An equivalent job is already queued/running                                                  |
+| `JOB_ALREADY_ACTIVE`              | 409  | An equivalent job is already queued/running (for outfit suggestions: a run for another kind of suggestion) |
 | `JOB_QUEUE_LIMIT`                 | 429  | Too many jobs of that kind already active                                                    |
 | `CALENDAR_EVENT_NOT_FOUND`        | 404  | Event missing or not the caller's                                                            |
 | `CALENDAR_EVENT_READ_ONLY`        | 409  | Google-synced event field cannot be edited                                                   |

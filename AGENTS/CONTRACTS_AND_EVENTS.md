@@ -405,7 +405,7 @@ public/…                                                      # marketing/stat
 |---|---|---|---|
 | `bull:{queue}:*` | `bull:garment:…` | managed by BullMQ | BullMQ — never touch manually |
 | `cache:wardrobe:{userId}:*` | `cache:wardrobe:usr_1:list:p1` | 5 min | Wardrobe module (invalidate on any garment mutation) |
-| `cache:weather:{geohash}:{date}` | `cache:weather:tc3q:2026-07-09` | 1 h | Calendar/outfit context (protects the 1000 req/day OpenWeather quota) |
+| `cache:weather:{lat},{lon}` | `cache:weather:6.93,79.86` | 6 h (fresh until MET Norway's `Expires`, then revalidated with `If-Modified-Since`) | Outfit event suggestions; one entry per ~1 km cell holds the whole forecast (coordinates rounded to 2 decimals) |
 | `cache:suggestions:{userId}:{date}` | — | until local midnight | Outfit module |
 | `rl:http:{throttler:key}` | `rl:http:{default:3f2a…}` (+ `…:block` while blocked) | the route's window; the block lasts `blockDuration` | HTTP rate limiting (`RedisThrottlerStorage`): one atomic Lua script per request (fixed window), over a dedicated no-offline-queue connection, so every API instance shares the same limits; `key` is the throttler guard's hashed route + client. Falls back to per-process counters while Redis is unhealthy (circuit breaker, 5 s cooldown). Per-IP limits need `TRUST_PROXY_HOPS` (1 behind nginx) or every client shares one counter. `THROTTLE_STORAGE=memory` keeps counters per process (tests) |
 | `rl:{scope}:{id}` | `rl:login-fail:{userId}` (per-account login-failure counter backing `AuthService`'s exponential backoff) | window-sized | Reserved for non-HTTP limiters |
