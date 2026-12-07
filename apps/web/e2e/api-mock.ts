@@ -11,23 +11,30 @@ export interface MockOptions {
   readonly requireToken?: string;
 }
 
-/** One answered call, as `METHOD /path`, in order. */
-export type ApiCalls = string[];
+/** One answered call, in order. `call` is `METHOD /path`. */
+export interface ApiCall {
+  readonly call: string;
+  readonly authorization: string | undefined;
+}
 
 /**
  * Answers the portal's API calls with the standard envelope (API_DESIGN.md), so journeys run
- * without the API. Paths not listed fail the test, so a new call cannot slip by untested.
+ * without the API. Paths not listed fail the test, so a new call cannot slip by untested. `routes`
+ * is read on every call, so a test may change an answer half-way through.
  */
 export async function mockApi(
   page: Page,
   routes: MockRoutes,
   options: MockOptions = {},
-): Promise<ApiCalls> {
-  const calls: ApiCalls = [];
+): Promise<readonly ApiCall[]> {
+  const calls: ApiCall[] = [];
   await page.route(/\/api\/v1\//, async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace(/^.*\/api\/v1/, '');
-    calls.push(`${request.method()} ${path}`);
+    calls.push({
+      call: `${request.method()} ${path}`,
+      authorization: request.headers().authorization,
+    });
     const isAuthRoute = path.startsWith('/auth/');
     const hasToken = request.headers().authorization === `Bearer ${options.requireToken}`;
     const mock =

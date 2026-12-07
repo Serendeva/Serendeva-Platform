@@ -110,24 +110,25 @@ describe('createApiClient', () => {
   });
 });
 
-describe('createApiClient on a 401', () => {
+describe('createApiClient session renewal', () => {
   const unauthorized = (): Response =>
     jsonResponse(
       { success: false, error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } },
       { status: 401 },
     );
-  const authHeader = (call: unknown[]): unknown =>
-    (call[1] as { headers: Record<string, string> }).headers.Authorization;
+  const ok = (): Response => jsonResponse({ success: true, data: { totalCount: 1 } });
+  const authHeader = (call: unknown[] | undefined): unknown =>
+    (call?.[1] as { headers: Record<string, string> } | undefined)?.headers.Authorization;
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('should renew the token once and retry the request with it', async () => {
+  it('renews once after a 401 and sends the request again with the new token', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(unauthorized())
-      .mockResolvedValueOnce(jsonResponse({ success: true, data: { totalCount: 1 } }));
+      .mockResolvedValueOnce(ok());
     const refreshAccessToken = vi.fn().mockResolvedValue('new-token');
     const api = createApiClient({
       baseUrl: 'http://api',
@@ -137,19 +138,56 @@ describe('createApiClient on a 401', () => {
 
     await expect(api.get('/wardrobe/stats')).resolves.toEqual({ totalCount: 1 });
     expect(refreshAccessToken).toHaveBeenCalledOnce();
-    expect(authHeader(fetchMock.mock.calls[0] ?? [])).toBe('Bearer old-token');
-    expect(authHeader(fetchMock.mock.calls[1] ?? [])).toBe('Bearer new-token');
+    expect(authHeader(fetchMock.mock.calls[0])).toBe('Bearer old-token');
+    expect(authHeader(fetchMock.mock.calls[1])).toBe('Bearer new-token');
   });
 
-  it('should reject with the 401 when the session cannot be renewed', async () => {
+  it('renews before the first request when there is no token yet', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(ok());
+    const refreshAccessToken = vi.fn().mockResolvedValue('renewed');
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => null,
+      refreshAccessToken,
+    });
+
+    await api.get('/wardrobe/stats');
+
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(authHeader(fetchMock.mock.calls[0])).toBe('Bearer renewed');
+  });
+
+  it('uses a token another request already renewed instead of rotating the cookie again', async () => {
+    let token = 'old-token';
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async () => {
+      token = 'renewed-elsewhere';
+      return unauthorized();
+    });
+    fetchMock.mockResolvedValueOnce(ok());
+    const refreshAccessToken = vi.fn();
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => token,
+      refreshAccessToken,
+    });
+
+    await api.get('/wardrobe/stats');
+
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+    expect(authHeader(fetchMock.mock.calls[1])).toBe('Bearer renewed-elsewhere');
+  });
+
+  it('rejects with the 401 when the session cannot be renewed, without a second renewal', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
-    const api = createApiClient({ baseUrl: 'http://api', refreshAccessToken: async () => null });
+    const refreshAccessToken = vi.fn().mockResolvedValue(null);
+    const api = createApiClient({ baseUrl: 'http://api', refreshAccessToken });
 
     await expect(api.get('/wardrobe/stats')).rejects.toMatchObject({ status: 401 });
     expect(fetchMock).toHaveBeenCalledOnce();
+    expect(refreshAccessToken).toHaveBeenCalledOnce();
   });
 
-  it('should not renew for auth routes, so a wrong password is not retried', async () => {
+  it('never renews for the auth routes that take no token, so a wrong password is final', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
     const refreshAccessToken = vi.fn();
     const api = createApiClient({ baseUrl: 'http://api', refreshAccessToken });
@@ -158,5 +196,21 @@ describe('createApiClient on a 401', () => {
       api.auth.login({ email: 'vendor@example.com', password: 'wrong' }),
     ).rejects.toMatchObject({ status: 401 });
     expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+
+  it('renews for the auth routes that do take a token, such as change-password', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(unauthorized())
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { success: true } }));
+    const refreshAccessToken = vi.fn().mockResolvedValue('renewed');
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => 'expired',
+      refreshAccessToken,
+    });
+
+    await api.post('/auth/change-password', { currentPassword: 'a', newPassword: 'b' });
+
+    expect(refreshAccessToken).toHaveBeenCalledOnce();
   });
 });

@@ -1,30 +1,45 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useState, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button';
-import { api } from '@/lib/api';
-import { session } from '@/lib/auth';
+import { useToast } from '@/components/ui/toast';
+import { api, session } from '@/lib/api';
+import { errorMessageFor } from '@/lib/error-messages';
 
-/** Revokes the refresh cookie, forgets the in-memory token and returns to sign-in. */
+/**
+ * Ends the session on the server first: the refresh cookie is HttpOnly, so only `POST /auth/logout`
+ * can revoke it. Only then are the in-memory token and the cached data of this user dropped. If the
+ * server cannot be reached the user stays signed in and is told, rather than believing they left.
+ */
 export function SignOutButton(): ReactElement {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const showToast = useToast();
   const [isPending, setIsPending] = useState(false);
 
   async function handleSignOut(): Promise<void> {
     setIsPending(true);
+    // A renewal in flight would rotate the cookie after logout revoked the old one: let it finish.
+    await session.settled();
     try {
       await api.auth.logout();
-    } catch {
-      // The local session ends either way; a failed revoke leaves a cookie that expires on its own.
-    } finally {
-      session.clear();
-      router.push('/login');
+    } catch (error) {
+      setIsPending(false);
+      showToast({
+        title: `Could not sign out. ${errorMessageFor(error)}`,
+        action: { label: 'Try again', onClick: () => void handleSignOut() },
+      });
+      return;
     }
+    session.clear();
+    queryClient.clear();
+    router.replace('/login');
   }
 
   return (
-    <Button variant="inverse" size="sm" onClick={handleSignOut} disabled={isPending}>
+    <Button variant="secondary" size="sm" onClick={handleSignOut} disabled={isPending}>
       {isPending ? 'Signing out…' : 'Sign out'}
     </Button>
   );

@@ -19,12 +19,29 @@ export interface ApiClientOptions {
   readonly baseUrl: string;
   readonly getToken?: () => string | null | undefined;
   /**
-   * Called when a request gets a 401, to get a new access token (the web portal renews through its
-   * refresh cookie). The request is retried once with it; `null` means the session is gone. Never
-   * used for `/auth/*` routes, so a failed sign-in or refresh is not retried.
+   * Gets a new access token (the web portal renews through its refresh cookie); `null` means the
+   * session is gone. Used before a request when there is no token yet, and once after a 401, then
+   * the request is sent again. Never used for the routes that take no token (`TOKENLESS_AUTH_PATHS`),
+   * so a wrong password or a failed refresh is not retried.
    */
   readonly refreshAccessToken?: () => Promise<string | null>;
 }
+
+/**
+ * The auth routes that take no bearer token (API_REFERENCE.md §2). A 401 from one of them is the
+ * answer itself, not an expired session. `/auth/resend-verification` and `/auth/change-password`
+ * do take a token, so they renew like any other route.
+ */
+const TOKENLESS_AUTH_PATHS: ReadonlySet<string> = new Set([
+  '/auth/register',
+  '/auth/login',
+  '/auth/google',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/verify-email',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 
 export class ApiClientError extends Error {
   constructor(
@@ -93,10 +110,21 @@ export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiCl
         body: isFormData ? body : body === undefined ? undefined : JSON.stringify(body),
       });
 
-    let res = await send(getToken?.());
-    if (res.status === 401 && refreshAccessToken && !path.startsWith('/auth/')) {
-      const renewed = await refreshAccessToken();
-      if (renewed) res = await send(renewed);
+    const renew = TOKENLESS_AUTH_PATHS.has(path) ? undefined : refreshAccessToken;
+    let token = getToken?.() ?? null;
+    let hasRenewed = false;
+    // No token yet (a fresh page): renew first instead of sending a request that must fail.
+    if (!token && renew) {
+      token = await renew();
+      hasRenewed = true;
+    }
+    let res = await send(token);
+    if (res.status === 401 && renew && !hasRenewed) {
+      // Another request may have renewed while this one was in flight: use its token rather than
+      // rotating the refresh token again.
+      const current = getToken?.() ?? null;
+      const next = current && current !== token ? current : await renew();
+      if (next && next !== token) res = await send(next);
     }
     if (res.status === 204) return undefined as T;
 
