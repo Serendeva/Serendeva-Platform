@@ -1,0 +1,17 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
+
+  <!-- AR is optional: Play must not hide the app from devices without ARCore, and the screen falls
+       back to the 3D viewer there (docs/AR_BRIDGE.md section 5). -->
+  <uses-feature
+    android:name="android.hardware.camera.ar"
+    android:required="false"
+    tools:node="replace" />
+
+  <application>
+    <meta-data
+      android:name="com.google.ar.core"
+      android:value="optional"
+      tools:replace="android:value" />
+  </application>
+</manifest>
