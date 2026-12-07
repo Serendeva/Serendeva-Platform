@@ -198,6 +198,19 @@ describe('createApiClient session renewal', () => {
     expect(refreshAccessToken).not.toHaveBeenCalled();
   });
 
+  it('never renews for the refresh itself, which would wait on its own renewal for ever', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
+    const refreshAccessToken = vi.fn();
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => null,
+      refreshAccessToken,
+    });
+
+    await expect(api.auth.refresh()).rejects.toMatchObject({ status: 401 });
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+
   it('renews for the auth routes that do take a token, such as change-password', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(unauthorized())

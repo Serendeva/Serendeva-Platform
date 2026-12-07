@@ -1,3 +1,4 @@
+import { ApiClientError } from '@serendeva/api-client';
 import { describe, expect, it, vi } from 'vitest';
 import { createSessionStore, removeLegacyTokens } from './auth';
 
@@ -29,11 +30,14 @@ class MemoryStorage implements Storage {
   }
 }
 
+const refused = (): ApiClientError =>
+  new ApiClientError('AUTH_REFRESH_TOKEN_INVALID', 'Refresh token invalid', 401);
+
 /** A refresh the test settles by hand, to put sign-in and sign-out in the middle of it. */
 function deferredRefresh(): {
   refresh: () => Promise<{ accessToken: string }>;
   succeed: (token: string) => void;
-  fail: () => void;
+  fail: (error?: Error) => void;
 } {
   let resolve: (value: { accessToken: string }) => void = () => undefined;
   let reject: (reason: Error) => void = () => undefined;
@@ -44,7 +48,7 @@ function deferredRefresh(): {
   return {
     refresh: () => promise,
     succeed: (token) => resolve({ accessToken: token }),
-    fail: () => reject(new Error('401')),
+    fail: (error = refused()) => reject(error),
   };
 }
 
@@ -88,7 +92,7 @@ describe('createSessionStore', () => {
   it('should refresh again after a refresh that failed at once', async () => {
     const store = createSessionStore();
     const throwsAtOnce = (): Promise<{ accessToken: string }> => {
-      throw new Error('offline');
+      throw refused();
     };
 
     await expect(store.renew(throwsAtOnce)).resolves.toBeNull();
@@ -108,14 +112,30 @@ describe('createSessionStore', () => {
     expect(exclusiveRuns).toBe(1);
   });
 
-  it('should end the session and say so when the refresh is rejected', async () => {
+  it('should end the session and say so when the refresh is refused', async () => {
     const onSessionEnded = vi.fn();
     const store = createSessionStore({ onSessionEnded });
     store.setSession({ accessToken: 'stale' });
 
-    await expect(store.renew(() => Promise.reject(new Error('401')))).resolves.toBeNull();
+    await expect(store.renew(() => Promise.reject(refused()))).resolves.toBeNull();
     expect(store.getAccessToken()).toBeNull();
     expect(onSessionEnded).toHaveBeenCalledOnce();
+  });
+
+  it('should keep the session when the refresh fails for another reason', async () => {
+    const onSessionEnded = vi.fn();
+    const store = createSessionStore({ onSessionEnded });
+    store.setSession({ accessToken: 'still-mine' });
+
+    for (const error of [
+      new TypeError('fetch failed'),
+      new ApiClientError('INTERNAL_ERROR', 'Bad gateway', 502),
+    ]) {
+      await expect(store.renew(() => Promise.reject(error))).resolves.toBeNull();
+    }
+
+    expect(onSessionEnded).not.toHaveBeenCalled();
+    expect(store.getAccessToken()).toBe('still-mine');
   });
 
   it('should not bring the token back when sign-out happens during a renewal', async () => {
@@ -143,21 +163,55 @@ describe('createSessionStore', () => {
     expect(store.getAccessToken()).toBe('fresh-login');
     expect(onSessionEnded).not.toHaveBeenCalled();
   });
+});
 
-  it('should let sign-out wait for a renewal in flight', async () => {
+describe('endSession', () => {
+  it('should wait for a renewal in flight before logging out', async () => {
+    const order: string[] = [];
     const store = createSessionStore();
     const refresh = deferredRefresh();
-    void store.renew(refresh.refresh);
-    let isSettled = false;
-    const settled = store.settled().then(() => {
-      isSettled = true;
+    void store.renew(async () => {
+      const pair = await refresh.refresh();
+      order.push('refresh done');
+      return pair;
+    });
+    const logout = vi.fn(async () => {
+      order.push('logout');
     });
 
-    await Promise.resolve();
-    expect(isSettled).toBe(false);
+    const ending = store.endSession(logout);
     refresh.succeed('renewed');
-    await settled;
-    expect(isSettled).toBe(true);
+    await ending;
+
+    expect(order).toEqual(['refresh done', 'logout']);
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it('should log out under the cross-tab lock, like a refresh', async () => {
+    const locked: string[] = [];
+    const runExclusive = async <T>(task: () => Promise<T>): Promise<T> => {
+      locked.push('acquired');
+      const result = await task();
+      locked.push('released');
+      return result;
+    };
+    const store = createSessionStore({ runExclusive });
+
+    await store.endSession(async () => {
+      locked.push('logout');
+    });
+
+    expect(locked).toEqual(['acquired', 'logout', 'released']);
+  });
+
+  it('should keep the user signed in when logout fails', async () => {
+    const store = createSessionStore();
+    store.setSession({ accessToken: 'mine' });
+
+    await expect(
+      store.endSession(() => Promise.reject(new TypeError('fetch failed'))),
+    ).rejects.toThrow('fetch failed');
+    expect(store.getAccessToken()).toBe('mine');
   });
 });
 

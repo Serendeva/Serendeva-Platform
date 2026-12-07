@@ -57,7 +57,9 @@ test.describe('Dashboard', () => {
     await expectNoAxeViolations(page);
   });
 
-  test('should sign out: revoke the cookie, forget the token and drop the cached data', async ({
+  // That the token and the cached data are dropped is checked in sign-out-button.spec.tsx: a page
+  // load resets both anyway, so a browser test cannot see them.
+  test('should sign out: revoke the cookie and leave nothing to sign back in with', async ({
     page,
   }) => {
     const routes: Record<string, MockRoutes[string]> = {
@@ -106,5 +108,37 @@ test.describe('Dashboard', () => {
     await expect(toast.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+  });
+  test('should let only one tab use the refresh cookie at a time', async ({ context }) => {
+    let refreshes = 0;
+    let inFlight = 0;
+    let mostAtOnce = 0;
+    await context.route(/\/api\/v1\//, async (route) => {
+      const path = new URL(route.request().url()).pathname.replace(/^.*\/api\/v1/, '');
+      if (path === '/auth/refresh') {
+        refreshes += 1;
+        inFlight += 1;
+        mostAtOnce = Math.max(mostAtOnce, inFlight);
+        // A slow API: long enough for the second tab to try while the first is refreshing.
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        inFlight -= 1;
+        await route.fulfill({
+          json: { success: true, data: { accessToken: `tab-${refreshes}`, refreshToken: 'rt' } },
+        });
+        return;
+      }
+      const mock = (WARDROBE as Readonly<Record<string, { readonly data: unknown }>>)[path];
+      if (!mock) throw new Error(`Unmocked API call: ${path}`);
+      await route.fulfill({ json: { success: true, data: mock.data } });
+    });
+    const [first, second] = [await context.newPage(), await context.newPage()];
+
+    await Promise.all([first.goto('/dashboard'), second.goto('/dashboard')]);
+
+    await expect(first.getByText('Linen shirt')).toBeVisible();
+    await expect(second.getByText('Linen shirt')).toBeVisible();
+    // Each tab renewed once, one after the other: no rotated refresh token was sent twice.
+    expect(refreshes).toBe(2);
+    expect(mostAtOnce).toBe(1);
   });
 });

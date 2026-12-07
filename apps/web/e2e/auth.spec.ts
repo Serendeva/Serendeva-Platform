@@ -3,7 +3,9 @@ import { expectNoAxeViolations, mockApi } from './api-mock';
 
 const DASHBOARD_ROUTES = {
   '/wardrobe/stats': { data: { totalCount: 0, byCategory: {}, mostWorn: [] } },
-  '/wardrobe/garments': { data: [] },
+  '/wardrobe/garments': {
+    data: [{ id: 'g1', name: 'Wool coat', category: 'OUTERWEAR', status: 'READY' }],
+  },
   '/avatar': { status: 404, code: 'AVATAR_NOT_FOUND' },
 } as const;
 
@@ -37,6 +39,8 @@ test.describe('Sign in', () => {
 
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
+    // Data that needed the token: by now every dashboard request has been answered.
+    await expect(page.getByText('Wool coat')).toBeVisible();
     // The token is held in memory only, never in storage script can read.
     expect(await page.evaluate(() => window.localStorage.getItem('accessToken'))).toBeNull();
     // Signed in through the form, the page already has a token: nothing needs renewing.

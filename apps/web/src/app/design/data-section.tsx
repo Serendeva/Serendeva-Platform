@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { FormErrorSummary, type FormError } from '@/components/ui/form-error-summary';
 import { Input } from '@/components/ui/input';
 import { Table, type TableColumn } from '@/components/ui/table';
-import { ToastProvider, useToast } from '@/components/ui/toast';
+import { useToast } from '@/components/ui/toast';
 import { errorMessageFor } from '@/lib/error-messages';
 import styles from './design.module.css';
 
@@ -95,10 +95,10 @@ function FormDemo(): ReactElement {
   );
 }
 
-/** Toast, Table and the form error summary in the gallery. */
+/** Toast, Table and the form error summary in the gallery (toasts use the app's ToastProvider). */
 export function DataSection(): ReactElement {
   return (
-    <ToastProvider>
+    <>
       <section className={styles.section}>
         <h2>Toast</h2>
         <ToastDemo />
@@ -137,6 +137,6 @@ export function DataSection(): ReactElement {
         <h2>Form error summary</h2>
         <FormDemo />
       </section>
-    </ToastProvider>
+    </>
   );
 }

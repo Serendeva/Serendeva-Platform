@@ -1,9 +1,13 @@
+import { ApiClientError } from '@serendeva/api-client';
 import type { AuthResponse } from '@serendeva/types';
 
 /** Keys an earlier build wrote to localStorage. Removed so no token outlives that build. */
 const LEGACY_STORAGE_KEYS = ['accessToken', 'currentUser', 'refreshToken'] as const;
 
-/** One name for every tab of the portal, so only one tab at a time spends the refresh cookie. */
+/**
+ * One name for every tab of the portal, so only one tab at a time uses the refresh cookie (a
+ * refresh rotates it, a sign-out revokes it).
+ */
 export const REFRESH_LOCK_NAME = 'serendeva-session-refresh';
 
 /**
@@ -16,19 +20,24 @@ export interface SessionStore {
   setSession(result: Pick<AuthResponse, 'accessToken'>): void;
   clear(): void;
   /**
-   * Gets a new access token with `refresh`, or `null` when the session is gone. Refresh tokens
-   * rotate and replaying one revokes the whole session, so calls made while one is running share
-   * it, and `runExclusive` keeps other tabs from refreshing at the same moment.
+   * Gets a new access token with `refresh`, or `null` when there is none. Refresh tokens rotate
+   * and replaying one revokes the whole session, so calls made while one is running share it, and
+   * `runExclusive` keeps other tabs from refreshing at the same moment. Only a refused refresh (401)
+   * ends the session; a network error or a server error leaves it for the next try.
    */
   renew(refresh: () => Promise<{ readonly accessToken: string }>): Promise<string | null>;
-  /** Resolves once a renewal in flight has finished (sign-out waits for it). */
-  settled(): Promise<void>;
+  /**
+   * Signs out: waits for this tab's renewal, then runs `logout` under the same cross-tab lock, so no
+   * tab rotates the cookie while it is being revoked. The token is forgotten only when `logout`
+   * succeeds; a failed `logout` rejects and leaves the user signed in.
+   */
+  endSession(logout: () => Promise<unknown>): Promise<void>;
 }
 
 export interface SessionStoreOptions {
   /** Runs the refresh while no other tab is refreshing. Defaults to running it directly. */
   readonly runExclusive?: <T>(task: () => Promise<T>) => Promise<T>;
-  /** Called when a renewal finds no session (the cookie expired or was revoked). */
+  /** Called when a refresh is refused (the cookie expired or was revoked). */
   readonly onSessionEnded?: () => void;
 }
 
@@ -52,8 +61,9 @@ export function createSessionStore({
       const pair = await runExclusive(refresh);
       if (epoch === startEpoch) accessToken = pair.accessToken;
       return accessToken;
-    } catch {
+    } catch (error) {
       if (epoch !== startEpoch) return accessToken;
+      if (!isRefused(error)) return null;
       accessToken = null;
       onSessionEnded?.();
       return null;
@@ -80,13 +90,22 @@ export function createSessionStore({
       pending = renewOnce(refresh, renewalId, epoch);
       return pending;
     },
-    settled: async () => {
+    endSession: async (logout) => {
+      // A renewal of this tab would rotate the cookie after logout revoked the old one.
       await pending;
+      await runExclusive(logout);
+      epoch += 1;
+      accessToken = null;
     },
   };
 }
 
-/** Serialises the refresh across tabs with the Web Locks API, where the browser has it. */
+/** The refresh cookie was refused: expired, revoked or replayed. Anything else is worth a retry. */
+function isRefused(error: unknown): boolean {
+  return error instanceof ApiClientError && error.status === 401;
+}
+
+/** Serialises cookie use (refresh, sign-out) across tabs with the Web Locks API, where present. */
 export async function crossTabExclusive<T>(task: () => Promise<T>): Promise<T> {
   if (typeof navigator === 'undefined' || !('locks' in navigator)) return task();
   return await navigator.locks.request(REFRESH_LOCK_NAME, task);
