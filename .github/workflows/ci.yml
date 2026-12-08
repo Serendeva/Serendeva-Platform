@@ -132,7 +132,26 @@ jobs:
       mobile: ${{ steps.diff.outputs.mobile }}
       docker: ${{ steps.diff.outputs.docker }}
     steps:
+      # Full history: the secret scan below reads the commits between the PR's base and its head.
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # A secret scan, in this job on purpose: the job is already billed a whole minute, and the scan takes
+      # seconds, so a job of its own would add a minute to every run. A PR is scanned from its base, a push to
+      # main scans all of the history that main reaches. A secret that .gitleaksignore does not list fails this job, and with it
+      # every job that needs it. docs/QA_TOOLS.md explains what to do with a finding.
+      - name: Scan for committed secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            bash scripts/qa/gitleaks.sh "origin/${BASE}..HEAD"
+          else
+            # HEAD only: the full checkout also holds every other branch, and a fixture on someone's
+            # unmerged branch must not turn a release red.
+            bash scripts/qa/gitleaks.sh HEAD
+          fi
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
