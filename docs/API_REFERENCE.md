@@ -38,7 +38,7 @@
 
 `code` is machine-readable (§11). Request validation failures are `400 VALIDATION_ERROR` with `message: "Validation failed"` and a per-field list in `error.details`: `[ { "field": "garmentIds", "message": "Array must contain at least 1 element(s)" } ]` (field paths and rule messages only; submitted values are never echoed, and enum errors list the allowed values). Unexpected failures are `500 INTERNAL_ERROR` with a generic message.
 
-**Pagination:** list routes take `page` (≥1, default 1) and `pageSize` (1–100, default 20) and return `meta.pagination = { page, pageSize, total, totalPages }`. A page past the end returns an empty `data` array.
+**Pagination:** list routes take `page` (1–100000, default 1) and `pageSize` (1–100, default 20), and return `meta.pagination = { page, pageSize, total, totalPages }`. A value outside those ranges is `400 VALIDATION_ERROR`. A page past the end returns an empty `data` array.
 
 **Rate limiting:** default **100 requests / minute** per client; stricter per-route limits are listed under each endpoint. Over the limit → `429 RATE_LIMITED`. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
