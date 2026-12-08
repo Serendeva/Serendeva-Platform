@@ -4,8 +4,7 @@ import { useLogin, useRegister } from '@serendeva/api-client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { api } from '@/lib/api';
-import { persistSession } from '@/lib/auth';
+import { api, session } from '@/lib/api';
 import { errorMessageFor } from '@/lib/error-messages';
 import { Button } from '@/components/ui/button';
 import styles from '@/app/(auth)/auth.module.css';
@@ -40,7 +39,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
             lastName: String(form.get('lastName') ?? ''),
           })
         : await login.mutateAsync({ email, password });
-      persistSession(result, window.localStorage);
+      session.setSession(result);
       setMessage(isRegister ? 'Account created. Opening your dashboard.' : 'Signed in.');
       router.push('/dashboard');
     } catch (err) {

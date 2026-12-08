@@ -18,7 +18,31 @@ import type {
 export interface ApiClientOptions {
   readonly baseUrl: string;
   readonly getToken?: () => string | null | undefined;
+  /**
+   * Gets a new access token (the web portal renews through its refresh cookie); `null` means the
+   * session is gone, and a rejection fails the request with that error (the refresh could not be
+   * made, so the caller may retry). Used before a request when there is no token yet, and once after a 401, then
+   * the request is sent again. Never used for the routes that take no token (`TOKENLESS_AUTH_PATHS`),
+   * so a wrong password or a failed refresh is not retried.
+   */
+  readonly refreshAccessToken?: () => Promise<string | null>;
 }
+
+/**
+ * The auth routes that take no bearer token (API_REFERENCE.md §2). A 401 from one of them is the
+ * answer itself, not an expired session. `/auth/resend-verification` and `/auth/change-password`
+ * do take a token, so they renew like any other route.
+ */
+const TOKENLESS_AUTH_PATHS: ReadonlySet<string> = new Set([
+  '/auth/register',
+  '/auth/login',
+  '/auth/google',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/verify-email',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
 
 export class ApiClientError extends Error {
   constructor(
@@ -68,25 +92,41 @@ function appendGarmentFields(
  * Thin fetch wrapper that unwraps the standard response envelope
  * ({ success, data } | { success, error }) and attaches the bearer token.
  */
-export function createApiClient({ baseUrl, getToken }: ApiClientOptions) {
+export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiClientOptions) {
   async function request<T>(
     path: string,
     init?: Omit<RequestInit, 'body'> & { readonly body?: RequestBody },
   ): Promise<T> {
-    const token = getToken?.();
     const body = init?.body;
     const isFormData = body instanceof FormData;
-    const headers = {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init?.headers,
-    };
-    const res = await fetch(`${baseUrl}${path}`, {
-      ...init,
-      credentials: 'include',
-      headers,
-      body: isFormData ? body : body === undefined ? undefined : JSON.stringify(body),
-    });
+    const send = (token: string | null | undefined): Promise<Response> =>
+      fetch(`${baseUrl}${path}`, {
+        ...init,
+        credentials: 'include',
+        headers: {
+          ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...init?.headers,
+        },
+        body: isFormData ? body : body === undefined ? undefined : JSON.stringify(body),
+      });
+
+    const renew = TOKENLESS_AUTH_PATHS.has(path) ? undefined : refreshAccessToken;
+    let token = getToken?.() ?? null;
+    let hasRenewed = false;
+    // No token yet (a fresh page): renew first instead of sending a request that must fail.
+    if (!token && renew) {
+      token = await renew();
+      hasRenewed = true;
+    }
+    let res = await send(token);
+    if (res.status === 401 && renew && !hasRenewed) {
+      // Another request may have renewed while this one was in flight: use its token rather than
+      // rotating the refresh token again.
+      const current = getToken?.() ?? null;
+      const next = current && current !== token ? current : await renew();
+      if (next && next !== token) res = await send(next);
+    }
     if (res.status === 204) return undefined as T;
 
     const responseBody = (await res.json()) as ApiResponse<T>;
