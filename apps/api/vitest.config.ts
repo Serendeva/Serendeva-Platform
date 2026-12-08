@@ -23,6 +23,15 @@ export default defineConfig({
     // A BullMQ namespace of its own for every test file (see the file).
     setupFiles: ['./test/support/queue-prefix.setup.ts'],
     poolOptions: { forks: { maxForks: MAX_WORKERS, minForks: 1 } },
+    // `pnpm --filter @serendeva/api test:coverage`: needs the same Postgres and Redis as `test`. Files that no
+    // test loads are listed too (0%), so the report shows what is untested, not only what is tested badly.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.spec.ts', 'src/**/__tests__/**', 'src/main.ts', 'src/instrument.ts'],
+      reporter: ['text-summary', 'html'],
+      reportsDirectory: './coverage',
+    },
   },
   plugins: [swc.vite()],
 });
