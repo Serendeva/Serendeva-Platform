@@ -558,7 +558,7 @@ Query: `from` and `to` (**both required**, `YYYY-MM-DD`, inclusive, `to` ≥ `fr
 
 ## Vendors
 
-B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor's catalog, size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
+B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor manages its own catalog (below); size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
 
 ```json
 { "id": "…", "name": "Atelier Nine", "slug": "atelier-nine", "logoUrl": null, "websiteUrl": "https://atelier.example/" | null,
@@ -582,6 +582,50 @@ Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). Th
 **Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **201**: `{ "apiKey": "srd_…", "createdAt": "<ISO instant>" }`, with `Cache-Control: no-store`.
 
 The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+
+### Catalog
+
+Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` on every route (any other role is `403 FORBIDDEN`). Every route works on the **caller's own vendor**: another vendor's item answers `404 CATALOG_ITEM_NOT_FOUND`, like a missing one. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) are **throttled 30/min** and refused with `403 VENDOR_INACTIVE` for a deactivated vendor; reads still work. No vendor behind the role → `404 VENDOR_NOT_FOUND`.
+
+**Item fields** (`createCatalogItemSchema`; unknown keys are `400`, so a client cannot set `vendorId`): `name` (**required**, 1–200) · `description` (≤ 2000) · `category` (**required**, a garment category) · `style` · `price` (**required**, decimal string such as `"49.90"`) · `currency` (ISO 4217, default `USD`) · `productUrl` (**required**, `https` only) · `primaryColor` (≤ 32) · `availableSizes` (repeat the field; ≤ 20, each ≤ 16, duplicates dropped) · `inStock` (default `true`) · `estimatedDeliveryDays` (1–365) · `generate3d` (accepted, not acted on until `catalog:process` exists).
+
+**Response** (one item):
+
+```json
+{ "id": "cat_1", "name": "Linen shirt", "description": null, "category": "TOP", "style": null,
+  "price": "49.90", "currency": "USD", "productUrl": "https://shop.example/linen",
+  "imageUrl": "<signed URL, 1 h>", "thumbnailUrl": null, "primaryColor": null,
+  "availableSizes": ["S", "M"], "inStock": true, "estimatedDeliveryDays": null,
+  "isActive": true, "has3dAsset": false }
+```
+
+The photo's R2 key (`vendors/{vendorId}/catalog/{id}/original.<ext>`) is never returned; `imageUrl` is signed at read time. `thumbnailUrl` stays `null` until `catalog:process` runs (not built).
+
+### `POST /vendors/me/catalog` 🔒
+
+`multipart/form-data`: the item fields plus the photo in **`image`** (**required**, ≤ 10 MB, JPEG/PNG/WebP, checked by its bytes and re-encoded so EXIF and GPS are stripped). Status **201** with the item. The row is created before the upload; if the photo is rejected, the row and anything uploaded are removed. Errors: `400` (no `image`, or invalid fields) · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
+
+### `GET /vendors/me/catalog` 🔒
+
+Query: `page` (default 1) · `pageSize` (1–100, default 20) · `category` · `isActive`. Newest first. Status 200: `data` is a list of items, `meta.pagination` has `page`, `pageSize`, `total`, `totalPages`.
+
+### `GET /vendors/me/catalog/:id` 🔒
+
+One item. Errors: `404 CATALOG_ITEM_NOT_FOUND`.
+
+### `PUT /vendors/me/catalog/:id` 🔒
+
+`multipart/form-data`, the same fields as `POST`: **every field is replaced**: a field left out takes its default, not its old value (`description`, `style`, `primaryColor` and `estimatedDeliveryDays` become `null`, `availableSizes` `[]`, `inStock` `true`, `currency` `USD`). Send the whole item; use `PATCH` to change a few fields. `image` is optional here: without it the stored photo is not touched. With it the photo is replaced; a photo in another format gets a new key and the old object is deleted, and an item that had no photo (see below) becomes active. A photo in the **same format overwrites the stored one in place before the item is saved**, so a `PUT` that fails after the upload has still changed the photo (the key layout of `CONTRACTS_AND_EVENTS.md` §3.8 has one `original.<ext>` per item). If another request changed the photo while this one was uploading, nothing of this request is saved and the answer is `409 CATALOG_ITEM_CHANGED`: load the item and send it again. This upload is removed unless the other request saved a photo under the same key, in which case the stored photo is whichever upload finished last. Two `PUT`s that both send a photo in the item's **current** format are not detected: both answer 200, the last save wins, and the stored fields and photo can come from different requests. Send one `PUT` at a time per item. If the item was deleted meanwhile the answer is `404 CATALOG_ITEM_NOT_FOUND` (a photo uploaded in that moment can stay in storage, unreferenced). Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `409 CATALOG_ITEM_CHANGED` · `400` · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
+
+### `PATCH /vendors/me/catalog/:id` 🔒
+
+JSON with **at least one** stored item field (an empty body, or one with only `generate3d`, is `400 VALIDATION_ERROR`), e.g. `{ "inStock": false }` or `{ "price": "39.90" }`. Only the fields sent change; the photo cannot change here. Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `400`.
+
+### `DELETE /vendors/me/catalog/:id` 🔒
+
+Status **204**. The item's photos are deleted from R2 first, then the row. Deleting is permanent and also removes the item from consumers' saved outfits and its analytics events (database cascade). Errors: `404 CATALOG_ITEM_NOT_FOUND`.
+
+`isActive` is not a field a vendor sets: a new item is active once its photo is stored. An item whose create failed half-way and could not be cleaned up stays inactive with `imageUrl: null`; the `isActive=false` list filter finds it, and a `PUT` with a photo makes it active (or `DELETE` it).
 
 ---
 
@@ -687,12 +731,14 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `SCHEDULE_DATE_OUTSIDE_EVENT`     | 400  | `date` is not one of the event's days                                                        |
 | `SCHEDULE_SLOT_TAKEN`             | 409  | The day (or event) already has a different outfit planned                                    |
 | `SCHEDULE_LIMIT_EXCEEDED`         | 409  | 400 upcoming planned outfits reached                                                         |
-| `VENDOR_NOT_FOUND`                | 404  | A vendor role with no vendor behind it (`GET /vendors/me`, `POST /vendors/me/api-keys`)       |
+| `VENDOR_NOT_FOUND`                | 404  | A vendor role with no vendor behind it (any `/vendors/me` route)                              |
 | `VENDOR_ALREADY_REGISTERED`       | 409  | The account already belongs to a vendor, or is not a plain consumer account                   |
-| `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted                                       |
+| `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted and the catalog cannot be changed     |
+| `CATALOG_ITEM_NOT_FOUND`          | 404  | Catalog item missing or another vendor's                                                     |
+| `CATALOG_ITEM_CHANGED`            | 409  | Another request changed the item's photo during this `PUT`; nothing was saved, load it and retry |
 
 ---
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor catalog, size charts, analytics, size-recommendation and admin APIs (only vendor registration, the profile and the API key exist) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · vendor size charts, analytics, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

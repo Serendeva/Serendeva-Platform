@@ -151,6 +151,24 @@ describe('Data isolation (e2e)', () => {
       ['apikey'],
     );
     vendorApiKey = (minted.body as { data?: { apiKey?: string } }).data?.apiKey ?? '';
+    // The catalog routes (BL-057) answer with vendor product data only: seed one item and read it.
+    const { vendorId } = await db.vendorMember.findUniqueOrThrow({
+      where: { userId: owner.id },
+      select: { vendorId: true },
+    });
+    const catalogItem = await db.catalogItem.create({
+      data: {
+        vendorId,
+        name: 'Isolation shirt',
+        category: 'TOP',
+        price: '20.00',
+        productUrl: 'https://shop.example/iso',
+        imageKey: `vendors/${vendorId}/catalog/iso/original.jpg`,
+      },
+      select: { id: true },
+    });
+    await call('GET vendors/me/catalog', 'get', '/vendors/me/catalog');
+    await call('GET vendors/me/catalog/:id', 'get', `/vendors/me/catalog/${catalogItem.id}`);
 
     // The auth routes legitimately return the caller's own session tokens: only those keys are allowed.
     const login = await ctx
@@ -289,11 +307,19 @@ describe('Data isolation (e2e)', () => {
       expect(status('POST vendors/register')).toBe(true);
       expect(status('GET vendors/me')).toBe(true);
       expect(status('POST vendors/me/api-keys')).toBe(true);
+      expect(status('GET vendors/me/catalog')).toBe(true);
+      expect(status('GET vendors/me/catalog/:id')).toBe(true);
       expect(vendorApiKey).toMatch(/^srd_/);
     });
 
     it('keep the account owner and the body measurements out of the vendor routes', () => {
-      const vendorLabels = ['POST vendors/register', 'GET vendors/me', 'POST vendors/me/api-keys'];
+      const vendorLabels = [
+        'POST vendors/register',
+        'GET vendors/me',
+        'POST vendors/me/api-keys',
+        'GET vendors/me/catalog',
+        'GET vendors/me/catalog/:id',
+      ];
       for (const label of vendorLabels) {
         const body = JSON.stringify(recorded.find((r) => r.label === label)?.body);
         expect(body, label).toContain('"success":true');
