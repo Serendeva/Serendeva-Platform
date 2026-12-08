@@ -13,47 +13,34 @@
 # See docs/QA_TOOLS.md.
 set -euo pipefail
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-compose=(docker compose --env-file "${repo_root}/docker/rig/rig.env" -f "${repo_root}/docker/rig/docker-compose.rig.yml")
+QA_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+QA_SCRIPT="qa:api-fuzz"
+# shellcheck source=scripts/qa/rig-lib.sh
+source "${QA_REPO_ROOT}/scripts/qa/rig-lib.sh"
 
 # Pinned: a new release brings new checks, and a result must not change because the tool did.
 readonly SCHEMATHESIS_IMAGE="schemathesis/schemathesis:v4.35.2"
-readonly API_HOST_URL="http://127.0.0.1:3001"
 readonly SPEC_PATH="/docs-json"
 
-fail() {
-  echo "qa:api-fuzz: $*" >&2
-  exit 1
-}
-
 max_examples="${1:-30}"
-[[ "${max_examples}" =~ ^[0-9]+$ ]] || fail "the number of cases must be a whole number, got '${max_examples}'"
+[[ "${max_examples}" =~ ^[0-9]+$ ]] || qa_fail "the number of cases must be a whole number, got '${max_examples}'"
 seed="${QA_FUZZ_SEED:-20261208}"
 
-for tool in docker curl node openssl; do
-  command -v "${tool}" >/dev/null || fail "${tool} is not installed"
-done
-docker info >/dev/null 2>&1 || fail "the docker daemon is not running"
-[[ -f "${repo_root}/docker/rig/rig.env" ]] || fail "the rig has never been started: run 'pnpm rig:up' first"
-curl -fsS --max-time 5 "${API_HOST_URL}/health/ready" >/dev/null 2>&1 ||
-  fail "the rig API does not answer on ${API_HOST_URL}: run 'pnpm rig:up' first"
-
+qa_require_rig node openssl
 # The fuzzer joins the rig's own Docker network and talks to the API by its service name.
-api_container="$("${compose[@]}" ps -q api)"
-[[ -n "${api_container}" ]] || fail "the rig has no running api service: run 'pnpm rig:up'"
-network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "${api_container}")"
+network="$(qa_rig_network)"
 
 # A throwaway account (the register route is throttled to 5 a minute, so this is one call). The password
 # is random and never printed; the account lives only in the rig database.
 email="qa-fuzz-$(openssl rand -hex 4)@example.test"
 password="Qa-$(openssl rand -hex 12)-aA1"
 body="$(printf '{"email":"%s","password":"%s","firstName":"Qa","lastName":"Fuzz"}' "${email}" "${password}")"
-token="$(curl -fsS --max-time 15 -X POST "${API_HOST_URL}/api/v1/auth/register" \
+token="$(curl -fsS --max-time 15 -X POST "${RIG_API_HOST_URL}/api/v1/auth/register" \
   -H 'content-type: application/json' -d "${body}" |
   node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{const t=JSON.parse(s).data?.accessToken;if(!t)process.exit(1);process.stdout.write(t)})')" ||
-  fail "could not create the throwaway account on the rig"
+  qa_fail "could not create the throwaway account on the rig"
 
-echo "qa:api-fuzz: fuzzing ${API_HOST_URL}${SPEC_PATH} on network ${network} (${max_examples} cases per route, seed ${seed})"
+echo "qa:api-fuzz: fuzzing ${RIG_API_HOST_URL}${SPEC_PATH} on network ${network} (${max_examples} cases per route, seed ${seed})"
 
 # Left out on purpose:
 #  - delete the account, sign out, change the password: each would end the run's own session or account,
