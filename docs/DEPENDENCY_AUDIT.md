@@ -41,8 +41,9 @@ gh api 'repos/Serendeva/Serendeva-Platform/dependabot/alerts?state=open&per_page
 
 | Package | Where | Installed | Worst finding | Fixed in | Note |
 |---|---|---|---|---|---|
-| `next` | web | 15.5.20 | 3 **critical** (unauthenticated RCE in the image optimizer for SVG and AVIF, and on Windows hosts), 4 high (SSRF, denial of service) | 15.5.28 | The landing page uses `next/image`, so treat the image-optimizer finding as live. A patch bump inside `^15`. **Do this first.** |
-| `proxy-addr` | API (through Express) | 2.0.7 | 1 **critical**: IP spoofing through an IPv4-mapped IPv6 trust subnet | 2.0.8 | The API sets `trust proxy` to a hop count (`apps/api/src/config/trust-proxy.config.ts`), not a subnet list, which probably does not reach the flawed code. Not tested. Bump anyway: it is what turns the weekly run green |
+| `next` | web | 15.5.20, **now 15.5.29** | 3 **critical** (unauthenticated RCE in the image optimizer for SVG and AVIF, and on Windows hosts), 4 high (SSRF, denial of service) | 15.5.28 | The landing page uses `next/image`, so treat the image-optimizer finding as live. A patch bump inside `^15`. **Fixed 2026-12-07** (`fix/SEV-0-critical-advisories`): the range is now `^15.5.29`, and the web copy of `sharp` moved to 0.35.6 with it. |
+| `proxy-addr` | API (through Express) | 2.0.7, **now 2.0.8** | 1 **critical**: IP spoofing through an IPv4-mapped IPv6 trust subnet | 2.0.8 | The API sets `trust proxy` to a hop count (`apps/api/src/config/trust-proxy.config.ts`), not a subnet list, which probably does not reach the flawed code. Not tested. **Fixed 2026-12-07** with the override `proxy-addr@<2.0.8` -> `^2.0.8` in the root `package.json` (Express asks for `^2.0.7`, so the lockfile alone was enough, but the override keeps an old copy from coming back). |
+| `cross-spawn` | Prisma's dev tooling (`@prisma/dev` through `foreground-child`), `cross-env` (through `argon2`'s build step), React Native tooling | 7.0.6, **now 7.1.2** | 1 **critical**: command injection on Windows when spawning batch files | 7.1.0 | **New since the 2026-11-30 triage.** The advisory is about Windows; the images are Linux and none of these paths runs while a request is served (reasoned from the advisory title and the paths, not tested). **Fixed 2026-12-07** with the override `cross-spawn@>=7.0.0 <7.1.0` -> `^7.1.0`. |
 | `multer` | API uploads | 2.2.0 | 4 high denial of service (field names, aborted uploads, a pending `fileFilter`) | 2.5.0 | Comes in through `@nestjs/platform-express`; needs a Nest update or a `pnpm.overrides` entry |
 | `body-parser` | API | n/a | high denial of service (trailing bytes after a compressed body) | 1.20.9 / 2.4.0 | Same route as `multer` |
 | `sharp` | API, web | API 0.35.3, web 0.34.5 | 3 high (libvips, libheif, librsvg) | 0.35.5 | API: a patch bump inside `^0.35.3`. Web's copy comes with `next`; it needs the `next` bump or an override |
@@ -84,8 +85,8 @@ fixed; read its changelog when it arrives.
 ## Decisions
 
 1. **The gate is `critical` on production dependencies today.** It will be red from the first scheduled run, because of
-   the three critical `next` advisories and the `proxy-addr` one in table A. That is the true state, not a fault of the
-   workflow. It goes green when the `next` and `proxy-addr` bumps land.
+   the three critical `next` advisories, the `proxy-addr` one and the `cross-spawn` one in table A. That was the true
+   state, not a fault of the workflow. The three bumps landed on 2026-12-07; whether the run is green is in "Verified" below.
 2. **Move the gate to `high` after table A is clear.** Then add the accepted high advisories of tables B and C to
    `pnpm.auditConfig.ignoreGhsas`, each with a line here saying why. Do not add one without a reason in this file.
 3. **A pull request that edits the workflow does not fail on existing findings** (`continue-on-error` for the
@@ -95,8 +96,8 @@ fixed; read its changelog when it arrives.
 
 ## Follow-ups (each its own PR)
 
-1. Bump `next` to 15.5.28 (removes the three web criticals).
-2. Fix `proxy-addr`, `multer`, `body-parser` and the API's `sharp` (a Nest update or overrides), then check the API image still builds
+1. ~~Bump `next` to 15.5.28 (removes the three web criticals).~~ Done 2026-12-07 (15.5.29).
+2. `proxy-addr` is done (2026-12-07). Still open: `multer`, `body-parser` and the API's `sharp` (a Nest update or overrides), then check the API image still builds
    with `docker/check-deployed-deps.cjs`.
 3. Decide on Zod 4.
 4. Switch the gate to `high` (decision 2).
@@ -109,6 +110,8 @@ fixed; read its changelog when it arrives.
   `shell-quote`, so `pnpm.auditConfig.ignoreGhsas` filters as intended with pnpm 9.12.3 (the summary line still counts
   the ignored one, which is why it says 5).
 - The step failed on those criticals, and the pull request stayed unblocked (`continue-on-error` for that event).
+- 2026-12-07, after the three bumps: the audit step found no critical row (workflow run 47689404423 by hand on `fix/SEV-0-critical-advisories`, and the `audit` check of PR #254, both green). The first manual run, 47689232446, had the same clean audit step but the job was red for the cache reason below.
+- 2026-12-07, run by hand on `fix/SEV-0-critical-advisories`: the audit step passed (no critical row; the summary's "1 critical" is the ignored `shell-quote`), but the job was red because `actions/setup-node@v5` tried to save a pnpm cache after a job that installs nothing. The workflow now sets `package-manager-cache: false`.
 
 ## Not verified
 

@@ -72,6 +72,8 @@ const DEFAULT_THROTTLE_OK: ReadonlySet<string> = new Set([
   'GET /users/me/body-metrics',
   'GET /users/me/preferences',
   'GET /users/me/data-export',
+  'GET /vendors/me/catalog',
+  'GET /vendors/me/catalog/:id',
   'GET /wardrobe/garments',
   'GET /wardrobe/garments/:id',
   'PATCH /wardrobe/garments/:id',
@@ -259,11 +261,19 @@ describe('Route inventory (e2e)', () => {
 
   it('restricts the vendor routes by role, and leaves only registration open to any signed-in user', () => {
     const vendorRoutes = routes.filter((r) => r.path.startsWith('/vendors'));
-    expect(vendorRoutes.map((r) => r.key)).toEqual([
-      'GET /vendors/me',
-      'POST /vendors/me/api-keys',
-      'POST /vendors/register',
-    ]);
+    expect(vendorRoutes.map((r) => r.key)).toEqual(
+      [
+        'GET /vendors/me',
+        'POST /vendors/me/api-keys',
+        'POST /vendors/register',
+        'POST /vendors/me/catalog',
+        'GET /vendors/me/catalog',
+        'GET /vendors/me/catalog/:id',
+        'PUT /vendors/me/catalog/:id',
+        'PATCH /vendors/me/catalog/:id',
+        'DELETE /vendors/me/catalog/:id',
+      ].sort((a, b) => a.localeCompare(b)),
+    );
     expect(vendorRoutes.filter((r) => !r.hasRoles).map((r) => r.key)).toEqual([
       'POST /vendors/register',
     ]);
@@ -311,10 +321,11 @@ describe('Route inventory (e2e)', () => {
     expect(Object.keys(document.paths).length).toBeGreaterThan(30);
   });
 
-  it('serves no analytics, admin, size or catalog routes yet: those modules are stubs', () => {
+  it('serves no analytics, admin, size or public catalog routes yet: those modules are stubs', () => {
     // SECURITY.md §3.2's RBAC matrix and §4.2's vendor isolation have nothing to enforce until one
     // exists. The day a route appears here, it needs @Roles + RolesGuard and a data-isolation test.
-    // (The vendor account routes are covered by the test above and by data-isolation.e2e-spec.ts.)
+    // (The vendor routes, /vendors/me/catalog included, are covered by the test above and by
+    // data-isolation.e2e-spec.ts.)
     const stub = routes.filter((r) => /^\/(analytics|admin|size|b2b|catalog)(\/|$)/.test(r.path));
     expect(stub.map((r) => r.key)).toEqual([]);
   });
