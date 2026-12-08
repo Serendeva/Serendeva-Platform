@@ -13,6 +13,9 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.ts'],
   // Forget recorded calls between tests; mock implementations (e.g. the keychain) stay.
   clearMocks: true,
+  // Only for `pnpm --filter @serendeva/mobile test:coverage`: count every source file, tested or not.
+  collectCoverageFrom: ['src/**/*.{ts,tsx}', '!src/**/*.d.ts'],
+  coverageReporters: ['text-summary', 'html'],
   // Shared test utilities live next to the tests but are not suites themselves.
   testPathIgnorePatterns: ['/node_modules/', '<rootDir>/__tests__/helpers/'],
 };

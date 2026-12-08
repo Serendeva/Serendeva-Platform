@@ -26,9 +26,10 @@ time (25 to 170 MB).
 |---|---|---|---|---|
 | `pnpm qa:secrets` | gitleaks (MIT) | A password, key or token committed to git, anywhere in history | no | yes, in the `changes` job of `ci.yml` |
 | `pnpm qa:api-fuzz [cases]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
+| `pnpm qa:coverage` | V8 coverage in Vitest (MIT), Jest's built-in coverage | Code that no test runs, per app, as a text summary and an HTML report in `<app>/coverage/` | API tests need Postgres and Redis, like `pnpm test` | no (local only) |
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
 
-Planned, not built yet: a Maestro starter for the mobile app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
+Planned, not built yet: a Maestro starter for the mobile app. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
 tight) and CodeQL (free only on public repositories; add it when the repositories go public).
 
 ### Secrets: `pnpm qa:secrets`
@@ -62,6 +63,19 @@ What it does **not** reach, so do not read a clean run as "no bugs":
   API's own e2e specs cover those.
 - The vendor routes answer 403 to a consumer account; a vendor account is not created.
 - It checks for server errors only. It does not judge whether a 4xx answer is the right one.
+
+### Coverage: `pnpm qa:coverage`
+
+Runs each app's tests with coverage on (`test:coverage` in `apps/api`, `apps/web` and `apps/mobile`) and prints
+a summary; open `<app>/coverage/index.html` for the per-file view. Files that no test loads are counted too,
+so the report shows what is untested, not only what is tested badly. One app: `pnpm --filter @serendeva/web
+test:coverage`. It is a map of gaps, not a goal: a line that runs is not a line whose behaviour is checked, and
+there is no threshold yet. It is not in CI, because coverage makes the test jobs slower and the minutes are
+the limit.
+
+- `apps/web` measures the Vitest unit tests only; the Playwright journeys and `routes.e2e.mjs` run a real server
+  and are not counted.
+- `apps/api` includes the e2e specs, so it needs the Postgres and Redis that `pnpm test` needs.
 
 ### Latency budgets: `pnpm qa:load`
 

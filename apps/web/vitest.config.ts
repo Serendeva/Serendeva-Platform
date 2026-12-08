@@ -6,5 +6,15 @@ export default defineConfig({
   // so component tests can render without importing React.
   esbuild: { jsx: 'automatic' },
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
-  test: { include: ['src/**/*.spec.{ts,tsx}'] },
+  test: {
+    include: ['src/**/*.spec.{ts,tsx}'],
+    // Unit tests only: the route tests (`routes.e2e.mjs`) and Playwright run a real server and are not measured.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.spec.{ts,tsx}', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'html'],
+      reportsDirectory: './coverage',
+    },
+  },
 });
