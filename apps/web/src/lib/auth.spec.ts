@@ -122,7 +122,7 @@ describe('createSessionStore', () => {
     expect(onSessionEnded).toHaveBeenCalledOnce();
   });
 
-  it('should keep the session when the refresh fails for another reason', async () => {
+  it('should keep the session and pass the error on when the refresh fails for another reason', async () => {
     const onSessionEnded = vi.fn();
     const store = createSessionStore({ onSessionEnded });
     store.setSession({ accessToken: 'still-mine' });
@@ -131,7 +131,8 @@ describe('createSessionStore', () => {
       new TypeError('fetch failed'),
       new ApiClientError('INTERNAL_ERROR', 'Bad gateway', 502),
     ]) {
-      await expect(store.renew(() => Promise.reject(error))).resolves.toBeNull();
+      // The request fails with this error rather than a 401, so React Query retries it.
+      await expect(store.renew(() => Promise.reject(error))).rejects.toBe(error);
     }
 
     expect(onSessionEnded).not.toHaveBeenCalled();
@@ -184,6 +185,20 @@ describe('endSession', () => {
     await ending;
 
     expect(order).toEqual(['refresh done', 'logout']);
+    expect(store.getAccessToken()).toBeNull();
+  });
+
+  it('should still log out after a renewal that failed for another reason', async () => {
+    const store = createSessionStore();
+    store.setSession({ accessToken: 'mine' });
+    await expect(
+      store.renew(() => Promise.reject(new TypeError('fetch failed'))),
+    ).rejects.toThrow();
+    const logout = vi.fn(async () => undefined);
+
+    await store.endSession(logout);
+
+    expect(logout).toHaveBeenCalledOnce();
     expect(store.getAccessToken()).toBeNull();
   });
 

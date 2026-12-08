@@ -198,6 +198,32 @@ describe('createApiClient session renewal', () => {
     expect(refreshAccessToken).not.toHaveBeenCalled();
   });
 
+  it('fails the request with the renewal error when the refresh could not be made', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch');
+    const offline = new TypeError('fetch failed');
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => null,
+      refreshAccessToken: () => Promise.reject(offline),
+    });
+
+    await expect(api.get('/wardrobe/stats')).rejects.toBe(offline);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('never renews for logout, which revokes the cookie the renewal would use', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
+    const refreshAccessToken = vi.fn();
+    const api = createApiClient({
+      baseUrl: 'http://api',
+      getToken: () => null,
+      refreshAccessToken,
+    });
+
+    await expect(api.auth.logout()).rejects.toMatchObject({ status: 401 });
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+
   it('never renews for the refresh itself, which would wait on its own renewal for ever', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(unauthorized());
     const refreshAccessToken = vi.fn();

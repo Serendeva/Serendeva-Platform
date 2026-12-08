@@ -20,7 +20,8 @@ export interface ApiClientOptions {
   readonly getToken?: () => string | null | undefined;
   /**
    * Gets a new access token (the web portal renews through its refresh cookie); `null` means the
-   * session is gone. Used before a request when there is no token yet, and once after a 401, then
+   * session is gone, and a rejection fails the request with that error (the refresh could not be
+   * made, so the caller may retry). Used before a request when there is no token yet, and once after a 401, then
    * the request is sent again. Never used for the routes that take no token (`TOKENLESS_AUTH_PATHS`),
    * so a wrong password or a failed refresh is not retried.
    */

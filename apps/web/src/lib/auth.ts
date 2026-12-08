@@ -23,7 +23,8 @@ export interface SessionStore {
    * Gets a new access token with `refresh`, or `null` when there is none. Refresh tokens rotate
    * and replaying one revokes the whole session, so calls made while one is running share it, and
    * `runExclusive` keeps other tabs from refreshing at the same moment. Only a refused refresh (401)
-   * ends the session; a network error or a server error leaves it for the next try.
+   * ends the session; a network error or a server error rejects with that error and leaves the
+   * session for the next try.
    */
   renew(refresh: () => Promise<{ readonly accessToken: string }>): Promise<string | null>;
   /**
@@ -63,7 +64,8 @@ export function createSessionStore({
       return accessToken;
     } catch (error) {
       if (epoch !== startEpoch) return accessToken;
-      if (!isRefused(error)) return null;
+      // Not a 401: the request fails with this error, which React Query retries, renewing again.
+      if (!isRefused(error)) throw error;
       accessToken = null;
       onSessionEnded?.();
       return null;
@@ -92,7 +94,11 @@ export function createSessionStore({
     },
     endSession: async (logout) => {
       // A renewal of this tab would rotate the cookie after logout revoked the old one.
-      await pending;
+      try {
+        await pending;
+      } catch {
+        // A renewal that failed has finished too; its caller already has the error.
+      }
       await runExclusive(logout);
       epoch += 1;
       accessToken = null;
