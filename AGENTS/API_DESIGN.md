@@ -847,6 +847,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `VENDOR_ALREADY_REGISTERED` | 409 | The account already belongs to a vendor, or is not a plain consumer account |
 | `VENDOR_INACTIVE` | 403 | The vendor is deactivated; an API key cannot be minted and the catalog cannot be changed |
 | `CATALOG_ITEM_NOT_FOUND` | 404 | Catalog item missing or another vendor's |
+| `CATALOG_ITEM_CHANGED` | 409 | Another request changed the item's photo during this `PUT`; nothing was saved |
 | `FILE_TOO_LARGE` | 413 | Upload exceeds max size (both the upload middleware and the image sanitizer report this) |
 | `PAYLOAD_TOO_LARGE` | 413 | Any other request body over the server limit |
 | `FILE_INVALID_TYPE` | 400 | Unsupported file format (magic-byte sniffed, not extension) |

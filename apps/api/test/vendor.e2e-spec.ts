@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { StorageService } from '../src/infrastructure/storage/storage.service';
 import { bearer, createAuditApp, type AuditApp, type AuditUser } from './support/audit-app';
 
 /**
@@ -478,23 +479,32 @@ describe('Vendors (e2e)', () => {
       })
         .png()
         .toBuffer();
+      const deleteObject = vi.spyOn(ctx.app.get(StorageService), 'deleteObject');
 
-      await ctx
-        .http()
-        .put(`${CATALOG}/${String(item.id)}`)
-        .set(bearer(admin))
-        .field('name', 'Linen shirt')
-        .field('category', 'TOP')
-        .field('price', '49.90')
-        .field('productUrl', 'https://shop.example/linen')
-        .attach('image', png, 'shirt.png')
-        .expect(200);
+      let deleted: unknown[][] = [];
+      try {
+        await ctx
+          .http()
+          .put(`${CATALOG}/${String(item.id)}`)
+          .set(bearer(admin))
+          .field('name', 'Linen shirt')
+          .field('category', 'TOP')
+          .field('price', '49.90')
+          .field('productUrl', 'https://shop.example/linen')
+          .attach('image', png, 'shirt.png')
+          .expect(200);
+      } finally {
+        deleted = [...deleteObject.mock.calls];
+        deleteObject.mockRestore();
+      }
 
       const after = await ctx.prisma.catalogItem.findUniqueOrThrow({
         where: { id: String(item.id) },
       });
       expect(before.imageKey).toMatch(/\/original\.jpg$/);
       expect(after.imageKey).toBe(before.imageKey.replace(/\.jpg$/, '.png'));
+      // The replaced JPEG is removed from R2; the PNG the row now points at is kept.
+      expect(deleted).toEqual([[before.imageKey]]);
     });
 
     it('refuses a photo that is not usable and leaves no row', async () => {

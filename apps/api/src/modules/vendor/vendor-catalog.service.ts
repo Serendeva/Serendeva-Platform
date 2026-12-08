@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   buildPaginationMeta,
   type CreateCatalogItemInput,
@@ -13,7 +13,10 @@ import {
 } from '../../infrastructure/storage/storage.exceptions';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import type { CatalogItemRow } from './dto/catalog.dto';
-import { CatalogItemNotFoundException } from './exceptions/catalog.exceptions';
+import {
+  CatalogItemChangedException,
+  CatalogItemNotFoundException,
+} from './exceptions/catalog.exceptions';
 import { VendorInactiveException, VendorNotFoundException } from './exceptions/vendor.exceptions';
 
 const CATALOG_ITEM_SELECT = {
@@ -123,6 +126,11 @@ export class VendorCatalogService {
    * `original.<ext>` (CONTRACTS_AND_EVENTS.md §3.8), so one in the same format replaces the old
    * object in place, before the row is saved: a PUT that then fails has still changed the photo.
    * One in another format gets a new key, and the old object is removed once the row points away.
+   * If another request changed the photo meanwhile, nothing is saved (409 `CATALOG_ITEM_CHANGED`).
+   * Cleanup reads the row before deleting and skips the object it points at. A request that saves
+   * in the instant between that read and the delete can still lose its photo; closing that needs
+   * one key per upload (a change to the §3.8 key layout). Two PUTs in the same format both save
+   * (the guard key does not change): last writer wins, and fields and photo may come from either.
    */
   async replace(
     userId: string,
@@ -161,19 +169,27 @@ export class VendorCatalogService {
         data: { ...columns, imageKey, ...(oldImageKey ? {} : { isActive: true }) },
       }));
     } catch (error) {
-      if (imageKey !== oldImageKey) await this.deleteObjectQuietly(imageKey);
+      try {
+        await this.discardUnsavedUpload(vendorId, itemId, imageKey);
+      } catch (cleanupError) {
+        // Kept: an orphaned object is invisible, a row pointing at a deleted one is not.
+        this.logger.error(
+          `Could not check catalog item ${itemId}; keeping the unsaved photo ${imageKey}`,
+          cleanupError instanceof Error ? cleanupError.stack : String(cleanupError),
+        );
+      }
       throw error;
     }
     if (savedCount === 0) {
-      if (imageKey !== oldImageKey) await this.deleteObjectQuietly(imageKey);
-      await this.findOwned(vendorId, itemId); // 404 when the item was deleted meanwhile
-      throw new ConflictException(
-        "The item's photo was changed by another request. Load the item again and retry.",
-      );
+      const current = await this.discardUnsavedUpload(vendorId, itemId, imageKey);
+      if (!current) throw new CatalogItemNotFoundException(); // deleted meanwhile
+      throw new CatalogItemChangedException();
     }
+    const saved = await this.findOwned(vendorId, itemId);
     // The change is saved; failing to remove the replaced photo must not turn that into an error.
-    if (oldImageKey && imageKey !== oldImageKey) await this.deleteObjectQuietly(oldImageKey);
-    return this.findOwned(vendorId, itemId);
+    // A later PUT in the old format may already point the row back at that key, so check first.
+    if (oldImageKey && saved.imageKey !== oldImageKey) await this.deleteObjectQuietly(oldImageKey);
+    return saved;
   }
 
   /** `PATCH`: only the fields sent change (stock, price and the like). */
@@ -245,6 +261,24 @@ export class VendorCatalogService {
         cleanupError instanceof Error ? cleanupError.stack : String(cleanupError),
       );
     }
+  }
+
+  /**
+   * Removes an upload whose save did not happen, unless the item's row points at that key: photos
+   * in the same format share a key, so another request may have saved this very object. Returns the
+   * item's current photo key, or null when the item is gone (its upload is then removed too).
+   */
+  private async discardUnsavedUpload(
+    vendorId: string,
+    itemId: string,
+    key: string,
+  ): Promise<{ readonly imageKey: string } | null> {
+    const current = await this.prisma.catalogItem.findFirst({
+      where: { id: itemId, vendorId },
+      select: { imageKey: true },
+    });
+    if (current?.imageKey !== key) await this.deleteObjectQuietly(key);
+    return current;
   }
 
   private async deleteObjectQuietly(key: string): Promise<void> {

@@ -1,10 +1,13 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@serendeva/database';
 import type { CreateCatalogItemInput } from '@serendeva/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvalidFileTypeException } from '../../../infrastructure/storage/storage.exceptions';
 import { toCatalogItemResponse, type CatalogItemRow } from '../dto/catalog.dto';
-import { CatalogItemNotFoundException } from '../exceptions/catalog.exceptions';
+import {
+  CatalogItemChangedException,
+  CatalogItemNotFoundException,
+} from '../exceptions/catalog.exceptions';
 import { VendorInactiveException, VendorNotFoundException } from '../exceptions/vendor.exceptions';
 import { VendorCatalogService } from '../vendor-catalog.service';
 
@@ -256,13 +259,75 @@ describe('VendorCatalogService', () => {
         return newKey;
       });
 
-      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toBeInstanceOf(
-        ConflictException,
-      );
+      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toMatchObject({
+        code: 'CATALOG_ITEM_CHANGED',
+      });
       expect(deps.storage.deleteObject).toHaveBeenCalledWith(newKey);
       expect(deps.rows.get(item.id)?.imageKey).toBe(
         `vendors/ven_1/catalog/${item.id}/original.webp`,
       );
+    });
+
+    it('should keep the photo when the request that won saved the same key', async () => {
+      const item = await deps.service.create('user_1', INPUT, image());
+      const pngKey = `vendors/ven_1/catalog/${item.id}/original.png`;
+      deps.storage.uploadSanitized.mockImplementationOnce(async () => {
+        // Another PUT with a PNG saves first; both uploads wrote the same object.
+        const row = deps.rows.get(item.id);
+        if (row) row.imageKey = pngKey;
+        return pngKey;
+      });
+
+      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toBeInstanceOf(
+        CatalogItemChangedException,
+      );
+      expect(deps.storage.deleteObject).not.toHaveBeenCalledWith(pngKey);
+      expect(deps.rows.get(item.id)?.imageKey).toBe(pngKey);
+    });
+
+    it('should answer 404 and remove its upload when the item was deleted meanwhile', async () => {
+      const item = await deps.service.create('user_1', INPUT, image());
+      deps.storage.uploadSanitized.mockImplementationOnce(async () => {
+        // A DELETE removes the folder and the row while this same-format upload is in flight.
+        deps.rows.delete(item.id);
+        return item.imageKey;
+      });
+
+      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toBeInstanceOf(
+        CatalogItemNotFoundException,
+      );
+      expect(deps.storage.deleteObject).toHaveBeenCalledWith(item.imageKey);
+    });
+
+    it('should not delete the old photo once the row points back at it', async () => {
+      const item = await deps.service.create('user_1', INPUT, image());
+      deps.storage.uploadSanitized.mockResolvedValueOnce(
+        `vendors/ven_1/catalog/${item.id}/original.png`,
+      );
+      deps.prisma.catalogItem.updateMany.mockImplementationOnce(async ({ where, data }) => {
+        const row = deps.rows.get(String(where.id));
+        if (row) Object.assign(row, data, { imageKey: item.imageKey }); // a later JPEG PUT saved
+        return { count: row ? 1 : 0 };
+      });
+
+      await deps.service.replace('user_1', item.id, INPUT, image());
+
+      expect(deps.storage.deleteObject).not.toHaveBeenCalledWith(item.imageKey);
+    });
+
+    it('should keep its upload when the save fails and the row cannot be read', async () => {
+      const item = await deps.service.create('user_1', INPUT, image());
+      deps.storage.uploadSanitized.mockImplementationOnce(async () => {
+        deps.prisma.catalogItem.findFirst.mockRejectedValueOnce(new Error('database down'));
+        return `vendors/ven_1/catalog/${item.id}/original.png`;
+      });
+      deps.prisma.catalogItem.updateMany.mockRejectedValueOnce(new Error('write failed'));
+
+      await expect(deps.service.replace('user_1', item.id, INPUT, image())).rejects.toThrow(
+        'write failed',
+      );
+      // Without the row, the object may be the one it points at: an orphan is the safe outcome.
+      expect(deps.storage.deleteObject).not.toHaveBeenCalled();
     });
 
     it('should put an item left without a photo live with its first photo', async () => {
