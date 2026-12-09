@@ -1,9 +1,10 @@
 # Dependabot version updates (BL-139). Security updates are separate and are switched on in the repository settings.
 #
-# CI minutes are the limit here (the free plan has 2000 a month and one full CI run bills about 20), and every
-# Dependabot PR starts a CI run. So: one grouped PR per ecosystem, a low cap on open PRs, and a slow schedule for
-# the ecosystems that change rarely. Major versions are a decision for a person (AGENT_GUIDELINES.md 2.5, "Working
-# with dependencies"), so Dependabot does not open them.
+# Every Dependabot PR starts a full CI run. The repositories are public, so the runs cost nothing, but a PR a
+# person has to review is not free: one grouped PR per ecosystem, a cap on open PRs, and a slow schedule for the
+# ecosystems that change rarely. Major versions are a decision for a person (AGENT_GUIDELINES.md 2.5, "Working
+# with dependencies"), so Dependabot does not open them for npm. GitHub Actions majors are opened (one grouped PR
+# a month): CI proves them, and the pins are the only way a runner image change reaches the workflows.
 version: 2
 
 updates:
@@ -33,12 +34,15 @@ updates:
       - dependency-name: '@react-native/*'
       - dependency-name: '@types/react'
     groups:
-      # One PR for every minor and patch bump, so a week of updates costs one CI run.
+      # One PR for every minor and patch bump, so a week of updates is one PR to review.
       npm-minor-and-patch:
         update-types: ['minor', 'patch']
 
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the composite action every CI job calls (Dependabot reads only .github/workflows from `/`).
+    directories:
+      - /
+      - /.github/actions/setup
     target-branch: develop
     schedule:
       interval: monthly

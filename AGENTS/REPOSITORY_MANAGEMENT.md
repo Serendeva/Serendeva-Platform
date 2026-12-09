@@ -62,7 +62,7 @@ hotfix/vX.Y.Z   ← branched from main for urgent prod fixes, merged to main + d
 
 ## 3. Branch Protection Rules
 
-> **Status (2026-11-14): not enforced.** The org is on the GitHub free plan, which refuses branch protection and rulesets on private repos (HTTP 403 "Upgrade to GitHub Pro"). The owner accepted running without enforcement for now. The rules below are therefore a **team convention**, kept by discipline: no direct pushes to `develop` or `main`, PRs only, draft until local checks pass. Revisit when the org moves to a paid plan; the same upgrade also unlocks environment protection for the deploy workflows (`docs/DEPLOYMENT.md`).
+> **Status (2026-12-09): not enforced, but now possible.** On 2026-11-14 the org was on the GitHub free plan with private repos, which refused branch protection and rulesets (HTTP 403 "Upgrade to GitHub Pro"), and the owner accepted running without enforcement. Both repositories became public on 2026-12-09, and the API no longer refuses (`GET .../branches/develop/protection` answers 404 "Branch not protected"). A disabled ruleset named "PR rule" exists on `serendeva-platform`; nothing is enabled yet, which is the owner's decision. The rules below are therefore a **team convention**, kept by discipline: no direct pushes to `develop` or `main`, PRs only, draft until local checks pass. Revisit when the org moves to a paid plan; the same upgrade also unlocks environment protection for the deploy workflows (`docs/DEPLOYMENT.md`).
 
 Configure on `main` **and** `develop` in **both** repos (Settings → Branches) once the plan allows it:
 

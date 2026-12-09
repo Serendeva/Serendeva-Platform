@@ -1,6 +1,6 @@
 ## Summary
 
-<!-- Open as a DRAFT while iterating: CI does not run on drafts, and every CI run is billed (about 20 minutes of the free plan's 2000 a month). Mark ready for review when local lint, typecheck and tests pass. -->
+<!-- Open as a DRAFT while iterating, and mark it ready for review when local lint, typecheck and tests pass. CI runs on drafts too, on every push, so run the failing job's command locally before pushing a fix. -->
 
 <!-- What does this change and why? Link the issue: Closes SEV-NNN -->
 
