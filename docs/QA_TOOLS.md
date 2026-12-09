@@ -4,9 +4,10 @@ Free tools that test the platform beyond unit tests, set up so that a new team m
 tool runs in a pinned Docker image, from one `pnpm` command, on this machine. Nothing here costs money, and
 nothing here sends traffic to a deployed host.
 
-GitHub Actions stays the CI. These tools are what it (and you) run. The free plan has 2000 CI minutes a month
-and the org is already on course to pass that, so anything heavy runs locally or on a schedule, never on
-every pull request (see "CI minutes" below).
+GitHub Actions stays the CI. These tools are what it (and you) run. The repositories became public on
+2026-12-09, so Actions minutes are free; until then the free private-repository plan had 2000 a month and
+the heavy tools were kept local. The secret scan runs in CI now, as its own job; the tools that need the rig
+(fuzz, load) still run locally, and CI jobs for them come in a later pull request (see "CI" below).
 
 ## Set up (new team member)
 
@@ -29,7 +30,7 @@ time (25 to 170 MB).
 
 Planned, not built yet: a k6 load test of the latency budgets (BL-065), a Maestro starter for the mobile
 app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
-tight) and CodeQL (free only on public repositories; add it when the repositories go public).
+tight) and CodeQL (free now that the repositories are public; added to CI separately).
 
 ### Secrets: `pnpm qa:secrets`
 
@@ -94,10 +95,9 @@ by the tooling change; each gets its own pull request:
    `500 INTERNAL_ERROR`. 36 routes showed the symptom; the stack was read for one of them.
 2. `GET /jobs` and `GET /outfits` answer `500` for a `page` larger than the database can take (`9223372036854775808`).
 
-## CI minutes
+## CI
 
-- A job is billed in whole minutes, so a step added to a job that already runs costs nothing extra if the job
-  stays under the minute it already pays. The gitleaks scan is a step of the `changes` job for that reason.
-- Draft pull requests run nothing. Open drafts, and mark ready once local checks pass.
+- Every pull request, draft or not, and every push to `main` and `develop` runs every job in `ci.yml`. The
+  gitleaks scan is the `secrets` job.
 - Schedules (`on: schedule`) and `workflow_dispatch` only run from the default branch, `main`. Until `main` is
   promoted, a scheduled workflow does not run at all.

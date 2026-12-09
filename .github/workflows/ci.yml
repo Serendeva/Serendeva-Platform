@@ -1,16 +1,15 @@
 name: CI
 
-# GitHub bills every job by the minute, and parallel jobs add up (a full run is about 20 billed minutes
-# on the free plan's 2000 a month), so this workflow runs only what a change can affect:
-#   - a draft PR runs nothing until it is marked ready for review;
-#   - the `changes` job reads the PR's file list, and docs-only, backend-only and mobile/web-only PRs skip
-#     the jobs they cannot affect;
-#   - a push to develop runs nothing: the PR that merged there already ran the same checks.
+# Every pull request (drafts included) and every push to main and develop runs every job below, whatever
+# files changed. The repositories are public, so GitHub does not bill the minutes. Until 2026-10-23 the
+# workflow already ran like this; it was cut to "only what a change can affect, nothing on drafts" to save the
+# free plan's 2000 private-repository minutes, and is restored now that the limit no longer applies.
+# The jobs run in parallel on separate runners, so a PR waits for the slowest one (the API tests or the
+# docker job), not for the sum.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
   push:
-    branches: [main]
+    branches: [main, develop]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -20,12 +19,10 @@ jobs:
   # The checks run as parallel jobs on separate runners: the slowest one (the API tests) decides how
   # long a PR waits, instead of the sum of every step. Each job runs the same commands as before.
   build:
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
@@ -34,19 +31,10 @@ jobs:
         run: |
           pnpm --filter @serendeva/types generate:contract-schema
           git diff --exit-code packages/types/schema/contracts.schema.json
-      # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
-      # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
-      # A step here, not a job of its own: `pnpm build` above already built the shared packages Metro
-      # resolves, and a separate job would pay for a second checkout, install and build.
-      - name: mobile-bundle-check
-        if: needs.changes.outputs.mobile == 'true'
-        run: pnpm --filter @serendeva/mobile bundle:check
 
   # Needs Postgres and Redis: the e2e specs run against real ones. Alone on its runner, so the Jest
   # and Vitest suites of the other apps do not compete with it for two CPUs.
   test-api:
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -67,7 +55,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
       - run: pnpm exec turbo run test --filter=@serendeva/api
@@ -88,58 +76,53 @@ jobs:
 
   # Every other workspace's tests (mobile, web, shared packages); none of them touches a database.
   test-others:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
 
   # Portal journeys (sign in, dashboard) in Chromium with axe checks. The API is mocked in the tests.
   test-web-e2e:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run build --filter=@serendeva/web
       - run: pnpm --filter @serendeva/web exec playwright install --with-deps chromium
       - run: pnpm --filter @serendeva/web test:e2e
       - name: Upload Playwright traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-traces
           path: apps/web/test-results/
           retention-days: 7
 
-  # Decides what a PR can affect from its file list. Pushes to main run everything. A path that is not
-  # listed here counts as code, so a new directory errs on the side of running the checks.
-  changes:
-    if: github.event.pull_request.draft != true
+  # Jest never runs the real Metro bundle, so a library that crashes the app at startup (the
+  # three.cjs / process.emitWarning case) passes every test. Bundle for both platforms and scan it.
+  mobile-bundle-check:
     runs-on: ubuntu-latest
-    # Naming a permission drops all the others: checkout needs `contents: read` as well.
+    steps:
+      # A local action can only be found after the checkout.
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      # Metro resolves the shared packages from their built `dist`, so build what the app depends on first.
+      - run: pnpm exec turbo run build --filter='@serendeva/mobile^...'
+      - run: pnpm --filter @serendeva/mobile bundle:check
+
+  # A secret scan of the commits a PR adds (a push to main or develop: all the history that branch reaches).
+  # A secret that .gitleaksignore does not list fails the job. docs/QA_TOOLS.md explains what to do with a finding.
+  secrets:
+    runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      code: ${{ steps.diff.outputs.code }}
-      backend: ${{ steps.diff.outputs.backend }}
-      frontend: ${{ steps.diff.outputs.frontend }}
-      mobile: ${{ steps.diff.outputs.mobile }}
-      docker: ${{ steps.diff.outputs.docker }}
     steps:
-      # Full history: the secret scan below reads the commits between the PR's base and its head.
-      - uses: actions/checkout@v5
+      # Full history: the scan reads the commits between the PR's base and its head.
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # A secret scan, in this job on purpose: the job is already billed a whole minute, and the scan takes
-      # seconds, so a job of its own would add a minute to every run. A PR is scanned from its base, a push to
-      # main scans all of the history that main reaches. A secret that .gitleaksignore does not list fails this job, and with it
-      # every job that needs it. docs/QA_TOOLS.md explains what to do with a finding.
       - name: Scan for committed secrets
         env:
           EVENT: ${{ github.event_name }}
@@ -152,36 +135,19 @@ jobs:
             # unmerged branch must not turn a release red.
             bash scripts/qa/gitleaks.sh HEAD
           fi
-      - id: diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: |
-          if [ "$EVENT" != pull_request ]; then
-            files=""
-          else
-            gh api --paginate "repos/$REPO/pulls/$PR/files" --jq '.[] | .filename, (.previous_filename // empty)' > changed-files.txt
-            echo "Changed files:"; cat changed-files.txt
-          fi
-          bash .github/scripts/classify-changes.sh "$EVENT" changed-files.txt >> "$GITHUB_OUTPUT"
-          cat "$GITHUB_OUTPUT"
 
   # No registry layer cache: `COPY . .` comes before the install, so any source change invalidates it,
   # and writing it took longer than the builds themselves. Builds in this job still share BuildKit's own cache.
   # Builds the production images and proves the API image actually starts: the migrator applies every
   # migration to an empty database, then the API container must report healthy and ready.
   docker:
-    needs: changes
-    if: needs.changes.outputs.docker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build API runtime image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -189,7 +155,7 @@ jobs:
           load: true
           tags: serendeva/api:ci
       - name: Build migrator image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -197,7 +163,7 @@ jobs:
           load: true
           tags: serendeva/migrate:ci
       - name: Build web image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/web.Dockerfile
