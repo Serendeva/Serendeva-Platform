@@ -36,7 +36,7 @@
 | Honest about AI (shows progress, confidence, failure) | Magic-box ("AI did it") with no feedback |
 | Precise (tabular numbers, aligned grids) | Playful/bubbly (no emoji in UI, no mascots) |
 
-**Wordmark (the logo).** `SÉRÉNDEVA`, uppercase, Playfair Display **SemiBold 600**, tracking −0.05 em, 32/40 in the top nav (Medium 500, 20/28 in the footer), black (`text`). That is exactly what Web-Dilma ships; there is **no symbol** next to it. Do not set it in Inter, do not add the hanger. The hanger mark A (`docs/brand/logo-options/mark-a-hanger.svg`) stays approved **only** for the app icon / favicon / splash, where a wordmark does not fit; its trademark search (WIPO, NIPO, USPTO; classes 9, 35, 42, 25) is still required before store release (fallbacks: A2 S-hanger, B arch-S). Minimum wordmark size 16 px tall.
+**Wordmark (the logo).** `SÉRÉNDEVA`, uppercase, Playfair Display **SemiBold 600**, tracking −0.05 em, 32/40 in the top nav (Medium 500, 20/28 in the footer), black (`text`). That is exactly what Web-Dilma ships; there is **no symbol** next to it. Do not set it in Inter. **The Sé mark** (`docs/brand/logo/`, decided 2026-12-10: a capital S and a lowercase e drawn from arcs, with a champagne accent) is the symbol of the product wherever a wordmark does not fit: the OS app icon, the favicon, the OS splash, share images and the GitHub organisation picture. It is never set beside the wordmark, and it is not a UI element (the in-app and web logo stays the wordmark). Its trademark search (WIPO, NIPO, USPTO; classes 9, 35, 42, 25) is still required before store release. It replaces the hanger mark, which is retired (`docs/brand/logo-options/` keeps the old options for the record). Minimum wordmark size 16 px tall.
 
 Two audiences, one language:
 
@@ -408,7 +408,7 @@ Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the ru
 
 | Screen | Layout | Kit |
 |---|---|---|
-| Boot / splash | `bg`, wordmark centred (hanger icon for the OS splash) | — |
+| Boot / splash | `bg`, wordmark centred (the Sé mark for the OS splash) | — |
 | Login, Register | `bg`; wordmark at top; `title1` "Welcome back." + `textSecondary` line; stacked `Input`s; full-width black `Button`; link row in `accentText`; Google sign-in as `secondary` `Button` | `Input`, `Button` |
 | **Wardrobe** | `ScreenHeader` ("Wardrobe", "42 pieces · 6 outfits saved"), horizontal `Chip` rail (All, Tops, Bottoms, Outerwear, Dresses…), `JobStatus` rows for items being processed, 2-col `GarmentCard` grid, sticky black "Add garment" footer above the tab bar | `ScreenHeader`, `Chip`, `JobStatus`, `GarmentCard`, `Button` |
 | **Add garment** | Back + `title2`; dashed-border (`borderStrong`) capture `Card` with camera icon disc, "Lay it flat on a plain surface" (`heading`) and tip; black "Take photo", `secondary` "Choose from gallery"; "Adding now" `label` heading + `JobStatus` rows; `Toast` on completion | `Card`, `Button`, `JobStatus`, `Toast` |

@@ -46,6 +46,8 @@ const config: ExpoConfig = {
   // Follow the phone's light/dark setting. Without this the OS reports light to the app (in Expo Go
   // too) and the dark theme never shows. A generated ios/ or android/ folder needs a prebuild to pick it up.
   userInterfaceStyle: 'automatic',
+  // The Sé mark (docs/brand/logo/README.md): a full-bleed 1024 px square with no transparency; the OS rounds it.
+  icon: './assets/icon.png',
   // New Architecture (Fabric + TurboModules/JSI) is default-on in SDK 57+;
   // no config flag needed (removed from ExpoConfig in this SDK).
   ios: {
@@ -55,6 +57,13 @@ const config: ExpoConfig = {
   },
   android: {
     package: `com.serendeva.mobile${env.suffix}`,
+    // Adaptive icon: the launcher masks the layers, so the mark sits inside the central safe zone of the
+    // foreground. The monochrome layer is the one-colour mark that Android 13+ tints for themed icons.
+    adaptiveIcon: {
+      foregroundImage: './assets/adaptive-icon-foreground.png',
+      monochromeImage: './assets/adaptive-icon-monochrome.png',
+      backgroundColor: '#000000',
+    },
     // Needed for "Take photo": without it the runtime camera prompt is always refused.
     permissions: ['android.permission.CAMERA'],
     // expo-image-picker declares this for video capture, which the app never does.

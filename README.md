@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo/png/serendeva-mark-reversed-512.png">
+    <img src="docs/brand/logo/png/serendeva-mark-512.png" alt="Séréndeva" width="160">
+  </picture>
+</p>
+
 # Séréndeva
 
 AI-powered digital wardrobe & fashion intelligence platform. Digitize your closet, generate a size-accurate 3D avatar, and get context-aware outfit recommendations — with a B2B layer for fashion brands (cross-vendor size mapping, catalog-based suggestions).

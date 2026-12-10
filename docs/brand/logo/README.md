@@ -16,6 +16,8 @@ One mark, **Sé**: a capital S and a lowercase e, drawn from circular arcs with 
 | `svg/serendeva-avatar-light.svg`, `png/serendeva-avatar-light-1024.png`                 | Same avatar on ivory with ink letters and an ink accent.                                        |
 | `svg/favicon.svg`, `png/favicon.ico` (16, 32, 48), `png/favicon-512.png`                | Favicon: rounded ink tile, ivory letters, small-size cut.                                       |
 | `png/serendeva-mark-512.png`                                                            | Transparent PNG of the primary mark for places that cannot take SVG.                            |
+| `png/serendeva-mark-reversed-512.png` | Transparent reversed mark, for the README header on GitHub's dark theme. |
+| `png/social-preview-1280x640.png` | Repository social preview and share image: the reversed mark on ink. |
 | `png/serendeva-brand-board.png`                                                         | The overview image above.                                                                       |
 
 ## Colours
@@ -57,8 +59,15 @@ Grid: 256 units. There is no generator script in this repository on purpose (the
 - **Not checked:** a trademark search. None has been done for this mark, and none is claimed. `AGENTS/DESIGN_SYSTEM.md` already requires one (WIPO, NIPO, USPTO; classes 9, 35, 42, 25) for the app icon before store release; the same applies here.
 - **Not checked:** the peer comparison against well-resolved marks at the same size, printed reproduction (no CMYK or Pantone values were set), and the mark on a real device home screen.
 
-## Decision for the team
+## Decision
 
-`AGENTS/DESIGN_SYSTEM.md` §1 approves the **hanger** mark only for the app icon, favicon and splash. Whether the Sé mark replaces it is a change to §1, so that file has not been edited. Until that is decided, the intended use is the GitHub organisation picture only.
+On 2026-12-10 the owner decided that this Sé mark is the logo of the app, the web and the project. It replaces the hanger for the app icon, favicon and splash (`AGENTS/DESIGN_SYSTEM.md` §1 and §13.2 say so). The wordmark stays the logo inside the UI, and the mark is never set beside it. Where it is used:
 
-This kit uses the same paths as the earlier logo pull requests (the Seam kit and the Playfair Sé kit), so only one of the three can be merged. The owner decides which to keep.
+- **Organisation picture:** `png/serendeva-avatar-1024.png`, set 2026-12-09.
+- **Mobile app icon:** `apps/mobile/assets/` (`icon.png` is the avatar; the Android adaptive foreground and monochrome layers are the mark at 45% of the canvas width, which keeps its corners inside the launcher safe zone).
+- **Web:** `apps/web/src/app/` (`favicon.ico`, `icon.svg`, `apple-icon.png`). A share image (`opengraph-image`) is not added yet: the web app sets no `metadataBase`, so its URL would resolve to localhost in production.
+- **README header** of this repository, and `png/social-preview-1280x640.png` for the repository social preview (a GitHub setting).
+
+Those app and web files are copies made from the masters here; change a master and refresh the copies.
+
+This kit uses the same paths as the two earlier logo pull requests (the Seam kit and the Playfair Sé kit), so it supersedes both; they can be closed.
