@@ -1,0 +1,103 @@
+# QA tools
+
+Free tools that test the platform beyond unit tests, set up so that a new team member needs only Docker. Every
+tool runs in a pinned Docker image, from one `pnpm` command, on this machine. Nothing here costs money, and
+nothing here sends traffic to a deployed host.
+
+GitHub Actions stays the CI. These tools are what it (and you) run. The free plan has 2000 CI minutes a month
+and the org is already on course to pass that, so anything heavy runs locally or on a schedule, never on
+every pull request (see "CI minutes" below).
+
+## Set up (new team member)
+
+1. Install Docker (Docker Desktop on macOS, Docker Engine on Linux) and start it. On Windows use WSL 2 with
+   Docker Desktop's WSL integration: the scripts are bash and the rig needs `openssl`.
+2. `pnpm install` at the repository root.
+3. For the tools that need the running stack, check out `Serendeva-AI` next to this repository and run
+   `pnpm rig:up` once (see `docs/DEPLOYMENT.md`, "Local rig"). `pnpm rig:down` stops it.
+
+Besides Docker, `qa:api-fuzz` uses `curl`, `openssl` and Node (which the repository needs anyway). Nothing
+else is installed on your machine: each tool is a Docker image that `docker run` downloads the first
+time (25 to 170 MB).
+
+## The tools
+
+| Command | Tool (licence) | What it finds | Needs the rig | In CI |
+|---|---|---|---|---|
+| `pnpm qa:secrets` | gitleaks (MIT) | A password, key or token committed to git, anywhere in history | no | yes, in the `changes` job of `ci.yml` |
+| `pnpm qa:api-fuzz [cases]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
+
+Planned, not built yet: a k6 load test of the latency budgets (BL-065), a Maestro starter for the mobile
+app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
+tight) and CodeQL (free only on public repositories; add it when the repositories go public).
+
+### Secrets: `pnpm qa:secrets`
+
+Scans every commit and prints each finding with the secret redacted. It exits 1 on a finding. A finding that
+was read and is not a secret (a made-up key in a test) is added to `.gitleaksignore` by its fingerprint, one
+line each, with a comment saying why. Never allow a whole path or rule: that would hide a real secret in the
+same file. `pnpm qa:secrets origin/develop..HEAD` scans only what a branch adds, which is what CI does.
+
+If it finds a real secret: the secret is already public to everyone with repo access, so **rotate it first**,
+then remove it from the code. Deleting the line does not remove it from history.
+
+### API fuzzing: `pnpm qa:api-fuzz`
+
+Reads the API's OpenAPI document from the rig, registers one throwaway account, and sends generated valid,
+invalid and hostile requests to every route (30 cases per route by default, about 20 seconds). It reports the
+requests that made the API answer 5xx, each with a `curl` line that reproduces it. A fixed seed makes a run
+repeatable; `QA_FUZZ_SEED=7 pnpm qa:api-fuzz` tries a different sequence.
+
+- The target is always the rig. The script takes no URL on purpose: a fuzzer is an attack tool and must never
+  be pointed at a deployed host.
+- It leaves out the calls that would end its own session (delete account, sign out, change password) and the
+  Google Calendar sync start (the rig has no Google credentials, so it always answers its documented 503).
+- `pnpm rig:down -v` wipes the account and everything the run created.
+
+What it does **not** reach, so do not read a clean run as "no bugs":
+- Routes with a per-minute throttle (about 14, mostly `auth/*` and `avatar`) answer 429 after a few requests,
+  so the logic behind them is tested only a little. The throttles are a security control and are not relaxed
+  for tests.
+- Routes that take an id (`/outfits/{id}` and the like) mostly answer 404: no data exists for them. The
+  API's own e2e specs cover those.
+- The vendor routes answer 403 to a consumer account; a vendor account is not created.
+- It checks for server errors only. It does not judge whether a 4xx answer is the right one.
+
+## What covers what
+
+No tool shows every edge case, so the project layers them. This is the map, with the gaps stated:
+
+| Layer | Covered by | Gap |
+|---|---|---|
+| Logic, validation, error paths | Vitest in `apps/api` and `apps/web`, Jest in `apps/mobile`, run by CI | Only the cases someone wrote |
+| API against real Postgres and Redis | `apps/api/test/*.e2e-spec.ts`, CI job `test-api` | Same |
+| Web journeys and accessibility | Playwright and axe, CI job `test-web-e2e` | Two spec files (sign-in, dashboard); catalog, analytics and api-keys to come |
+| Contract between this repo and the AI repo | Schema drift checks in CI | Behaviour of the real worker (only `outfit:recommend` exists) |
+| Committed secrets | gitleaks | A secret that was never committed |
+| Unexpected input to the API | Schemathesis | The limits listed above |
+| Mobile screens end to end | nothing yet (Jest only; Maestro planned) | Whole-app journeys on a device |
+| Load and queue behaviour | nothing yet (k6 planned, BL-065) | The latency budgets are unmeasured |
+| Native Android code (Kotlin) | A jest drift test; CI does not compile it | Everything on a real phone |
+
+## First run, 2026-12-08
+
+`pnpm qa:secrets` on the 722 commits: 16 findings, all read, all false positives (made-up keys and tokens in
+tests, and a sample `Sec-WebSocket-Key` header). They are in `.gitleaksignore`. A fake token planted in a
+scratch repository made it exit 1.
+
+`pnpm qa:api-fuzz` (58 of 62 operations, about 3400 generated cases): two real findings. Neither is fixed
+by the tooling change; each gets its own pull request:
+1. A request with the header `Content-Type: ;` and a `Content-Length` (even `0`) answers `500`. Reproduced
+   with curl on `POST /auth/login`, `DELETE /avatar` and `GET /wardrobe/stats`; without a `Content-Length` the
+   same header is harmless. The API log for `POST /avatar` shows a `TypeError: argument string is required`
+   thrown inside `type-is` and `media-typer`, called by `body-parser`, and the exception filter turns it into
+   `500 INTERNAL_ERROR`. 36 routes showed the symptom; the stack was read for one of them.
+2. `GET /jobs` and `GET /outfits` answer `500` for a `page` larger than the database can take (`9223372036854775808`).
+
+## CI minutes
+
+- A job is billed in whole minutes, so a step added to a job that already runs costs nothing extra if the job
+  stays under the minute it already pays. The gitleaks scan is a step of the `changes` job for that reason.
+- Draft pull requests run nothing. Open drafts, and mark ready once local checks pass.
+- Schedules (`on: schedule`) and `workflow_dispatch` only run from the default branch, `main`. Until `main` is
+  promoted, a scheduled workflow does not run at all.
