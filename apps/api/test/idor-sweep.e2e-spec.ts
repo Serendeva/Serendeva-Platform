@@ -65,6 +65,7 @@ describe('Cross-user access (IDOR) sweep (e2e)', () => {
   });
 
   afterAll(async () => {
+    await ctx?.prisma.vendor.deleteMany({ where: { contactEmail: { contains: DOMAIN } } });
     await ctx?.cleanup();
     await ctx?.close();
   });
@@ -284,6 +285,84 @@ describe('Cross-user access (IDOR) sweep (e2e)', () => {
         expect(own.status).toBe(c.ownerStatus);
       }
     });
+  });
+
+  // Vendor-owned rows (BL-057): the same rule between two vendors. Separate accounts, because the
+  // catalog routes need a vendor role and the consumer cases above must keep plain consumers.
+  describe('vendor catalog items: vendor B with vendor A’s item id', () => {
+    let vendorA: AuditUser;
+    let vendorB: AuditUser;
+    const CATALOG = `${API}/vendors/me/catalog`;
+
+    const makeVendor = async (user: AuditUser, name: string): Promise<void> => {
+      await db.$transaction(async (tx) => {
+        const vendor = await tx.vendor.create({
+          data: { name, slug: `${name}-${Date.now()}-${++seq}`, contactEmail: `${name}${DOMAIN}` },
+        });
+        await tx.vendorMember.create({
+          data: { userId: user.id, vendorId: vendor.id, role: 'VENDOR_ADMIN' },
+        });
+        await tx.user.update({ where: { id: user.id }, data: { role: 'VENDOR_ADMIN' } });
+      });
+    };
+    const seedItem = async (owner: AuditUser): Promise<Seed> => {
+      const { vendorId } = await db.vendorMember.findUniqueOrThrow({
+        where: { userId: owner.id },
+        select: { vendorId: true },
+      });
+      const item = await db.catalogItem.create({
+        data: {
+          vendorId,
+          name: 'Owner product',
+          category: 'TOP',
+          price: '20.00',
+          productUrl: 'https://shop.example/owner',
+          imageKey: `vendors/${vendorId}/catalog/x/original.jpg`,
+        },
+      });
+      return { id: item.id };
+    };
+    const itemIntact = async (s: Seed): Promise<boolean> => {
+      const row = await db.catalogItem.findUnique({ where: { id: s.id } });
+      return row?.name === 'Owner product' && row.inStock;
+    };
+
+    const calls: ReadonlyArray<readonly [string, (u: AuditUser, id: string) => request.Test]> = [
+      ['GET', (u, id) => as(u, http().get(`${CATALOG}/${id}`))],
+      ['PATCH', (u, id) => as(u, http().patch(`${CATALOG}/${id}`).send({ inStock: false }))],
+      [
+        'PUT',
+        (u, id) =>
+          as(u, http().put(`${CATALOG}/${id}`))
+            .field('name', 'Hijacked')
+            .field('category', 'TOP')
+            .field('price', '1.00')
+            .field('productUrl', 'https://shop.example/x'),
+      ],
+      ['DELETE', (u, id) => as(u, http().delete(`${CATALOG}/${id}`))],
+    ];
+
+    beforeAll(async () => {
+      vendorA = await ctx.newUser('vendor-owner');
+      vendorB = await ctx.newUser('vendor-intruder');
+      await makeVendor(vendorA, 'idor-a');
+      await makeVendor(vendorB, 'idor-b');
+    });
+
+    it.each(calls)(
+      '%s /vendors/me/catalog/{id}: answers like an unknown id and changes nothing',
+      async (_method, call) => {
+        const seed = await seedItem(vendorA);
+        const foreign = await call(vendorB, seed.id);
+        const unknown = await call(vendorB, UNKNOWN);
+
+        expect(foreign.status).toBe(404);
+        expect(comparable(foreign, seed.id)).toEqual(comparable(unknown, UNKNOWN));
+        expect(await itemIntact(seed), 'the owner data is untouched').toBe(true);
+        // Positive control: the owner is served, so the 404 above is about ownership.
+        await as(vendorA, http().get(`${CATALOG}/${seed.id}`)).expect(200);
+      },
+    );
   });
 
   describe('things without an id in the path: B sees its own (empty) state, never the owner', () => {
