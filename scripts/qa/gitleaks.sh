@@ -26,5 +26,26 @@ docker info >/dev/null 2>&1 || fail "the docker daemon is not running"
 range="${1:---all}"
 
 # The repository is mounted read-only: the scan cannot change it.
-docker run --rm -v "${repo_root}:/repo:ro" "${GITLEAKS_IMAGE}" \
-  git /repo --redact --no-banner --log-opts="${range}"
+mounts=(-v "${repo_root}:/repo:ro")
+# In a linked worktree `.git` is a file that points into the main repository's `.git` directory by absolute
+# path. Without that directory inside the container git finds no history, and gitleaks scans 0 commits and
+# still exits 0. Mount it at the same path so the pointer resolves.
+if [[ -f "${repo_root}/.git" ]]; then
+  git_common_dir="$(git -C "${repo_root}" rev-parse --path-format=absolute --git-common-dir)"
+  mounts+=(-v "${git_common_dir}:${git_common_dir}:ro")
+fi
+
+log="$(mktemp)"
+trap 'rm -f "${log}"' EXIT
+set +e
+docker run --rm "${mounts[@]}" "${GITLEAKS_IMAGE}" \
+  git /repo --redact --no-banner --log-opts="${range}" 2>&1 | tee "${log}"
+status="${PIPESTATUS[0]}"
+set -e
+
+# A scan of the whole history that read no commit proves nothing, so it must not pass. (A range can be empty
+# on purpose, for example a branch with no new commits.)
+if [[ "${status}" -eq 0 && "${range}" == "--all" ]] && grep -qE '(^|[^0-9])0 commits scanned' "${log}"; then
+  fail "0 commits were scanned, so this run proves nothing: gitleaks could not read the git history"
+fi
+exit "${status}"
