@@ -25,7 +25,7 @@ time (25 to 170 MB).
 | Command | Tool (licence) | What it finds | Needs the rig | In CI |
 |---|---|---|---|---|
 | `pnpm qa:secrets` | gitleaks (MIT) | A password, key or token committed to git, anywhere in history | no | yes, in the `changes` job of `ci.yml` |
-| `pnpm qa:api-fuzz [cases]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
+| `pnpm qa:api-fuzz [cases] [vendor]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
 
 Planned, not built yet: a Maestro starter for the mobile app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
@@ -38,6 +38,9 @@ was read and is not a secret (a made-up key in a test) is added to `.gitleaksign
 line each, with a comment saying why. Never allow a whole path or rule: that would hide a real secret in the
 same file. `pnpm qa:secrets origin/develop..HEAD` scans only what a branch adds, which is what CI does.
 
+It works in a linked git worktree too (the main repository's `.git` directory is mounted at its own path), and a
+scan of the whole history that reads no commit fails instead of passing: "0 commits scanned" proves nothing.
+
 If it finds a real secret: the secret is already public to everyone with repo access, so **rotate it first**,
 then remove it from the code. Deleting the line does not remove it from history.
 
@@ -47,6 +50,10 @@ Reads the API's OpenAPI document from the rig, registers one throwaway account, 
 invalid and hostile requests to every route (30 cases per route by default, about 20 seconds). It reports the
 requests that made the API answer 5xx, each with a `curl` line that reproduces it. A fixed seed makes a run
 repeatable; `QA_FUZZ_SEED=7 pnpm qa:api-fuzz` tries a different sequence.
+
+`pnpm qa:api-fuzz 30 vendor` runs as a vendor admin instead of a consumer: it marks the throwaway account's email
+verified in the rig database (the rig sends no mail, and the e2e tests do the same), registers a vendor, and
+fuzzes with that token. Run both, because each account is refused on the other's routes.
 
 - The target is always the rig. The script takes no URL on purpose: a fuzzer is an attack tool and must never
   be pointed at a deployed host.
@@ -60,7 +67,10 @@ What it does **not** reach, so do not read a clean run as "no bugs":
   for tests.
 - Routes that take an id (`/outfits/{id}` and the like) mostly answer 404: no data exists for them. The
   API's own e2e specs cover those.
-- The vendor routes answer 403 to a consumer account; a vendor account is not created.
+- A consumer run gets `403` on the four vendor operations that need a role; the `vendor` run reaches them. A
+  vendor run still gets mostly `429` on `POST /vendors/register`, `POST /vendors/me/api-keys` (5 an hour),
+  `POST /vendors/me/catalog` and `PUT /vendors/me/catalog/{id}` (writes, throttled), so those four are tested
+  only a little. `POST /auth/refresh` is never reached by either: it needs the refresh cookie.
 - It checks for server errors only. It does not judge whether a 4xx answer is the right one.
 
 ### Latency budgets: `pnpm qa:load`
