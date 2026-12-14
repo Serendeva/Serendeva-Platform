@@ -31,6 +31,8 @@
     "rig:test-storage": "bash scripts/rig/test-storage.sh",
     "rig:logs": "docker compose --env-file docker/rig/rig.env -f docker/rig/docker-compose.rig.yml logs --tail 100",
     "rig:down": "docker compose --env-file docker/rig/rig.env -f docker/rig/docker-compose.rig.yml down",
+    "qa:secrets": "bash scripts/qa/gitleaks.sh",
+    "qa:api-fuzz": "bash scripts/qa/api-fuzz.sh",
     "prepare": "husky"
   },
   "devDependencies": {
