@@ -257,7 +257,11 @@ describe('Idempotency-Key (e2e)', () => {
       field: string,
       image: Buffer,
     ): request.Test => {
-      const req = http().post('/api/v1/avatar').set('Authorization', `Bearer ${ctx.token}`);
+      // A photo avatar states a height (contract 1.3.0). It is part of the request, so it is the same on every call.
+      const req = http()
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${ctx.token}`)
+        .field('heightCm', '172');
       return (key === null ? req : req.set('Idempotency-Key', key)).attach(field, image, 'p.jpg');
     };
 

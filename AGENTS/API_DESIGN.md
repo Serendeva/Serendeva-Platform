@@ -738,7 +738,7 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
     "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.2.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.3.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)
@@ -840,6 +840,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
 | `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
+| `AVATAR_HEIGHT_REQUIRED` | 400 | A photo avatar request states no height and none is saved (`POST /avatar`) |
 | `GARMENT_NOT_READY` | 409 | A garment in the request is still processing/failed or has no category |
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |

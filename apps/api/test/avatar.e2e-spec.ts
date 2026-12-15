@@ -153,6 +153,7 @@ describe('Avatar (e2e)', () => {
     const createRes = await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
+      .field('heightCm', '172')
       .attach('frontPhoto', image, 'front.jpg')
       .expect(202);
     expect(createRes.body.data.status).toBe('GENERATING');
@@ -281,6 +282,7 @@ describe('Avatar (e2e)', () => {
       const res = await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${token}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
         .expect(403);
 
@@ -297,6 +299,7 @@ describe('Avatar (e2e)', () => {
       await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${token}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', Buffer.from('not an image'), 'front.jpg')
         .expect(403);
     });
@@ -326,6 +329,7 @@ describe('Avatar (e2e)', () => {
         request(app.getHttpServer())
           .post('/api/v1/avatar')
           .set('Authorization', `Bearer ${token}`)
+          .field('heightCm', '172')
           .attach('frontPhoto', image, 'front.jpg');
 
       await create().expect(202);
@@ -353,6 +357,7 @@ describe('Avatar (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
+      .field('heightCm', '172')
       .attach('frontPhoto', image, 'front.jpg')
       .expect(202);
 
@@ -393,6 +398,69 @@ describe('Avatar (e2e)', () => {
     expect(updated.status).toBe('READY');
   });
 
+  describe('the height a photo avatar needs (contract 1.3.0)', () => {
+    const avatarRows = async (email: string): Promise<number> =>
+      prisma.avatar.count({ where: { user: { email } } });
+    const jobRows = async (email: string): Promise<number> =>
+      prisma.processingJob.count({
+        where: { userId: (await prisma.user.findUniqueOrThrow({ where: { email } })).id },
+      });
+
+    it('answers 400 AVATAR_HEIGHT_REQUIRED for photos with no height, and makes nothing', async () => {
+      const email = 'photo-no-height@e2e-avatar.test';
+      const token = await registerAndLogin(app, email);
+      s3SendMock.mockClear();
+
+      const res = await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(400);
+
+      expect(res.body.error.code).toBe('AVATAR_HEIGHT_REQUIRED');
+      expect(await avatarRows(email)).toBe(0);
+      expect(await jobRows(email)).toBe(0);
+      expect(s3SendMock).not.toHaveBeenCalled();
+    });
+
+    it.each(['49', '251', 'tall', '-170'])(
+      'answers 400 for a height of %s, and makes nothing',
+      async (height) => {
+        const email = `photo-bad-height-${height.replace(/\W/g, '')}@e2e-avatar.test`;
+        const token = await registerAndLogin(app, email);
+
+        await request(app.getHttpServer())
+          .post('/api/v1/avatar')
+          .set('Authorization', `Bearer ${token}`)
+          .field('heightCm', height)
+          .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+          .expect(400);
+
+        expect(await avatarRows(email)).toBe(0);
+        expect(await jobRows(email)).toBe(0);
+      },
+    );
+
+    it('sends the stated height to the worker in the job payload', async () => {
+      const email = 'photo-height-payload@e2e-avatar.test';
+      const token = await registerAndLogin(app, email);
+
+      await request(app.getHttpServer())
+        .post('/api/v1/avatar')
+        .set('Authorization', `Bearer ${token}`)
+        .field('heightCm', '168.5')
+        .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
+        .expect(202);
+
+      const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+      const job = await prisma.processingJob.findFirstOrThrow({
+        where: { userId: user.id, type: 'avatar:generate' },
+        select: { payload: true },
+      });
+      expect((job.payload as { declaredHeightCm?: number }).declaredHeightCm).toBe(168.5);
+    });
+  });
+
   it('rejects a second create while the first is still GENERATING', async () => {
     const accessToken = await registerAndLogin(app, 'conflict@e2e-avatar.test');
     const image = await makeValidJpegBuffer();
@@ -400,12 +468,14 @@ describe('Avatar (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
+      .field('heightCm', '172')
       .attach('frontPhoto', image, 'front.jpg')
       .expect(202);
 
     const conflictRes = await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
+      .field('heightCm', '172')
       .attach('frontPhoto', image, 'front2.jpg')
       .expect(409);
     // Important finding #4: assert the documented error code, not just the bare status --
@@ -428,6 +498,7 @@ describe('Avatar (e2e)', () => {
     await request(app.getHttpServer())
       .post('/api/v1/avatar')
       .set('Authorization', `Bearer ${accessToken}`)
+      .field('heightCm', '172')
       .attach('frontPhoto', image, 'front.jpg')
       .expect(202);
 
@@ -470,6 +541,7 @@ describe('Avatar (e2e)', () => {
       const res = await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${accessToken}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
         .expect(400);
       expect(res.body.error.code).toBe('FILE_INVALID_TYPE');
@@ -497,6 +569,7 @@ describe('Avatar (e2e)', () => {
       await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${accessToken}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
         .expect(202);
     });
@@ -506,6 +579,7 @@ describe('Avatar (e2e)', () => {
       await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${accessToken}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', Buffer.from('definitely not an image'), 'front.jpg')
         .expect(400);
       const res = await request(app.getHttpServer())
@@ -521,6 +595,7 @@ describe('Avatar (e2e)', () => {
       const created = await request(app.getHttpServer())
         .post('/api/v1/avatar')
         .set('Authorization', `Bearer ${accessToken}`)
+        .field('heightCm', '172')
         .attach('frontPhoto', await makeValidJpegBuffer(), 'front.jpg')
         .expect(202);
       expect(created.body.data.status).toBe('GENERATING');
