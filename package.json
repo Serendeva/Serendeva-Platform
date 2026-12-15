@@ -34,6 +34,7 @@
     "qa:secrets": "bash scripts/qa/gitleaks.sh",
     "qa:api-fuzz": "bash scripts/qa/api-fuzz.sh",
     "qa:load": "bash scripts/qa/load-test.sh",
+    "qa:coverage": "pnpm -r --if-present run test:coverage",
     "prepare": "husky"
   },
   "devDependencies": {
