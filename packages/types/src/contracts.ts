@@ -44,7 +44,10 @@ export type JobType = (typeof JOB_TYPES)[keyof typeof JOB_TYPES];
 export const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 5_000 },
-  removeOnComplete: { age: 3600, count: 1000 },
+  // 24 h, not 1 h: a completion event the API missed is only repaired once the row is stale (60 min) and a
+  // reconcile run (every 10 min) comes round; BullMQ must still hold the finished job then, or the real
+  // result is lost and a job that succeeded is failed TIMED_OUT. `count` still bounds Redis memory.
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
   removeOnFail: { age: 7 * 24 * 3600 },
 } as const;
 
