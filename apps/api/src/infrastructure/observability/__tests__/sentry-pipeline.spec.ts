@@ -20,8 +20,10 @@ const SENTINELS = {
   bearer: 'SENTINEL-bearer-9d2c41',
   cookie: 'SENTINEL-refresh-cookie-5b',
   email: 'sentinel.person@example.com',
-  chest: '97.31',
-  weight: '77.25',
+  // Not plain numbers: an envelope carries float timestamps, and a sentinel such as '77.25' is a substring of
+  // 1796796377.25..., so the "must not contain" checks failed once in a while for no reason.
+  chest: '97.31cm-SENTINEL',
+  weight: '77.25kg-SENTINEL',
   queryValue: 'SENTINEL-query-value-3e',
   signature: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
   objectSecret: 'pw-SENTINEL-object-1c',
