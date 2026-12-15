@@ -27,6 +27,7 @@ time (25 to 170 MB).
 | `pnpm qa:secrets` | gitleaks (MIT) | A password, key or token committed to git, anywhere in history | no | yes, in the `changes` job of `ci.yml` |
 | `pnpm qa:api-fuzz [cases] [vendor]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
+| `pnpm qa:queue-wait [bursts] [jobs]` | `rig:smoke` plus SQL on the rig database | An `outfit:recommend` job that waits 30 s or more in the queue, or takes 30 s or more in the worker | yes | no (local only) |
 
 Planned, not built yet: a Maestro starter for the mobile app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
 tight) and CodeQL (free only on public repositories; add it when the repositories go public).
@@ -85,10 +86,32 @@ What it can and cannot say:
   test cannot push the API past about 1.5 requests a second: it measures latency at the traffic the throttle
   allows, not capacity or a breaking point. A `429` fails the run, which keeps the rate honest.
 - The account is new, so its lists are empty. The list numbers are a floor, not the cost of a full wardrobe.
-- Not measured: uploads (1.5 s budget), job enqueueing (300 ms) and queue wait. Enqueueing needs garments in
-  the READY state, and on the rig only the `outfit:recommend` worker exists (`garment:process` has no handler,
-  BL-103), so a queue test is still to do.
+- Not measured: uploads (1.5 s budget) and job enqueueing (300 ms). Enqueueing needs garments in the READY
+  state, and on the rig only the `outfit:recommend` worker exists (`garment:process` has no handler, BL-103).
+  Queue wait is measured by `pnpm qa:queue-wait`, below.
 - The real-server numbers wait for a server (BL-063); these are a local baseline.
+
+### Queue wait: `pnpm qa:queue-wait`
+
+Starts bursts of `pnpm rig:smoke` runs (3 bursts of 3 by default, one burst a minute, about three minutes).
+Each run is a new account, two garments and one daily-suggestions request, so each leaves one
+`outfit:recommend` job, and the three jobs of a burst start together. When the bursts are over, it reads
+`queuedAt`, `startedAt` and `completedAt` of those jobs from the rig database, so polling by a client does not
+add to the numbers, and prints the median, p95 and maximum of the queue wait and of the worker's processing
+time. It exits 1 when either p95 reaches 30 s: the queue-wait budget (`AGENTS/OPERATIONS_AND_RELIABILITY.md`
+section 1) and the level at which a slow `outfit:recommend` is an alert.
+
+What it can and cannot say:
+- A burst holds at most 3 jobs. The rig sees one client, and the API throttles one client to 5 registrations
+  and 10 photo uploads a minute (a smoke run uploads 3); the throttles are not relaxed for tests. So it can show
+  three jobs queuing behind one worker, not a backlog.
+- The wardrobe has 2 garments, so the processing time is a floor, not the cost of a wardrobe of a hundred.
+- With 9 samples the p95 is almost the maximum. Raise the bursts for a steadier number.
+- It measures the `outfit:recommend` worker that the rig builds from the `Serendeva-AI` checkout next to this
+  repository, whatever branch that is on. Write the commit next to any number you keep.
+- `garment:process` and the other job types have no worker on the rig yet (BL-103), so their queue wait is not
+  measured, and the upload and enqueue scenarios of BL-065 wait for it.
+- The real-server numbers wait for a server (BL-063).
 
 ## What covers what
 
@@ -103,7 +126,8 @@ No tool shows every edge case, so the project layers them. This is the map, with
 | Committed secrets | gitleaks | A secret that was never committed |
 | Unexpected input to the API | Schemathesis | The limits listed above |
 | Mobile screens end to end | nothing yet (Jest only; Maestro planned) | Whole-app journeys on a device |
-| Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline) | Capacity, uploads, queue wait; real-server numbers |
+| Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline) | Capacity, uploads; real-server numbers |
+| Queue wait of `outfit:recommend` | `pnpm qa:queue-wait` (local baseline) | Other job types, a backlog, real-server numbers |
 | Native Android code (Kotlin) | A jest drift test; CI does not compile it | Everything on a real phone |
 
 ## First run, 2026-12-08
@@ -124,6 +148,23 @@ by the tooling change; each gets its own pull request:
 `pnpm qa:load`, same day, on this machine (Docker Desktop, rig idle): sign-in p95 87 ms and 183 ms in two
 runs (budget 250 ms; Argon2id makes it slow on purpose), simple reads p95 6 ms (budget 150 ms), list reads p95
 7 ms (budget 250 ms), 125 requests, all `200`. A budget set to 1 ms made it exit 1.
+
+## Queue wait, first run, 2026-12-15
+
+`pnpm qa:queue-wait` (3 bursts of 3 jobs), on this machine: Intel Core i7-13700H (20 threads), 15 GB of memory,
+Linux 7.0.0-48, Docker Desktop with engine 29.5.2, rig idle, API image built from `develop` at `c4a8878` and
+the worker image from `Serendeva-AI` at `ccd1792` (branch `chore/SEV-0-docker-local-models`, not `develop`):
+
+| `outfit:recommend`, 9 jobs | p50 | p95 | max | Budget |
+|---|---|---|---|---|
+| Queue wait | 0.00 s | 0.01 s | 0.01 s | under 30 s |
+| Worker processing | 0.01 s | 0.01 s | 0.01 s | under 30 s |
+
+Both are far under the budget. The budget's own text says 1 to 5 s for a typical `outfit:recommend`; with two
+garments the worker answers in about ten milliseconds, so this run says the queue and the worker add nothing
+noticeable at this size, not that a real wardrobe will. A first try with bursts of 4 failed on the upload
+throttle (`429`), which is why a burst holds at most 3. With the queue-wait budget set to 0 in a copy, the
+script exited 1.
 
 ## CI minutes
 
