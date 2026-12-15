@@ -26,9 +26,9 @@ time (25 to 170 MB).
 |---|---|---|---|---|
 | `pnpm qa:secrets` | gitleaks (MIT) | A password, key or token committed to git, anywhere in history | no | yes, in the `changes` job of `ci.yml` |
 | `pnpm qa:api-fuzz [cases]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
+| `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
 
-Planned, not built yet: a k6 load test of the latency budgets (BL-065), a Maestro starter for the mobile
-app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
+Planned, not built yet: a Maestro starter for the mobile app, test coverage reports. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
 tight) and CodeQL (free only on public repositories; add it when the repositories go public).
 
 ### Secrets: `pnpm qa:secrets`
@@ -63,6 +63,23 @@ What it does **not** reach, so do not read a clean run as "no bugs":
 - The vendor routes answer 403 to a consumer account; a vendor account is not created.
 - It checks for server errors only. It does not judge whether a 4xx answer is the right one.
 
+### Latency budgets: `pnpm qa:load`
+
+Runs k6 for about two minutes against the rig: 80 read requests a minute spread over five routes, plus four
+sign-ins, as one throwaway account. It exits 1 when a p95 budget is missed (sign-in 250 ms, simple reads
+150 ms, list reads 250 ms) or when any request is not a `200`. Run it with nothing else busy on the machine:
+a build or a test run slows the answers and shows up as a miss. k6 is told not to send its usage report.
+
+What it can and cannot say:
+- The API allows one client 100 requests a minute (the sign-in route 5), and the rig sees one client. So the
+  test cannot push the API past about 1.5 requests a second: it measures latency at the traffic the throttle
+  allows, not capacity or a breaking point. A `429` fails the run, which keeps the rate honest.
+- The account is new, so its lists are empty. The list numbers are a floor, not the cost of a full wardrobe.
+- Not measured: uploads (1.5 s budget), job enqueueing (300 ms) and queue wait. Enqueueing needs garments in
+  the READY state, and on the rig only the `outfit:recommend` worker exists (`garment:process` has no handler,
+  BL-103), so a queue test is still to do.
+- The real-server numbers wait for a server (BL-063); these are a local baseline.
+
 ## What covers what
 
 No tool shows every edge case, so the project layers them. This is the map, with the gaps stated:
@@ -76,7 +93,7 @@ No tool shows every edge case, so the project layers them. This is the map, with
 | Committed secrets | gitleaks | A secret that was never committed |
 | Unexpected input to the API | Schemathesis | The limits listed above |
 | Mobile screens end to end | nothing yet (Jest only; Maestro planned) | Whole-app journeys on a device |
-| Load and queue behaviour | nothing yet (k6 planned, BL-065) | The latency budgets are unmeasured |
+| Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline) | Capacity, uploads, queue wait; real-server numbers |
 | Native Android code (Kotlin) | A jest drift test; CI does not compile it | Everything on a real phone |
 
 ## First run, 2026-12-08
@@ -93,6 +110,10 @@ by the tooling change; each gets its own pull request:
    thrown inside `type-is` and `media-typer`, called by `body-parser`, and the exception filter turns it into
    `500 INTERNAL_ERROR`. 36 routes showed the symptom; the stack was read for one of them.
 2. `GET /jobs` and `GET /outfits` answer `500` for a `page` larger than the database can take (`9223372036854775808`).
+
+`pnpm qa:load`, same day, on this machine (Docker Desktop, rig idle): sign-in p95 87 ms and 183 ms in two
+runs (budget 250 ms; Argon2id makes it slow on purpose), simple reads p95 6 ms (budget 150 ms), list reads p95
+7 ms (budget 250 ms), 125 requests, all `200`. A budget set to 1 ms made it exit 1.
 
 ## CI minutes
 

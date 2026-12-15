@@ -33,6 +33,7 @@
     "rig:down": "docker compose --env-file docker/rig/rig.env -f docker/rig/docker-compose.rig.yml down",
     "qa:secrets": "bash scripts/qa/gitleaks.sh",
     "qa:api-fuzz": "bash scripts/qa/api-fuzz.sh",
+    "qa:load": "bash scripts/qa/load-test.sh",
     "prepare": "husky"
   },
   "devDependencies": {
