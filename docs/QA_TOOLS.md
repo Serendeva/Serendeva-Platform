@@ -30,7 +30,7 @@ time (25 to 170 MB).
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
 
 Planned, not built yet: a Maestro starter for the mobile app. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
-tight) and CodeQL (free only on public repositories; add it when the repositories go public).
+tight). CodeQL is switched on for both repositories (free now that they are public, set up 2026-12-15).
 
 ### Secrets: `pnpm qa:secrets`
 
