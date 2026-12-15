@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { SignOutButton } from '@/components/auth/sign-out-button';
 import { Wordmark } from '@/components/ui/wordmark';
 import styles from '@/styles/dashboard.module.css';
 
@@ -14,6 +15,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }): 
             <Link href="/catalog">Catalog</Link>
             <Link href="/analytics">Analytics</Link>
             <Link href="/settings">Settings</Link>
+            <SignOutButton />
           </nav>
         </div>
       </header>

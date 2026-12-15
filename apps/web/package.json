@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && node --test test/routes.e2e.mjs",
     "test:unit": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "clean": "rm -rf .next"
   },
@@ -38,6 +39,7 @@
     "@types/node": "^22.7.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "eslint": "^9.12.0",
     "jsdom": "^31.0.1",
     "prettier": "^3.3.3",
