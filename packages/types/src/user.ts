@@ -4,7 +4,15 @@ import type { Role } from './enums';
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'must be a #RRGGBB hex color');
 
 /** The rule for a password someone chooses: register, reset and change all hold it to the same one. */
-const newPasswordSchema = z.string().min(8).max(128);
+/**
+ * A new password is 10 to 128 characters (it was 8 to 128 before 2026-12-15). Only a *new* password is held to
+ * this: sign-in checks the password against the stored hash, so an account made under the old rule still
+ * signs in. Whether it is too common to accept is checked by the API (`password-policy.ts`), not here, so
+ * the list does not ship inside the mobile bundle.
+ */
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 128;
+const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
 
 export const registerSchema = z
   .object({

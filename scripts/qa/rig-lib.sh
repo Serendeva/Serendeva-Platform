@@ -25,12 +25,17 @@ qa_require_rig() {
     qa_fail "the rig API does not answer on ${RIG_API_HOST_URL}: run 'pnpm rig:up' first"
 }
 
+# Runs `docker compose` against the rig's stack. `$@` is the compose command, for example `ps -q api`.
+qa_rig_compose() {
+  docker compose --env-file "${QA_REPO_ROOT}/docker/rig/rig.env" \
+    -f "${QA_REPO_ROOT}/docker/rig/docker-compose.rig.yml" "$@"
+}
+
 # Prints the name of the Docker network the rig's API is on. A tool that joins it reaches the API as
 # http://api:3001, the way the rig's own worker does.
 qa_rig_network() {
   local api_container
-  api_container="$(docker compose --env-file "${QA_REPO_ROOT}/docker/rig/rig.env" \
-    -f "${QA_REPO_ROOT}/docker/rig/docker-compose.rig.yml" ps -q api)"
+  api_container="$(qa_rig_compose ps -q api)"
   [[ -n "${api_container}" ]] || qa_fail "the rig has no running api service: run 'pnpm rig:up'"
   docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "${api_container}"
 }

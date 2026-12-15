@@ -48,7 +48,7 @@
 const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 5_000 },   // 5s → 10s → 20s
-  removeOnComplete: { age: 3600, count: 1000 },      // Redis hygiene; durable record lives in processing_jobs
+  removeOnComplete: { age: 86400, count: 1000 },     // 24 h: a result the API missed is applied by the reconcile (OPERATIONS §4.1) only while BullMQ still holds the job; `count` bounds Redis memory; the durable record lives in processing_jobs
   removeOnFail: { age: 7 * 24 * 3600 },              // keep failures 7 days for the DLQ runbook
 } as const;
 ```

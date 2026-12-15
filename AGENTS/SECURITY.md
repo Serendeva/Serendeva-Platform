@@ -78,6 +78,8 @@ const hash = await argon2.hash(password, {
 - PHC (Password Hashing Competition) winner
 - Configurable memory/time/parallelism tradeoffs
 
+**Password rule (changed 2026-12-15, `docs/decisions/password-policy.md`).** A new password (register, reset, change) is 10 to 128 characters and must not be a commonly used one: the API refuses it with `400 PASSWORD_TOO_COMMON` when it is on a short bundled list (`apps/api/src/modules/auth/password-blocklist.ts`), is one repeated character, is a straight digit or letter run, or contains the product name; case does not matter. There are no composition rules (no "one symbol, one capital"): they push people to `Password1!`, which the list refuses anyway. Sign-in is **not** held to the new length, so an account made under the old 8-character rule still signs in. The list is a screen for lazy choices, **not** a breach check; a k-anonymity lookup against a breach service is a separate decision.
+
 ### 2.4 Account-Flow Tokens & Brute-Force Defense
 
 | Token | Rules |
