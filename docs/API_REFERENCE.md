@@ -344,7 +344,7 @@ Delete the avatar and its stored files. `204`. Errors: `404 AVATAR_NOT_FOUND`.
 
 ### `POST /avatar/try-on` 🔒
 
-Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.**
+Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.** **Server setting:** only works when `TRY_ON_ENABLED=true` (default off, because no worker renders try-on pictures yet); otherwise the first thing it does is answer `503 TRY_ON_UNAVAILABLE`, for every account, before it looks anything up or creates a job.
 Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH`) · `pose` (`FRONT_STANDING|THREE_QUARTER_STANDING`, default `FRONT_STANDING`). No other keys.
 
 - **200** — a cached render that provably matches the current avatar, outfit contents and options:
@@ -352,7 +352,7 @@ Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH
 - **202** — a render was queued: `{ "jobId": "…", "status": "QUEUED", "estimatedSeconds": 30 }`. Track via `GET /jobs/:jobId`; when `COMPLETED` its `result` carries the signed URLs.
 
 Only garments that are the caller's, `READY` and have a processed image are rendered; the rest are skipped.
-Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
+Errors: `503 TRY_ON_UNAVAILABLE` (the setting above is off; no job is made) · `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
 
 ---
 

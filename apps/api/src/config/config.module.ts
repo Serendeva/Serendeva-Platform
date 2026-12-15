@@ -7,6 +7,7 @@ import { googleConfig } from './google.config';
 import { jwtConfig } from './jwt.config';
 import { platformConfig } from './platform.config';
 import { pushConfig } from './push.config';
+import { tryOnConfig } from './try-on.config';
 import { redisConfig } from './redis.config';
 import { sentryConfig } from './sentry.config';
 import { storageConfig } from './storage.config';
@@ -28,6 +29,7 @@ import { throttleConfig } from './throttle.config';
         throttleConfig,
         platformConfig,
         pushConfig,
+        tryOnConfig,
         sentryConfig,
       ],
     }),

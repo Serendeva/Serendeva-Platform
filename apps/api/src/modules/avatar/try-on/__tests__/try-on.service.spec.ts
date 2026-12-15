@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,7 @@ import { AvatarNotFoundException } from '../../exceptions/avatar.exceptions';
 import {
   AvatarNotReadyException,
   OutfitNotReadyException,
+  TryOnUnavailableException,
 } from '../../exceptions/try-on.exceptions';
 import { buildTryOnInput } from '../try-on-input';
 import { TryOnService } from '../try-on.service';
@@ -81,6 +83,8 @@ function makeDeps(
     deleteFails?: boolean;
     activeCount?: number;
     staleJobs?: Array<{ id: string }>;
+    /** The `TRY_ON_ENABLED` switch. On unless a test turns it off. */
+    enabled?: boolean;
   } = {},
 ) {
   const jobs: Array<Record<string, unknown>> = [];
@@ -122,11 +126,13 @@ function makeDeps(
   const storage = { getSignedUrl: vi.fn(async (key: string) => `https://signed.test/${key}`) };
   const queue = { enqueue: vi.fn(async () => undefined), removeJob: vi.fn(async () => undefined) };
   const events = { emit: vi.fn() };
+  const config = { get: vi.fn(() => opts.enabled ?? true) };
   const service = new TryOnService(
     prisma as unknown as PrismaService,
     storage as unknown as StorageService,
     queue as unknown as QueueService,
     events as unknown as EventEmitter2,
+    config as unknown as ConfigService,
   );
   return { prisma, transaction, storage, queue, events, service, jobs };
 }
@@ -136,6 +142,34 @@ describe('TryOnService.request', () => {
     // Only Date is faked: retry back-off uses real (tiny) timers.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
+  });
+
+  describe('when try-on is switched off (TRY_ON_ENABLED=false)', () => {
+    it('answers 503 TRY_ON_UNAVAILABLE and makes no job, no transaction and no queue entry', async () => {
+      const { service, prisma, transaction, queue, storage } = makeDeps({ enabled: false });
+      const error = await service.request(USER, REQUEST, 't').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(TryOnUnavailableException);
+      expect((error as TryOnUnavailableException).getStatus()).toBe(503);
+      expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      expect(prisma.processingJob.updateManyAndReturn).not.toHaveBeenCalled();
+      expect(transaction).not.toHaveBeenCalled();
+      expect(queue.enqueue).not.toHaveBeenCalled();
+      expect(storage.getSignedUrl).not.toHaveBeenCalled();
+    });
+
+    it('answers the same for a user with no avatar, so the switch is not an account probe', async () => {
+      const { service } = makeDeps({ enabled: false, avatar: null });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        TryOnUnavailableException,
+      );
+    });
+
+    it('does not serve a cached render either: the feature is off, not just the worker', async () => {
+      const { service } = makeDeps({ enabled: false, render: { id: 'r_1' } });
+      await expect(service.request(USER, REQUEST, 't')).rejects.toBeInstanceOf(
+        TryOnUnavailableException,
+      );
+    });
   });
 
   describe('preconditions', () => {
