@@ -1,6 +1,7 @@
 'use client';
 
 import { useLogin, useRegister } from '@serendeva/api-client';
+import { PASSWORD_MIN_LENGTH } from '@serendeva/types';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -80,7 +81,7 @@ export function AuthForm({ mode }: AuthFormProps): React.ReactNode {
           name="password"
           type="password"
           autoComplete={isRegister ? 'new-password' : 'current-password'}
-          minLength={isRegister ? 8 : 1}
+          minLength={isRegister ? PASSWORD_MIN_LENGTH : 1}
           required
         />
       </div>
