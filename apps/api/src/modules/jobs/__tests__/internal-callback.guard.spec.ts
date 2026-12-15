@@ -97,6 +97,43 @@ describe('InternalCallbackGuard', () => {
     expect(() => new InternalCallbackGuard(makeConfigWithSecret('   '))).toThrow();
   });
 
+  describe('secret length by environment', () => {
+    const SHORT_SECRET = 'short-secret';
+    const LONG_SECRET = 'a'.repeat(32);
+
+    function makeConfigFor(env: string, secret: string): ConfigService {
+      const values: Record<string, string> = {
+        'app.env': env,
+        'app.internalServiceSecret': secret,
+      };
+      return { get: (key: string) => values[key] } as unknown as ConfigService;
+    }
+
+    it('should refuse to start in production with a secret shorter than 32 characters', () => {
+      expect(() => new InternalCallbackGuard(makeConfigFor('production', SHORT_SECRET))).toThrow(
+        /INTERNAL_SERVICE_SECRET.*32 characters/,
+      );
+    });
+
+    it('should start in production with a secret of 32 characters', () => {
+      expect(
+        () => new InternalCallbackGuard(makeConfigFor('production', LONG_SECRET)),
+      ).not.toThrow();
+    });
+
+    it('should still start outside production with a short secret, so local development works', () => {
+      expect(
+        () => new InternalCallbackGuard(makeConfigFor('development', SHORT_SECRET)),
+      ).not.toThrow();
+    });
+
+    it('should not put the secret value in the error message', () => {
+      expect(() => new InternalCallbackGuard(makeConfigFor('production', SHORT_SECRET))).toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining(SHORT_SECRET) }),
+      );
+    });
+  });
+
   it('should NOT accept a signature computed with an empty-string key once construction succeeds with a real secret', () => {
     const guardWithRealSecret = new InternalCallbackGuard(makeConfig());
     const body = Buffer.from(JSON.stringify({ jobId: 'job_1' }));
