@@ -1,6 +1,9 @@
 import { Logger } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EmailDeliveryFailedException } from '../exceptions/auth.exceptions';
+import {
+  EmailDeliveryFailedException,
+  PasswordTooCommonException,
+} from '../exceptions/auth.exceptions';
 import { EmailDeliveryError } from '../services/email.service';
 import { VerificationService } from '../services/verification.service';
 
@@ -84,6 +87,23 @@ describe('VerificationService', () => {
       deps.config as never,
       { emit: vi.fn() } as never,
     );
+  });
+
+  it('keeps the reset link usable when the chosen password is refused as too common', async () => {
+    await service.requestPasswordReset('a@b.com');
+    const link = deps.email.sendPasswordResetEmail.mock.calls[0]?.[1] as string;
+    const token = extractToken(link);
+
+    const err = await service
+      .consumePasswordReset('a@b.com', token, 'Password123')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PasswordTooCommonException);
+    expect(deps.passwords.hash).not.toHaveBeenCalled();
+    expect(deps.prisma.user.update).not.toHaveBeenCalled();
+
+    // The same link still works with a better password.
+    await service.consumePasswordReset('a@b.com', token, 'NewSecureP@ss1');
+    expect(deps.prisma.user.update).toHaveBeenCalledTimes(1);
   });
 
   it('should send a verification email and consume its token to mark the user verified', async () => {

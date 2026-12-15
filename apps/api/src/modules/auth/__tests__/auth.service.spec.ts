@@ -6,6 +6,7 @@ import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
 } from '../exceptions/auth.exceptions';
+import { PasswordTooCommonException } from '../exceptions/auth.exceptions';
 
 function makeDeps() {
   const users = new Map<
@@ -118,6 +119,16 @@ describe('AuthService', () => {
       new LoginAttemptService(deps.cache as never),
       deps.verification as never,
     );
+  });
+
+  it('should refuse a common password before it looks anything up or hashes it', async () => {
+    const err = await service
+      .register({ email: 'a@b.com', password: 'Password123', firstName: 'A', lastName: 'B' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PasswordTooCommonException);
+    expect((err as PasswordTooCommonException).getStatus()).toBe(400);
+    expect(deps.prisma.user.findUnique).not.toHaveBeenCalled();
+    expect(deps.password.hash).not.toHaveBeenCalled();
   });
 
   it('should register a new user and return tokens', async () => {
