@@ -218,7 +218,7 @@ export class RolesGuard implements CanActivate {
 
 | Layer | Method |
 |---|---|
-| **In Transit** | TLS 1.3 (enforced via Nginx + Cloudflare) |
+| **In Transit** | TLS 1.2 and 1.3 (`ssl_protocols TLSv1.2 TLSv1.3` in `docker/nginx/templates/default.conf.template`; 1.2 stays on for older Android phones; Cloudflare in front once a domain exists) |
 | **At Rest (DB)** | Full-disk / volume encryption on the Postgres host (LUKS or the DO volume's at-rest encryption) — Postgres stores plaintext on an encrypted disk. *(Was Neon's built-in AES-256; self-hosting moves this responsibility to the host.)* |
 | **At Rest (Storage)** | Cloudflare R2 built-in encryption |
 | **Sensitive Fields** | Node's built-in `crypto` (AES-256-GCM, key from env `FIELD_ENCRYPTION_KEY`, per-value random IV) — applied to **OAuth tokens** (`CalendarConnection`) at MVP. *(There is no official `@nestjs/crypto` package — earlier drafts citing it were wrong.)* |
@@ -241,17 +241,14 @@ Sentry is a third party, so it receives **no consumer data**: no request or resp
 
 ```typescript
 // Applied globally in main.ts
-app.use(helmet());                           // Security headers
+app.use(helmet(helmetOptions()));            // Security headers (config/security-headers.config.ts)
 app.enableCors({
   origin: [MOBILE_ORIGIN, WEB_ORIGIN],       // Strict origin whitelist
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 });
-app.useGlobalPipes(new ValidationPipe({
-  whitelist: true,                            // Strip unknown properties
-  forbidNonWhitelisted: true,                 // Reject unknown properties
-  transform: true,                            // Auto-transform types
-}));
+// Validation is the shared Zod schemas through `ZodValidationPipe` (registered in app.module.ts): most bodies
+// are `.strict()` (unknown keys are a 400); calendar events and garment bodies strip them. Not class-validator.
 ```
 
 ### 5.2 Rate Limiting
@@ -266,7 +263,7 @@ app.useGlobalPipes(new ValidationPipe({
 
 ### 5.3 Input Validation
 
-- **All inputs** validated via Zod schemas (shared) + class-validator (NestJS)
+- **All inputs** validated via Zod schemas (shared `@serendeva/types`, applied by `ZodValidationPipe`)
 - **File uploads**: max 10MB; type verified by **magic-byte sniffing** (never the extension or `Content-Type` header); allowed: JPEG/PNG/WebP; dimensions 300–8192 px; **re-encoded with `sharp`**, which strips EXIF/GPS metadata and neutralizes malformed-image exploits (`DATA_LIFECYCLE.md` §2)
 - **SQL injection**: prevented by Prisma's parameterized queries
 - **XSS**: prevented by Helmet + content type validation
@@ -276,12 +273,16 @@ app.useGlobalPipes(new ValidationPipe({
 
 ```
 X-Content-Type-Options: nosniff
-X-Frame-Options: DENY
+X-Frame-Options: DENY                         (API: Helmet `frameguard: deny`)
 X-XSS-Protection: 0 (deprecated, CSP preferred)
-Content-Security-Policy: default-src 'self'
-Strict-Transport-Security: max-age=31536000; includeSubDomains
-Referrer-Policy: strict-origin-when-cross-origin
+Content-Security-Policy: default-src 'self'; ...; frame-ancestors 'none'   (API: Helmet defaults, frames refused)
+Strict-Transport-Security: max-age=31536000; includeSubDomains   (nginx sets the one a client sees, hiding the API's; the same value as Helmet's)
+Referrer-Policy: strict-origin-when-cross-origin   (nginx; the API's own Helmet value is no-referrer)
 ```
+
+**Checked on the local rig (2026-12-14 and 2026-12-15):** the API's own headers (Helmet). What a client sees through nginx and TLS is **not** checked: no server exists yet (BL-063). The web app (Next.js) sets no headers of its own; its CSP is BL-085.
+
+**API documentation:** Swagger UI (`/docs`) and the OpenAPI document (`/docs-json`) are **not served when `NODE_ENV=production`** (`areApiDocsEnabled`), and nginx answers 404 for `/docs*` as a second layer. They stay on in development and on the local rig (`NODE_ENV=staging`), where `pnpm qa:api-fuzz` reads `/docs-json`.
 
 ### 5.4b Push tokens
 
