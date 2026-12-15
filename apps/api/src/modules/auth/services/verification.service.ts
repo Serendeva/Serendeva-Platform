@@ -17,6 +17,7 @@ import {
   InvalidVerificationTokenException,
   InvalidPasswordResetTokenException,
 } from '../exceptions/auth.exceptions';
+import { assertPasswordAcceptable } from '../password-policy';
 
 const VERIFY_TTL_SECONDS = 24 * 60 * 60;
 const RESET_TTL_SECONDS = 30 * 60;
@@ -157,6 +158,9 @@ export class VerificationService {
   }
 
   async consumePasswordReset(email: string, token: string, newPassword: string): Promise<void> {
+    // Before the single-use token is spent: a refused password must leave the link usable.
+    assertPasswordAcceptable(newPassword);
+
     const user = await this.prisma.user.findUnique({ where: { email } });
     if (!user) throw new InvalidPasswordResetTokenException();
 
