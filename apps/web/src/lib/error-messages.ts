@@ -16,6 +16,7 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUTH_INVALID_CREDENTIALS: "That email and password don't match. Check them and try again.",
   AUTH_REFRESH_TOKEN_INVALID: 'Your session has ended. Please sign in again.',
   USER_EMAIL_EXISTS: 'An account with that email already exists. Try signing in instead.',
+  PASSWORD_TOO_COMMON: 'That password is too easy to guess. Choose a different one.',
   EMAIL_NOT_VERIFIED: 'Please verify your email first. We sent you a link.',
   VALIDATION_ERROR: "Some details aren't right. Check them and try again.",
   RATE_LIMIT_EXCEEDED: RATE_LIMIT_MESSAGE,

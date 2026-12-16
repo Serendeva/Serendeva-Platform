@@ -154,7 +154,7 @@ Change the password while signed in (JWT required). Rate-limited 5/hour. The cur
   }
 }
 ```
-`newPassword` follows the registration rule (8–128 chars) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
+`newPassword` follows the registration rule (10–128 chars, not a commonly used password: `400 PASSWORD_TOO_COMMON`) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
 
 ---
 
@@ -441,7 +441,7 @@ Result arrives via `job:completed` (or `GET /jobs/:jobId`) with signed preview/s
 }
 ```
 
-Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a mesh) → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same user/outfit → `JOB_ALREADY_ACTIVE`; 3 try-on jobs already active for other outfits → `JOB_QUEUE_LIMIT` (429). Rate limit 20/min.
+Switched off (`TRY_ON_ENABLED=false`, the default until a worker handler exists) → `503 TRY_ON_UNAVAILABLE` before anything else, and no job is made. Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a mesh) → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same user/outfit → `JOB_ALREADY_ACTIVE`; 3 try-on jobs already active for other outfits → `JOB_QUEUE_LIMIT` (429). Rate limit 20/min.
 
 **Renderable item:** a garment owned by the caller with `status = READY` and a `processedImageKey` (its 3D `meshKey`/`textureKey` are included when a 3D asset exists), or a vendor catalog item that has a 3D asset. Non-renderable items are omitted from the render; if none remain the outfit is `OUTFIT_NOT_READY`.
 
@@ -829,6 +829,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion, password change) |
 | `REAUTH_RATE_LIMITED` | 429 | Too many failed confirmations on this account; wait before retrying |
 | `PASSWORD_UNCHANGED` | 400 | New password equals the current one (`POST /auth/change-password`) |
+| `PASSWORD_TOO_COMMON` | 400 | New password is on the short list of commonly used ones (register, reset, change) |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |
@@ -840,6 +841,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
 | `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
+| `TRY_ON_UNAVAILABLE` | 503 | Try-on is switched off (`TRY_ON_ENABLED=false`): no worker renders it yet |
 | `GARMENT_NOT_READY` | 409 | A garment in the request is still processing/failed or has no category |
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |
