@@ -12,7 +12,7 @@
 | **Protocol** | HTTPS (TLS 1.3) |
 | **Format** | JSON |
 | **Auth** | Bearer JWT |
-| **Docs** | Swagger UI at `/api/docs` |
+| **Docs** | Swagger UI at `/docs` (OpenAPI at `/docs-json`); not served when `NODE_ENV=production` |
 | **Rate Limit** | Per-endpoint, per-user (see Security doc) |
 
 ### 1.1 Cross-Cutting Request Rules

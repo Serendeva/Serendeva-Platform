@@ -18,14 +18,14 @@ Legend: **Code** = read in the source this pass; **Test** = a repo test covers i
 | 4.2 | Body metrics never in logs, responses, jobs, push | Test | `test/data-isolation.e2e-spec.ts` |
 | 4.2 | k-anonymity floor for vendor aggregates | Not built | no analytics code exists; tracked in BL-067 |
 | 4.3 | Sensitive fields encrypted (OAuth tokens, AES-256-GCM) | Code | `calendar/integrations/token-cipher.ts` |
-| 4.3 | "TLS 1.3 enforced" | Differs | nginx allows TLS 1.2 and 1.3 (`docker/nginx/templates/default.conf.template:54`); see finding 3 |
+| 4.3 | "TLS 1.3 enforced" | Decided | the text now says TLS 1.2 and 1.3 (nginx `ssl_protocols TLSv1.2 TLSv1.3`, kept for older Android phones); real TLS needs a server (BL-063) |
 | 4.4 | Sentry receives no consumer data | Test | `sentry-scrub` allow-list (PR for BL-028); Sentry project setting "Prevent Storing of IP Addresses" is a Deploy item |
 | 5.1 | Helmet, strict CORS origin list | Code | `main.ts` (`helmet()` with defaults); `config/cors.config.ts`; `docker-compose.prod.yml` requires `WEB_ORIGIN` |
-| 5.1 | `forbidNonWhitelisted` rejects unknown keys | Differs | validation is `ZodValidationPipe` (`app.module.ts`), not class-validator; October finding 7 stands |
+| 5.1 | Validation: unknown keys rejected | Decided | validation is the shared Zod schemas through `ZodValidationPipe`; most bodies are `.strict()`; the text now says so (not class-validator) |
 | 5.2 | Per-route limits (uploads 10/min, AI 20/min, default 100/min) | Test + Code + Checked on the rig | route inventory test; `@Throttle` values on wardrobe, avatar and outfit controllers; on the rig the sixth sign-in in a minute answered `429` with `Retry-After: 60`, and the counters are `rl:*` keys in Redis |
 | 5.3 | Uploads: 10 MB cap, magic bytes, re-encode | Code | `storage/image-sanitizer.ts`, controllers' `MAX_UPLOAD_BYTES` |
 | 5.3 | Web refresh cookie is CSRF-defended | Test | `RefreshCsrfGuard` (route inventory test checks it is present) |
-| 5.4 | Header set (HSTS 1 year, X-Frame-Options DENY, CSP) | Differs; Checked on the rig (Helmet only) | measured on the rig API (no nginx there): `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Frame-Options: SAMEORIGIN`, a Helmet default `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`. nginx adds HSTS `max-age=15552000` without `includeSubDomains`: which one a client sees needs a server; see finding 3 |
+| 5.4 | Header set (HSTS 1 year, X-Frame-Options DENY, CSP) | Code + Checked on the rig (Helmet only) | the API sends `X-Frame-Options: DENY`, `frame-ancestors 'none'` and a one-year HSTS with subdomains (`security-headers.config.ts`, spec); nginx sends the same HSTS value. What a client sees through nginx and TLS needs a server (BL-063) |
 | 5.4b | Push token handling | Test | `push-tokens` tests; known limits already documented |
 | 5.5 | WebSocket: auth in handshake only, rooms, no inbound events, 5 per user | Test | `realtime` tests |
 | 6.2 | Worker callback signed, timestamped, body-capped, constant-time compare | Code | `jobs/guards/internal-callback.guard.ts` (5 minute skew, 1 MB cap, `timingSafeEqual`) |
@@ -44,8 +44,8 @@ Legend: **Code** = read in the source this pass; **Test** = a repo test covers i
 |---|---|---|---|
 | 1 | Medium | **No dependency scanning.** SECURITY.md 6.4 promises `pnpm audit` in CI that blocks deploys on critical issues, plus Dependabot or Renovate. `.github/workflows/` has no audit step and `.github/` has no `dependabot.yml` or `renovate.json`. A vulnerable dependency would ship unnoticed. | Add a small scheduled workflow (weekly, so it costs few CI minutes) running `pnpm audit --prod --audit-level=high`, and a `dependabot.yml` for npm and GitHub Actions. Needs your go-ahead (CI minutes, update PR volume). |
 | 2 | Low | **Fixed 2026-12-14.** **The callback secret has no minimum length.** `INTERNAL_SERVICE_SECRET` only has to be non-empty (`requireConfig`), unlike the JWT secrets (32 characters, production only). It is the sole control on a state-changing route, and a short secret is brute-forceable offline from one captured signature. | Done: `InternalCallbackGuard` fails at start in production below 32 characters, like the JWT secrets; four tests, seen failing before the change. The server's existing secret must be at least 32 characters when it is deployed. |
-| 3 | Info (docs) | **SECURITY.md describes headers and TLS more strictly than the code.** TLS: nginx allows 1.2 and 1.3, the text says 1.3. Headers: HSTS is 180 days without `includeSubDomains` (text: one year with it); X-Frame-Options and CSP are `helmet()` defaults, not the listed values; validation is Zod, not class-validator. For a JSON API most of this is low risk. | Either set the stated values (nginx HSTS, `helmet` options) or change the text to what is true. Decision for the lead. |
-| 4 | Carried over | `/docs` (Swagger UI) is served in production (October finding 5; **decision pending**, see "Runtime pass"); RBAC is unenforced until the first vendor or admin route (finding 6); calendar events and garment bodies strip unknown keys instead of rejecting them (finding 7); access tokens stay valid up to 15 minutes after a password change. | As in the October audit. |
+| 3 | Info (docs) | **Decided 2026-12-15.** SECURITY.md described headers and TLS more strictly than the code. | Code changed for the frame refusal and HSTS value; text changed for TLS 1.2 and 1.3 and for Zod validation (`docs/decisions/api-docs-and-security-headers.md`). |
+| 4 | Carried over | `/docs` (Swagger UI) in production (October finding 5): **closed 2026-12-15**, see "Swagger" above; RBAC is unenforced until the first vendor or admin route (finding 6); calendar events and garment bodies strip unknown keys instead of rejecting them (finding 7); access tokens stay valid up to 15 minutes after a password change. | As in the October audit. |
 
 No new authorization or data-isolation hole was found in this pass.
 
@@ -70,13 +70,9 @@ Run on this workstation against the local rig (`pnpm rig:up`, `NODE_ENV=staging`
 
 Not checked by the fuzz or the commands above: the new 32-character secret rule was checked by unit tests only (the rig runs `NODE_ENV=staging`, which does not apply it).
 
-### Decision pending: Swagger (`/docs`) in production
+### Swagger (`/docs`) in production: decided 2026-12-15
 
-`main.ts` mounts Swagger UI at `/docs` and the OpenAPI document at `/docs-json` with no condition, so a production host serves both. This is the October audit's finding 5 and needs the lead's decision. Facts for it:
-
-- The repository and `docs/API_REFERENCE.md` are public, so the route list and the request shapes are already public. The document adds convenience for an attacker (every route and field in one file, and a "Try it out" button), not new knowledge.
-- `qa:api-fuzz` reads `/docs-json` from the rig. The rig is `NODE_ENV=staging`, so disabling Swagger only when `NODE_ENV === 'production'` keeps the fuzz working.
-- `AGENTS/API_DESIGN.md` says the UI is at `/api/docs`; the code serves `/docs`.
+`/docs` and `/docs-json` are no longer served when `NODE_ENV=production` (`areApiDocsEnabled`); nginx keeps its 404 as the second layer; the rig (`NODE_ENV=staging`) still serves them, so `pnpm qa:api-fuzz` works. See `docs/decisions/api-docs-and-security-headers.md`. October finding 5 is closed.
 
 ## Needs a server, an account or another card (not checked)
 
