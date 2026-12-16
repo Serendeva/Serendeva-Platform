@@ -211,7 +211,7 @@ describe('password reset and email verification', () => {
       await type('Confirm new password', 'short');
       await press('Change password');
       expect(
-        await screen.findByText('Use at least 8 characters.'),
+        await screen.findByText('Use at least 10 characters.'),
       ).toBeOnTheScreen();
 
       await type('New password', 'LongEnough1');

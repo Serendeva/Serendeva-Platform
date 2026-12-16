@@ -6,6 +6,8 @@ import { requireConfig } from '../../../infrastructure/storage/storage.service';
 
 const MAX_SKEW_SECONDS = 300;
 const MAX_BODY_BYTES = 1024 * 1024;
+/** Same floor as the JWT signing secrets (`jwt.config.ts`); applied in production only. */
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
 /**
  * Verifies CONTRACTS_AND_EVENTS.md §4.4's HMAC signature on the worker callback.
@@ -14,7 +16,9 @@ const MAX_BODY_BYTES = 1024 * 1024;
  * `INTERNAL_SERVICE_SECRET` must never silently become an empty-string HMAC key
  * (a publicly-documented construction anyone could forge against). `requireConfig`
  * throws at construction (Nest DI instantiates this guard at boot), matching the
- * existing fail-loud precedent in `storage.service.ts`.
+ * existing fail-loud precedent in `storage.service.ts`. In production a secret shorter than
+ * 32 characters also fails at start: one captured signature would let someone guess a short key offline.
+ * The error names the variable, never its value.
  */
 @Injectable()
 export class InternalCallbackGuard implements CanActivate {
@@ -22,6 +26,14 @@ export class InternalCallbackGuard implements CanActivate {
 
   constructor(config: ConfigService) {
     this.secret = requireConfig(config, 'app.internalServiceSecret');
+    if (
+      config.get<string>('app.env') === 'production' &&
+      this.secret.length < MIN_PRODUCTION_SECRET_LENGTH
+    ) {
+      throw new Error(
+        `INTERNAL_SERVICE_SECRET must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters in production`,
+      );
+    }
   }
 
   canActivate(context: ExecutionContext): boolean {
