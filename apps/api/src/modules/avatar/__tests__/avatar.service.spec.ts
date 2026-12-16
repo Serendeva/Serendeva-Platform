@@ -5,6 +5,7 @@ import { AvatarService } from '../avatar.service';
 import {
   AvatarGenerationInProgressException,
   AvatarNotFoundException,
+  AvatarHeightRequiredException,
 } from '../exceptions/avatar.exceptions';
 
 function makeFile(name: string): Express.Multer.File {
@@ -114,6 +115,24 @@ function makeQueue() {
   return { enqueue: vi.fn(async () => {}), removeJob: vi.fn(async () => {}) };
 }
 
+/** A saved body-metrics row; override only what a test is about. */
+function makeBodyMetrics(overrides: Partial<Record<string, number | null>> = {}) {
+  return {
+    height: 175.5,
+    chest: 96.2,
+    waist: 82.1,
+    hips: 98,
+    shoulderWidth: 45.3,
+    armLength: 62,
+    inseam: 79.5,
+    neckCirc: 38,
+    weight: 70,
+    footLength: null,
+    footWidth: null,
+    ...overrides,
+  };
+}
+
 describe('AvatarService', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let storage: ReturnType<typeof makeStorage>;
@@ -139,7 +158,7 @@ describe('AvatarService', () => {
 
     await service.createOrRegenerate(
       'usr_1',
-      { frontPhoto: makeFile('front.jpg'), sidePhoto: makeFile('side.jpg') },
+      { frontPhoto: makeFile('front.jpg'), sidePhoto: makeFile('side.jpg'), heightCm: 170 },
       'trace_1',
     );
 
@@ -152,7 +171,7 @@ describe('AvatarService', () => {
 
     const avatar = await service.createOrRegenerate(
       'usr_1',
-      { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined },
+      { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined, heightCm: 170 },
       'trace_1',
     );
 
@@ -230,6 +249,122 @@ describe('AvatarService', () => {
     );
   });
 
+  describe('the height the photo flow needs (contract 1.3.0, N4)', () => {
+    it('refuses a photo request that states no height and has none on file, before anything is made', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+
+      const error = await service
+        .createOrRegenerate(
+          'usr_1',
+          { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined },
+          'trace_1',
+        )
+        .catch((e: unknown) => e);
+
+      expect(error).toBeInstanceOf(AvatarHeightRequiredException);
+      expect((error as AvatarHeightRequiredException).getStatus()).toBe(400);
+      expect(prisma.avatar.updateMany).not.toHaveBeenCalled();
+      expect(prisma.avatar.create).not.toHaveBeenCalled();
+      expect(workerStorage.uploadSanitized).not.toHaveBeenCalled();
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('sends the stated height to the worker as declaredHeightCm', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(null);
+
+      await service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined, heightCm: 172.5 },
+        'trace_1',
+      );
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:generate',
+        'job_1',
+        'trace_1',
+        'usr_1',
+        expect.objectContaining({ declaredHeightCm: 172.5 }),
+      );
+    });
+
+    it('falls back to the height saved in the body metrics when the request states none', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(makeBodyMetrics({ height: 175.5 }));
+
+      await service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined },
+        'trace_1',
+      );
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:generate',
+        'job_1',
+        'trace_1',
+        'usr_1',
+        expect.objectContaining({ declaredHeightCm: 175.5 }),
+      );
+    });
+
+    it('prefers the height in the request over the saved one', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(makeBodyMetrics({ height: 175.5 }));
+
+      await service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined, heightCm: 168 },
+        'trace_1',
+      );
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:generate',
+        'job_1',
+        'trace_1',
+        'usr_1',
+        expect.objectContaining({ declaredHeightCm: 168 }),
+      );
+    });
+
+    it('does not ask for a height when no photo is sent: the saved measurements carry it', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(makeBodyMetrics({ height: 175.5 }));
+
+      await service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: undefined, sidePhoto: undefined },
+        'trace_1',
+      );
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:generate',
+        'job_1',
+        'trace_1',
+        'usr_1',
+        expect.objectContaining({ declaredHeightCm: 175.5, bodyPhotoKeys: null }),
+      );
+    });
+
+    it('sends null when no photo is sent and no height is saved', async () => {
+      prisma.bodyMetrics.findUnique.mockResolvedValue(makeBodyMetrics({ height: null }));
+
+      await service.createOrRegenerate(
+        'usr_1',
+        { frontPhoto: undefined, sidePhoto: undefined },
+        'trace_1',
+      );
+
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        'avatar',
+        'avatar:generate',
+        'job_1',
+        'trace_1',
+        'usr_1',
+        expect.objectContaining({ declaredHeightCm: null }),
+      );
+    });
+  });
+
   it('rejects when neither a photo nor existing BodyMetrics is available', async () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
 
@@ -296,7 +431,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow(AvatarGenerationInProgressException);
@@ -324,7 +459,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow(AvatarGenerationInProgressException);
@@ -345,7 +480,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow(Prisma.PrismaClientKnownRequestError);
@@ -358,7 +493,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('R2 unreachable');
@@ -386,7 +521,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('R2 unreachable');
@@ -402,7 +537,7 @@ describe('AvatarService', () => {
     const attempt = (): Promise<unknown> =>
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       );
 
@@ -452,7 +587,7 @@ describe('AvatarService', () => {
     prisma.bodyMetrics.findUnique.mockResolvedValue(null);
     await service.createOrRegenerate(
       'usr_1',
-      { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+      { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
       'trace_1',
     );
     expect(prisma.avatar.updateMany).toHaveBeenCalledWith(
@@ -470,7 +605,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('db constraint');
@@ -485,7 +620,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('R2 unreachable');
@@ -511,7 +646,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('R2 unreachable');
@@ -540,7 +675,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow(AvatarNotFoundException);
@@ -553,7 +688,7 @@ describe('AvatarService', () => {
     await expect(
       service.createOrRegenerate(
         'usr_1',
-        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined },
+        { frontPhoto: makeFile('f.jpg'), sidePhoto: undefined, heightCm: 170 },
         'trace_1',
       ),
     ).rejects.toThrow('DB constraint violation');
@@ -595,7 +730,7 @@ describe('AvatarService', () => {
 
     const avatar = await service.createOrRegenerate(
       'usr_1',
-      { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined },
+      { frontPhoto: makeFile('front.jpg'), sidePhoto: undefined, heightCm: 170 },
       'trace_1',
     );
 

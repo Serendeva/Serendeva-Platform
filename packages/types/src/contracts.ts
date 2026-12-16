@@ -10,7 +10,7 @@ import { TRY_ON_OUTPUT, TRY_ON_POSE } from './try-on';
  * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
  * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
  */
-export const CONTRACT_VERSION = '1.2.0' as const;
+export const CONTRACT_VERSION = '1.3.0' as const;
 
 // ── Queues & job types (registry §2) ────────────────────────────────────────
 export const QUEUE_NAMES = {
@@ -114,6 +114,12 @@ export const avatarGenerateDataSchema = z.object({
   measurements: z.record(z.string(), z.number()),
   skinTone: z.string().nullable(),
   bodyPhotoKeys: z.array(z.string()).nullable(),
+  /**
+   * The height the person stated, in centimetres (contract 1.3.0). Required for the photo flow, where the
+   * worker scales the body from it (decision 0001); in the measurements flow it repeats `measurements.heightCm`
+   * when one is saved, else `null`.
+   */
+  declaredHeightCm: z.number().positive().nullable(),
 });
 export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
 
