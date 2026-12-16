@@ -1,5 +1,9 @@
 import { describeApiError } from '../../../../core/api/errors';
 
+/** Shown instead of the Try on button while the server has try-on switched off (`TRY_ON_UNAVAILABLE`). */
+export const TRY_ON_UNAVAILABLE_MESSAGE =
+  'Try-on pictures are not available yet.';
+
 /** Wording for the try-on error codes in API_REFERENCE.md §5 and §7. */
 const TRY_ON_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AVATAR_NOT_FOUND: 'Create your avatar first, then try the outfit on.',
@@ -12,6 +16,7 @@ const TRY_ON_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   JOB_QUEUE_LIMIT:
     'Three outfits are already being put on your avatar. Wait for one to finish.',
   SERVICE_UNAVAILABLE: 'This is busy right now. Try again in a moment.',
+  TRY_ON_UNAVAILABLE: TRY_ON_UNAVAILABLE_MESSAGE,
 };
 
 export function describeTryOnError(err: unknown): string {
