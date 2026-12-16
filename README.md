@@ -99,3 +99,7 @@ Scope any of these to one workspace with Turbo's filter, e.g. `pnpm test --filte
 | Mobile (Metro) | http://localhost:8081 |
 | Postgres | localhost:5432 |
 | Redis | localhost:6379 |
+
+### Known limits
+
+- **2D try-on pictures are off.** `TRY_ON_ENABLED=false` (the default) makes `POST /avatar/try-on` answer `503 TRY_ON_UNAVAILABLE`, and the app says "Try-on pictures are not available yet." No worker renders them yet; turn the setting on only together with a worker handler for `avatar:render-try-on`.

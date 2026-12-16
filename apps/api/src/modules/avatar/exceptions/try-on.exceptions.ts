@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import type { HasErrorCode } from '../../../common/exceptions/has-error-code.interface';
 
 export class OutfitNotReadyException extends ConflictException implements HasErrorCode {
@@ -19,5 +19,14 @@ export class AvatarNotReadyException extends ConflictException implements HasErr
         ? 'Avatar has no 3D model yet.'
         : `Avatar is not ready for try-on (status: ${status}).`,
     );
+  }
+}
+
+/** Try-on is switched off (`TRY_ON_ENABLED`): no worker renders it yet. Raised before anything is created. */
+export class TryOnUnavailableException extends ServiceUnavailableException implements HasErrorCode {
+  readonly code = 'TRY_ON_UNAVAILABLE';
+
+  constructor() {
+    super('Try-on pictures are not available yet.');
   }
 }
