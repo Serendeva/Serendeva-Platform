@@ -12,7 +12,7 @@
 | **Protocol** | HTTPS (TLS 1.3) |
 | **Format** | JSON |
 | **Auth** | Bearer JWT |
-| **Docs** | Swagger UI at `/api/docs` |
+| **Docs** | Swagger UI at `/docs` (OpenAPI at `/docs-json`); not served when `NODE_ENV=production` |
 | **Rate Limit** | Per-endpoint, per-user (see Security doc) |
 
 ### 1.1 Cross-Cutting Request Rules
@@ -441,7 +441,7 @@ Result arrives via `job:completed` (or `GET /jobs/:jobId`) with signed preview/s
 }
 ```
 
-Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a mesh) → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same user/outfit → `JOB_ALREADY_ACTIVE`; 3 try-on jobs already active for other outfits → `JOB_QUEUE_LIMIT` (429). Rate limit 20/min.
+Switched off (`TRY_ON_ENABLED=false`, the default until a worker handler exists) → `503 TRY_ON_UNAVAILABLE` before anything else, and no job is made. Preconditions: no avatar → `AVATAR_NOT_FOUND`; avatar not READY (or without a mesh) → `AVATAR_NOT_READY`; outfit missing or not owned → `OUTFIT_NOT_FOUND`; outfit has no renderable items → `OUTFIT_NOT_READY`; active try-on job for the same user/outfit → `JOB_ALREADY_ACTIVE`; 3 try-on jobs already active for other outfits → `JOB_QUEUE_LIMIT` (429). Rate limit 20/min.
 
 **Renderable item:** a garment owned by the caller with `status = READY` and a `processedImageKey` (its 3D `meshKey`/`textureKey` are included when a 3D asset exists), or a vendor catalog item that has a 3D asset. Non-renderable items are omitted from the render; if none remain the outfit is `OUTFIT_NOT_READY`.
 
@@ -738,7 +738,7 @@ Headers: `X-Serendeva-Signature`, `X-Serendeva-Timestamp` (unix seconds). Reject
     "asset3DKey": "users/u_1/garments/gar_123/model.glb"
   },
   "error": null,
-  "contractVersion": "1.2.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
+  "contractVersion": "1.3.0"       // job-payload contract version (see REPOSITORY_MANAGEMENT.md)
 }
 
 // Response (200)
@@ -841,6 +841,8 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `AVATAR_GENERATION_FAILED` | 500 | Avatar generation error |
 | `OUTFIT_NOT_FOUND` | 404 | Outfit doesn't exist |
 | `OUTFIT_NOT_READY` | 409 | Outfit has no renderable items yet |
+| `AVATAR_HEIGHT_REQUIRED` | 400 | A photo avatar request states no height and none is saved (`POST /avatar`) |
+| `TRY_ON_UNAVAILABLE` | 503 | Try-on is switched off (`TRY_ON_ENABLED=false`): no worker renders it yet |
 | `GARMENT_NOT_READY` | 409 | A garment in the request is still processing/failed or has no category |
 | `OUTFIT_LIMIT_EXCEEDED` | 400 | Max outfit count (500) reached |
 | `CALENDAR_SYNC_FAILED` | 502 | Google Calendar API error |

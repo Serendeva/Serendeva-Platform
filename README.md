@@ -126,3 +126,6 @@ Needs Docker with the compose plugin, Node 22.2 or later and `openssl`. The free
 - **Contributing:** [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 - **Third-party data, fonts and models:** [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md). Weather data from the Norwegian Meteorological Institute (MET Norway), licensed CC BY 4.0.
 
+### Known limits
+
+- **2D try-on pictures are off.** `TRY_ON_ENABLED=false` (the default) makes `POST /avatar/try-on` answer `503 TRY_ON_UNAVAILABLE`, and the app says "Try-on pictures are not available yet." No worker renders them yet; turn the setting on only together with a worker handler for `avatar:render-try-on`.

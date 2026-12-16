@@ -2,6 +2,7 @@ import type { TryOnOutput } from '@serendeva/types';
 import { queryKeys } from '@serendeva/api-client';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
+import { isApiError } from '../../../../core/api/errors';
 import { pollInterval } from '../../../../core/infrastructure/realtime/realtimeClient';
 import { TryOnRemoteDataSource } from '../../data/datasources/TryOnRemoteDataSource';
 import { TryOnRepositoryImpl } from '../../data/repositories/TryOnRepositoryImpl';
@@ -24,6 +25,8 @@ export type TryOnState =
   | { readonly status: 'idle' }
   | { readonly status: 'requesting' }
   | { readonly status: 'rendering' }
+  /** The server has try-on switched off (`TRY_ON_UNAVAILABLE`): say so, never spin or offer a retry. */
+  | { readonly status: 'unavailable' }
   | { readonly status: 'ready'; readonly result: TryOnResult }
   | { readonly status: 'failed'; readonly message: string };
 
@@ -71,6 +74,9 @@ export function useTryOn(
 
   if (request.isPending)
     return { state: { status: 'requesting' }, start, checkAgain };
+  if (request.isError && isApiError(request.error, 'TRY_ON_UNAVAILABLE')) {
+    return { state: { status: 'unavailable' }, start, checkAgain };
+  }
   if (request.isError) {
     return {
       state: { status: 'failed', message: describeTryOnError(request.error) },
