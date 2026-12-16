@@ -154,7 +154,7 @@ Change the password while signed in (JWT required). Rate-limited 5/hour. The cur
   }
 }
 ```
-`newPassword` follows the registration rule (8–128 chars) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
+`newPassword` follows the registration rule (10–128 chars, not a commonly used password: `400 PASSWORD_TOO_COMMON`) and must differ from the current one (`400 PASSWORD_UNCHANGED`). On success **all** refresh-token families are revoked and the response carries the one new family; push tokens are deleted (as for a reset) and a "password changed" notice email is sent best-effort. Access tokens already issued stay valid until they expire (15 minutes).
 
 ---
 
@@ -829,6 +829,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 | `REAUTH_FAILED` | 403 | Password / Google confirmation for a sensitive action failed (account deletion, password change) |
 | `REAUTH_RATE_LIMITED` | 429 | Too many failed confirmations on this account; wait before retrying |
 | `PASSWORD_UNCHANGED` | 400 | New password equals the current one (`POST /auth/change-password`) |
+| `PASSWORD_TOO_COMMON` | 400 | New password is on the short list of commonly used ones (register, reset, change) |
 | `AUTH_FORBIDDEN` | 403 | Insufficient role permissions |
 | `USER_NOT_FOUND` | 404 | User doesn't exist |
 | `USER_EMAIL_EXISTS` | 409 | Email already registered |
