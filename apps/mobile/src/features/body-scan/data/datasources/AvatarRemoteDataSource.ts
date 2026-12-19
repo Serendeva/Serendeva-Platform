@@ -21,6 +21,7 @@ export class AvatarRemoteDataSource {
 
   async create(photos: BodyPhotos): Promise<Avatar> {
     const form = new FormData();
+    form.append('heightCm', String(photos.heightCm));
     form.append('frontPhoto', localFilePart(photos.front.uri));
     if (photos.side) form.append('sidePhoto', localFilePart(photos.side.uri));
     return api.post<Avatar>('/avatar', form, { timeoutMs: UPLOAD_TIMEOUT_MS });

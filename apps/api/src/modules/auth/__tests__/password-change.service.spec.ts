@@ -2,6 +2,7 @@ import { Prisma } from '@serendeva/database';
 import { AUTH_EVENT_TYPE } from '@serendeva/types';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  PasswordTooCommonException,
   PasswordUnchangedException,
   ReauthenticationFailedException,
 } from '../exceptions/auth.exceptions';
@@ -81,6 +82,18 @@ const order = (mock: { mock: { invocationCallOrder: number[] } }): number =>
   mock.mock.invocationCallOrder[0] ?? Number.NaN;
 
 describe('PasswordChangeService.change', () => {
+  it('refuses a common new password before the current one is checked or anything is hashed', async () => {
+    const { service, reauth, passwords, prisma } = setup();
+    const err = await service
+      .change('u1', { currentPassword: 'OldSecureP@ss1', newPassword: 'Password123' })
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PasswordTooCommonException);
+    expect((err as PasswordTooCommonException).getStatus()).toBe(400);
+    expect(reauth.confirm).not.toHaveBeenCalled();
+    expect(passwords.hash).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('proves the current password through the shared re-authentication step', async () => {
     const { service, reauth } = setup();
     await service.change('u1', INPUT);

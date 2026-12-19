@@ -87,7 +87,12 @@ export class QueueService implements OnModuleDestroy {
    */
   async syncSchedules(
     queue: QueueName,
-    schedules: readonly { id: string; jobType: JobType; pattern: string }[],
+    schedules: readonly {
+      id: string;
+      jobType: JobType;
+      pattern: string;
+      data?: Readonly<Record<string, unknown>>;
+    }[],
   ): Promise<void> {
     const target = this.getQueue(queue);
     // BullMQ lists keys, then loads each one: a schedule another instance removes in between comes back
@@ -98,11 +103,18 @@ export class QueueService implements OnModuleDestroy {
     );
     for (const schedule of schedules) {
       const current = existing.get(schedule.id);
-      if (current?.pattern === schedule.pattern && current.tz === SCHEDULE_TZ) continue;
+      const data = schedule.data ?? {};
+      if (
+        current?.pattern === schedule.pattern &&
+        current.tz === SCHEDULE_TZ &&
+        JSON.stringify(current.template?.data ?? {}) === JSON.stringify(data)
+      ) {
+        continue;
+      }
       await target.upsertJobScheduler(
         schedule.id,
         { pattern: schedule.pattern, tz: SCHEDULE_TZ },
-        { name: schedule.jobType, data: {} },
+        { name: schedule.jobType, data },
       );
     }
     const declared = new Set(schedules.map((schedule) => schedule.id));

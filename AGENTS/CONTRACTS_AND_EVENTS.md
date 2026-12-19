@@ -48,7 +48,7 @@
 const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 5_000 },   // 5s → 10s → 20s
-  removeOnComplete: { age: 3600, count: 1000 },      // Redis hygiene; durable record lives in processing_jobs
+  removeOnComplete: { age: 86400, count: 1000 },     // 24 h: a result the API missed is applied by the reconcile (OPERATIONS §4.1) only while BullMQ still holds the job; `count` bounds Redis memory; the durable record lives in processing_jobs
   removeOnFail: { age: 7 * 24 * 3600 },              // keep failures 7 days for the DLQ runbook
 } as const;
 ```
@@ -63,7 +63,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.2.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "contractVersion": "1.3.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
   "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
   "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
   "userId": "usr_cm3x…",            // owner; null only for system jobs
@@ -150,7 +150,10 @@ const DEFAULT_JOB_OPTIONS = {
   "avatarId": "avt_…",
   "measurements": { "heightCm": 175.5, "chestCm": 96.2, "waistCm": 82.1, "hipsCm": 98.0 },
   "skinTone": "#8D5524",                      // nullable
-  "bodyPhotoKeys": null                       // or transient tmp/ keys when photo-based
+  "bodyPhotoKeys": null,                      // or transient tmp/ keys when photo-based
+  "declaredHeightCm": 175.5                   // contract 1.3.0: the height the person stated, centimetres, positive. REQUIRED (non-null) when
+                                              // bodyPhotoKeys is set (the worker scales the body from it, decision 0001); in the
+                                              // measurements flow it repeats measurements.heightCm, or null when none is saved
 }
 // result
 { "meshKey": "users/usr_1/avatar/avt_1/model.glb",

@@ -17,6 +17,11 @@ async function press(name: string): Promise<void> {
   await fireEvent.press(await screen.findByRole('button', { name }));
 }
 
+/** Types a height into the photo screen's height field. */
+async function enterHeight(text: string): Promise<void> {
+  await fireEvent.changeText(await screen.findByLabelText('Height (cm)'), text);
+}
+
 /** Presses "Start" once the app knows whether body data is allowed (until then it is busy). */
 async function startScan(): Promise<void> {
   const start = await screen.findByRole('button', { name: 'Start' });
@@ -78,6 +83,7 @@ describe('avatar and try-on', () => {
       ).toBeDisabled();
       await press('Choose front photo');
       expect(await screen.findByLabelText('Front photo')).toBeOnTheScreen();
+      await enterHeight('172');
       await press('Create avatar');
 
       expect(await screen.findByText('Making your avatar…')).toBeOnTheScreen();
@@ -85,7 +91,10 @@ describe('avatar and try-on', () => {
         parts: [string, unknown][];
       };
       // A File part, not the { uri, name, type } object Expo SDK 57's fetch cannot encode.
-      expect(upload.parts).toEqual([['frontPhoto', expect.any(File)]]);
+      expect(upload.parts).toEqual([
+        ['heightCm', '172'],
+        ['frontPhoto', expect.any(File)],
+      ]);
       // Body photos never outlive the upload.
       expect(localFiles().has(PREPARED_URI)).toBe(false);
 
@@ -121,6 +130,7 @@ describe('avatar and try-on', () => {
       await screen.findByLabelText('Front photo');
       await press('Choose side photo');
       await screen.findByLabelText('Side (optional) photo');
+      await enterHeight('172');
       await press('Create avatar');
 
       await screen.findByText('Making your avatar…');
@@ -128,10 +138,49 @@ describe('avatar and try-on', () => {
         parts: [string, unknown][];
       };
       expect(upload.parts.map(([name]) => name)).toEqual([
+        'heightCm',
         'frontPhoto',
         'sidePhoto',
       ]);
       expect([...localFiles()].filter(uri => uri.endsWith('.jpg'))).toEqual([]);
+    });
+
+    it('asks for a height before the photos go, and refuses one the API would refuse', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      await openTryOn();
+      await press('Create your avatar');
+      await startScan();
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+      const create = await screen.findByRole('button', {
+        name: 'Create avatar',
+      });
+
+      // A photo alone is not enough: no height, no upload.
+      expect(create).toBeDisabled();
+
+      // Typos the API would refuse (it accepts 50 to 250 cm) are caught on the device, with the reason shown.
+      for (const typo of ['20', '1720', 'tall', '17 2']) {
+        await enterHeight(typo);
+        expect(
+          await screen.findByText('Enter a height between 50 and 250 cm.'),
+        ).toBeOnTheScreen();
+        expect(create).toBeDisabled();
+      }
+
+      // A decimal comma is a normal way to write a height; the server gets a decimal point.
+      await enterHeight('172,5');
+      expect(screen.queryByText(/Enter a height between/)).toBeNull();
+      await waitFor(() => expect(create).toBeEnabled());
+      await fireEvent.press(create);
+
+      await screen.findByText('Making your avatar…');
+      const upload = backend.requests('POST', '/avatar')[0]?.body as {
+        parts: [string, unknown][];
+      };
+      expect(upload.parts[0]).toEqual(['heightCm', '172.5']);
     });
 
     it('deletes photos that were taken but never uploaded when the person leaves', async () => {
@@ -161,6 +210,8 @@ describe('avatar and try-on', () => {
       await press('Choose front photo');
       await screen.findByLabelText('Front photo');
 
+      await enterHeight('172');
+
       await press('Create avatar');
 
       expect(
@@ -168,6 +219,30 @@ describe('avatar and try-on', () => {
       ).toBeOnTheScreen();
       expect(screen.queryByLabelText('Front photo')).toBeNull();
       expect(localFiles().has(PREPARED_URI)).toBe(false);
+    });
+
+    it('tells a person with no saved height where to add it when the photos are refused for a missing height', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      backend.fail(
+        'POST /avatar',
+        fail(400, 'AVATAR_HEIGHT_REQUIRED', 'Your height is needed.'),
+      );
+      await openTryOn();
+      await press('Create your avatar');
+      await startScan();
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+
+      await enterHeight('172');
+
+      await press('Create avatar');
+
+      expect(
+        await screen.findByText(/Check your height \(in centimetres\)/),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('AVATAR_HEIGHT_REQUIRED')).toBeNull();
     });
   });
 

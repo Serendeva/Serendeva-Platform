@@ -38,7 +38,7 @@
 
 `code` is machine-readable (§11). Request validation failures are `400 VALIDATION_ERROR` with `message: "Validation failed"` and a per-field list in `error.details`: `[ { "field": "garmentIds", "message": "Array must contain at least 1 element(s)" } ]` (field paths and rule messages only; submitted values are never echoed, and enum errors list the allowed values). Unexpected failures are `500 INTERNAL_ERROR` with a generic message.
 
-**Pagination:** list routes take `page` (≥1, default 1) and `pageSize` (1–100, default 20) and return `meta.pagination = { page, pageSize, total, totalPages }`. A page past the end returns an empty `data` array.
+**Pagination:** list routes take `page` (1–100000, default 1) and `pageSize` (1–100, default 20), and return `meta.pagination = { page, pageSize, total, totalPages }`. A value outside those ranges is `400 VALIDATION_ERROR`. A page past the end returns an empty `data` array.
 
 **Rate limiting:** default **100 requests / minute** per client; stricter per-route limits are listed under each endpoint. Over the limit → `429 RATE_LIMITED`. Responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`.
 
@@ -78,8 +78,8 @@ The same refresh token is also set as the `serendeva_rt` HttpOnly cookie. Refres
 ### `POST /auth/register`
 
 Create a consumer account (sends a verification email). **Throttle: 5/min.** Status **201**.
-Body: `email` (valid email, lower-cased) · `password` (8–128 chars) · `firstName` (1–80) · `lastName` (1–80).
-Errors: `409 USER_EMAIL_EXISTS`, `400 VALIDATION_ERROR`.
+Body: `email` (valid email, lower-cased) · `password` (**10–128** chars, and not a commonly used one) · `firstName` (1–80) · `lastName` (1–80). The password rule is the same for register, reset and change (see "Password rule" in `AGENTS/SECURITY.md` §2.2); sign-in is not held to the length, so an account made under the old 8-character rule still signs in.
+Errors: `409 USER_EMAIL_EXISTS`, `400 PASSWORD_TOO_COMMON`, `400 VALIDATION_ERROR`.
 
 ### `POST /auth/login`
 
@@ -116,12 +116,12 @@ Send a password reset email. **Always 200** (never reveals whether the account e
 
 ### `POST /auth/reset-password`
 
-**Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (8–128). Revokes **all** sessions. Returns bare `{ "success": true }`.
-Errors: `401 AUTH_RESET_TOKEN_INVALID`.
+**Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (10–128, not a commonly used one). Revokes **all** sessions. Returns bare `{ "success": true }`.
+Errors: `401 AUTH_RESET_TOKEN_INVALID`, `400 PASSWORD_TOO_COMMON` (checked before the link is spent, so the same link still works with another password).
 
 ### `POST /auth/change-password` 🔒
 
-Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 8–128, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
+Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 10–128 and not a commonly used one, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
 The current password is confirmed first, exactly as for `DELETE /users/me`: a wrong one is `403 REAUTH_FAILED` (a `403`, not `401`, so the app does not treat it as an expired session) and counts toward the same per-account backoff as `POST /auth/login` (after 5 wrong guesses, further tries, here and at login, wait: `429 REAUTH_RATE_LIMITED` here, `401` at login). An account with **no password** (Google-only, `hasPassword: false` on `GET /users/me`) gets the same `403 REAUTH_FAILED`. A new password equal to the current one is `400 PASSWORD_UNCHANGED` (checked before the password is confirmed, so it costs no attempt).
 On success: **every refresh token of the account is revoked** (all other devices must sign in again; the one in the response is the only live session), the account's **push tokens are deleted** (as after a reset; the app must register its token again with the new session), an audit row (`PASSWORD_CHANGE`, with IP and user agent) is written and a "your password was changed" notice (no link, no secret) is emailed best-effort: a mail failure never fails the request. **Access tokens already issued, including those on other devices, stay valid until they expire (15 minutes, as for every endpoint).**
 Errors: `400 VALIDATION_ERROR`, `400 PASSWORD_UNCHANGED`, `401 UNAUTHORIZED`, `403 REAUTH_FAILED`, `429 REAUTH_RATE_LIMITED` (backoff), `429 RATE_LIMITED` (the 5/hour throttle).
@@ -328,11 +328,11 @@ Only `totalCount` includes garments that are still `UPLOADING`/`PROCESSING` or `
 ### `POST /avatar` 🔒
 
 Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**. **Requires body-data consent** (`PUT /users/me/consents/body-data`), with or without photos, because the no-photo path builds the avatar from your saved body metrics. The consent check runs before the upload is read: without it nothing is parsed, stored or queued.
-Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
+Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`) and `heightCm` (text field, 50 to 250, centimetres). **With a photo, a height is required**: the request's `heightCm`, else the height saved in the body metrics; with neither, `400 AVATAR_HEIGHT_REQUIRED`, before anything is made. It is sent to the worker as `declaredHeightCm` (contract 1.3.0). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
 Returns `AvatarResponse` with `status: "GENERATING"`. Accepts `Idempotency-Key` (§1).
 
 **A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. When the failure happens inside the API (rejected photo, queue error) the attempt's job is closed with `ATTEMPT_ABORTED` and removed from the queue, and the uploaded photos are deleted, so nothing lingers in `GET /jobs?status=active`; when the worker reports the failure, the job carries the worker's own error code. A restored avatar invalidates cached try-on renders (they are re-rendered once), because a failed worker run may have partly overwritten the shared model file.
-Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
+Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400 AVATAR_HEIGHT_REQUIRED` (photos with no height anywhere) · `400` (`heightCm` out of range or not a number, no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
 
 ### `GET /avatar` 🔒
 
@@ -344,7 +344,7 @@ Delete the avatar and its stored files. `204`. Errors: `404 AVATAR_NOT_FOUND`.
 
 ### `POST /avatar/try-on` 🔒
 
-Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.**
+Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.** **Server setting:** only works when `TRY_ON_ENABLED=true` (default off, because no worker renders try-on pictures yet); otherwise the first thing it does is answer `503 TRY_ON_UNAVAILABLE`, for every account, before it looks anything up or creates a job.
 Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH`) · `pose` (`FRONT_STANDING|THREE_QUARTER_STANDING`, default `FRONT_STANDING`). No other keys.
 
 - **200** — a cached render that provably matches the current avatar, outfit contents and options:
@@ -352,7 +352,7 @@ Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH
 - **202** — a render was queued: `{ "jobId": "…", "status": "QUEUED", "estimatedSeconds": 30 }`. Track via `GET /jobs/:jobId`; when `COMPLETED` its `result` carries the signed URLs.
 
 Only garments that are the caller's, `READY` and have a processed image are rendered; the rest are skipped.
-Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
+Errors: `503 TRY_ON_UNAVAILABLE` (the setting above is off; no job is made) · `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
 
 ---
 
@@ -558,7 +558,7 @@ Query: `from` and `to` (**both required**, `YYYY-MM-DD`, inclusive, `to` ≥ `fr
 
 ## Vendors
 
-B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor's catalog, size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
+B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor manages its own catalog (below); size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
 
 ```json
 { "id": "…", "name": "Atelier Nine", "slug": "atelier-nine", "logoUrl": null, "websiteUrl": "https://atelier.example/" | null,
@@ -582,6 +582,50 @@ Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). Th
 **Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **201**: `{ "apiKey": "srd_…", "createdAt": "<ISO instant>" }`, with `Cache-Control: no-store`.
 
 The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+
+### Catalog
+
+Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` on every route (any other role is `403 FORBIDDEN`). Every route works on the **caller's own vendor**: another vendor's item answers `404 CATALOG_ITEM_NOT_FOUND`, like a missing one. Writes (`POST`, `PUT`, `PATCH`, `DELETE`) are **throttled 30/min** and refused with `403 VENDOR_INACTIVE` for a deactivated vendor; reads still work. No vendor behind the role → `404 VENDOR_NOT_FOUND`.
+
+**Item fields** (`createCatalogItemSchema`; unknown keys are `400`, so a client cannot set `vendorId`): `name` (**required**, 1–200) · `description` (≤ 2000) · `category` (**required**, a garment category) · `style` · `price` (**required**, decimal string such as `"49.90"`) · `currency` (ISO 4217, default `USD`) · `productUrl` (**required**, `https` only) · `primaryColor` (≤ 32) · `availableSizes` (repeat the field; ≤ 20, each ≤ 16, duplicates dropped) · `inStock` (default `true`) · `estimatedDeliveryDays` (1–365) · `generate3d` (accepted, not acted on until `catalog:process` exists).
+
+**Response** (one item):
+
+```json
+{ "id": "cat_1", "name": "Linen shirt", "description": null, "category": "TOP", "style": null,
+  "price": "49.90", "currency": "USD", "productUrl": "https://shop.example/linen",
+  "imageUrl": "<signed URL, 1 h>", "thumbnailUrl": null, "primaryColor": null,
+  "availableSizes": ["S", "M"], "inStock": true, "estimatedDeliveryDays": null,
+  "isActive": true, "has3dAsset": false }
+```
+
+The photo's R2 key (`vendors/{vendorId}/catalog/{id}/original.<ext>`) is never returned; `imageUrl` is signed at read time. `thumbnailUrl` stays `null` until `catalog:process` runs (not built).
+
+### `POST /vendors/me/catalog` 🔒
+
+`multipart/form-data`: the item fields plus the photo in **`image`** (**required**, ≤ 10 MB, JPEG/PNG/WebP, checked by its bytes and re-encoded so EXIF and GPS are stripped). Status **201** with the item. The row is created before the upload; if the photo is rejected, the row and anything uploaded are removed. Errors: `400` (no `image`, or invalid fields) · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
+
+### `GET /vendors/me/catalog` 🔒
+
+Query: `page` (default 1) · `pageSize` (1–100, default 20) · `category` · `isActive`. Newest first. Status 200: `data` is a list of items, `meta.pagination` has `page`, `pageSize`, `total`, `totalPages`.
+
+### `GET /vendors/me/catalog/:id` 🔒
+
+One item. Errors: `404 CATALOG_ITEM_NOT_FOUND`.
+
+### `PUT /vendors/me/catalog/:id` 🔒
+
+`multipart/form-data`, the same fields as `POST`: **every field is replaced**: a field left out takes its default, not its old value (`description`, `style`, `primaryColor` and `estimatedDeliveryDays` become `null`, `availableSizes` `[]`, `inStock` `true`, `currency` `USD`). Send the whole item; use `PATCH` to change a few fields. `image` is optional here: without it the stored photo is not touched. With it the photo is replaced; a photo in another format gets a new key and the old object is deleted, and an item that had no photo (see below) becomes active. A photo in the **same format overwrites the stored one in place before the item is saved**, so a `PUT` that fails after the upload has still changed the photo (the key layout of `CONTRACTS_AND_EVENTS.md` §3.8 has one `original.<ext>` per item). If another request changed the photo while this one was uploading, nothing of this request is saved and the answer is `409 CATALOG_ITEM_CHANGED`: load the item and send it again. This upload is removed unless the other request saved a photo under the same key, in which case the stored photo is whichever upload finished last. Two `PUT`s that both send a photo in the item's **current** format are not detected: both answer 200, the last save wins, and the stored fields and photo can come from different requests. Send one `PUT` at a time per item. If the item was deleted meanwhile the answer is `404 CATALOG_ITEM_NOT_FOUND` (a photo uploaded in that moment can stay in storage, unreferenced). Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `409 CATALOG_ITEM_CHANGED` · `400` · `400 FILE_INVALID_TYPE` · `413 FILE_TOO_LARGE`.
+
+### `PATCH /vendors/me/catalog/:id` 🔒
+
+JSON with **at least one** stored item field (an empty body, or one with only `generate3d`, is `400 VALIDATION_ERROR`), e.g. `{ "inStock": false }` or `{ "price": "39.90" }`. Only the fields sent change; the photo cannot change here. Status 200 with the item. Errors: `404 CATALOG_ITEM_NOT_FOUND` · `400`.
+
+### `DELETE /vendors/me/catalog/:id` 🔒
+
+Status **204**. The item's photos are deleted from R2 first, then the row. Deleting is permanent and also removes the item from consumers' saved outfits and its analytics events (database cascade). Errors: `404 CATALOG_ITEM_NOT_FOUND`.
+
+`isActive` is not a field a vendor sets: a new item is active once its photo is stored. An item whose create failed half-way and could not be cleaned up stays inactive with `imageUrl: null`; the `isActive=false` list filter finds it, and a `PUT` with a photo makes it active (or `DELETE` it).
 
 ---
 
@@ -657,6 +701,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `ACCOUNT_DEACTIVATED`             | 403  | Account is pending deletion (second line of defence; its tokens normally get `401` first)    |
 | `REAUTH_FAILED`                   | 403  | Password / Google confirmation failed (account deletion, password change)                    |
 | `PASSWORD_UNCHANGED`              | 400  | New password is the same as the current one (`POST /auth/change-password`)                   |
+| `PASSWORD_TOO_COMMON`             | 400  | New password is on the short list of commonly used ones (register, reset, change)            |
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
 | `EMAIL_NOT_VERIFIED`              | 403  | The route needs a verified email address (`POST /users/me/body-metrics/detect`)              |
@@ -669,6 +714,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `GARMENT_LIMIT_EXCEEDED`          | 400  | 500-garment limit reached                                                                    |
 | `AVATAR_NOT_FOUND`                | 404  | No avatar                                                                                    |
 | `AVATAR_NOT_READY`                | 409  | Avatar generating, failed or has no model                                                    |
+| `AVATAR_HEIGHT_REQUIRED`          | 400  | Photos sent for an avatar with no height in the request or saved (`POST /avatar`)           |
 | `OUTFIT_NOT_FOUND`                | 404  | Outfit missing or not the caller's                                                           |
 | `OUTFIT_NOT_READY`                | 409  | Outfit has nothing renderable                                                                |
 | `OUTFIT_LIMIT_EXCEEDED`           | 400  | ~500-outfit limit reached                                                                    |
@@ -687,12 +733,14 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `SCHEDULE_DATE_OUTSIDE_EVENT`     | 400  | `date` is not one of the event's days                                                        |
 | `SCHEDULE_SLOT_TAKEN`             | 409  | The day (or event) already has a different outfit planned                                    |
 | `SCHEDULE_LIMIT_EXCEEDED`         | 409  | 400 upcoming planned outfits reached                                                         |
-| `VENDOR_NOT_FOUND`                | 404  | A vendor role with no vendor behind it (`GET /vendors/me`, `POST /vendors/me/api-keys`)       |
+| `VENDOR_NOT_FOUND`                | 404  | A vendor role with no vendor behind it (any `/vendors/me` route)                              |
 | `VENDOR_ALREADY_REGISTERED`       | 409  | The account already belongs to a vendor, or is not a plain consumer account                   |
-| `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted                                       |
+| `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted and the catalog cannot be changed     |
+| `CATALOG_ITEM_NOT_FOUND`          | 404  | Catalog item missing or another vendor's                                                     |
+| `CATALOG_ITEM_CHANGED`            | 409  | Another request changed the item's photo during this `PUT`; nothing was saved, load it and retry |
 
 ---
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · event-based outfit suggestions and weather (`POST /outfits/suggestions/event`) · vendor catalog, size charts, analytics, size-recommendation and admin APIs (only vendor registration, the profile and the API key exist) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · vendor size charts, analytics, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

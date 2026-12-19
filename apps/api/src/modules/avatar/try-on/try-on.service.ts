@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@serendeva/database';
 import {
@@ -28,7 +29,11 @@ import {
   TRY_ON_STALE_QUEUED_MS,
 } from '../avatar.config';
 import { AvatarNotFoundException } from '../exceptions/avatar.exceptions';
-import { AvatarNotReadyException, OutfitNotReadyException } from '../exceptions/try-on.exceptions';
+import {
+  AvatarNotReadyException,
+  OutfitNotReadyException,
+  TryOnUnavailableException,
+} from '../exceptions/try-on.exceptions';
 import { buildTryOnInput, type TryOnOutfitItemSource } from './try-on-input';
 
 const ACTIVE_STATUSES = ['QUEUED', 'PROCESSING'] as const;
@@ -92,6 +97,7 @@ export class TryOnService {
     private readonly storage: StorageService,
     private readonly queue: QueueService,
     private readonly events: EventEmitter2,
+    private readonly config: ConfigService,
   ) {}
 
   async request(
@@ -99,6 +105,9 @@ export class TryOnService {
     request: AvatarTryOnRequest,
     traceId: string,
   ): Promise<TryOnResult> {
+    // First, before any lookup: with try-on off every account gets the same answer, and nothing is made.
+    if (!this.config.get<boolean>('tryOn.enabled')) throw new TryOnUnavailableException();
+
     const avatar = await this.loadReadyAvatar(userId);
     const outfit = await this.loadOutfit(userId, request.outfitId);
 

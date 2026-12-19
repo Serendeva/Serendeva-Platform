@@ -74,11 +74,12 @@ describe('AvatarRemoteDataSource', () => {
       respond(202, { success: true, data: { id: 'av_1' } }),
     );
 
-    await remote.create({ front: FRONT, side: SIDE });
+    await remote.create({ front: FRONT, side: SIDE, heightCm: 172 });
 
     const { url, init } = call(fetchMock);
     expect(new URL(url).pathname).toBe('/api/v1/avatar');
     expect((init.body as unknown as { parts: unknown[] }).parts).toEqual([
+      ['heightCm', '172'],
       ['frontPhoto', expect.any(File)],
       ['sidePhoto', expect.any(File)],
     ]);
@@ -88,11 +89,11 @@ describe('AvatarRemoteDataSource', () => {
     fetchMock.mockResolvedValue(
       respond(202, { success: true, data: { id: 'av_1' } }),
     );
-    await remote.create({ front: FRONT });
+    await remote.create({ front: FRONT, heightCm: 172 });
     const parts = (
       call(fetchMock).init.body as unknown as { parts: [string, unknown][] }
     ).parts;
-    expect(parts.map(([name]) => name)).toEqual(['frontPhoto']);
+    expect(parts.map(([name]) => name)).toEqual(['heightCm', 'frontPhoto']);
   });
 
   it('deletes with the 204 the API answers', async () => {
@@ -286,9 +287,9 @@ describe('CreateAvatarUseCase', () => {
       discard,
     );
 
-    await expect(useCase.execute({ front: FRONT, side: SIDE })).resolves.toBe(
-      generating,
-    );
+    await expect(
+      useCase.execute({ front: FRONT, side: SIDE, heightCm: 172 }),
+    ).resolves.toBe(generating);
 
     expect(discard).toHaveBeenCalledWith(FRONT.uri);
     expect(discard).toHaveBeenCalledWith(SIDE.uri);
@@ -303,7 +304,9 @@ describe('CreateAvatarUseCase', () => {
       discard,
     );
 
-    await expect(useCase.execute({ front: FRONT })).rejects.toThrow('offline');
+    await expect(
+      useCase.execute({ front: FRONT, heightCm: 172 }),
+    ).rejects.toThrow('offline');
 
     expect(discard).toHaveBeenCalledWith(FRONT.uri);
   });

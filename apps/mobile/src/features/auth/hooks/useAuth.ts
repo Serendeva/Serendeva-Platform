@@ -32,6 +32,8 @@ const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'This link has expired or was already used. Ask for a new one from your profile.',
   USER_EMAIL_EXISTS:
     'An account with this email already exists. Try signing in instead.',
+  PASSWORD_TOO_COMMON:
+    'That password is too easy to guess. Choose a different one.',
 };
 
 export function describeAuthError(err: unknown): string {
