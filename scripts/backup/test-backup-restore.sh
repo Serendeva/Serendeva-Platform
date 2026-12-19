@@ -124,7 +124,11 @@ rmdir "$MIGRATIONS/20260303000000_newer"
 
 echo "integrity: tampered file"
 DEST=$GOOD_DEST
-printf 'X' | dd of="$GOOD_DEST/pg/$(newest)" bs=1 seek=100 conv=notrunc 2>/dev/null
+# Change the byte at offset 100 to a DIFFERENT value. Writing a fixed 'X' left the file untouched about once in
+# 256 runs (the dump is random ciphertext, a new salt every run), the drill then rightly passed, and this case failed.
+tampered_file="$GOOD_DEST/pg/$(newest)"
+original_byte=$(dd if="$tampered_file" bs=1 skip=100 count=1 2>/dev/null | od -An -tu1 | tr -d ' ')
+printf "$(printf '\\%03o' $(((original_byte + 1) % 256)))" | dd of="$tampered_file" bs=1 seek=100 conv=notrunc 2>/dev/null
 DEST=$GOOD_DEST
 EXTRA_ENV=(BACKUP_UNUSED=1)
 run pg-restore-drill.sh
