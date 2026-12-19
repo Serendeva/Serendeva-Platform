@@ -5,6 +5,7 @@ import {
   Text,
   TextInput,
   View,
+  type TextInputInstance,
   type TextInputProps,
 } from 'react-native';
 import { spacing } from '../tokens/spacing';
@@ -20,7 +21,7 @@ interface InputProps extends Omit<TextInputProps, 'style'> {
   readonly label?: string;
   /** Shown below the field; also turns its border red. */
   readonly error?: string;
-  readonly ref?: Ref<TextInput>;
+  readonly ref?: Ref<TextInputInstance>;
 }
 
 export function Input({
