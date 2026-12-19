@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Playfair_Display } from 'next/font/google';
+import localFont from 'next/font/local';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { THEME_COOKIE, parseThemePreference, themeAttributeFor } from '@/lib/theme';
@@ -7,10 +7,16 @@ import { Providers } from './providers';
 import '@serendeva/ui/tokens.css';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
+// Self-hosted (see ./fonts/README.md): a build that downloaded these from Google failed at random in CI.
+const inter = localFont({
+  src: './fonts/inter-latin-variable.woff2',
+  weight: '100 900',
+  variable: '--font-inter',
+  display: 'swap',
+});
+const playfair = localFont({
+  src: './fonts/playfair-display-latin-500-700.woff2',
+  weight: '500 700',
   variable: '--font-playfair',
   display: 'swap',
 });
