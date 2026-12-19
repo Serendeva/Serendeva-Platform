@@ -71,10 +71,17 @@ describe('multipart file parts', () => {
         mimeType: 'image/jpeg',
         fileName: 'side.jpg',
       },
+      heightCm: 172,
     });
 
     const parts = partsOf(call(fetchMock).init.body);
-    expect(parts.map(([field]) => field)).toEqual(['frontPhoto', 'sidePhoto']);
-    for (const [, value] of parts) expect(value).toBeInstanceOf(File);
+    expect(parts.map(([field]) => field)).toEqual([
+      'heightCm',
+      'frontPhoto',
+      'sidePhoto',
+    ]);
+    // The photos are File parts; the height is a plain text field.
+    for (const [field, value] of parts)
+      if (field !== 'heightCm') expect(value).toBeInstanceOf(File);
   });
 });
