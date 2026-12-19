@@ -110,3 +110,12 @@ export class EmailDeliveryFailedException
     super('The email could not be sent right now. Please try again in a few minutes.');
   }
 }
+
+/** A new password is on the short list of commonly used ones (`password-policy.ts`). The password is never echoed. */
+export class PasswordTooCommonException extends BadRequestException implements HasErrorCode {
+  readonly code = 'PASSWORD_TOO_COMMON';
+
+  constructor() {
+    super('This password is too easy to guess. Choose a different one.');
+  }
+}

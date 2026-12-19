@@ -8,6 +8,7 @@ import {
   type TextInputInstance,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { PASSWORD_MIN_LENGTH } from '@serendeva/types';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import {
   Button,
@@ -28,8 +29,7 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ChangePassword'>;
 
-const INTRO =
-  'Choose a new password of at least 8 characters. You stay signed in on this phone; your other devices will be asked to sign in again.';
+const INTRO = `Choose a new password of at least ${PASSWORD_MIN_LENGTH} characters. You stay signed in on this phone; your other devices will be asked to sign in again.`;
 const DONE =
   'Password changed. Your other devices will be asked to sign in again.';
 

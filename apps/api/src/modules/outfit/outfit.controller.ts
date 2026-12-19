@@ -31,6 +31,7 @@ import { getTraceId } from '../../common/http/trace-id.util';
 import { Idempotent } from '../../common/idempotency/idempotent.decorator';
 import { CreateOutfitDto } from './dto/create-outfit.dto';
 import { DailySuggestionsQueryDto } from './dto/daily-suggestions-query.dto';
+import { EventSuggestionsBodyDto } from './dto/event-suggestions-body.dto';
 import { WearOutfitDto } from './dto/wear-outfit.dto';
 import { OutfitListQueryDto } from './dto/outfit-list-query.dto';
 import { OutfitService } from './outfit.service';
@@ -85,6 +86,35 @@ export class OutfitController {
     const result = await this.recommendations.getDaily(
       user.id,
       { refresh: query.refresh ?? false },
+      getTraceId(req),
+    );
+    if (result.kind === 'queued') {
+      res.status(HttpStatus.ACCEPTED);
+      return { jobId: result.jobId };
+    }
+    return result.outfits;
+  }
+
+  @Post('suggestions/event')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Outfit suggestions for one of your calendar events (ready now, or a queued run)',
+  })
+  @ApiOkResponse({ description: "The event's finished suggestions (possibly none)" })
+  @ApiAcceptedResponse({
+    description: 'A run was started or is in flight; track it via job events',
+  })
+  async eventSuggestions(
+    @CurrentUser() user: AuthUser,
+    @Body() dto: EventSuggestionsBodyDto,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<OutfitResponse[] | { jobId: string }> {
+    const result = await this.recommendations.getForEvent(
+      user.id,
+      dto.calendarEventId,
+      { refresh: dto.refresh ?? false },
       getTraceId(req),
     );
     if (result.kind === 'queued') {

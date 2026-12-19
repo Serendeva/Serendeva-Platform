@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm typecheck
@@ -67,7 +67,7 @@ jobs:
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm --filter @serendeva/database db:deploy
       - run: pnpm exec turbo run test --filter=@serendeva/api
@@ -93,9 +93,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # A local action can only be found after the checkout.
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
       - run: pnpm exec turbo run test --filter='!@serendeva/api'
+
+  # Portal journeys (sign in, dashboard) in Chromium with axe checks. The API is mocked in the tests.
+  test-web-e2e:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: pnpm exec turbo run build --filter=@serendeva/web
+      - run: pnpm --filter @serendeva/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @serendeva/web test:e2e
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-traces
+          path: apps/web/test-results/
+          retention-days: 7
 
   # Decides what a PR can affect from its file list. Pushes to main run everything. A path that is not
   # listed here counts as code, so a new directory errs on the side of running the checks.
@@ -113,7 +132,26 @@ jobs:
       mobile: ${{ steps.diff.outputs.mobile }}
       docker: ${{ steps.diff.outputs.docker }}
     steps:
-      - uses: actions/checkout@v5
+      # Full history: the secret scan below reads the commits between the PR's base and its head.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # A secret scan, in this job on purpose: the job is already billed a whole minute, and the scan takes
+      # seconds, so a job of its own would add a minute to every run. A PR is scanned from its base, a push to
+      # main scans all of the history that main reaches. A secret that .gitleaksignore does not list fails this job, and with it
+      # every job that needs it. docs/QA_TOOLS.md explains what to do with a finding.
+      - name: Scan for committed secrets
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            bash scripts/qa/gitleaks.sh "origin/${BASE}..HEAD"
+          else
+            # HEAD only: the full checkout also holds every other branch, and a fixture on someone's
+            # unmerged branch must not turn a release red.
+            bash scripts/qa/gitleaks.sh HEAD
+          fi
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
@@ -140,10 +178,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v5
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
       - name: Build API runtime image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -151,7 +189,7 @@ jobs:
           load: true
           tags: serendeva/api:ci
       - name: Build migrator image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/api.Dockerfile
@@ -159,7 +197,7 @@ jobs:
           load: true
           tags: serendeva/migrate:ci
       - name: Build web image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/web.Dockerfile

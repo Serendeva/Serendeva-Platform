@@ -16,7 +16,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Stat } from '@/components/ui/stat';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { errorMessageFor } from '@/lib/error-messages';
+import { DataSection } from './data-section';
 import styles from './design.module.css';
+import { WidgetsSection } from './widgets-section';
 
 const BUTTON_VARIANTS: readonly ButtonVariant[] = ['primary', 'secondary', 'ghost', 'danger'];
 
@@ -167,6 +169,8 @@ export function DesignGallery(): ReactNode {
           <Stat label="Fit match" value="98%" />
         </div>
       </Section>
+      <WidgetsSection />
+      <DataSection />
     </main>
   );
 }

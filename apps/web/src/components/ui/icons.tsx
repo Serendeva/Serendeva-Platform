@@ -63,6 +63,30 @@ export function AlertCircleIcon(props: IconProps): ReactNode {
   );
 }
 
+export function CloseIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="close">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
+  );
+}
+
+export function ArrowUpIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="arrow-up">
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon(props: IconProps): ReactNode {
+  return (
+    <svg {...svgProps(props)} data-icon="arrow-down">
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  );
+}
+
 export function LockIcon(props: IconProps): ReactNode {
   return (
     <svg {...svgProps(props)} data-icon="lock">

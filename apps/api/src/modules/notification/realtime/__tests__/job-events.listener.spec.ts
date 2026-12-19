@@ -134,6 +134,16 @@ describe('JobEventsListener.onJobEnded - push', () => {
     await empty.listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
     expect(empty.pushes.suggestionsReady).not.toHaveBeenCalled();
   });
+
+  it('does not send the "today\'s outfits" push for an event\'s suggestions, which are announced over the socket only', async () => {
+    const { listener, emitter, pushes } = make(recommended({ entityId: 'cal_1' }));
+    await listener.onJobEnded({ jobId: 'job_1', userId: 'u_1' });
+    expect(emitter.emitToUser).toHaveBeenCalledWith('u_1', WS_EVENTS.OUTFIT_SUGGESTED, {
+      outfitIds: ['o_1', 'o_2'],
+      requestType: 'EVENT',
+    });
+    expect(pushes.suggestionsReady).not.toHaveBeenCalled();
+  });
 });
 
 describe('JobEventsListener.onJobEnded', () => {

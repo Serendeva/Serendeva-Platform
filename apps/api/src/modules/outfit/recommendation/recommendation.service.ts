@@ -12,10 +12,14 @@ import {
   type SnapshotPreferences,
 } from '@serendeva/types';
 import { z } from 'zod';
+import { JobAlreadyActiveException } from '../../../common/exceptions/job-already-active.exception';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { QueueService } from '../../../infrastructure/queue/queue.service';
+import { CalendarEventNotFoundException } from '../../calendar/exceptions/calendar.exceptions';
 import { RecommendationQuotaExceededException } from '../exceptions/outfit.exceptions';
+import { localDate } from '../integrations/local-time';
+import { WeatherClient } from '../integrations/weather.client';
 import { OutfitViewService } from '../outfit-view.service';
 import { OUTFIT_SELECT } from '../outfit.service';
 import {
@@ -25,7 +29,11 @@ import {
   SUGGESTION_ENTITY_TYPE,
   utcDayStart,
 } from './recommendation.constants';
-import { RecommendationInputService } from './recommendation-input.service';
+import {
+  dailyContext,
+  RecommendationInputService,
+  type RecommendationContext,
+} from './recommendation-input.service';
 
 const JOB_TYPE = JOB_TYPES.OUTFIT_RECOMMEND;
 const ACTIVE_STATUSES = ['QUEUED', 'PROCESSING'] as const;
@@ -54,10 +62,35 @@ export type DailySuggestionsResult =
   | { readonly kind: 'ready'; readonly outfits: OutfitResponse[] }
   | { readonly kind: 'queued'; readonly jobId: string };
 
+/** The calendar event fields a run needs (read from the shared table, as `schedule` does). */
+const EVENT_SELECT = {
+  id: true,
+  startAt: true,
+  updatedAt: true,
+  timezone: true,
+  latitude: true,
+  longitude: true,
+  occasion: true,
+} as const;
+type EventRow = Prisma.CalendarEventGetPayload<{ select: typeof EVENT_SELECT }>;
+
+/** What tells one kind of run (the daily one, or one calendar event's) from another. */
+interface RunScope {
+  /** `ProcessingJob.entityId`: `DAILY`, or the calendar event's id. */
+  readonly entityId: string;
+  /** The finished run that may answer now, or null for a miss. */
+  readonly findCached: () => Promise<CachedRun | null>;
+  /** What the worker is asked about; called only once a run will really be queued. */
+  readonly buildContext: () => Promise<RecommendationContext>;
+}
+
 /**
- * Daily outfit suggestions for one user: serve today's finished run, reuse a run in flight, or start
- * one. Cheap checks first (empty closet, lost runs, cache, active run, quota), the expensive
- * snapshot only when a run will really be queued.
+ * Outfit suggestions for one user, for the day or for one calendar event: serve the finished run,
+ * reuse a run in flight, or start one. Cheap checks first (empty closet, lost runs, cache, active run,
+ * quota), the expensive snapshot (and the weather call) only when a run will really be queued.
+ *
+ * A user has one active run at a time, whatever it is for (the unique index is per user), so asking
+ * for a different thing while a run is active is refused with `JOB_ALREADY_ACTIVE`.
  */
 @Injectable()
 export class RecommendationService {
@@ -69,6 +102,7 @@ export class RecommendationService {
     private readonly events: EventEmitter2,
     private readonly input: RecommendationInputService,
     private readonly view: OutfitViewService,
+    private readonly weather: WeatherClient,
   ) {}
 
   async getDaily(
@@ -77,17 +111,70 @@ export class RecommendationService {
     traceId: string,
     now: Date = new Date(),
   ): Promise<DailySuggestionsResult> {
+    return this.suggest(
+      userId,
+      {
+        entityId: DAILY_ENTITY_ID,
+        findCached: () => this.todaysRun(userId, now),
+        buildContext: async () => dailyContext(now),
+      },
+      options,
+      traceId,
+      now,
+    );
+  }
+
+  /**
+   * Suggestions for one of the caller's calendar events. A finished set is kept for the event until
+   * the event is edited, the preferences change, or `refresh` asks for a new one.
+   */
+  async getForEvent(
+    userId: string,
+    calendarEventId: string,
+    options: { refresh: boolean },
+    traceId: string,
+    now: Date = new Date(),
+  ): Promise<DailySuggestionsResult> {
+    const event = await this.prisma.calendarEvent.findFirst({
+      where: { id: calendarEventId, userId },
+      select: EVENT_SELECT,
+    });
+    if (!event) throw new CalendarEventNotFoundException();
+
+    return this.suggest(
+      userId,
+      {
+        entityId: event.id,
+        findCached: () => this.eventRun(userId, event),
+        buildContext: () => this.eventContext(event),
+      },
+      options,
+      traceId,
+      now,
+    );
+  }
+
+  private async suggest(
+    userId: string,
+    scope: RunScope,
+    options: { refresh: boolean },
+    traceId: string,
+    now: Date,
+  ): Promise<DailySuggestionsResult> {
     const readyGarments = await this.prisma.garment.count({ where: { userId, status: 'READY' } });
     if (readyGarments === 0) return { kind: 'ready', outfits: [] };
 
     await this.failStaleRuns(userId, now);
 
     // A finished run answers only while the user's preferences are still the ones it was built from.
-    const cached = options.refresh ? null : await this.todaysRun(userId, now);
+    const cached = options.refresh ? null : await scope.findCached();
     if (cached?.isCurrent) return { kind: 'ready', outfits: await cached.loadOutfits() };
 
     const active = await this.activeRun(userId);
-    if (active) return { kind: 'queued', jobId: active };
+    if (active) {
+      if (active.entityId === scope.entityId) return { kind: 'queued', jobId: active.id };
+      throw new JobAlreadyActiveException();
+    }
 
     try {
       await this.assertQuota(userId, now);
@@ -99,9 +186,30 @@ export class RecommendationService {
       throw err;
     }
 
-    const { data, garmentCount } = await this.input.build(userId, now);
+    const context = await scope.buildContext();
+    const { data, garmentCount } = await this.input.build(userId, now, context);
     if (garmentCount === 0) return { kind: 'ready', outfits: [] };
-    return { kind: 'queued', jobId: await this.startRun(userId, traceId, data) };
+    return { kind: 'queued', jobId: await this.startRun(userId, traceId, data, scope.entityId) };
+  }
+
+  /** The event's date, occasion and, when it has a place, the forecast for its start. */
+  private async eventContext(event: EventRow): Promise<RecommendationContext> {
+    const weather =
+      event.latitude !== null && event.longitude !== null
+        ? await this.weather.forecastAt({
+            latitude: event.latitude,
+            longitude: event.longitude,
+            at: event.startAt,
+            timeZone: event.timezone,
+          })
+        : null;
+    return {
+      requestType: 'EVENT',
+      date: localDate(event.startAt, event.timezone),
+      occasion: event.occasion,
+      calendarEventId: event.id,
+      weather,
+    };
   }
 
   /** Today's finished run as outfits (an empty run is a valid answer), or null for a cache miss. */
@@ -117,10 +225,28 @@ export class RecommendationService {
       orderBy: { completedAt: 'desc' },
       select: { result: true, payload: true },
     });
-    const stored = storedRunSchema.safeParse(run?.result);
-    if (!run || !stored.success) return null;
+    return run ? this.toCachedRun(userId, run, true) : null;
+  }
 
-    const isCurrent = await this.hasCurrentPreferences(userId, run.payload);
+  /** The event's latest finished run; out of date once the event was edited after the run was queued. */
+  private async eventRun(userId: string, event: EventRow): Promise<CachedRun | null> {
+    const run = await this.prisma.processingJob.findFirst({
+      where: { userId, type: JOB_TYPE, entityId: event.id, status: 'COMPLETED' },
+      orderBy: { completedAt: 'desc' },
+      select: { result: true, payload: true, queuedAt: true },
+    });
+    return run ? this.toCachedRun(userId, run, run.queuedAt >= event.updatedAt) : null;
+  }
+
+  private async toCachedRun(
+    userId: string,
+    run: { result: unknown; payload: unknown },
+    isInputCurrent: boolean,
+  ): Promise<CachedRun | null> {
+    const stored = storedRunSchema.safeParse(run.result);
+    if (!stored.success) return null;
+
+    const isCurrent = isInputCurrent && (await this.hasCurrentPreferences(userId, run.payload));
     const { outfitIds } = stored.data;
     return {
       isCurrent,
@@ -148,12 +274,11 @@ export class RecommendationService {
     return preferencesKey(used) === preferencesKey(current);
   }
 
-  private async activeRun(userId: string): Promise<string | null> {
-    const run = await this.prisma.processingJob.findFirst({
+  private async activeRun(userId: string): Promise<{ id: string; entityId: string | null } | null> {
+    return this.prisma.processingJob.findFirst({
       where: { userId, type: JOB_TYPE, status: { in: [...ACTIVE_STATUSES] } },
-      select: { id: true },
+      select: { id: true, entityId: true },
     });
-    return run?.id ?? null;
   }
 
   /** Runs that never reached the worker (ENQUEUE_FAILED) cost nothing; failed and empty runs do. */
@@ -177,6 +302,7 @@ export class RecommendationService {
     userId: string,
     traceId: string,
     data: OutfitRecommendData,
+    entityId: string,
   ): Promise<string> {
     let jobId: string;
     try {
@@ -190,16 +316,17 @@ export class RecommendationService {
           inputHash: createHash('sha256').update(JSON.stringify(data)).digest('hex'),
           userId,
           entityType: SUGGESTION_ENTITY_TYPE,
-          entityId: DAILY_ENTITY_ID,
+          entityId,
         },
         select: { id: true },
       });
       jobId = job.id;
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        // A concurrent request just started this user's run: share it.
+        // A concurrent request just started this user's run: share it when it is for the same thing.
         const winner = await this.activeRun(userId);
-        if (winner) return winner;
+        if (winner?.entityId === entityId) return winner.id;
+        if (winner) throw new JobAlreadyActiveException();
       }
       throw err;
     }

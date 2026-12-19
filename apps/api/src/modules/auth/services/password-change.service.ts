@@ -20,6 +20,7 @@ import { EMAIL_SERVICE, type EmailService } from './email.service';
 import { PasswordService } from './password.service';
 import { ReauthService } from './reauth.service';
 import { TokenService } from './token.service';
+import { assertPasswordAcceptable } from '../password-policy';
 
 const PUBLIC_USER_SELECT = {
   id: true,
@@ -62,6 +63,7 @@ export class PasswordChangeService {
   ): Promise<AuthResponse> {
     // Cheap, and settled before any hashing or failed-attempt counting: it needs no proof to answer.
     if (input.newPassword === input.currentPassword) throw new PasswordUnchangedException();
+    assertPasswordAcceptable(input.newPassword);
 
     await this.reauth.confirm(userId, { password: input.currentPassword });
 

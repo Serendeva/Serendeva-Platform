@@ -5,37 +5,73 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JOB_ENDED_EVENT } from '../../../../infrastructure/queue/job-ended.event';
 import type { PrismaService } from '../../../../infrastructure/database/prisma.service';
 import type { QueueService } from '../../../../infrastructure/queue/queue.service';
+import { JobAlreadyActiveException } from '../../../../common/exceptions/job-already-active.exception';
+import { CalendarEventNotFoundException } from '../../../calendar/exceptions/calendar.exceptions';
 import { RecommendationQuotaExceededException } from '../../exceptions/outfit.exceptions';
+import type { WeatherClient, WeatherContext } from '../../integrations/weather.client';
 import type { OutfitViewService } from '../../outfit-view.service';
 import { DAILY_RUN_QUOTA, STALE_RUN_MS } from '../recommendation.constants';
-import type { RecommendationInputService } from '../recommendation-input.service';
+import { dailyContext, type RecommendationInputService } from '../recommendation-input.service';
 import { RecommendationService } from '../recommendation.service';
 
 const NOW = new Date('2026-10-19T09:30:00.000Z');
 const DAY_START = new Date('2026-10-19T00:00:00.000Z');
 const USER = 'u_1';
 const DATA = { requestType: 'DAILY', date: '2026-10-19' } as unknown as OutfitRecommendData;
+const WEATHER: WeatherContext = { tempC: 29.5, condition: 'RAIN', isDaytime: true };
+
+interface EventRow {
+  id: string;
+  startAt: Date;
+  updatedAt: Date;
+  timezone: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  occasion: string | null;
+}
+/** An event in Colombo (UTC+5:30), starting at 20:00 UTC, which is already the next day there. */
+const EVENT: EventRow = {
+  id: 'evt_1',
+  startAt: new Date('2026-12-07T20:00:00.000Z'),
+  updatedAt: new Date('2026-10-01T00:00:00.000Z'),
+  timezone: 'Asia/Colombo',
+  latitude: 6.9271,
+  longitude: 79.8612,
+  occasion: 'WORK',
+};
 
 function make(
   opts: {
     garments?: number;
     stale?: Array<{ id: string }>;
-    cachedJob?: { result: unknown; payload?: unknown } | null;
+    cachedJob?: { result: unknown; payload?: unknown; queuedAt?: Date } | null;
     /** The caller's preferences as stored right now. */
     prefs?: SnapshotPreferences;
     outfits?: Array<{ id: string; matchScore: number | null }>;
-    activeJob?: { id: string } | null;
+    /** A run in flight; it is for the daily suggestions unless `entityId` says otherwise. */
+    activeJob?: { id: string; entityId?: string } | null;
     runsToday?: number;
+    /** The caller's calendar event (null: missing or not theirs). */
+    event?: EventRow | null;
+    /** What the weather client answers. */
+    weather?: WeatherContext | null;
   } = {},
 ) {
   const prisma = {
     garment: { count: vi.fn(async (_a: unknown) => opts.garments ?? 3) },
+    calendarEvent: {
+      findFirst: vi.fn(async (_a: unknown) => (opts.event === undefined ? EVENT : opts.event)),
+    },
     outfit: { findMany: vi.fn(async (_a: unknown) => opts.outfits ?? []) },
     processingJob: {
       updateManyAndReturn: vi.fn(async (_a: unknown) => opts.stale ?? []),
       findFirst: vi.fn(async (a: { where: { status?: unknown } }) =>
         // the cache lookup asks for COMPLETED, the active-run lookup for the active statuses
-        a.where.status === 'COMPLETED' ? (opts.cachedJob ?? null) : (opts.activeJob ?? null),
+        a.where.status === 'COMPLETED'
+          ? (opts.cachedJob ?? null)
+          : opts.activeJob
+            ? { entityId: 'DAILY', ...opts.activeJob }
+            : null,
       ),
       count: vi.fn(async (_a: unknown) => opts.runsToday ?? 0),
       create: vi.fn(async (_a: unknown) => ({ id: 'job_new' })),
@@ -56,15 +92,19 @@ function make(
       rows.map((r) => ({ id: r.id })),
     ),
   };
+  const weather = { forecastAt: vi.fn(async (_r: unknown) => opts.weather ?? null) };
   const service = new RecommendationService(
     prisma as unknown as PrismaService,
     queue as unknown as QueueService,
     events as unknown as EventEmitter2,
     input as unknown as RecommendationInputService,
     view as unknown as OutfitViewService,
+    weather as unknown as WeatherClient,
   );
   const getDaily = (refresh = false) => service.getDaily(USER, { refresh }, 'trace_1', NOW);
-  return { prisma, queue, events, input, view, service, getDaily };
+  const getForEvent = (refresh = false, eventId = EVENT.id) =>
+    service.getForEvent(USER, eventId, { refresh }, 'trace_1', NOW);
+  return { prisma, queue, events, input, view, weather, service, getDaily, getForEvent };
 }
 
 describe('RecommendationService.getDaily', () => {
@@ -285,6 +325,16 @@ describe('RecommendationService.getDaily', () => {
     expect(queue.enqueue).not.toHaveBeenCalled();
   });
 
+  it('refuses with JOB_ALREADY_ACTIVE when the run in flight is for a calendar event, not the day', async () => {
+    const { getDaily, prisma, queue, input } = make({
+      activeJob: { id: 'job_event', entityId: 'evt_1' },
+    });
+    await expect(getDaily()).rejects.toBeInstanceOf(JobAlreadyActiveException);
+    expect(input.build).not.toHaveBeenCalled();
+    expect(prisma.processingJob.create).not.toHaveBeenCalled();
+    expect(queue.enqueue).not.toHaveBeenCalled();
+  });
+
   describe('quota', () => {
     it("refuses the run once the day's quota is spent, counting failed runs but not ones that never reached the worker", async () => {
       const { getDaily, prisma, queue } = make({ runsToday: DAILY_RUN_QUOTA });
@@ -312,7 +362,7 @@ describe('RecommendationService.getDaily', () => {
 
       await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
 
-      expect(input.build).toHaveBeenCalledWith(USER, NOW);
+      expect(input.build).toHaveBeenCalledWith(USER, NOW, dailyContext(NOW));
       expect(prisma.processingJob.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
           type: 'outfit:recommend',
@@ -346,7 +396,7 @@ describe('RecommendationService.getDaily', () => {
       );
       prisma.processingJob.findFirst.mockResolvedValueOnce(null); // no completed run today
       prisma.processingJob.findFirst.mockResolvedValueOnce(null); // none active before the race
-      prisma.processingJob.findFirst.mockResolvedValueOnce({ id: 'job_race' }); // the winner
+      prisma.processingJob.findFirst.mockResolvedValueOnce({ id: 'job_race', entityId: 'DAILY' }); // the winner
 
       await expect(getDaily()).resolves.toEqual({ kind: 'queued', jobId: 'job_race' });
       expect(queue.enqueue).not.toHaveBeenCalled();
@@ -371,6 +421,231 @@ describe('RecommendationService.getDaily', () => {
       const boom = new Error('db down');
       prisma.processingJob.create.mockRejectedValueOnce(boom);
       await expect(getDaily()).rejects.toBe(boom);
+    });
+  });
+});
+
+describe('RecommendationService.getForEvent', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const RUN = { outfitIds: ['o_1'], modelVersion: 'fim-1' };
+  /** A finished run for the event, queued after the event was last edited. */
+  const FINISHED = { result: RUN, payload: {}, queuedAt: new Date('2026-10-10T00:00:00.000Z') };
+
+  it("answers CALENDAR_EVENT_NOT_FOUND for an event that is missing or not the caller's, touching nothing else", async () => {
+    const { getForEvent, prisma, weather } = make({ event: null });
+    await expect(getForEvent(false, 'evt_other')).rejects.toBeInstanceOf(
+      CalendarEventNotFoundException,
+    );
+    expect(prisma.calendarEvent.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'evt_other', userId: USER } }),
+    );
+    expect(prisma.garment.count).not.toHaveBeenCalled();
+    expect(prisma.processingJob.create).not.toHaveBeenCalled();
+    expect(weather.forecastAt).not.toHaveBeenCalled();
+  });
+
+  it('answers an empty list without fetching weather when the closet has no READY garment', async () => {
+    const { getForEvent, weather, prisma } = make({ garments: 0 });
+    await expect(getForEvent()).resolves.toEqual({ kind: 'ready', outfits: [] });
+    expect(weather.forecastAt).not.toHaveBeenCalled();
+    expect(prisma.processingJob.create).not.toHaveBeenCalled();
+  });
+
+  describe('starting a run', () => {
+    it('asks the worker about the event: its local date, occasion and the weather at its place and start', async () => {
+      const { getForEvent, input, weather, prisma, queue } = make({ weather: WEATHER });
+
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+
+      expect(weather.forecastAt).toHaveBeenCalledWith({
+        latitude: 6.9271,
+        longitude: 79.8612,
+        at: EVENT.startAt,
+        timeZone: 'Asia/Colombo',
+      });
+      expect(input.build).toHaveBeenCalledWith(USER, NOW, {
+        requestType: 'EVENT',
+        date: '2026-12-08', // 20:00 UTC is 01:30 the next day in Colombo
+        occasion: 'WORK',
+        calendarEventId: 'evt_1',
+        weather: WEATHER,
+      });
+      expect(prisma.processingJob.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityType: 'suggestions',
+          entityId: 'evt_1',
+          userId: USER,
+        }),
+        select: { id: true },
+      });
+      expect(queue.enqueue).toHaveBeenCalledWith(
+        QUEUE_NAMES.OUTFIT,
+        'outfit:recommend',
+        'job_new',
+        'trace_1',
+        USER,
+        DATA,
+      );
+    });
+
+    it('still starts the run, without weather, when the event has no place', async () => {
+      const { getForEvent, input, weather } = make({
+        event: { ...EVENT, latitude: null, longitude: null },
+      });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+      expect(weather.forecastAt).not.toHaveBeenCalled();
+      expect(input.build).toHaveBeenCalledWith(
+        USER,
+        NOW,
+        expect.objectContaining({ requestType: 'EVENT', weather: null }),
+      );
+    });
+
+    it('still starts the run, without weather, when the weather is unavailable', async () => {
+      const { getForEvent, input } = make({ weather: null });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+      expect(input.build).toHaveBeenCalledWith(
+        USER,
+        NOW,
+        expect.objectContaining({ weather: null }),
+      );
+    });
+
+    it('dates an event with no usable zone by its UTC day', async () => {
+      const { getForEvent, input } = make({ event: { ...EVENT, timezone: null } });
+      await getForEvent();
+      expect(input.build).toHaveBeenCalledWith(
+        USER,
+        NOW,
+        expect.objectContaining({ date: '2026-12-07' }),
+      );
+    });
+
+    it('hands back the run another request just started for the same event', async () => {
+      const { getForEvent, prisma, queue } = make();
+      prisma.processingJob.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }),
+      );
+      prisma.processingJob.findFirst.mockResolvedValueOnce(null); // nothing finished for the event
+      prisma.processingJob.findFirst.mockResolvedValueOnce(null); // none active before the race
+      prisma.processingJob.findFirst.mockResolvedValueOnce({ id: 'job_race', entityId: 'evt_1' });
+
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_race' });
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+
+    it('refuses, and does not hand over the other run, when the race was won by a run for something else', async () => {
+      const { getForEvent, prisma, queue } = make();
+      prisma.processingJob.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'test' }),
+      );
+      prisma.processingJob.findFirst.mockResolvedValueOnce(null);
+      prisma.processingJob.findFirst.mockResolvedValueOnce(null);
+      prisma.processingJob.findFirst.mockResolvedValueOnce({ id: 'job_race', entityId: 'DAILY' });
+
+      await expect(getForEvent()).rejects.toBeInstanceOf(JobAlreadyActiveException);
+      expect(queue.enqueue).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('cache', () => {
+    it("serves the event's finished run as outfits, with no day limit on how old it is", async () => {
+      const { getForEvent, prisma, weather, input } = make({
+        cachedJob: FINISHED,
+        outfits: [{ id: 'o_1', matchScore: 80 }],
+      });
+
+      await expect(getForEvent()).resolves.toEqual({ kind: 'ready', outfits: [{ id: 'o_1' }] });
+
+      expect(prisma.processingJob.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: USER, type: 'outfit:recommend', entityId: 'evt_1', status: 'COMPLETED' },
+          orderBy: { completedAt: 'desc' },
+        }),
+      );
+      expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      expect(weather.forecastAt).not.toHaveBeenCalled();
+      expect(input.build).not.toHaveBeenCalled();
+    });
+
+    it('starts a new run once the event was edited after the cached run was queued', async () => {
+      const { getForEvent, prisma } = make({
+        cachedJob: FINISHED,
+        event: { ...EVENT, updatedAt: new Date('2026-10-11T00:00:00.000Z') },
+      });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+      expect(prisma.outfit.findMany).not.toHaveBeenCalled();
+      expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a new run once the style preferences changed since the cached run', async () => {
+      const { getForEvent, prisma } = make({
+        cachedJob: {
+          ...FINISHED,
+          payload: { user: { preferences: { preferredStyles: ['FORMAL'] } } },
+        },
+        prefs: { preferredStyles: ['CASUAL'] },
+      });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+      expect(prisma.processingJob.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('serves the out-of-date set rather than a 429 once the daily runs are spent', async () => {
+      const { getForEvent, prisma, weather } = make({
+        cachedJob: FINISHED,
+        event: { ...EVENT, updatedAt: new Date('2026-10-11T00:00:00.000Z') },
+        runsToday: DAILY_RUN_QUOTA,
+        outfits: [{ id: 'o_1', matchScore: 80 }],
+      });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'ready', outfits: [{ id: 'o_1' }] });
+      expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      expect(weather.forecastAt).not.toHaveBeenCalled();
+    });
+
+    it('skips the cache on refresh and starts a new run', async () => {
+      const { getForEvent, prisma } = make({ cachedJob: FINISHED });
+      await expect(getForEvent(true)).resolves.toEqual({ kind: 'queued', jobId: 'job_new' });
+      const cacheLookups = prisma.processingJob.findFirst.mock.calls.filter(
+        ([a]) => (a as { where: { status?: unknown } }).where.status === 'COMPLETED',
+      );
+      expect(cacheLookups).toHaveLength(0);
+    });
+  });
+
+  describe('runs in flight and the quota', () => {
+    it('reuses the run already in flight for the same event, fetching no weather', async () => {
+      const { getForEvent, prisma, weather } = make({
+        activeJob: { id: 'job_active', entityId: 'evt_1' },
+      });
+      await expect(getForEvent()).resolves.toEqual({ kind: 'queued', jobId: 'job_active' });
+      expect(prisma.processingJob.create).not.toHaveBeenCalled();
+      expect(weather.forecastAt).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the daily suggestions', 'DAILY'],
+      ['another event', 'evt_2'],
+    ])(
+      'refuses with JOB_ALREADY_ACTIVE while the run in flight is for %s',
+      async (_what, entityId) => {
+        const { getForEvent, prisma, queue, weather } = make({
+          activeJob: { id: 'job_other', entityId },
+        });
+        await expect(getForEvent()).rejects.toBeInstanceOf(JobAlreadyActiveException);
+        expect(prisma.processingJob.create).not.toHaveBeenCalled();
+        expect(queue.enqueue).not.toHaveBeenCalled();
+        expect(weather.forecastAt).not.toHaveBeenCalled();
+      },
+    );
+
+    it("counts toward the same daily quota as the day's suggestions", async () => {
+      const { getForEvent, prisma, weather } = make({ runsToday: DAILY_RUN_QUOTA });
+      await expect(getForEvent()).rejects.toBeInstanceOf(RecommendationQuotaExceededException);
+      expect(prisma.processingJob.count).toHaveBeenCalledWith({
+        where: expect.objectContaining({ userId: USER, type: 'outfit:recommend' }),
+      });
+      expect(weather.forecastAt).not.toHaveBeenCalled();
     });
   });
 });

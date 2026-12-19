@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactElement } from 'react';
 import type { TextInputInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { PASSWORD_MIN_LENGTH } from '@serendeva/types';
 import { isApiError } from '../../../core/api/errors';
 import type { AuthStackParamList } from '../../../core/navigation/AuthNavigator';
 import { Button, Input } from '../../../design-system';
@@ -116,7 +117,7 @@ export function RegisterScreen({ navigation }: Props): ReactElement {
         value={values.password}
         onChangeText={setField('password')}
         error={errors.password}
-        placeholder="At least 8 characters"
+        placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
         secureTextEntry
         autoCapitalize="none"
         autoCorrect={false}

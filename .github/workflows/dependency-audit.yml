@@ -38,12 +38,16 @@ jobs:
     # run still prints the findings, which is what proves the workflow works. The scheduled run is never lenient.
     continue-on-error: ${{ github.event_name == 'pull_request' }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v5
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
       # The root `engines` field asks for Node 22 or later; do not rely on the runner image's default.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
+          # setup-node v5 caches the pnpm store when package.json names a package manager. This job installs
+          # nothing, so there is no store and the post step failed with "Path Validation Error" even when the
+          # audit itself had passed.
+          package-manager-cache: false
       # Production dependencies only: a vulnerable build tool is real but is not code that serves a request.
       # No `--ignore-registry-errors`: when the registry does not answer (it did not on 14 Nov) the step must
       # fail, because a green run has to mean "audited", never "could not ask".

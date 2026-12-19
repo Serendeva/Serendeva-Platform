@@ -4,6 +4,7 @@ import {
   OUTFIT_MAX_ITEMS,
   createOutfitSchema,
   dailySuggestionsQuerySchema,
+  eventSuggestionsBodySchema,
   outfitListQuerySchema,
   wearOutfitSchema,
 } from '../outfit';
@@ -93,6 +94,32 @@ describe('dailySuggestionsQuerySchema', () => {
   it('rejects unknown keys and a non-boolean refresh', () => {
     expect(dailySuggestionsQuerySchema.safeParse({ bogus: '1' }).success).toBe(false);
     expect(dailySuggestionsQuerySchema.safeParse({ refresh: 'maybe' }).success).toBe(false);
+  });
+});
+
+describe('eventSuggestionsBodySchema', () => {
+  it('needs the calendar event id; refresh is optional', () => {
+    expect(eventSuggestionsBodySchema.parse({ calendarEventId: 'evt_1' })).toEqual({
+      calendarEventId: 'evt_1',
+    });
+    expect(eventSuggestionsBodySchema.parse({ calendarEventId: 'evt_1', refresh: true })).toEqual({
+      calendarEventId: 'evt_1',
+      refresh: true,
+    });
+  });
+
+  it('rejects a missing, blank or oversized id, a non-boolean refresh and unknown keys', () => {
+    expect(eventSuggestionsBodySchema.safeParse({}).success).toBe(false);
+    expect(eventSuggestionsBodySchema.safeParse({ calendarEventId: '   ' }).success).toBe(false);
+    expect(eventSuggestionsBodySchema.safeParse({ calendarEventId: 'x'.repeat(65) }).success).toBe(
+      false,
+    );
+    expect(
+      eventSuggestionsBodySchema.safeParse({ calendarEventId: 'evt_1', refresh: 'true' }).success,
+    ).toBe(false);
+    expect(
+      eventSuggestionsBodySchema.safeParse({ calendarEventId: 'evt_1', userId: 'u' }).success,
+    ).toBe(false);
   });
 });
 

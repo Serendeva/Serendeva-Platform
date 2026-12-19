@@ -56,10 +56,12 @@ export class JobEventsListener {
     if (job.type !== JOB_TYPES.OUTFIT_RECOMMEND) return;
     const ids = job.result?.outfitIds;
     if (!Array.isArray(ids) || ids.length === 0) return;
+    const requestType = job.entityId === DAILY_ENTITY_ID ? 'DAILY' : 'EVENT';
     this.emitter.emitToUser(userId, WS_EVENTS.OUTFIT_SUGGESTED, {
       outfitIds: [...ids],
-      requestType: job.entityId === DAILY_ENTITY_ID ? 'DAILY' : 'EVENT',
+      requestType,
     });
-    return this.pushes.suggestionsReady(userId);
+    // The push says "Today's outfits are ready"; an event's set is announced over the socket only.
+    if (requestType === 'DAILY') await this.pushes.suggestionsReady(userId);
   }
 }

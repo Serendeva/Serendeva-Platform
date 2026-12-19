@@ -91,7 +91,7 @@ QUEUED → PROCESSING → COMPLETED
 
 - Terminal states are immutable (idempotent transitions — `CONTRACTS_AND_EVENTS.md` §4.3).
 - **Stalled jobs** (worker crashed mid-job): BullMQ's stalled-checker re-queues automatically. Every job handler must therefore be **re-runnable**: deterministic output keys (same key overwritten, no duplicates), no non-idempotent side effects before the final result write.
-- Jobs the database still shows `QUEUED`/`PROCESSING` long after the alert thresholds (§1) are reconciled by the nightly `assets:sweep-orphans` job against BullMQ itself (as built): a job BullMQ still has waiting, delayed or running is left alone (the queue is the buffer while the worker is down, §7), a job BullMQ finished or failed whose live event was missed gets its real result applied, and only a job BullMQ no longer has is marked FAILED with `error.code = "TIMED_OUT"` and the user notified. The DB filter only picks candidates: `PROCESSING` for 15 min, or `QUEUED`/never-seen-starting for 60 min.
+- Jobs the database still shows `QUEUED`/`PROCESSING` long after the alert thresholds (§1) are reconciled against BullMQ itself (as built) by `assets:sweep-orphans`: **every 10 minutes** in a scoped run (`{ only: 'stale-jobs' }`, the stale-job part alone, schedule id `jobs-reconcile`) and again in the nightly full sweep. Finished jobs stay in BullMQ for 24 hours (`removeOnComplete.age`), far longer than a row takes to become a candidate (60 minutes queued, 15 minutes running) plus the interval, so a completion event the API missed (a deploy, a crash, a Redis blip) is repaired instead of ending as `TIMED_OUT`: a job BullMQ still has waiting, delayed or running is left alone (the queue is the buffer while the worker is down, §7), a job BullMQ finished or failed whose live event was missed gets its real result applied, and only a job BullMQ no longer has is marked FAILED with `error.code = "TIMED_OUT"` and the user notified. The DB filter only picks candidates: `PROCESSING` for 15 min, or `QUEUED`/never-seen-starting for 60 min.
 
 ### 4.2 Dead-letter handling
 
@@ -135,7 +135,7 @@ Quota counters live in Redis (`rl:*`) with the ProcessingJob table as source of 
 |---|---|---|---|
 | Wardrobe list pages | Redis `cache:wardrobe:*` | 5 min | Delete namespace on any garment create/update/delete for that user |
 | Daily suggestions | Redis `cache:suggestions:*` | until user-local midnight | Delete on wardrobe change or new recommendation run |
-| Weather (per geohash+date) | Redis `cache:weather:*` | 1 h | TTL only — protects the 1000 req/day OpenWeather quota |
+| Weather (per ~1 km cell, whole forecast) | Redis `cache:weather:*` | fresh until MET Norway's `Expires` (10 min if absent), kept 6 h | Revalidated with `If-Modified-Since`; MET Norway asks that identical requests are not repeated sooner |
 | Signed asset URLs | **client-side only** (TanStack Query, `staleTime` 45 min < 60 min expiry) | — | Never cache signed URLs in Redis or the DB |
 | Vendor catalog reads (Stage 2) | Redis | 10 min | On catalog mutation |
 | Static/marketing assets | Cloudflare CDN in front of R2 `public/` | long, immutable filenames | Deploy-time cache-bust |
@@ -148,7 +148,7 @@ Cache-aside pattern only (read → miss → fill). No write-through complexity a
 
 | Call | Timeout | Breaker (opossum) | Degradation when open |
 |---|---|---|---|
-| OpenWeather | 3 s | 50% errors / 30 s window | Recommend without weather context (flag `weather: null`) |
+| MET Norway (weather) | 3 s | 50% errors / 30 s window | Recommend without weather context (flag `weather: null`); a stored forecast is used first when there is one |
 | Google Calendar | 5 s | same | Serve app-local events only, banner "Google sync unavailable" |
 | R2 (per op) | 10 s (30 s uploads) | none — retry ×2 jittered | Fail the request; assets are core |
 | Postgres query | 8 s statement timeout | none | Error — investigate, don't mask |

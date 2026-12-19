@@ -63,6 +63,18 @@ export interface WearEntryResponse {
 export const dailySuggestionsQuerySchema = z.object({ refresh: booleanish.optional() }).strict();
 export type DailySuggestionsQuery = z.infer<typeof dailySuggestionsQuerySchema>;
 
+/**
+ * `POST /outfits/suggestions/event`: suggestions for one calendar event. `refresh` skips the finished
+ * set kept for that event and starts a new run.
+ */
+export const eventSuggestionsBodySchema = z
+  .object({
+    calendarEventId: z.string().trim().min(1).max(64),
+    refresh: z.boolean().optional(),
+  })
+  .strict();
+export type EventSuggestionsBody = z.infer<typeof eventSuggestionsBodySchema>;
+
 /** `GET /outfits/suggestions/daily` answers 202 with this while the AI worker is still choosing. */
 export interface DailySuggestionsQueuedResponse {
   readonly jobId: string;

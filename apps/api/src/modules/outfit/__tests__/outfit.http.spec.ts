@@ -25,6 +25,8 @@ import { OutfitController } from '../outfit.controller';
 import { OutfitService } from '../outfit.service';
 import { OutfitWearService } from '../outfit-wear.service';
 import { RecommendationService } from '../recommendation/recommendation.service';
+import { JobAlreadyActiveException } from '../../../common/exceptions/job-already-active.exception';
+import { CalendarEventNotFoundException } from '../../calendar/exceptions/calendar.exceptions';
 
 /** Stands in for the real JWT strategy: `Bearer <userId>` authenticates as that user. */
 class FakeJwtGuard implements CanActivate {
@@ -57,7 +59,7 @@ describe('Outfit HTTP layer', () => {
   let app: INestApplication;
   const outfits = { create: vi.fn(), get: vi.fn(), list: vi.fn(), remove: vi.fn(), save: vi.fn() };
   const wears = { wear: vi.fn() };
-  const suggestions = { getDaily: vi.fn() };
+  const suggestions = { getDaily: vi.fn(), getForEvent: vi.fn() };
   const auth = { Authorization: 'Bearer usr_1' };
   const http = (): ReturnType<typeof request> => request(app.getHttpServer());
 
@@ -96,6 +98,7 @@ describe('Outfit HTTP layer', () => {
     ['get', '/api/v1/outfits'],
     ['get', '/api/v1/outfits/o_1'],
     ['get', '/api/v1/outfits/suggestions/daily'],
+    ['post', '/api/v1/outfits/suggestions/event'],
     ['post', '/api/v1/outfits/o_1/save'],
     ['post', '/api/v1/outfits/o_1/wear'],
     ['delete', '/api/v1/outfits/o_1'],
@@ -106,6 +109,7 @@ describe('Outfit HTTP layer', () => {
     expect(outfits.get).not.toHaveBeenCalled();
     expect(outfits.remove).not.toHaveBeenCalled();
     expect(suggestions.getDaily).not.toHaveBeenCalled();
+    expect(suggestions.getForEvent).not.toHaveBeenCalled();
     expect(outfits.save).not.toHaveBeenCalled();
     expect(wears.wear).not.toHaveBeenCalled();
   });
@@ -213,6 +217,7 @@ describe('Outfit HTTP layer', () => {
     expect(Object.keys(doc.paths).sort()).toEqual([
       '/api/v1/outfits',
       '/api/v1/outfits/suggestions/daily',
+      '/api/v1/outfits/suggestions/event',
       '/api/v1/outfits/{id}',
       '/api/v1/outfits/{id}/save',
       '/api/v1/outfits/{id}/wear',
@@ -270,6 +275,74 @@ describe('Outfit HTTP layer', () => {
       suggestions.getDaily.mockRejectedValueOnce(new RecommendationQuotaExceededException());
       const res = await http().get(daily).set(auth).expect(429);
       expect(res.body.error.code).toBe('RATE_LIMIT_EXCEEDED');
+    });
+  });
+
+  describe('POST /outfits/suggestions/event', () => {
+    const event = '/api/v1/outfits/suggestions/event';
+
+    it('answers 200 with the outfits when a finished run exists for the event', async () => {
+      suggestions.getForEvent.mockResolvedValueOnce({ kind: 'ready', outfits: [OUTFIT] });
+      const res = await http().post(event).set(auth).send({ calendarEventId: 'evt_1' }).expect(200);
+      expect(res.body).toEqual({ success: true, data: [OUTFIT] });
+      expect(suggestions.getForEvent).toHaveBeenCalledWith(
+        'usr_1',
+        'evt_1',
+        { refresh: false },
+        expect.any(String),
+      );
+    });
+
+    it('answers 202 with the job id when a run was started or is in flight', async () => {
+      suggestions.getForEvent.mockResolvedValueOnce({ kind: 'queued', jobId: 'job_9' });
+      const res = await http().post(event).set(auth).send({ calendarEventId: 'evt_1' }).expect(202);
+      expect(res.body).toEqual({ success: true, data: { jobId: 'job_9' } });
+    });
+
+    it('passes refresh through as a boolean', async () => {
+      suggestions.getForEvent.mockResolvedValueOnce({ kind: 'ready', outfits: [] });
+      await http()
+        .post(event)
+        .set(auth)
+        .send({ calendarEventId: 'evt_1', refresh: true })
+        .expect(200);
+      expect(suggestions.getForEvent).toHaveBeenCalledWith(
+        'usr_1',
+        'evt_1',
+        { refresh: true },
+        expect.any(String),
+      );
+    });
+
+    it.each([
+      ['no body', {}],
+      ['a blank event id', { calendarEventId: '  ' }],
+      ['a refresh that is not a boolean', { calendarEventId: 'evt_1', refresh: 'yes' }],
+      ['a field it does not know', { calendarEventId: 'evt_1', userId: 'usr_2' }],
+    ])('rejects %s with 400', async (_what, body) => {
+      await http().post(event).set(auth).send(body).expect(400);
+      expect(suggestions.getForEvent).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['CALENDAR_EVENT_NOT_FOUND', new CalendarEventNotFoundException(), 404],
+      ['JOB_ALREADY_ACTIVE', new JobAlreadyActiveException(), 409],
+      ['RATE_LIMIT_EXCEEDED', new RecommendationQuotaExceededException(), 429],
+    ])('answers %s from the service as %i', async (code, error, status) => {
+      suggestions.getForEvent.mockRejectedValueOnce(error);
+      const res = await http()
+        .post(event)
+        .set(auth)
+        .send({ calendarEventId: 'evt_1' })
+        .expect(status);
+      expect(res.body.error.code).toBe(code);
+    });
+
+    it('is not captured by the :id routes', async () => {
+      suggestions.getForEvent.mockResolvedValueOnce({ kind: 'ready', outfits: [] });
+      await http().post(event).set(auth).send({ calendarEventId: 'evt_1' }).expect(200);
+      expect(outfits.get).not.toHaveBeenCalled();
+      expect(outfits.save).not.toHaveBeenCalled();
     });
   });
 

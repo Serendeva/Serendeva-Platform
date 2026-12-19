@@ -17,6 +17,23 @@ import { takeGarmentsWithinBudget } from './snapshot-budget';
 const PREFERENCE_KEYS: readonly string[] = Object.values(PREFERENCE_KEY);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** What a run is about: the day's own suggestions, or one calendar event. */
+export type RecommendationContext = Pick<
+  OutfitRecommendData,
+  'requestType' | 'date' | 'occasion' | 'calendarEventId' | 'weather'
+>;
+
+/** The daily run: today (UTC), no occasion, no event, no weather. */
+export function dailyContext(now: Date): RecommendationContext {
+  return {
+    requestType: 'DAILY',
+    date: now.toISOString().slice(0, 10),
+    occasion: null,
+    calendarEventId: null,
+    weather: null,
+  };
+}
+
 export interface RecommendationInput {
   readonly data: OutfitRecommendData;
   /** READY garments described in `data` (after the cap); zero means there is nothing to recommend. */
@@ -34,7 +51,11 @@ export class RecommendationInputService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async build(userId: string, now: Date): Promise<RecommendationInput> {
+  async build(
+    userId: string,
+    now: Date,
+    context: RecommendationContext = dailyContext(now),
+  ): Promise<RecommendationInput> {
     const since = new Date(now.getTime() - RECENT_OUTFIT_DAYS * DAY_MS);
     const [user, preferences, garments, worn] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId }, select: { skinTone: true } }),
@@ -75,11 +96,11 @@ export class RecommendationInputService {
     }));
 
     const data: OutfitRecommendData = {
-      requestType: 'DAILY',
-      date: now.toISOString().slice(0, 10),
-      occasion: null,
-      calendarEventId: null,
-      weather: null,
+      requestType: context.requestType,
+      date: context.date,
+      occasion: context.occasion,
+      calendarEventId: context.calendarEventId,
+      weather: context.weather,
       constraints: {
         includeVendorItems: false,
         budget: null,
