@@ -31,7 +31,7 @@ time (25 to 170 MB).
 | `pnpm qa:queue-wait [bursts] [jobs]` | `rig:smoke` plus SQL on the rig database | An `outfit:recommend` job that waits 30 s or more in the queue, or takes 30 s or more in the worker | yes | no (local only) |
 
 Planned, not built yet: a Maestro starter for the mobile app. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
-tight) and CodeQL (free only on public repositories; add it when the repositories go public).
+tight). CodeQL is switched on for both repositories (free now that they are public, set up 2026-12-15).
 
 ### Secrets: `pnpm qa:secrets`
 

@@ -100,6 +100,32 @@ Scope any of these to one workspace with Turbo's filter, e.g. `pnpm test --filte
 | Postgres | localhost:5432 |
 | Redis | localhost:6379 |
 
+---
+
+## Try it without a server: the local rig
+
+One command starts the API, Postgres, Redis, a local S3 server and the AI worker on your machine (`docs/DEPLOYMENT.md`, "Local rig"; nothing here is a production setup).
+
+```bash
+# the AI repository must sit next to this one (the worker image is built from it)
+git clone https://github.com/Serendeva/Serendeva-Platform
+git clone https://github.com/Serendeva/Serendeva-AI
+cd Serendeva-Platform
+pnpm install
+pnpm rig:up       # builds the images and waits until everything is healthy
+pnpm rig:smoke    # checks it end to end: sign up, upload, a real worker round trip
+pnpm rig:down     # stop it
+```
+
+Needs Docker with the compose plugin, Node 22.2 or later and `openssl`. The free QA tools (`pnpm qa:secrets`, `pnpm qa:api-fuzz`, `pnpm qa:load`, `pnpm qa:coverage`) are described in `docs/QA_TOOLS.md`.
+
+## Licence, security and credits
+
+- **Licence:** proprietary, all rights reserved (`LICENSE`). You may read the code; you may not reuse it without permission.
+- **Security:** report a vulnerability privately; see [`SECURITY.md`](./SECURITY.md).
+- **Contributing:** [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+- **Third-party data, fonts and models:** [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md). Weather data from the Norwegian Meteorological Institute (MET Norway), licensed CC BY 4.0.
+
 ### Known limits
 
 - **2D try-on pictures are off.** `TRY_ON_ENABLED=false` (the default) makes `POST /avatar/try-on` answer `503 TRY_ON_UNAVAILABLE`, and the app says "Try-on pictures are not available yet." No worker renders them yet; turn the setting on only together with a worker handler for `avatar:render-try-on`.

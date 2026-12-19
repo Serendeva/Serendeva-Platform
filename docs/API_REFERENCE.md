@@ -328,11 +328,11 @@ Only `totalCount` includes garments that are still `UPLOADING`/`PROCESSING` or `
 ### `POST /avatar` 🔒
 
 Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**. **Requires body-data consent** (`PUT /users/me/consents/body-data`), with or without photos, because the no-photo path builds the avatar from your saved body metrics. The consent check runs before the upload is read: without it nothing is parsed, stored or queued.
-Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
+Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`) and `heightCm` (text field, 50 to 250, centimetres). **With a photo, a height is required**: the request's `heightCm`, else the height saved in the body metrics; with neither, `400 AVATAR_HEIGHT_REQUIRED`, before anything is made. It is sent to the worker as `declaredHeightCm` (contract 1.3.0). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
 Returns `AvatarResponse` with `status: "GENERATING"`. Accepts `Idempotency-Key` (§1).
 
 **A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. When the failure happens inside the API (rejected photo, queue error) the attempt's job is closed with `ATTEMPT_ABORTED` and removed from the queue, and the uploaded photos are deleted, so nothing lingers in `GET /jobs?status=active`; when the worker reports the failure, the job carries the worker's own error code. A restored avatar invalidates cached try-on renders (they are re-rendered once), because a failed worker run may have partly overwritten the shared model file.
-Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
+Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400 AVATAR_HEIGHT_REQUIRED` (photos with no height anywhere) · `400` (`heightCm` out of range or not a number, no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
 
 ### `GET /avatar` 🔒
 
@@ -714,6 +714,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `GARMENT_LIMIT_EXCEEDED`          | 400  | 500-garment limit reached                                                                    |
 | `AVATAR_NOT_FOUND`                | 404  | No avatar                                                                                    |
 | `AVATAR_NOT_READY`                | 409  | Avatar generating, failed or has no model                                                    |
+| `AVATAR_HEIGHT_REQUIRED`          | 400  | Photos sent for an avatar with no height in the request or saved (`POST /avatar`)           |
 | `OUTFIT_NOT_FOUND`                | 404  | Outfit missing or not the caller's                                                           |
 | `OUTFIT_NOT_READY`                | 409  | Outfit has nothing renderable                                                                |
 | `OUTFIT_LIMIT_EXCEEDED`           | 400  | ~500-outfit limit reached                                                                    |
