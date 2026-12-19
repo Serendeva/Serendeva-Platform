@@ -58,7 +58,7 @@ server {
 
   # The API (helmet) sends its own HSTS; hide it so every response carries exactly one, from here.
   proxy_hide_header Strict-Transport-Security;
-  add_header Strict-Transport-Security "max-age=15552000" always;
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 

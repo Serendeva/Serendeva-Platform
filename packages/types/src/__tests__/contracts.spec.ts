@@ -140,8 +140,8 @@ describe('avatarRenderTryOnResultSchema', () => {
 });
 
 describe('CONTRACT_VERSION', () => {
-  it('is 1.2.0 once catalog:process is part of the contract', () => {
-    expect(CONTRACT_VERSION).toBe('1.2.0');
+  it('is 1.3.0 once avatar:generate carries declaredHeightCm', () => {
+    expect(CONTRACT_VERSION).toBe('1.3.0');
   });
 });
 

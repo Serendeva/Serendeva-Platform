@@ -163,6 +163,58 @@ describe('assets:sweep-orphans (e2e)', () => {
     expect(events).toEqual([]);
   });
 
+  it('applies the real result of a job BullMQ finished whose completion event the API missed, and never calls it lost', async () => {
+    const user = await makeUser();
+    // Both live events were missed (the API was restarting): the row never left QUEUED.
+    const { jobId, garmentId } = await seedJob(user.id, { status: 'QUEUED', queuedMinAgo: 90 });
+    const folder = `users/${user.id}/garments/${garmentId}/`;
+    const now = Date.now();
+    inspectJob.mockImplementation(
+      async () =>
+        ({
+          state: 'completed',
+          returnvalue: {
+            contractVersion: '1.2.0',
+            jobId,
+            type: 'garment:process',
+            status: 'COMPLETED',
+            entityId: garmentId,
+            result: {
+              processedImageKey: `${folder}processed.png`,
+              thumbnailKey: `${folder}thumb.webp`,
+              classification: {
+                category: 'TOP',
+                style: null,
+                primaryColor: '#334455',
+                secondaryColor: null,
+                colorPalette: ['#334455'],
+                fabric: null,
+                tags: [],
+                confidence: 0.9,
+              },
+              detectedMeasurements: null,
+            },
+            error: null,
+            startedAt: new Date(now - 80 * MIN).toISOString(),
+            finishedAt: new Date(now - 79 * MIN).toISOString(),
+            workerVersion: 'serendeva-ai@test',
+          },
+        }) as QueueJobSnapshot,
+    );
+
+    await expect(handler.sweepStaleJobs(new Date(), { userIds: [user.id] })).resolves.toEqual({
+      timedOut: 0,
+      recovered: 1,
+      failed: 0,
+    });
+    const job = await prisma.processingJob.findUniqueOrThrow({ where: { id: jobId } });
+    expect(job.status).toBe('COMPLETED');
+    expect(job.errorCode).toBeNull();
+    expect((await prisma.garment.findUniqueOrThrow({ where: { id: garmentId } })).status).toBe(
+      'READY',
+    );
+  });
+
   it("keeps the worker's own failure reason when BullMQ recorded a failure whose event was missed", async () => {
     const user = await makeUser();
     const { jobId, garmentId } = await seedJob(user.id, {

@@ -12,6 +12,7 @@ import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
 } from '../exceptions/auth.exceptions';
+import { assertPasswordAcceptable } from '../password-policy';
 
 @Injectable()
 export class AuthService {
@@ -24,6 +25,9 @@ export class AuthService {
   ) {}
 
   async register(input: RegisterInput): Promise<AuthResponse> {
+    // Cheap and public: settled before any lookup or hashing.
+    assertPasswordAcceptable(input.password);
+
     const existing = await this.prisma.user.findUnique({ where: { email: input.email } });
     if (existing) throw new EmailAlreadyRegisteredException();
 

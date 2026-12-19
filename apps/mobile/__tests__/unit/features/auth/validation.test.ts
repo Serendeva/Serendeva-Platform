@@ -76,7 +76,7 @@ describe('validateRegister', () => {
     });
   });
 
-  it('requires at least 8 characters in the password', () => {
+  it('requires at least 10 characters in the password', () => {
     expect(
       validateRegister({
         ...REGISTER,
@@ -85,7 +85,7 @@ describe('validateRegister', () => {
       }),
     ).toEqual({
       ok: false,
-      errors: { password: 'Use at least 8 characters.' },
+      errors: { password: 'Use at least 10 characters.' },
     });
   });
 
@@ -106,7 +106,7 @@ describe('validateRegister', () => {
     });
     expect(result).toEqual({
       ok: false,
-      errors: { password: 'Use at least 8 characters.' },
+      errors: { password: 'Use at least 10 characters.' },
     });
   });
 
@@ -124,7 +124,7 @@ describe('validateRegister', () => {
         firstName: 'Enter your first name.',
         lastName: 'Enter your last name.',
         email: 'Enter a valid email address.',
-        password: 'Use at least 8 characters.',
+        password: 'Use at least 10 characters.',
       },
     });
   });
@@ -171,7 +171,7 @@ describe('validateChangePassword', () => {
       ok: false,
       errors: {
         currentPassword: 'Enter your current password.',
-        newPassword: 'Use at least 8 characters.',
+        newPassword: 'Use at least 10 characters.',
       },
     });
   });
@@ -221,7 +221,7 @@ describe('validateChangePassword', () => {
       }),
     ).toEqual({
       ok: false,
-      errors: { newPassword: 'Use at least 8 characters.' },
+      errors: { newPassword: 'Use at least 10 characters.' },
     });
   });
 });

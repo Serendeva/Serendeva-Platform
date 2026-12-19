@@ -13,6 +13,10 @@ const AVATAR_ERROR_MESSAGES: Readonly<Record<string, string>> = {
     'Your avatar is already being made. Wait for it to finish, then try again.',
   CONSENT_REQUIRED:
     'Allow the use of your body data to make an avatar, then take your photos again.',
+  // Until the body-scan screen asks for a height before the photos (card N4, Malan), a person with no saved
+  // height lands here: say what to do, not "something went wrong".
+  AVATAR_HEIGHT_REQUIRED:
+    'Add your height under Body measurements first, then take your photos again.',
   FILE_TOO_LARGE: 'That photo is too large. Try another one.',
   FILE_INVALID_TYPE:
     'That photo could not be used. Try a clearer, full-length picture.',
