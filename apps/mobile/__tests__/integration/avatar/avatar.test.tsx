@@ -169,6 +169,30 @@ describe('avatar and try-on', () => {
       expect(screen.queryByLabelText('Front photo')).toBeNull();
       expect(localFiles().has(PREPARED_URI)).toBe(false);
     });
+
+    it('tells a person with no saved height where to add it when the photos are refused for a missing height', async () => {
+      pickerReturns(3024, 4032);
+      fakeManipulator(3024, 4032);
+      const backend = await renderSignedInApp();
+      backend.fail(
+        'POST /avatar',
+        fail(400, 'AVATAR_HEIGHT_REQUIRED', 'Your height is needed.'),
+      );
+      await openTryOn();
+      await press('Create your avatar');
+      await startScan();
+      await press('Choose front photo');
+      await screen.findByLabelText('Front photo');
+
+      await press('Create avatar');
+
+      expect(
+        await screen.findByText(
+          /Add your height under Body measurements first/,
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('AVATAR_HEIGHT_REQUIRED')).toBeNull();
+    });
   });
 
   describe('Avatar tab', () => {

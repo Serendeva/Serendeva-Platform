@@ -148,6 +148,43 @@ describe('QueueService.syncSchedules', () => {
     expect(stub.removeJobScheduler).toHaveBeenCalledWith('old-job');
   });
 
+  it("passes a schedule's data to the job it creates", async () => {
+    const { service, stub } = await setup([]);
+    await service.syncSchedules('platform', [
+      {
+        id: 'jobs-reconcile',
+        jobType: 'assets:sweep-orphans' as const,
+        pattern: '*/10 * * * *',
+        data: { only: 'stale-jobs' },
+      },
+    ]);
+    expect(stub.upsertJobScheduler).toHaveBeenCalledWith(
+      'jobs-reconcile',
+      { pattern: '*/10 * * * *', tz: 'UTC' },
+      { name: 'assets:sweep-orphans', data: { only: 'stale-jobs' } },
+    );
+  });
+
+  it('updates a schedule whose data changed although its cron pattern did not', async () => {
+    const { service, stub } = await setup([
+      {
+        key: 'jobs-reconcile',
+        pattern: '*/10 * * * *',
+        tz: 'UTC',
+        template: { data: {} },
+      } as never,
+    ]);
+    await service.syncSchedules('platform', [
+      {
+        id: 'jobs-reconcile',
+        jobType: 'assets:sweep-orphans' as const,
+        pattern: '*/10 * * * *',
+        data: { only: 'stale-jobs' },
+      },
+    ]);
+    expect(stub.upsertJobScheduler).toHaveBeenCalledTimes(1);
+  });
+
   it('copes with a schedule another instance removed while the list was being read (BullMQ yields undefined)', async () => {
     const { service, stub } = await setup([
       undefined,

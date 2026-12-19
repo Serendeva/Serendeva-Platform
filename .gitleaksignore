@@ -1,0 +1,34 @@
+# Gitleaks findings that were read and are not secrets. One fingerprint per line:
+#   <commit>:<file>:<rule>:<line>
+# 2026-12-08 first full-history scan (722 commits): 16 findings, all below. Add a line only after reading the
+# finding; never add a path or rule wide allowance, so a real secret in the same file is still reported.
+
+# .github/workflows/ci.yml: the public Sec-WebSocket-Key sample header of a handshake test (RFC 6455), not a secret
+9a9fb9a55e5eafcc71be0672386c77887e6861c2:.github/workflows/ci.yml:generic-api-key:193
+aa82f96bcbd4878e19d128c8b80f7624739333de:.github/workflows/ci.yml:generic-api-key:193
+
+# apps/api/src/common/idempotency/__tests__/idempotency.http.spec.ts: test fixture (made-up key or token), not a real credential
+2698f6b822acfeaf72f4941257450d23453f9372:apps/api/src/common/idempotency/__tests__/idempotency.http.spec.ts:generic-api-key:71
+53837daebd58ff77ad07c0fd674d98deb3bebd58:apps/api/src/common/idempotency/__tests__/idempotency.http.spec.ts:generic-api-key:71
+
+# apps/api/src/infrastructure/observability/__tests__/sentry-pipeline.spec.ts: fixture or sentinel value that the scrub tests must find or remove, not a real credential
+6e95ce6526534e18dc18106c47bdd9315f9f0d75:apps/api/src/infrastructure/observability/__tests__/sentry-pipeline.spec.ts:generic-api-key:18
+6e95ce6526534e18dc18106c47bdd9315f9f0d75:apps/api/src/infrastructure/observability/__tests__/sentry-pipeline.spec.ts:jwt:19
+912f13374190e6bff93c5ad8721f627f90649d1e:apps/api/src/infrastructure/observability/__tests__/sentry-pipeline.spec.ts:generic-api-key:18
+912f13374190e6bff93c5ad8721f627f90649d1e:apps/api/src/infrastructure/observability/__tests__/sentry-pipeline.spec.ts:jwt:19
+
+# apps/api/src/infrastructure/observability/__tests__/sentry-scrub.spec.ts: fixture or sentinel value that the scrub tests must find or remove, not a real credential
+6e95ce6526534e18dc18106c47bdd9315f9f0d75:apps/api/src/infrastructure/observability/__tests__/sentry-scrub.spec.ts:jwt:14
+912f13374190e6bff93c5ad8721f627f90649d1e:apps/api/src/infrastructure/observability/__tests__/sentry-scrub.spec.ts:jwt:14
+
+# apps/api/test/user-purge.e2e-spec.ts: test fixture (made-up key or token), not a real credential
+27fa9bc019a72df5354d686caf9d020c5e15d5ae:apps/api/test/user-purge.e2e-spec.ts:generic-api-key:16
+763d9c33d249a826b00f074e4da6e62431f2708a:apps/api/test/user-purge.e2e-spec.ts:generic-api-key:16
+
+# apps/mobile/__tests__/integration/auth/password-reset.test.tsx: test fixture (made-up key or token), not a real credential
+2c128c9d87311b1d0223f42178032991ae4634f0:apps/mobile/__tests__/integration/auth/password-reset.test.tsx:generic-api-key:15
+9fd22ab52d2dca0c379a708c2809c8bab08060e2:apps/mobile/__tests__/integration/auth/password-reset.test.tsx:generic-api-key:15
+
+# apps/mobile/__tests__/unit/core/api-client.test.ts: test fixture (made-up key or token), not a real credential
+81493d57b93174329d96ad1d04d6f1ed62050c03:apps/mobile/__tests__/unit/core/api-client.test.ts:generic-api-key:57
+dbeecef8be1f797954b6f05aee826044cc0eacf6:apps/mobile/__tests__/unit/core/api-client.test.ts:generic-api-key:57

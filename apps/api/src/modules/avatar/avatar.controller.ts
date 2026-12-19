@@ -30,6 +30,7 @@ import { CurrentUser, type AuthUser } from '../../common/decorators/current-user
 import { getTraceId } from '../../common/http/trace-id.util';
 import { StorageService } from '../../infrastructure/storage/storage.service';
 import { AvatarService } from './avatar.service';
+import { AvatarCreateDto } from './dto/avatar-create.dto';
 import { AvatarResponseDto } from './dto/avatar-response.dto';
 import { AvatarTryOnRequestDto } from './dto/avatar-try-on-request.dto';
 import { TryOnService } from './try-on/try-on.service';
@@ -71,11 +72,16 @@ export class AvatarController {
     @CurrentUser() user: AuthUser,
     @UploadedFiles()
     files: { frontPhoto?: Express.Multer.File[]; sidePhoto?: Express.Multer.File[] } | undefined,
+    @Body() dto: AvatarCreateDto,
     @Req() req: Request,
   ): Promise<Record<string, unknown>> {
     const avatar = await this.avatar.createOrRegenerate(
       user.id,
-      { frontPhoto: files?.frontPhoto?.[0], sidePhoto: files?.sidePhoto?.[0] },
+      {
+        frontPhoto: files?.frontPhoto?.[0],
+        sidePhoto: files?.sidePhoto?.[0],
+        heightCm: dto.heightCm,
+      },
       getTraceId(req),
     );
     return AvatarResponseDto.from(avatar, (k) => this.storage.getSignedUrl(k));

@@ -10,7 +10,7 @@ import { TRY_ON_OUTPUT, TRY_ON_POSE } from './try-on';
  * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
  * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
  */
-export const CONTRACT_VERSION = '1.2.0' as const;
+export const CONTRACT_VERSION = '1.3.0' as const;
 
 // ── Queues & job types (registry §2) ────────────────────────────────────────
 export const QUEUE_NAMES = {
@@ -44,7 +44,10 @@ export type JobType = (typeof JOB_TYPES)[keyof typeof JOB_TYPES];
 export const DEFAULT_JOB_OPTIONS = {
   attempts: 3,
   backoff: { type: 'exponential', delay: 5_000 },
-  removeOnComplete: { age: 3600, count: 1000 },
+  // 24 h, not 1 h: a completion event the API missed is only repaired once the row is stale (60 min) and a
+  // reconcile run (every 10 min) comes round; BullMQ must still hold the finished job then, or the real
+  // result is lost and a job that succeeded is failed TIMED_OUT. `count` still bounds Redis memory.
+  removeOnComplete: { age: 24 * 3600, count: 1000 },
   removeOnFail: { age: 7 * 24 * 3600 },
 } as const;
 
@@ -111,6 +114,12 @@ export const avatarGenerateDataSchema = z.object({
   measurements: z.record(z.string(), z.number()),
   skinTone: z.string().nullable(),
   bodyPhotoKeys: z.array(z.string()).nullable(),
+  /**
+   * The height the person stated, in centimetres (contract 1.3.0). Required for the photo flow, where the
+   * worker scales the body from it (decision 0001); in the measurements flow it repeats `measurements.heightCm`
+   * when one is saved, else `null`.
+   */
+  declaredHeightCm: z.number().positive().nullable(),
 });
 export type AvatarGenerateData = z.infer<typeof avatarGenerateDataSchema>;
 
