@@ -88,11 +88,12 @@ Also add a required reviewer to the `production` environment if deploys should w
 
 **What actually protects production (read before setting `DEPLOY_ENABLED=true`).** The "commit must be on `main`" check
 (`assert-on-main.sh`) and the job `if` live in the workflow file, so they only guard against a mistake: anyone who can
-push a branch or a tag can change the file that is checked. The real gate is GitHub's own settings, and on 2026-11-14 they
-are **not available** to this repository: the organisation is on the free plan and the repository is private, so branch
+push a branch or a tag can change the file that is checked. The real gate is GitHub's own settings. On 2026-11-14 they
+were **not available** to this repository (the organisation is on the free plan and the repository was private), so branch
 protection, tag rulesets and environment protection rules (required reviewers, "Deployment branches and tags") all
-return "Upgrade to GitHub Pro". The only environment that exists is `serendev`; there is no `production` one, and the
-workflows create it with no rules on their first run. Until the plan changes, treat every member with write access as
+returned "Upgrade to GitHub Pro". The repository became public on 2026-12-09, which lifts that limit, but nothing is
+enabled yet. The only environment that exists is `serendev`; there is no `production` one, and the
+workflows create it with no rules on their first run. Until the settings are enabled, treat every member with write access as
 able to deploy and to read the `production` secrets, and keep that list short. Then, in order of value:
 
 1. After upgrading (or making the repository public): restrict the `production` environment to `main` and to `v*` tags,
