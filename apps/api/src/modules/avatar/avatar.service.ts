@@ -13,12 +13,15 @@ import { ATTEMPT_FAILED_MESSAGE, settleFailedAttempt } from './avatar-attempt';
 import { QueueService } from '../../infrastructure/queue/queue.service';
 import {
   AvatarGenerationInProgressException,
+  AvatarHeightRequiredException,
   AvatarNotFoundException,
 } from './exceptions/avatar.exceptions';
 
 interface AvatarPhotos {
   frontPhoto?: Express.Multer.File;
   sidePhoto?: Express.Multer.File;
+  /** The height the person stated with the request, in centimetres. */
+  heightCm?: number;
 }
 
 @Injectable()
@@ -48,6 +51,12 @@ export class AvatarService {
         'frontPhoto is required when no existing body metrics are on file',
       );
     }
+
+    // The photo flow scales the body from the stated height, so it must exist before anything is made. The
+    // request's own value wins; else the height saved in the body metrics. No photo: the saved measurements
+    // carry the height and nothing is required here.
+    const declaredHeightCm = photos.heightCm ?? bodyMetrics?.height ?? null;
+    if (photos.frontPhoto && declaredHeightCm === null) throw new AvatarHeightRequiredException();
 
     // Record-before-upload (DATA_LIFECYCLE.md §2). This is also the sole concurrency
     // guard: the previous read-then-upsert (findUnique check, then a separate upsert)
@@ -107,6 +116,7 @@ export class AvatarService {
         measurements: bodyMetrics ? this.mapMeasurements(bodyMetrics) : {},
         skinTone: user?.skinTone ?? null,
         bodyPhotoKeys: bodyPhotoKeys.length > 0 ? bodyPhotoKeys : null,
+        declaredHeightCm,
       };
 
       await this.prisma.processingJob.update({ where: { id: job.id }, data: { payload } });

@@ -143,6 +143,25 @@ describe('try on today’s outfit', () => {
     );
   });
 
+  it('says plainly that try-on is not available, with no spinner and no way to ask again', async () => {
+    const backend = await renderOnAvatarTab();
+    backend.fail(
+      TRY_ON,
+      fail(503, 'TRY_ON_UNAVAILABLE', 'Try-on pictures are not available yet.'),
+    );
+
+    await press('Try on');
+
+    expect(
+      await screen.findByText('Try-on pictures are not available yet.'),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Try on' })).toBeNull();
+    expect(screen.queryByText('Putting it on your avatar')).toBeNull();
+    expect(screen.queryByText('Couldn’t try it on')).toBeNull();
+    expect(screen.queryByText('TRY_ON_UNAVAILABLE')).toBeNull();
+    expect(backend.requests('POST', '/avatar/try-on')).toHaveLength(1);
+  });
+
   it('says so when the connection fails', async () => {
     const backend = await renderOnAvatarTab();
     backend.fail(TRY_ON, 'network');

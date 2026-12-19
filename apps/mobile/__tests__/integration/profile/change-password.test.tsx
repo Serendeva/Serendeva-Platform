@@ -123,7 +123,7 @@ describe('change password', () => {
       expect(
         await screen.findByText('Enter your current password.'),
       ).toBeOnTheScreen();
-      expect(screen.getByText('Use at least 8 characters.')).toBeOnTheScreen();
+      expect(screen.getByText('Use at least 10 characters.')).toBeOnTheScreen();
       expect(sent(backend)).toEqual([]);
     });
 

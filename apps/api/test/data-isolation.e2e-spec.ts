@@ -434,6 +434,8 @@ describe('Data isolation (e2e)', () => {
         },
         skinTone: null,
         bodyPhotoKeys: null,
+        // Contract 1.3.0: the stated height repeats measurements.heightCm in the measurements flow.
+        declaredHeightCm: METRICS.height,
       });
       for (const job of jobs.filter((j) => j.type !== 'avatar:generate')) {
         const text = JSON.stringify([job.payload, job.result]);

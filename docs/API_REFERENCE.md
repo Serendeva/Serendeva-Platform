@@ -78,8 +78,8 @@ The same refresh token is also set as the `serendeva_rt` HttpOnly cookie. Refres
 ### `POST /auth/register`
 
 Create a consumer account (sends a verification email). **Throttle: 5/min.** Status **201**.
-Body: `email` (valid email, lower-cased) · `password` (8–128 chars) · `firstName` (1–80) · `lastName` (1–80).
-Errors: `409 USER_EMAIL_EXISTS`, `400 VALIDATION_ERROR`.
+Body: `email` (valid email, lower-cased) · `password` (**10–128** chars, and not a commonly used one) · `firstName` (1–80) · `lastName` (1–80). The password rule is the same for register, reset and change (see "Password rule" in `AGENTS/SECURITY.md` §2.2); sign-in is not held to the length, so an account made under the old 8-character rule still signs in.
+Errors: `409 USER_EMAIL_EXISTS`, `400 PASSWORD_TOO_COMMON`, `400 VALIDATION_ERROR`.
 
 ### `POST /auth/login`
 
@@ -116,12 +116,12 @@ Send a password reset email. **Always 200** (never reveals whether the account e
 
 ### `POST /auth/reset-password`
 
-**Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (8–128). Revokes **all** sessions. Returns bare `{ "success": true }`.
-Errors: `401 AUTH_RESET_TOKEN_INVALID`.
+**Throttle: 5/hour.** Status 200. Body: `email`, `token` (≥ 32 chars), `newPassword` (10–128, not a commonly used one). Revokes **all** sessions. Returns bare `{ "success": true }`.
+Errors: `401 AUTH_RESET_TOKEN_INVALID`, `400 PASSWORD_TOO_COMMON` (checked before the link is spent, so the same link still works with another password).
 
 ### `POST /auth/change-password` 🔒
 
-Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 8–128, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
+Change the password of the signed-in account. **Throttle: 5/hour.** Status 200. Body: `{ "currentPassword": "…", "newPassword": "…" }` (`currentPassword` 1–128 chars; `newPassword` 10–128 and not a commonly used one, the same rule as register and reset; no other keys). Returns `AuthResponse` (the user and a **fresh** token pair) and re-sets the `serendeva_rt` cookie, so the device that asked stays signed in.
 The current password is confirmed first, exactly as for `DELETE /users/me`: a wrong one is `403 REAUTH_FAILED` (a `403`, not `401`, so the app does not treat it as an expired session) and counts toward the same per-account backoff as `POST /auth/login` (after 5 wrong guesses, further tries, here and at login, wait: `429 REAUTH_RATE_LIMITED` here, `401` at login). An account with **no password** (Google-only, `hasPassword: false` on `GET /users/me`) gets the same `403 REAUTH_FAILED`. A new password equal to the current one is `400 PASSWORD_UNCHANGED` (checked before the password is confirmed, so it costs no attempt).
 On success: **every refresh token of the account is revoked** (all other devices must sign in again; the one in the response is the only live session), the account's **push tokens are deleted** (as after a reset; the app must register its token again with the new session), an audit row (`PASSWORD_CHANGE`, with IP and user agent) is written and a "your password was changed" notice (no link, no secret) is emailed best-effort: a mail failure never fails the request. **Access tokens already issued, including those on other devices, stay valid until they expire (15 minutes, as for every endpoint).**
 Errors: `400 VALIDATION_ERROR`, `400 PASSWORD_UNCHANGED`, `401 UNAUTHORIZED`, `403 REAUTH_FAILED`, `429 REAUTH_RATE_LIMITED` (backoff), `429 RATE_LIMITED` (the 5/hour throttle).
@@ -328,11 +328,11 @@ Only `totalCount` includes garments that are still `UPLOADING`/`PROCESSING` or `
 ### `POST /avatar` 🔒
 
 Create or regenerate the avatar. **Throttle: 5/min.** `multipart/form-data`, status **202**. **Requires body-data consent** (`PUT /users/me/consents/body-data`), with or without photos, because the no-photo path builds the avatar from your saved body metrics. The consent check runs before the upload is read: without it nothing is parsed, stored or queued.
-Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
+Fields (optional): `frontPhoto`, `sidePhoto` (images, max 10 MB each; `sidePhoto` requires `frontPhoto`) and `heightCm` (text field, 50 to 250, centimetres). **With a photo, a height is required**: the request's `heightCm`, else the height saved in the body metrics; with neither, `400 AVATAR_HEIGHT_REQUIRED`, before anything is made. It is sent to the worker as `declaredHeightCm` (contract 1.3.0). With **no photos**, the avatar is built from the caller's saved body metrics. Body photos are transient and deleted after processing.
 Returns `AvatarResponse` with `status: "GENERATING"`. Accepts `Idempotency-Key` (§1).
 
 **A failed attempt does not destroy what you have.** If a regeneration fails (rejected photo, queue error, or the worker reports failure), an avatar that already had a model goes back to `READY` with its previous model and the failure is recorded on the job (`GET /jobs/:jobId`); only a first-ever attempt ends `FAILED`. When the failure happens inside the API (rejected photo, queue error) the attempt's job is closed with `ATTEMPT_ABORTED` and removed from the queue, and the uploaded photos are deleted, so nothing lingers in `GET /jobs?status=active`; when the worker reports the failure, the job carries the worker's own error code. A restored avatar invalidates cached try-on renders (they are re-rendered once), because a failed worker run may have partly overwritten the shared model file.
-Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400` (no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
+Errors: `403 CONSENT_REQUIRED` (consent not granted, or revoked) · `400 AVATAR_HEIGHT_REQUIRED` (photos with no height anywhere) · `400` (`heightCm` out of range or not a number, no photos and no body metrics on file, or `sidePhoto` without `frontPhoto`), `409 AVATAR_NOT_READY` (a generation is already in progress), `413 FILE_TOO_LARGE`, `400 FILE_INVALID_TYPE`.
 
 ### `GET /avatar` 🔒
 
@@ -344,7 +344,7 @@ Delete the avatar and its stored files. `204`. Errors: `404 AVATAR_NOT_FOUND`.
 
 ### `POST /avatar/try-on` 🔒
 
-Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.**
+Render the avatar wearing one of the caller's outfits. **Throttle: 20/min.** **Server setting:** only works when `TRY_ON_ENABLED=true` (default off, because no worker renders try-on pictures yet); otherwise the first thing it does is answer `503 TRY_ON_UNAVAILABLE`, for every account, before it looks anything up or creates a job.
 Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH`) · `pose` (`FRONT_STANDING|THREE_QUARTER_STANDING`, default `FRONT_STANDING`). No other keys.
 
 - **200** — a cached render that provably matches the current avatar, outfit contents and options:
@@ -352,7 +352,7 @@ Body: `outfitId` (**required**) · `output` (`PREVIEW|SCENE|BOTH`, default `BOTH
 - **202** — a render was queued: `{ "jobId": "…", "status": "QUEUED", "estimatedSeconds": 30 }`. Track via `GET /jobs/:jobId`; when `COMPLETED` its `result` carries the signed URLs.
 
 Only garments that are the caller's, `READY` and have a processed image are rendered; the rest are skipped.
-Errors: `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
+Errors: `503 TRY_ON_UNAVAILABLE` (the setting above is off; no job is made) · `404 AVATAR_NOT_FOUND` · `409 AVATAR_NOT_READY` (generating/failed/no model) · `404 OUTFIT_NOT_FOUND` · `409 OUTFIT_NOT_READY` (nothing renderable) · `409 JOB_ALREADY_ACTIVE` (this outfit is already rendering) · `429 JOB_QUEUE_LIMIT` (3 renders already running) · `503 SERVICE_UNAVAILABLE` (persistent contention — retry shortly).
 
 ---
 
@@ -701,6 +701,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `ACCOUNT_DEACTIVATED`             | 403  | Account is pending deletion (second line of defence; its tokens normally get `401` first)    |
 | `REAUTH_FAILED`                   | 403  | Password / Google confirmation failed (account deletion, password change)                    |
 | `PASSWORD_UNCHANGED`              | 400  | New password is the same as the current one (`POST /auth/change-password`)                   |
+| `PASSWORD_TOO_COMMON`             | 400  | New password is on the short list of commonly used ones (register, reset, change)            |
 | `REAUTH_RATE_LIMITED`             | 429  | Too many failed confirmations on this account; wait before retrying                          |
 | `CONSENT_REQUIRED`                | 403  | Body-data consent not granted                                                                |
 | `EMAIL_NOT_VERIFIED`              | 403  | The route needs a verified email address (`POST /users/me/body-metrics/detect`)              |
@@ -713,6 +714,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `GARMENT_LIMIT_EXCEEDED`          | 400  | 500-garment limit reached                                                                    |
 | `AVATAR_NOT_FOUND`                | 404  | No avatar                                                                                    |
 | `AVATAR_NOT_READY`                | 409  | Avatar generating, failed or has no model                                                    |
+| `AVATAR_HEIGHT_REQUIRED`          | 400  | Photos sent for an avatar with no height in the request or saved (`POST /avatar`)           |
 | `OUTFIT_NOT_FOUND`                | 404  | Outfit missing or not the caller's                                                           |
 | `OUTFIT_NOT_READY`                | 409  | Outfit has nothing renderable                                                                |
 | `OUTFIT_LIMIT_EXCEEDED`           | 400  | ~500-outfit limit reached                                                                    |
