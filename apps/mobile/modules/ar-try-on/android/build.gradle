@@ -1,0 +1,27 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.artryon'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.artryon"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+}
+
+// Versions are pinned here on purpose: ARCore and Filament each ship native libraries. Filament's
+// engine and gltfio were seen to load on a 16 KB-page Android 17 emulator with exactly these, and
+// newer Filament needs Kotlin 2.4 (see this module's README, "Pinned versions").
+def arcoreVersion = '1.57.0'
+def filamentVersion = '1.75.1'
+
+dependencies {
+  implementation "com.google.ar:core:${arcoreVersion}"
+  implementation "com.google.android.filament:filament-android:${filamentVersion}"
+  implementation "com.google.android.filament:gltfio-android:${filamentVersion}"
+}

@@ -21,7 +21,7 @@ The real target is a **development build** (above): `ios/` and `android/` are ge
 
 ### Quick look in Expo Go
 
-Every native module the app uses today (secure storage, camera and photo picker, image resizing, OpenGL, SVG, fonts, Reanimated) ships inside Expo Go, and there is no custom native code in `modules/`, so the UI can be tried without building anything:
+Every native module the app uses today (secure storage, camera and photo picker, image resizing, OpenGL, SVG, fonts, Reanimated) ships inside Expo Go. The one custom native module, `modules/ar-try-on` (Android AR), is not in Expo Go; the app then answers `MODULE_MISSING` and carries on, so the UI can be tried without building anything:
 
 ```sh
 # 1. API reachable from the phone (same Wi-Fi): set your machine's LAN address, e.g.
@@ -32,7 +32,7 @@ pnpm --filter @serendeva/mobile go
 
 The Expo Go app must support SDK 57. What Expo Go cannot do: the `serendeva://` deep links and the app's bundle identifier (`com.serendeva.mobile.dev`) are not registered, there are no push tokens, and any native module added later needs a development build. Use the dev build for anything beyond UI checks.
 
-**Rebuild the dev client** (`ios` / `android` above) whenever a native module is added or `app.config.ts` plugins change. Current native modules: `expo-secure-store`, `expo-image-picker`, `expo-image-manipulator`, `expo-gl`, `expo-asset`, `expo-file-system`, `expo-font`, `react-native-svg` (icons). The Atelier restyle added `react-native-svg`, so a dev client built before it must be rebuilt. `expo-font` is part of `expo` already, and the Inter and Playfair font packages are JavaScript plus font files loaded at runtime, so neither needs a rebuild.
+**Rebuild the dev client** (`ios` / `android` above) whenever a native module is added or `app.config.ts` plugins change. Current native modules: `expo-secure-store`, `expo-image-picker`, `expo-image-manipulator`, `expo-gl`, `expo-asset`, `expo-file-system`, `expo-font`, `react-native-svg` (icons), and the local `modules/ar-try-on` (Android only; ARCore and Filament, see its README). The Atelier restyle added `react-native-svg`, so a dev client built before it must be rebuilt. `expo-font` is part of `expo` already, and the Inter and Playfair font packages are JavaScript plus font files loaded at runtime, so neither needs a rebuild.
 
 ## Talking to the API
 
