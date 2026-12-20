@@ -31,6 +31,14 @@ const STEP_TIMEOUT_MS = Number(process.env.RIG_STEP_TIMEOUT_MS ?? 60_000);
 const POLL_INTERVAL_MS = 500;
 const IMAGE_SIZE_PX = 300; // the API rejects anything under 300 px a side
 const PASSWORD = 'SecureP@ss123';
+/**
+ * How long the requests that the latency budgets name took, in milliseconds (OPERATIONS_AND_RELIABILITY.md
+ * section 1: a garment upload, 1.5 s; a job enqueue endpoint, 300 ms). Printed as one `smoke-timings` line
+ * when RIG_SMOKE_TIMINGS=1, which `pnpm qa:queue-wait` sets and reads back. Otherwise the output is unchanged.
+ */
+const timings = { upload: /** @type {number[]} */ ([]), enqueue: /** @type {number[]} */ ([]) };
+/** Milliseconds the last `request()` took, from sending it to reading the whole answer. */
+let lastRequestMs = 0;
 const S3_ENDPOINT = process.env.RIG_S3_ENDPOINT ?? 'http://127.0.0.1:9000';
 
 const GARMENT_PROCESS = 'garment:process';
@@ -139,6 +147,7 @@ async function request(method, path, options = {}) {
   /** @type {Record<string, string>} */
   const headers = { ...options.headers };
   if (options.token) headers.authorization = `Bearer ${options.token}`;
+  const startedAt = performance.now();
   const response = await fetch(`${API_URL}${path}`, { method, headers, body: options.body }).catch(
     (/** @type {unknown} */ error) =>
       fail(
@@ -146,6 +155,7 @@ async function request(method, path, options = {}) {
       ),
   );
   const text = await response.text();
+  lastRequestMs = performance.now() - startedAt;
   /** @type {Envelope<T> | undefined} */
   let body;
   try {
@@ -240,6 +250,7 @@ async function uploadGarment(token, name, rgb) {
     `${name}.png`,
   );
   const result = await request('POST', '/api/v1/wardrobe/garments', { token, body: form });
+  timings.upload.push(lastRequestMs);
   return expectData(result, 202, `upload ${name}`);
 }
 
@@ -427,6 +438,7 @@ async function run() {
     const queuedResult = await request('GET', '/api/v1/outfits/suggestions/daily?refresh=true', {
       token,
     });
+    timings.enqueue.push(lastRequestMs);
     const queued = expectData(queuedResult, 202, 'daily suggestions');
 
     step('waiting for the real worker to complete the job');
@@ -468,7 +480,11 @@ async function run() {
 }
 
 run().then(
-  () => console.log('rig smoke: PASS'),
+  () => {
+    console.log('rig smoke: PASS');
+    if (process.env.RIG_SMOKE_TIMINGS === '1')
+      console.log(`smoke-timings ${JSON.stringify(timings)}`);
+  },
   (/** @type {unknown} */ error) => {
     console.error(`rig smoke: FAIL: ${error instanceof Error ? error.message : 'unknown error'}`);
     process.exitCode = 1;
