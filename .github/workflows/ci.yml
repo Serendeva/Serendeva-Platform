@@ -11,6 +11,11 @@ on:
   push:
     branches: [main, develop]
 
+# Least privilege: no job in this workflow writes to the repository, to pull requests or to packages, so the
+# token is read-only for all of them (a job that needs more says so itself, as `secrets` does).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
