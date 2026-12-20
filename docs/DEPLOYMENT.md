@@ -159,6 +159,15 @@ garments it created. The pictures are small synthetic shirts on a plain floor (a
 the cut-out would rightly fail), not photos. Output never contains a secret or a signed URL. Failures say which
 step failed.
 
+**What `pnpm rig:drills` proves** (BL-122; needs `rig:up` first, takes about 30 seconds): the safety nets work against the
+real Redis, worker and API. (1) A job with a contract version the worker does not speak is answered at once with a coded
+`CONTRACT_VERSION_MISMATCH` failure, not retried. (2) A callback signed with the wrong key, or correctly signed but an hour
+old, is refused by the API (HTTP 403), while a correctly signed one gets past the guard; an unknown job id is acknowledged
+with 200, so a late result for a deleted job does not make the worker retry. (3) A job that fails on every attempt (the S3
+server is stopped for the drill and started again, also on failure) ends in BullMQ's `failed` state after exactly three
+attempts, with a reason that names the job type and no key. The jobs are raw BullMQ jobs with no database row, so the
+API ignores them; the drills do not show the API marking a real job FAILED (that is covered by its own tests).
+
 **The AI models.** The worker needs its local models, so the first `pnpm rig:up` also runs a one-shot `weights`
 service that downloads them into a named volume (FashionCLIP, 606 MB, the MediaPipe pose model, 5.8 MB, and U2-Netp,
 4.6 MB: SHA-256 checked, resumable)
