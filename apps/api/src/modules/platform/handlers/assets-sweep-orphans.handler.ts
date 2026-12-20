@@ -40,7 +40,9 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 
 /**
  * `assets:sweep-orphans` (nightly, DATA_LIFECYCLE.md §5): reconciles what a crash or a lost message
- * left half-done, because there is no transaction across Postgres, R2 and the queue.
+ * left half-done, because there is no transaction across Postgres, R2 and the queue. The first bullet
+ * below, the stale-job reconcile, also runs alone every `JOBS_RECONCILE_EVERY_MINUTES` minutes (a job
+ * carrying `{ only: 'stale-jobs' }`), so a result the API missed is applied soon, not at the next night.
  *
  * - Jobs the database still shows as open after a long time are checked against BullMQ itself, which
  *   knows whether work is still coming: waiting, delayed or running jobs are left alone (a backlog while
@@ -74,32 +76,43 @@ export class AssetsSweepOrphansHandler implements PlatformJobHandler {
     private readonly orphans: R2OrphanSweeper,
   ) {}
 
-  async handle(_job: Job): Promise<SweepOrphansResult> {
+  async handle(job: Job): Promise<SweepOrphansResult> {
     const now = new Date();
     const jobs = await this.guarded('stale jobs', () => this.sweepStaleJobs(now), {
       timedOut: 0,
       recovered: 0,
       failed: 1,
     });
-    const uploads = await this.guarded('stuck uploads', () => this.sweepStuckUploads(now), {
-      failedUploads: 0,
-      failed: 1,
-    });
-    const photos = await this.guarded('body photos', () => this.sweepBodyPhotos(now), {
-      bodyPhotosDeleted: 0,
-      failed: 1,
-    });
+    // The every-few-minutes schedule asks for the stale-job part alone. Exactly that value: any other data
+    // (a typo included) runs the full sweep, so the R2 clean-up cannot be skipped by mistake.
+    const jobsOnly = isStaleJobsOnly(job);
+    const uploads = jobsOnly
+      ? { failedUploads: 0, failed: 0 }
+      : await this.guarded('stuck uploads', () => this.sweepStuckUploads(now), {
+          failedUploads: 0,
+          failed: 1,
+        });
+    const photos = jobsOnly
+      ? { bodyPhotosDeleted: 0, failed: 0 }
+      : await this.guarded('body photos', () => this.sweepBodyPhotos(now), {
+          bodyPhotosDeleted: 0,
+          failed: 1,
+        });
 
-    const staged = await this.guarded('staged results', () => this.sweepStagedResults(now), {
-      stagedDeleted: 0,
-      failed: 1,
-    });
+    const staged = jobsOnly
+      ? { stagedDeleted: 0, failed: 0 }
+      : await this.guarded('staged results', () => this.sweepStagedResults(now), {
+          stagedDeleted: 0,
+          failed: 1,
+        });
 
     // Last, so the rows the upload sweep just settled are what the bucket is compared against.
-    const objects = await this.guarded('R2 objects', () => this.sweepOrphanObjects(now), {
-      orphanObjectsDeleted: 0,
-      failed: 1,
-    });
+    const objects = jobsOnly
+      ? { orphanObjectsDeleted: 0, failed: 0 }
+      : await this.guarded('R2 objects', () => this.sweepOrphanObjects(now), {
+          orphanObjectsDeleted: 0,
+          failed: 1,
+        });
 
     const result: SweepOrphansResult = {
       timedOut: jobs.timedOut,
@@ -345,4 +358,12 @@ function timedOutEnvelope(
     finishedAt: now.toISOString(),
     workerVersion: 'platform-sweeper',
   };
+}
+
+/** True only for the scoped job the every-few-minutes schedule creates. */
+function isStaleJobsOnly(job: Job): boolean {
+  const data: unknown = job?.data;
+  return (
+    typeof data === 'object' && data !== null && (data as { only?: unknown }).only === 'stale-jobs'
+  );
 }

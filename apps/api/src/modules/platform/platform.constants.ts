@@ -13,6 +13,14 @@ export const JOBS_PRUNE_BATCH_SIZE = 1_000;
 export const PLATFORM_QUEUE_CONCURRENCY = 4;
 
 export const MS_PER_DAY = 86_400_000;
+export const MS_PER_MINUTE = 60_000;
+
+/**
+ * How often jobs the database still shows open are checked against BullMQ (`assets:sweep-orphans` with
+ * `{ only: 'stale-jobs' }`). A completion event the API missed (a deploy, a crash, a Redis blip) is repaired
+ * on the first run after the row becomes a candidate, instead of at the nightly sweep.
+ */
+export const JOBS_RECONCILE_EVERY_MINUTES = 10;
 
 /** Accounts handled per query by `user:purge`, so one run never loads the whole backlog. */
 export const PURGE_BATCH_SIZE = 50;

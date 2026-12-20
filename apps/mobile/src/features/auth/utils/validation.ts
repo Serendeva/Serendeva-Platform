@@ -1,4 +1,5 @@
 import {
+  PASSWORD_MIN_LENGTH,
   changePasswordSchema,
   loginSchema,
   registerSchema,
@@ -32,7 +33,7 @@ export type Validation<TValues, TInput> =
 /** Wording for the rules the shared schemas enforce. The schemas stay the source of the rules. */
 const MESSAGES: Readonly<Record<string, string>> = {
   email: 'Enter a valid email address.',
-  password: 'Use at least 8 characters.',
+  password: `Use at least ${PASSWORD_MIN_LENGTH} characters.`,
   firstName: 'Enter your first name.',
   lastName: 'Enter your last name.',
 };
@@ -124,7 +125,8 @@ export function validateNewPassword(
     const newPasswordIssue = result.error.issues.some(
       issue => issue.path[0] === 'newPassword',
     );
-    if (newPasswordIssue) errors.newPassword = 'Use at least 8 characters.';
+    if (newPasswordIssue)
+      errors.newPassword = `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
   if (!errors.newPassword && values.confirmPassword !== values.newPassword) {
     errors.confirmPassword = 'Passwords do not match.';
@@ -159,7 +161,7 @@ export function validateChangePassword(
         errors.newPassword ??=
           issue.code === 'too_big'
             ? 'Use no more than 128 characters.'
-            : 'Use at least 8 characters.';
+            : `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
       }
     }
   }

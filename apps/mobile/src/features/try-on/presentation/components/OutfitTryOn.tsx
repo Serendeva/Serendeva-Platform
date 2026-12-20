@@ -11,6 +11,7 @@ import {
 } from '../../../../design-system';
 import type { Outfit } from '../../../outfits';
 import { useTryOn } from '../hooks/useTryOn';
+import { TRY_ON_UNAVAILABLE_MESSAGE } from '../utils/errors';
 import { TryOnScene } from './TryOnScene';
 
 const PIECE_WIDTH = 64;
@@ -66,7 +67,7 @@ export function OutfitTryOn({
             </View>
           ))}
         </View>
-        {state.status !== 'ready' ? (
+        {state.status !== 'ready' && state.status !== 'unavailable' ? (
           <Button
             title="Try on"
             variant="accent"
@@ -77,6 +78,9 @@ export function OutfitTryOn({
         ) : null}
       </Card>
 
+      {state.status === 'unavailable' ? (
+        <Text style={styles.note}>{TRY_ON_UNAVAILABLE_MESSAGE}</Text>
+      ) : null}
       {state.status === 'rendering' ? (
         <JobStatus
           state="processing"
@@ -122,6 +126,10 @@ const useStyles = makeStyles(colours =>
     title: {
       ...typography.heading,
       color: colours.text,
+    },
+    note: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
     },
     pieces: {
       flexDirection: 'row',

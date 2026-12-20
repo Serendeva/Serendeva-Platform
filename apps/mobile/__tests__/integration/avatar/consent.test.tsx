@@ -10,6 +10,11 @@ async function press(name: string): Promise<void> {
   await fireEvent.press(await screen.findByRole('button', { name }));
 }
 
+/** Types a height into the photo screen: the form stays closed to "Create avatar" without one. */
+async function enterHeight(text: string): Promise<void> {
+  await fireEvent.changeText(await screen.findByLabelText('Height (cm)'), text);
+}
+
 async function goBack(): Promise<void> {
   await act(async () => navigationRef.goBack());
 }
@@ -232,6 +237,8 @@ describe('body-data consent', () => {
     it('sends the person to the consent screen, then back to the photos', async () => {
       const backend = await reachCameraThenRevoke();
 
+      await enterHeight('172');
+
       await press('Create avatar');
 
       await onConsentScreen();
@@ -254,6 +261,8 @@ describe('body-data consent', () => {
     it('forgets the cached "allowed" answer so the next check asks the server', async () => {
       const backend = await reachCameraThenRevoke();
       const reads = backend.requests('GET', '/users/me').length;
+
+      await enterHeight('172');
 
       await press('Create avatar');
       await onConsentScreen();

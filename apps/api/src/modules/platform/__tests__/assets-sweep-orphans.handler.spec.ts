@@ -383,6 +383,44 @@ describe('AssetsSweepOrphansHandler.sweepBodyPhotos', () => {
 });
 
 describe('AssetsSweepOrphansHandler.handle', () => {
+  describe('a stale-jobs-only run (the every-few-minutes schedule)', () => {
+    it('reconciles jobs and touches nothing else: no R2 listing, no bucket delete, no row sweep', async () => {
+      const { handler, prisma, storage, workerStorage, orphans, jobResults } = setup({
+        jobBatches: [[job('j1')], []],
+      });
+      const result = await handler.handle({ data: { only: 'stale-jobs' } } as never);
+      expect(jobResults.handle).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({
+        timedOut: 1,
+        recovered: 0,
+        failedUploads: 0,
+        bodyPhotosDeleted: 0,
+        orphanObjectsDeleted: 0,
+        failed: 0,
+      });
+      expect(prisma.garment.findMany).not.toHaveBeenCalled();
+      expect(storage.deletePrefix).not.toHaveBeenCalled();
+      expect(storage.deleteOlderThan).not.toHaveBeenCalled();
+      expect(workerStorage.deleteOlderThan).not.toHaveBeenCalled();
+      expect(orphans.sweep).not.toHaveBeenCalled();
+    });
+
+    it('still raises the alert when a job cannot be reconciled', async () => {
+      const { handler } = setup({ jobBatches: [[job('j1')], []], handleFails: 'j1' });
+      await expect(
+        handler.handle({ data: { only: 'stale-jobs' } } as never),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+    });
+
+    it('runs the full sweep for any other data, so a typo can never skip the R2 clean-up', async () => {
+      const { handler, orphans } = setup({ jobBatches: [[]] });
+      await handler.handle({ data: { only: 'stale-job' } } as never);
+      expect(orphans.sweep).toHaveBeenCalledTimes(1);
+      await handler.handle({} as never);
+      expect(orphans.sweep).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('runs every sweep and reports counts only', async () => {
     const { handler } = setup({
       jobBatches: [[job('j1')], []],

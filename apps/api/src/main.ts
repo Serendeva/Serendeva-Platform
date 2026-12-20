@@ -10,6 +10,7 @@ import { Logger } from 'nestjs-pino';
 import { cleanupOpenApiDoc } from 'nestjs-zod';
 import { AppModule } from './app.module';
 import { buildCorsOptions } from './config/cors.config';
+import { areApiDocsEnabled, helmetOptions } from './config/security-headers.config';
 import { configureProxyTrust } from './config/trust-proxy.config';
 import { SocketIoAdapter } from './modules/notification/realtime/socket-io.adapter';
 
@@ -23,7 +24,7 @@ async function bootstrap(): Promise<void> {
   // Behind nginx every request arrives from the proxy; trust its X-Forwarded-For so per-IP rate limits
   // see the real client (TRUST_PROXY_HOPS=1 in docker-compose.prod.yml).
   configureProxyTrust(app, process.env);
-  app.use(helmet());
+  app.use(helmet(helmetOptions()));
   app.enableCors(buildCorsOptions(process.env));
 
   // Versioned API under /api/v1; /health stays at the root for probes.
@@ -33,14 +34,18 @@ async function bootstrap(): Promise<void> {
   app.use(cookieParser());
   app.enableShutdownHooks();
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Séréndeva API')
-    .setDescription('Core API for the Séréndeva platform.')
-    .setVersion('0.1.0')
-    .addBearerAuth()
-    .build();
-  const swaggerDoc = SwaggerModule.createDocument(app, swaggerConfig);
-  SwaggerModule.setup('docs', app, cleanupOpenApiDoc(swaggerDoc));
+  // Swagger UI and the OpenAPI document are not served in production (see `areApiDocsEnabled`).
+  const docsEnabled = areApiDocsEnabled(process.env);
+  if (docsEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Séréndeva API')
+      .setDescription('Core API for the Séréndeva platform.')
+      .setVersion('0.1.0')
+      .addBearerAuth()
+      .build();
+    const swaggerDoc = SwaggerModule.createDocument(app, swaggerConfig);
+    SwaggerModule.setup('docs', app, cleanupOpenApiDoc(swaggerDoc));
+  }
 
   const port = parseInt(process.env.PORT ?? '3001', 10);
   try {
@@ -53,7 +58,9 @@ async function bootstrap(): Promise<void> {
     }
     throw err;
   }
-  app.get(Logger).log(`API listening on http://localhost:${port} (docs: /docs)`);
+  app
+    .get(Logger)
+    .log(`API listening on http://localhost:${port}${docsEnabled ? ' (docs: /docs)' : ''}`);
 }
 
 void bootstrap();

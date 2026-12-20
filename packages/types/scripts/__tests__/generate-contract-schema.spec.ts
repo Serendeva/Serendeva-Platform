@@ -10,7 +10,7 @@ describe('buildContractSchemaDocument', () => {
   const doc = buildContractSchemaDocument();
 
   it('carries the current contract version', () => {
-    expect(doc.contractVersion).toBe('1.2.0');
+    expect(doc.contractVersion).toBe('1.3.0');
   });
 
   it('every zod-derived schema is a structurally valid draft-07 JSON Schema', () => {
