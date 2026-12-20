@@ -27,7 +27,7 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { crc32, deflateSync } from 'node:zlib';
-import { getObjectStatus, signedRequest } from './s3-signed.mjs';
+import { getObjectBytes, getObjectStatus, signedRequest } from './s3-signed.mjs';
 
 const API_URL = (process.env.RIG_API_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '');
 const STEP_TIMEOUT_MS = Number(process.env.RIG_STEP_TIMEOUT_MS ?? 60_000);
@@ -311,13 +311,6 @@ function s3User(prefix) {
   };
 }
 
-/** The first bytes of what a signed URL serves, to tell a real .glb or .webp from an error page. @param {string} url */
-async function firstBytes(url) {
-  const response = await fetch(url);
-  if (!response.ok) fail(`an avatar file could not be read (HTTP ${response.status})`);
-  return new Uint8Array(await response.arrayBuffer());
-}
-
 /**
  * One avatar round trip: ask for it, wait for the real worker, check what it made. Returns how long it took.
  * @param {string} token
@@ -347,15 +340,19 @@ async function avatarRoundTrip(token, userId, form, rig) {
   if (!avatar.meshUrl || !avatar.thumbnailUrl || !avatar.polyCount)
     fail('the avatar is READY but has no model, thumbnail or polygon count');
 
-  const glb = await firstBytes(avatar.meshUrl);
-  if (Buffer.from(glb.subarray(0, 4)).toString('latin1') !== 'glTF' || glb.length < 1000)
-    fail('the avatar model is not a .glb');
-  const webp = await firstBytes(avatar.thumbnailUrl);
-  const riff = Buffer.from(webp.subarray(0, 4)).toString('latin1');
-  const kind = Buffer.from(webp.subarray(8, 12)).toString('latin1');
-  if (riff !== 'RIFF' || kind !== 'WEBP') fail('the avatar thumbnail is not a .webp');
-
+  // The signed URLs name the S3 server as the compose network sees it, so read the files straight from the assets
+  // bucket (read-only credential) to tell a real .glb and .webp from an error page.
   const folder = `users/${userId}/avatar/${avatar.id}/`;
+  const glb = await getObjectBytes(rig.workerReadS3, rig.assetsBucket, `${folder}model.glb`);
+  if (!glb || glb.subarray(0, 4).toString('latin1') !== 'glTF' || glb.length < 1000) {
+    fail('the avatar model is not a .glb');
+  }
+  const webp = await getObjectBytes(rig.workerReadS3, rig.assetsBucket, `${folder}thumb.webp`);
+  const isWebp =
+    webp &&
+    webp.subarray(0, 4).toString('latin1') === 'RIFF' &&
+    webp.subarray(8, 12).toString('latin1') === 'WEBP';
+  if (!isWebp) fail('the avatar thumbnail is not a .webp');
   for (const key of [`${folder}model.glb`, `${folder}thumb.webp`]) {
     const promoted = await getObjectStatus(rig.workerReadS3, rig.assetsBucket, key);
     if (promoted !== 200)

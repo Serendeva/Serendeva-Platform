@@ -39,7 +39,7 @@ const encode = (/** @type {string} */ value) =>
  * @param {string} method
  * @param {string} path  starts with `/`; the bucket and key as in an S3 path-style URL
  * @param {{ query?: Record<string, string>, body?: string | Buffer, contentType?: string }} [options]
- * @returns {Promise<{ status: number, text: string }>}
+ * @returns {Promise<{ status: number, text: string, bytes: Buffer }>}
  */
 export async function signedRequest(credentials, method, path, options = {}) {
   const body = options.body ?? '';
@@ -85,7 +85,8 @@ export async function signedRequest(credentials, method, path, options = {}) {
       body: body === '' ? undefined : body,
     },
   );
-  return { status: response.status, text: await response.text() };
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return { status: response.status, text: bytes.toString('utf8'), bytes };
 }
 
 /**
@@ -111,4 +112,16 @@ export async function putObject(credentials, bucket, key, body) {
 export async function getObjectStatus(credentials, bucket, key) {
   const { status } = await signedRequest(credentials, 'GET', `/${bucket}/${key}`);
   return status;
+}
+
+/**
+ * The bytes of one object, or undefined when it cannot be read with this credential.
+ * @param {S3Credentials} credentials
+ * @param {string} bucket
+ * @param {string} key
+ * @returns {Promise<Buffer | undefined>}
+ */
+export async function getObjectBytes(credentials, bucket, key) {
+  const { status, bytes } = await signedRequest(credentials, 'GET', `/${bucket}/${key}`);
+  return status === 200 ? bytes : undefined;
 }
