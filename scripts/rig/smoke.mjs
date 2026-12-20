@@ -482,7 +482,8 @@ async function run() {
 run().then(
   () => {
     console.log('rig smoke: PASS');
-    if (process.env.RIG_SMOKE_TIMINGS === '1') console.log(`smoke-timings ${JSON.stringify(timings)}`);
+    if (process.env.RIG_SMOKE_TIMINGS === '1')
+      console.log(`smoke-timings ${JSON.stringify(timings)}`);
   },
   (/** @type {unknown} */ error) => {
     console.error(`rig smoke: FAIL: ${error instanceof Error ? error.message : 'unknown error'}`);
