@@ -121,9 +121,8 @@ section 1) and the level at which a slow `outfit:recommend` is an alert.
 The same runs time two requests as the smoke client saw them (`RIG_SMOKE_TIMINGS=1` makes `rig:smoke` print a
 `smoke-timings` line): each garment upload (`POST /wardrobe/garments`, answered `202`, budget 1.5 s at p95)
 and the daily-suggestions request that queues the job (`GET /outfits/suggestions/daily?refresh=true`,
-answered `202`, budget 300 ms). These are the API's answer times, so they need no `garment:process` worker:
-the upload leaves that job queued and nothing consumes it. The command exits 1 when either p95 reaches its
-budget.
+answered `202`, budget 300 ms). These are the API's answer times, which the worker does not change. The command
+exits 1 when either p95 reaches its budget.
 
 What it can and cannot say:
 - A burst holds at most 3 jobs. The rig sees one client, and the API throttles one client to 5 registrations
@@ -139,9 +138,10 @@ What it can and cannot say:
 - With 9 samples the p95 is almost the maximum. Raise the bursts for a steadier number.
 - It measures the `outfit:recommend` worker that the rig builds from the `Serendeva-AI` checkout next to this
   repository, whatever branch that is on. Write the commit next to any number you keep.
-- `garment:process` and the other job types have no worker on the rig yet (BL-103), so their queue wait and
-  processing time are not measured. How long the AI worker takes on a real garment photo is BL-103's number
-  (5 to 15 s is the target), not this one.
+- The rig worker now also takes `garment:process` (BL-103), but this command times only `outfit:recommend` in
+  the worker. The garment numbers (queue wait and processing, from the same database columns) and how the
+  cut-out and category come out on real photos are in "Garment processing on real photos, 2026-12-20" below.
+  The other job types (`avatar:generate`, `body:measure`, ...) still have no worker.
 - The real-server numbers wait for a server (BL-063).
 
 ## What covers what
@@ -221,6 +221,41 @@ seeding it, and it is still far under its budget. A first version of the non-emp
 with a path that k6 does not understand and failed every time; it was fixed before these numbers were taken.
 Every number is under its budget by a wide margin on loopback; the uploads are tiny images (see the limits above),
 and the real-server numbers wait for a server.
+
+## Garment processing on real photos, 2026-12-20
+
+BL-103's proof, run by hand on the rig (API from `develop` at `c4b789b`, worker from `Serendeva-AI` with the
+`garment:process` wiring, FashionCLIP and U2-Netp loaded from the weights volume; same machine as above, Intel
+Core i7-13700H, rig idle). Five photographs through `POST /wardrobe/garments`, then `GET /wardrobe/garments/:id`
+until `READY`. All five are CC0 on Wikimedia Commons (museum photographs of the Metropolitan Museum of Art and
+one phone photo); they are not in git, and no image from this run is committed.
+
+| Photo | Result | Category | Classifier confidence | Cut-out |
+|---|---|---|---|---|
+| Dress on a mannequin | READY in 1.9 s | `DRESS` | 0.98 | clean; the mannequin's neck and bust stay in |
+| Velvet jacket on a mannequin | READY in 1.9 s | `OUTERWEAR` | 0.99 | clean; the mannequin's head and neck stay in |
+| Trousers on a stand | READY in 2.4 s | `BOTTOM` | 0.99 | clean; a little of the stand's pole stays at the waist |
+| A folded linen cloth (a museum "shirt") | READY in 1.8 s | none | 0.52 | clean (it is flat and plain) |
+| Phone photo of a blouse on a hanger, against a door | READY in 1.8 s | `TOP` | 0.99 | usable; the hanger stays in, a soft smear at the lower left |
+
+The platform trusts a category only at confidence 0.6 or more, so the cloth was left without one for a person to
+confirm: the designed behaviour. Every result had a thumbnail, and the cut-out and thumbnail were in the assets
+bucket. A valid picture with no garment in it (a flat grey square) ends `FAILED` with `BG_REMOVAL_FAILED` and
+"The garment could not be separated from its background" in 0.26 s; a corrupt file never gets that far, the API
+refuses it at upload.
+
+Worker side, from `processing_jobs` over 14 completed `garment:process` jobs of the session (these five, the smoke
+runs' synthetic shirts and earlier runs): queue wait 0.02 s on average, processing 1.49 s on average and 1.91 s at
+most, against a 5 to 15 s target and a 60 s alert. The worker container's memory peaked at 1.65 GiB since start
+(both models loaded, all jobs run), 1.31 GiB at rest after them: much more than the 971 MB measured for FashionCLIP
+alone, which matters for any future server's size. The first `pnpm rig:up` also downloaded the models (606 MB and
+4.6 MB) into a Docker volume.
+
+What this does and does not say: the numbers are this CPU with 20 threads, not the 2 vCPU droplet the plan names,
+so they will be slower there. Five photos are not the card's 30 (at least 3 in each of the 8 categories): the
+categories footwear, accessories, activewear and innerwear were not tried, and no table of misclassifications
+exists. Cut-out quality is a visual judgement of five pictures, not a measure. That evaluation is still open under
+BL-100 (`scripts/evaluate_garment_classifier.py`).
 
 ## CI
 

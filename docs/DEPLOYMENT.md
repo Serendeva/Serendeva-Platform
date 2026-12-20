@@ -147,12 +147,20 @@ pnpm rig:down     # stop it; add -v to wipe the database volume
 Nothing is printed but names. The old `api-r2.env` and `worker-r2.env` files are no longer used and can be deleted.
 
 **What `pnpm rig:smoke` proves:** the API is ready; a new account can upload two garment photos (each answered
-`202`, the original written to the assets bucket before the job exists) and each leaves a queued `garment:process`
-job; the result files are staged in the worker bucket, the signed callback names them, and the API copies them into
-the assets bucket and releases the staged copies; a callback naming **another user's key** fails the job
-(`RESULT_KEYS_INVALID`) and leaves that user's file untouched; a real `outfit:recommend` round trip completes
-(API -> Redis -> worker -> result -> API) and returns at least one outfit. It then deletes the garments it created.
-Output never contains a secret or a signed URL. Failures say which step failed.
+`202`, the original written to the assets bucket before the job exists) and each leaves a `garment:process` job;
+the **real AI worker** processes both (cut-out with U2-Netp, category with FashionCLIP, thumbnail and colours with
+Pillow): each job ends `COMPLETED`, the garment is `READY` with a thumbnail, the cut-out and thumbnail were
+copied from the worker bucket into the assets bucket and the staged copies released; a real `outfit:recommend`
+round trip completes (API -> Redis -> worker -> result -> API) and returns at least one outfit. It then deletes the
+garments it created. The pictures are small synthetic shirts on a plain floor (a flat colour has no subject, so
+the cut-out would rightly fail), not photos. Output never contains a secret or a signed URL. Failures say which
+step failed.
+
+**The AI models.** The worker needs its local models, so the first `pnpm rig:up` also runs a one-shot `weights`
+service that downloads them into a named volume (FashionCLIP, 606 MB, and U2-Netp, 4.6 MB: SHA-256 checked, resumable)
+before the worker starts. A later `rig:up` only re-checks them. `pnpm rig:down -v` wipes the volume, so the next
+start downloads again. It needs internet. Without the files the worker would stop at start-up with an error that
+names the model.
 
 **What `pnpm rig:test-storage` proves** (needs `rig:up` first): against the real S3 server, the worker's write
 user cannot write the assets bucket, its read-only user cannot write or delete there or touch the worker bucket, a
@@ -161,9 +169,11 @@ and a file the worker never staged fails the result. Real Cloudflare R2 is not c
 token scoping there are still unverified.
 
 **What it does not prove:**
-- **Garment processing.** The worker registers only `outfit:recommend`; `garment:process` has no handler yet
-  (BL-103). To get READY garments for the recommendation, the smoke posts a result to the API's signed callback,
-  signing as the worker would. That exercises the callback and result handler, not the worker.
+- **Garment quality.** The smoke proves the round trip with synthetic pictures. How well the cut-out and the
+  category come out on real photos of clothes is not measured by it (BL-099 and BL-100 each still owe that check).
+- **A result that names another user's key.** The smoke used to post such a result itself; with a live worker
+  consuming the jobs it would race it, so it no longer does. It is covered by the API's e2e test
+  (`wardrobe.e2e-spec.ts`) and, against this S3 server, by `pnpm rig:test-storage`.
 - Anything about TLS, nginx, a domain, or the production compose file.
 - The account it registers stays in the rig database (account deletion has a 30-day grace period); `rig:down -v`
   clears it.
