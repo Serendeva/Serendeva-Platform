@@ -12,6 +12,10 @@
  *     and, against the rig's real S3 policies (docs/decisions/worker-bucket.md), the cut-out and thumbnail
  *     were promoted from the worker bucket into the assets bucket and the staged copies removed.
  *  4. A real `outfit:recommend` round trip: API -> Redis -> AI worker -> result -> API.
+ *  5. A real `avatar:generate` round trip from saved measurements: the avatar ends READY, its model and thumbnail are
+ *     a real .glb and a real .webp, and both were promoted into the assets bucket. With `RIG_BODY_PHOTO=/path/to/photo.jpg`
+ *     (a whole-body photo of one standing person, feet included; never commit one) the photo flow runs too, and it
+ *     also proves the body photo is gone from the worker bucket afterwards.
  *
  * It no longer stages files and posts signed callbacks itself (it did while no worker took garment jobs): a
  * live worker would race it. A result that names another account's file is refused by the API: that is
@@ -21,8 +25,9 @@
  * originals leave the bucket); the account stays in the throwaway rig database.
  */
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { crc32, deflateSync } from 'node:zlib';
-import { getObjectStatus } from './s3-signed.mjs';
+import { getObjectStatus, signedRequest } from './s3-signed.mjs';
 
 const API_URL = (process.env.RIG_API_URL ?? 'http://127.0.0.1:3001').replace(/\/$/, '');
 const STEP_TIMEOUT_MS = Number(process.env.RIG_STEP_TIMEOUT_MS ?? 60_000);
@@ -39,6 +44,8 @@ const timings = {
   enqueue: /** @type {number[]} */ ([]),
   /** From the start of a garment upload until its `garment:process` job is seen COMPLETED. */
   garment: /** @type {number[]} */ ([]),
+  /** From the start of an avatar request until the avatar is seen READY. */
+  avatar: /** @type {number[]} */ ([]),
 };
 /** Milliseconds the last `request()` took, from sending it to reading the whole answer. */
 let lastRequestMs = 0;
@@ -59,6 +66,8 @@ const OUTFIT_RECOMMEND = 'outfit:recommend';
 /** @typedef {{ id: string, status: string, category: string | null, thumbnailUrl: string | null }} GarmentData */
 /** @typedef {{ id: string, type: string, status: string, entityId: string | null, errorCode?: string | null }} JobData */
 /** @typedef {{ jobId: string }} SuggestionsQueued */
+/** @typedef {{ id: string, status: string, meshUrl: string | null, thumbnailUrl: string | null, polyCount: number | null }} AvatarData */
+/** @typedef {{ endpoint: string, accessKey: string, secretKey: string }} S3Access */
 /** @typedef {{ id: string }} SuggestedOutfit */
 /** @typedef {readonly [number, number, number]} Rgb */
 
@@ -302,6 +311,73 @@ function s3User(prefix) {
   };
 }
 
+/** The first bytes of what a signed URL serves, to tell a real .glb or .webp from an error page. @param {string} url */
+async function firstBytes(url) {
+  const response = await fetch(url);
+  if (!response.ok) fail(`an avatar file could not be read (HTTP ${response.status})`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/**
+ * One avatar round trip: ask for it, wait for the real worker, check what it made. Returns how long it took.
+ * @param {string} token
+ * @param {string} userId
+ * @param {FormData | undefined} form  the photos, or undefined to build from the saved measurements
+ * @param {{ assetsBucket: string, workerBucket: string, workerReadS3: S3Access, workerWriteS3: S3Access }} rig
+ */
+async function avatarRoundTrip(token, userId, form, rig) {
+  const startedAt = performance.now();
+  /** @type {ApiResult<AvatarData>} */
+  const asked = form
+    ? await request('POST', '/api/v1/avatar', { token, body: form })
+    : await requestJson('POST', '/api/v1/avatar', {}, token);
+  expectData(asked, 202, 'create avatar');
+  const avatar = await until(
+    'the avatar to finish (is the worker up, built with INSTALL_AI and the pose model? pnpm rig:logs)',
+    async () => {
+      /** @type {ApiResult<AvatarData>} */
+      const current = await request('GET', '/api/v1/avatar', { token });
+      const data = expectData(current, 200, 'read avatar');
+      return data.status === 'READY' || data.status === 'FAILED' ? data : undefined;
+    },
+  );
+  timings.avatar.push(performance.now() - startedAt);
+  if (avatar.status !== 'READY')
+    fail(`the avatar ended ${avatar.status}, expected READY (pnpm rig:logs)`);
+  if (!avatar.meshUrl || !avatar.thumbnailUrl || !avatar.polyCount)
+    fail('the avatar is READY but has no model, thumbnail or polygon count');
+
+  const glb = await firstBytes(avatar.meshUrl);
+  if (Buffer.from(glb.subarray(0, 4)).toString('latin1') !== 'glTF' || glb.length < 1000)
+    fail('the avatar model is not a .glb');
+  const webp = await firstBytes(avatar.thumbnailUrl);
+  const riff = Buffer.from(webp.subarray(0, 4)).toString('latin1');
+  const kind = Buffer.from(webp.subarray(8, 12)).toString('latin1');
+  if (riff !== 'RIFF' || kind !== 'WEBP') fail('the avatar thumbnail is not a .webp');
+
+  const folder = `users/${userId}/avatar/${avatar.id}/`;
+  for (const key of [`${folder}model.glb`, `${folder}thumb.webp`]) {
+    const promoted = await getObjectStatus(rig.workerReadS3, rig.assetsBucket, key);
+    if (promoted !== 200)
+      fail(`an avatar file was not promoted into the assets bucket (HTTP ${promoted})`);
+    const staged = await getObjectStatus(rig.workerWriteS3, rig.workerBucket, key);
+    if (staged !== 404)
+      fail(`a promoted avatar file was left in the worker bucket (HTTP ${staged})`);
+  }
+  // No body photo may outlive the job: the worker deletes them before it writes the avatar.
+  const left = await signedRequest(rig.workerWriteS3, 'GET', `/${rig.workerBucket}`, {
+    query: { 'list-type': '2', prefix: `tmp/body-photos/${userId}/` },
+  });
+  if (left.status !== 200) fail(`the worker bucket could not be listed (HTTP ${left.status})`);
+  if (left.text.includes('<Key>'))
+    fail('a body photo is still in the worker bucket after the avatar was made');
+  return {
+    seconds: ((timings.avatar.at(-1) ?? 0) / 1000).toFixed(1),
+    polyCount: avatar.polyCount,
+    glbKb: Math.round(glb.length / 1024),
+  };
+}
+
 async function run() {
   const assetsBucket = requireEnv('S3_ASSETS_BUCKET');
   const workerBucket = requireEnv('S3_WORKER_BUCKET');
@@ -421,6 +497,53 @@ async function run() {
     const suggestionsResult = await request('GET', '/api/v1/outfits/suggestions/daily', { token });
     if (expectData(suggestionsResult, 200, 'read suggestions').length === 0) {
       fail('the job completed but no outfit was suggested');
+    }
+
+    const rig = { assetsBucket, workerBucket, workerReadS3, workerWriteS3 };
+    step('granting body-data consent and saving measurements');
+    expectData(
+      await requestJson('PUT', '/api/v1/users/me/consents/body-data', { granted: true }, token),
+      200,
+      'body-data consent',
+    );
+    expectData(
+      await requestJson(
+        'PUT',
+        '/api/v1/users/me/body-metrics',
+        { height: 175.5, chest: 96.2, waist: 82.1, hips: 98 },
+        token,
+      ),
+      200,
+      'save body measurements',
+    );
+    step(
+      'creating an avatar from the measurements (queues avatar:generate, the real worker builds it)',
+    );
+    const fromMeasurements = await avatarRoundTrip(token, userId, undefined, rig);
+    step(
+      `the avatar is READY after ${fromMeasurements.seconds} s: a ${fromMeasurements.glbKb} KB .glb with ${fromMeasurements.polyCount} polygons and a .webp thumbnail, both promoted into the assets bucket`,
+    );
+
+    const photoPath = process.env.RIG_BODY_PHOTO;
+    if (photoPath) {
+      step(
+        'creating an avatar from a body photo (RIG_BODY_PHOTO): the photo must be gone afterwards',
+      );
+      const form = new FormData();
+      form.set('heightCm', '170');
+      form.set(
+        'frontPhoto',
+        new Blob([await readFile(photoPath)], { type: 'image/jpeg' }),
+        'front.jpg',
+      );
+      const fromPhoto = await avatarRoundTrip(token, userId, form, rig);
+      step(
+        `the avatar from the photo is READY after ${fromPhoto.seconds} s with ${fromPhoto.polyCount} polygons; no body photo is left in the worker bucket`,
+      );
+    } else {
+      step(
+        'photo flow skipped: set RIG_BODY_PHOTO=/path/to/whole-body-photo.jpg to run it (never commit a photo)',
+      );
     }
   } finally {
     if (token) {

@@ -65,7 +65,7 @@ compose=(docker compose --env-file "${shared_env}" -f "${compose_file}")
 "${compose[@]}" up -d --wait s3
 node --env-file="${shared_env}" "${repo_root}/scripts/rig/provision-s3.mjs"
 
-# The first start downloads the worker's local models (about 610 MB, once; a later start only re-checks them).
-echo "rig: starting; the first start downloads the AI models (about 610 MB), which can take a few minutes"
+# The first start downloads the worker's local models (about 616 MB, once; a later start only re-checks them).
+echo "rig: starting; the first start downloads the AI models (about 616 MB), which can take a few minutes"
 "${compose[@]}" up -d --build --wait
 echo "rig: up. API on http://127.0.0.1:3001; run 'pnpm rig:smoke' to check it end to end."
