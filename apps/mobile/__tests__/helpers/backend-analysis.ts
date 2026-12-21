@@ -96,19 +96,32 @@ export function routeAnalysis(
   return ok(analyseWardrobe(world.garments, Date.now()));
 }
 
-/** Wearing an outfit counts a wear for each garment in it that exists (a catalog piece has none). */
-export function recordWear(
-  garments: readonly Garment[],
+/**
+ * `POST /outfits/:id/wear` as the API counts it: an outfit is worn once per UTC day, so a repeat
+ * (a retry, a double tap, a second device) changes nothing and is told so (`created: false`).
+ * Otherwise each garment in it that exists gets one more wear (a catalog piece has none).
+ * `worn` remembers which outfits have been worn on which day.
+ */
+export function wearOutfit(
+  worn: Set<string>,
+  garments: Garment[],
+  outfitId: string,
   garmentIds: readonly string[],
   now: number,
-): Garment[] {
-  return garments.map(garment =>
-    garmentIds.includes(garment.id)
-      ? {
-          ...garment,
-          wearCount: garment.wearCount + 1,
-          lastWornAt: new Date(now).toISOString(),
-        }
-      : garment,
-  );
+): { readonly garments: Garment[]; readonly created: boolean } {
+  const key = `${outfitId}:${new Date(now).toISOString().slice(0, 10)}`;
+  if (worn.has(key)) return { garments, created: false };
+  worn.add(key);
+  return {
+    created: true,
+    garments: garments.map(garment =>
+      garmentIds.includes(garment.id)
+        ? {
+            ...garment,
+            wearCount: garment.wearCount + 1,
+            lastWornAt: new Date(now).toISOString(),
+          }
+        : garment,
+    ),
+  };
 }

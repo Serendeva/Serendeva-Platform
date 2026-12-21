@@ -1,5 +1,5 @@
 import type { Garment } from '../../../../src/features/wardrobe/types';
-import { analyseWardrobe } from '../../../helpers/backend-analysis';
+import { analyseWardrobe, wearOutfit } from '../../../helpers/backend-analysis';
 
 const NOW = Date.parse('2026-10-25T12:00:00.000Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -103,5 +103,51 @@ describe('the fake backend’s closet insights', () => {
     );
 
     expect(result.mostWorn.map(g => g.id)).toEqual(['c', 'b', 'a', 'f', 'e']);
+  });
+});
+
+// The wear route counts an outfit once per UTC day and answers a repeat with the first entry.
+describe('the fake backend’s wear route', () => {
+  const pieces = [garment('top'), garment('bottom'), garment('other')];
+  const ids = ['top', 'bottom', 'ghost'];
+
+  it('counts a wear on each of the outfit’s garments that exists', () => {
+    const { garments, created } = wearOutfit(
+      new Set(),
+      pieces,
+      'out_1',
+      ids,
+      NOW,
+    );
+
+    expect(created).toBe(true);
+    expect(garments.map(g => g.wearCount)).toEqual([1, 1, 0]);
+    expect(garments[0]?.lastWornAt).toBe(new Date(NOW).toISOString());
+  });
+
+  it('counts nothing more for a retry or a double tap on the same day', () => {
+    const worn = new Set<string>();
+    const first = wearOutfit(worn, pieces, 'out_1', ids, NOW);
+    const again = wearOutfit(worn, first.garments, 'out_1', ids, NOW + 60_000);
+
+    expect(again.created).toBe(false);
+    expect(again.garments).toBe(first.garments);
+  });
+
+  it('counts a different outfit, or the same one on the next UTC day', () => {
+    const worn = new Set<string>();
+    const first = wearOutfit(worn, pieces, 'out_1', ids, NOW);
+    const other = wearOutfit(worn, first.garments, 'out_2', ids, NOW);
+    const nextDay = wearOutfit(
+      worn,
+      other.garments,
+      'out_1',
+      ids,
+      NOW + DAY_MS,
+    );
+
+    expect(other.created).toBe(true);
+    expect(nextDay.created).toBe(true);
+    expect(nextDay.garments.map(g => g.wearCount)).toEqual([3, 3, 0]);
   });
 });

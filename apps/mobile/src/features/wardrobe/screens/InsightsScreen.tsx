@@ -71,17 +71,7 @@ export function InsightsScreen(): ReactElement {
     const lines = notWornLines(analysis);
     const note = preparingNote(analysis);
     return (
-      <ScrollView
-        testID="insights-scroll"
-        contentContainerStyle={styles.page}
-        refreshControl={
-          <RefreshControl
-            refreshing={isPulling}
-            onRefresh={() => void refresh()}
-            tintColor={colours.primary}
-          />
-        }
-      >
+      <>
         {insights.isError ? (
           <Text style={styles.note} accessibilityRole="alert">
             Showing what we last saw.
@@ -130,9 +120,29 @@ export function InsightsScreen(): ReactElement {
         />
 
         {note ? <Text style={styles.note}>{note}</Text> : null}
-      </ScrollView>
+      </>
     );
   };
+
+  /** Everything but the skeleton can be pulled down to read again, whatever it shows. */
+  const refreshable = (
+    content: ReactElement,
+    contentStyle: object,
+  ): ReactElement => (
+    <ScrollView
+      testID="insights-scroll"
+      contentContainerStyle={contentStyle}
+      refreshControl={
+        <RefreshControl
+          refreshing={isPulling}
+          onRefresh={() => void refresh()}
+          tintColor={colours.primary}
+        />
+      }
+    >
+      {content}
+    </ScrollView>
+  );
 
   const renderBody = (): ReactElement => {
     const analysis = insights.data;
@@ -140,35 +150,38 @@ export function InsightsScreen(): ReactElement {
       if (insights.isPending || insights.isFetching) {
         return <InsightsSkeleton />;
       }
-      return (
+      return refreshable(
         <EmptyState
           title="Couldn’t load your insights"
           message={describeWardrobeError(insights.error)}
           actionLabel="Try again"
           onAction={() => void insights.refetch()}
-        />
+        />,
+        styles.fill,
       );
     }
 
     switch (insightsView(analysis)) {
       case 'empty':
-        return (
+        return refreshable(
           <EmptyState
             title="Nothing to show yet"
             message="Add a few pieces and we’ll show how you wear them."
             actionLabel="Add garment"
             onAction={() => navigation.navigate('AddClothing')}
-          />
+          />,
+          styles.fill,
         );
       case 'preparing':
-        return (
+        return refreshable(
           <EmptyState
             title="Your pieces are still being prepared"
             message="Insights appear once at least one is ready."
-          />
+          />,
+          styles.fill,
         );
       case 'ready':
-        return renderFigures(analysis);
+        return refreshable(renderFigures(analysis), styles.page);
     }
   };
 
@@ -188,6 +201,9 @@ const useStyles = makeStyles(colours =>
   StyleSheet.create({
     body: {
       flex: 1,
+    },
+    fill: {
+      flexGrow: 1,
     },
     page: {
       paddingHorizontal: spacing.lg,

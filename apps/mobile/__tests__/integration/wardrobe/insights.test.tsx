@@ -6,6 +6,10 @@ import {
   within,
 } from '@testing-library/react-native';
 import type { Garment } from '../../../src/features/wardrobe/types';
+import {
+  queryClient,
+  shouldRetryQuery,
+} from '../../../src/core/infrastructure/cache/queryClient';
 import { renderSignedInApp } from '../../helpers/app';
 import type { FakeBackend } from '../../helpers/backend';
 import { fail } from '../../helpers/http';
@@ -115,9 +119,18 @@ async function passMinutes(minutes: number): Promise<void> {
   });
 }
 
+/** Retries are off in every test (jest.setup); this puts the app's own policy back for one. */
+function retryAsTheAppDoes(retry: boolean | typeof shouldRetryQuery): void {
+  queryClient.setDefaultOptions({
+    ...queryClient.getDefaultOptions(),
+    queries: { ...queryClient.getDefaultOptions().queries, retry },
+  });
+}
+
 describe('closet insights', () => {
   afterEach(() => {
     jest.useRealTimers();
+    retryAsTheAppDoes(false);
   });
 
   describe('getting there', () => {
@@ -331,6 +344,55 @@ describe('closet insights', () => {
     });
   });
 
+  describe('pulling down to refresh', () => {
+    it('works while every piece is still being prepared, and shows the figures once one is ready', async () => {
+      const backend = await openInsights({
+        garments: [
+          piece('g_a', 'Busy One', null, null, 0, null, {
+            status: 'PROCESSING',
+          }),
+        ],
+      });
+      await screen.findByText('Your pieces are still being prepared');
+
+      backend.state.garments = [
+        piece('g_a', 'Busy One', 'TOP', 'CASUAL', 0, null),
+      ];
+      await pullToRefresh();
+
+      expect(await screen.findByLabelText('Pieces, 1')).toBeOnTheScreen();
+      expect(
+        screen.queryByText('Your pieces are still being prepared'),
+      ).toBeNull();
+    });
+
+    it('works on an empty closet, to pick up a piece added on another device', async () => {
+      const backend = await openInsights({ garments: [] });
+      await screen.findByText('Nothing to show yet');
+
+      backend.state.garments = [
+        piece('g_a', 'Fresh Tee', 'TOP', 'CASUAL', 0, null),
+      ];
+      await pullToRefresh();
+
+      expect(await screen.findByLabelText('Pieces, 1')).toBeOnTheScreen();
+    });
+
+    it('works after a failed load', async () => {
+      const backend = await renderSignedInApp({
+        garments: closet(),
+        prepare: b => b.fail(ANALYSIS, 'network'),
+      });
+      await press('Wardrobe insights');
+      await screen.findByText('Couldn’t load your insights');
+
+      await pullToRefresh();
+
+      expect(await screen.findByLabelText('Pieces, 12')).toBeOnTheScreen();
+      expect(analysisReads(backend)).toHaveLength(2);
+    });
+  });
+
   describe('loading, errors and the network', () => {
     it('shows the shape of the page while it loads', async () => {
       let release: () => void = () => undefined;
@@ -375,8 +437,10 @@ describe('closet insights', () => {
         garments: closet(),
         prepare: b => b.fail(ANALYSIS, fail(429, 'THROTTLED')),
       });
-      // The clock is the test's from here on, so a timer the screen sets up is on it too.
+      // The clock is the test's from here on, so a timer the screen sets up is on it too, and
+      // the app's own retry policy is back on: it must not ask a throttled route again.
       jest.useFakeTimers();
+      retryAsTheAppDoes(shouldRetryQuery);
       await press('Wardrobe insights');
       await screen.findByText(
         'Too many attempts. Please wait a minute and try again.',

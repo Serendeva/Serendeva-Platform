@@ -17,7 +17,7 @@ import {
   type UserProfileResponse,
 } from '@serendeva/types';
 import type { Garment } from '../../src/features/wardrobe/types';
-import { recordWear, routeAnalysis } from './backend-analysis';
+import { routeAnalysis, wearOutfit } from './backend-analysis';
 import { exportRoute } from './backend-export';
 import { SEED_SEASONS, listGarments } from './backend-garments';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
@@ -401,6 +401,8 @@ export function fakeBackend(
   const requests: RecordedRequest[] = [];
   const failures = new Map<string, { failure: Failure; times: number }>();
   const holds = new Map<string, Promise<void>>();
+  /** Which outfits were worn on which UTC day: the API counts one wear per outfit per day. */
+  const wornDays = new Set<string>();
 
   function find(id: string): Garment | undefined {
     return state.garments.find(g => g.id === id);
@@ -813,16 +815,20 @@ export function fakeBackend(
           "Outfit doesn't exist or not owned.",
         );
       }
-      // The garments in it are worn once more, which the closet insights count.
-      const worn = state.suggestions.outfits.find(o => o.id === id);
-      state.garments = recordWear(
+      // The garments in it are worn once more (which the closet insights count), unless this
+      // outfit was already worn today: then the first entry is answered and nothing changes.
+      const outfit = state.suggestions.outfits.find(o => o.id === id);
+      const wear = wearOutfit(
+        wornDays,
         state.garments,
-        (worn?.items ?? []).flatMap(item =>
+        id,
+        (outfit?.items ?? []).flatMap(item =>
           item.garment ? [item.garment.id] : [],
         ),
         Date.now(),
       );
-      return respond(201, {
+      state.garments = wear.garments;
+      return respond(wear.created ? 201 : 200, {
         success: true,
         data: {
           id: 'wear_1',
