@@ -1,6 +1,7 @@
 import type { UpdateGarmentInput } from '@serendeva/types';
 import { api, type Page } from '../../../core/api/client';
 import { localFilePart } from '../../../core/api/filePart';
+import { searchTermOf } from '../utils/filters';
 import type {
   Garment,
   WardrobeFilter,
@@ -27,6 +28,12 @@ export const wardrobeApi = {
         category: filter.category,
         // Only ever send `true`: "not favourites only" means no filter, not "non-favourites".
         isFavorite: filter.isFavorite ? true : undefined,
+        style: filter.style,
+        season: filter.season,
+        // An empty `search` is a 400, so a blank box leaves the parameter out.
+        search: searchTermOf(filter.search ?? ''),
+        sort: filter.sort,
+        order: filter.order,
         page,
         pageSize: WARDROBE_PAGE_SIZE,
       },
