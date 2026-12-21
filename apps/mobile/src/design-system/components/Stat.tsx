@@ -14,6 +14,9 @@ interface StatProps {
   readonly detail?: string;
 }
 
+/** A long figure shrinks to this share of its size to stay on one line in a third-width tile. */
+const MIN_VALUE_SCALE = 0.5;
+
 /**
  * One figure with its caption (DESIGN_SYSTEM.md §5.1): the `metric` value above a `caption`
  * label on a quiet tile, read by a screen reader as a single phrase ("Favourites, 3"). Tiles
@@ -24,7 +27,14 @@ export function Stat({ label, value, detail }: StatProps): ReactElement {
   const spoken = detail ? `${label}, ${value} ${detail}` : `${label}, ${value}`;
   return (
     <View style={styles.tile} accessible accessibilityLabel={spoken}>
-      <Text style={styles.value}>{value}</Text>
+      <Text
+        style={styles.value}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={MIN_VALUE_SCALE}
+      >
+        {value}
+      </Text>
       {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       <Text style={styles.label}>{label}</Text>
     </View>
