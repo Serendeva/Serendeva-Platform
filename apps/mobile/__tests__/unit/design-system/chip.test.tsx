@@ -95,4 +95,19 @@ describe('Chip', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Tops' }));
     expect(onPress).toHaveBeenCalledTimes(1);
   });
+
+  it('lets a screen give it a fuller spoken name than its label', async () => {
+    await render(
+      <Chip
+        label="Newest"
+        accessibilityLabel="Sort: Newest"
+        count={2}
+        onPress={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Sort: Newest' }),
+    ).toBeOnTheScreen();
+  });
 });
