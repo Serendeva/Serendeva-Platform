@@ -9,6 +9,7 @@ import {
   AddClothingScreen,
   EditGarmentScreen,
   GarmentDetailScreen,
+  InsightsScreen,
 } from '../../features/wardrobe';
 import { EventFormScreen, PlanOutfitScreen } from '../../features/calendar';
 import {
@@ -52,6 +53,8 @@ export type RootStackParamList = {
   // Pushed over the tabs, so the tab bar is out of the way while looking at one thing.
   GarmentDetail: { garmentId: string };
   EditGarment: { garmentId: string };
+  /** How the wardrobe is used; opened from the Wardrobe header. */
+  WardrobeInsights: undefined;
   AddClothing: undefined;
   BodyScanIntro: undefined;
   BodyScanCamera: undefined;
@@ -128,6 +131,7 @@ export function RootNavigator(): ReactElement {
               name="GarmentDetail"
               component={GarmentDetailScreen}
             />
+            <Stack.Screen name="WardrobeInsights" component={InsightsScreen} />
             <Stack.Screen
               name="BodyScanIntro"
               component={BodyScanIntroScreen}
