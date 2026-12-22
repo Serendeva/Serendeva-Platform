@@ -1,12 +1,14 @@
 /**
- * Copy for /privacy and /terms (N9, issue #273). Every statement describes what the code does today
- * (AGENTS/DATA_LIFECYCLE.md, AGENTS/SECURITY.md and docs/API_REFERENCE.md, checked against
- * apps/api on 2026-12-22). Do not add a promise here that the code does not keep: change the code
- * first, then this text, and move `updatedOn`.
+ * Copy for /privacy and /terms (N9, issue #273). Every statement describes what the code does today.
+ * Dimath checked each one against the code (apps/api, docker, scripts) on 2026-12-22, in the review
+ * of PR #302, and the text was corrected to match. The code is the source of truth: where
+ * AGENTS/DATA_LIFECYCLE.md or another doc disagrees with it, fix the doc, not this text. Do not add
+ * a promise here that the code does not keep: change the code first, then this text, and move
+ * `updatedOn`.
  */
 
 export interface LegalSection {
-  /** Anchor for the in-page contents list. */
+  /** Anchor for the in-page contents list: a public URL fragment, so keep it once shipped. */
   readonly id: string;
   readonly heading: string;
   readonly paragraphs: readonly string[];
@@ -26,6 +28,13 @@ export interface LegalDocument {
 export const DRAFT_NOTICE =
   'Student project draft. Séréndeva is a university industry project, and this text has not had a legal review.';
 
+/** The words of the page itself, around the document. */
+export const LEGAL_PAGE_COPY = {
+  updated: 'Last updated',
+  contents: 'On this page',
+  draftBadge: 'DRAFT',
+} as const;
+
 export const LEGAL_LINKS = [
   { href: '/privacy', label: 'Privacy' },
   { href: '/terms', label: 'Terms' },
@@ -35,7 +44,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
   eyebrow: 'PRIVACY',
   title: 'Privacy notice',
   summary:
-    'What Séréndeva collects, where it is kept, how long, and how to export or delete it. Nobody else sees your body data or your wardrobe.',
+    'What Séréndeva collects, where it is kept, how long, and how to export or delete it. Vendors and other users never see your body data or your wardrobe, and we never sell it.',
   updatedOn: '2026-12-22',
   sections: [
     {
@@ -43,24 +52,25 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: 'What we collect',
       paragraphs: ['Only what the app and the vendor portal need to work:'],
       items: [
-        'Your account: email address, first and last name, and an optional skin tone. Your password is stored only as a one-way hash. If you sign in with Google, we keep the link to that Google account.',
-        'Body data, only after you agree to it: the measurements you type in or that a body scan produces, and the avatar made from them.',
-        'Your wardrobe: garment photos and their details, outfits, what you wore and when, planned outfits, and calendar events you add or import from Google Calendar.',
+        'Your account: email address, first and last name, an optional skin tone, your style preferences, when you last signed in, and when you gave body-data consent. Your password is stored only as a one-way hash. If you sign in with Google, we keep the link to that Google account.',
+        'Body data, only after you agree to it: the measurements you type in or that a scan produces, the avatar made from your photos or measurements, and the try-on pictures of that avatar.',
+        'Your wardrobe: garment photos and their details, outfits, what you wore and when, planned outfits, and calendar events you add or import from Google Calendar. If you connect Google Calendar, we keep an encrypted access key that lets us read your events until you disconnect.',
         'A push notification token for each phone, if you allow notifications.',
-        'Account security events: when you verify your email, ask for a password reset or change your password, we record the time, the IP address and the browser or app it came from, to spot misuse of your account.',
+        'Account security events: we record when a verification email or password-reset email is sent and when it is used, and when your password is changed. A password change and a re-sent verification email also record the IP address and the browser or app it came from, to spot misuse of your account.',
         'For vendors: company name, contact email and catalog items. A vendor API key is stored only as a one-way hash and shown once, when it is created.',
       ],
     },
     {
       id: 'body-photos',
-      heading: 'Body photos are never kept',
+      heading: 'Body photos are kept only for the scan',
       paragraphs: [
-        'A body scan uses two photos. They are stored in a temporary folder for that one scan and deleted as soon as the scan ends, whether it succeeded, failed or was cancelled. The scanning service deletes them too, and anything left over is removed within a day. No record ever points to a body photo.',
+        'A body scan uses one or two photos: one from the front, and one from the side if you add it. They are stored in a temporary folder for that one scan. The scanning service is built to delete them as soon as it has read them, and anything left over is removed within two days.',
+        'No account record keeps a body photo. The record of the scan task keeps the photo’s file name, not the photo, for up to 30 days, after the photo itself has been deleted.',
         'What stays is the result: the numbers and your avatar. You can delete the measurements at any time.',
       ],
     },
     {
-      id: 'photos-and-storage',
+      id: 'where-data-is-kept',
       heading: 'Where your data is kept',
       paragraphs: [
         'Account and wardrobe records are kept in the project database. Photos and 3D files are kept in Cloudflare R2 file storage, private to you; the app opens them through links that stop working after one hour.',
@@ -71,16 +81,18 @@ export const PRIVACY_NOTICE: LegalDocument = {
       id: 'who-can-see-it',
       heading: 'Who can see it',
       paragraphs: [
-        'You. Vendors never see your measurements, photos, wardrobe or identity. We do not sell your data, show advertising, or use advertising or analytics cookies.',
-        'A few services help run the app, and each receives only what its job needs:',
+        'You, and the small project team that runs Séréndeva, when they need to fix a problem. No other user and no vendor can see your measurements, photos, wardrobe or identity. We do not sell your data, show advertising, or use advertising or analytics cookies.',
+        'These services help run the app, and each receives only what its job needs:',
       ],
       items: [
         'Cloudflare R2 stores photos and files.',
         'Resend sends account emails, such as email verification and password reset, to your address.',
         'Google, if you choose to sign in with Google or connect Google Calendar.',
-        'Expo delivers push notifications to your phone.',
+        'Expo delivers push notifications to your phone through Apple’s or Google’s push service. A notification holds only a fixed message, such as “Your avatar is ready”, and an internal item number.',
         'MET Norway provides weather for outfit suggestions. It receives an event location rounded to about one kilometre, nothing about you.',
-        'Sentry receives error reports with personal details removed: no names, emails, measurements, photos or passwords, only an internal account number.',
+        'Sentry receives reports of server errors. Before a report is sent we remove request contents, cookies, IP addresses, emails, passwords, tokens and measurement fields. A report can still include an internal account ID, the address of the request that failed, and your browser or app type.',
+        'Redis hosting (planned: Upstash) holds background tasks, which can include your measurements and skin tone, for up to 7 days.',
+        'The server host (not chosen yet) runs the app, the database and the scanning service.',
       ],
     },
     {
@@ -88,13 +100,13 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: 'How long we keep it',
       paragraphs: [],
       items: [
-        'Body photos: until the scan ends, and never more than a day.',
+        'Body photos: deleted when the scan ends; anything a failure leaves behind is removed within two days.',
         'Measurements, avatar, garments, outfits and calendar events: until you delete them or your account.',
         'Account security events: until your account is erased.',
-        'A data export file: 7 days. Records of background tasks: 30 days.',
+        'A data export file: the download link stops working after 7 days and the file is deleted soon after. Records of background tasks: 30 days.',
         'Sign-in tokens: removed 7 days after they expire.',
-        'Error reports: 90 days. Encrypted database backups: 30 days.',
-        'Server logs, which include the IP address of each request but never passwords, tokens or measurements: overwritten as new entries arrive (they are rotated by size, not kept by date).',
+        'Error reports: 30 days. Encrypted database backups: about 30 days (never more than 35).',
+        'Server logs record each request, including your IP address and the web address requested; the address of an email link carries its one-time code. They never record passwords or measurements, and are overwritten as new entries arrive (rotated by size, not kept by date).',
       ],
     },
     {
@@ -102,17 +114,17 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: 'Export, withdraw, delete',
       paragraphs: [],
       items: [
-        'Download your data from the app at any time, up to three times a day. The file is ready within minutes, its link works for one hour, and the file is deleted after 7 days. It holds your own data only, never passwords or tokens.',
-        'Withdraw body-data consent in the app. New measurements stop and a scan in progress is cancelled. Measurements you already have stay until you delete them.',
-        'Disconnect Google Calendar. We revoke our access at Google and remove the imported events.',
-        'Delete your account after confirming your password, or Google sign-in. It stops working at once, everywhere. Everything is erased 30 days later; signing in again before then cancels the deletion.',
+        'Download your data from the app at any time, up to three times a day. The file is ready within minutes. Its link works for one hour, and you can get a new link for 7 days; after that the file is deleted. It holds your own data, except the IP address and device recorded with each security event (ask us for those). It never includes passwords or sign-in tokens.',
+        'Withdraw body-data consent in the app. No new measurements or scans can start; a scan already running may still finish. Measurements and the avatar you already have stay until you delete them.',
+        'Disconnect Google Calendar. We delete our access and the imported events (and outfits planned for them), and ask Google to revoke our access. If Google cannot be reached, you can remove Séréndeva at myaccount.google.com/permissions.',
+        'Delete your account in the mobile app after confirming your password. It stops working at once, everywhere. Your data is erased about 30 days later, in the nightly clean-up after the 30th day (backups and logs age out on their own schedule, see “How long we keep it”); signing in again before then cancels the deletion.',
       ],
     },
     {
       id: 'after-deletion',
       heading: 'After an account is erased',
       paragraphs: [
-        'An erased account can remain inside an encrypted backup for up to 30 days. We keep a keyed fingerprint of the email address and the date, to record that an account was erased, and nothing else about you. Vendor statistics keep their counts with your account removed from them.',
+        'An erased account can remain inside an encrypted backup for up to 35 days. In our database we keep only a keyed fingerprint of the email address and the date, to record that an account was erased. Copies in server logs, error reports and backups go when those expire (see “How long we keep it”).',
       ],
     },
     {
@@ -143,7 +155,7 @@ export const TERMS_OF_USE: LegalDocument = {
       id: 'the-service',
       heading: 'What Séréndeva is',
       paragraphs: [
-        'Séréndeva is a student industry project: a mobile app for your wardrobe and a web portal for clothing vendors. It is provided as it is, for testing and demonstration. Features may change or stop, and we cannot promise that it is always available or free of errors.',
+        'Séréndeva is a student industry project: a mobile app for your wardrobe and an early web portal for clothing vendors, where most vendor features are not built yet. It is provided as it is, for testing and demonstration. Features may change or stop, and we cannot promise that it is always available or free of errors.',
       ],
     },
     {
@@ -152,8 +164,8 @@ export const TERMS_OF_USE: LegalDocument = {
       paragraphs: [],
       items: [
         'Give accurate details and keep your password to yourself.',
-        'Vendors keep API keys secret. A leaked key should be replaced.',
-        'You can delete your account at any time, as the privacy notice describes.',
+        'Vendor API keys are not used by any feature yet. When they are, keep them secret. A vendor admin can replace a key, and the old one stops working at once.',
+        'You can delete your account at any time in the mobile app, as the privacy notice describes. If you are a vendor admin, deleting your account does not delete your company’s vendor profile or its catalog.',
       ],
     },
     {
@@ -177,22 +189,20 @@ export const TERMS_OF_USE: LegalDocument = {
       id: 'estimates',
       heading: 'Measurements and suggestions are estimates',
       paragraphs: [
-        'Body measurements, avatars, size advice and outfit suggestions are produced automatically and can be wrong. Check a size before you buy, and do not use the measurements for medical purposes.',
+        'Measurements from a body scan, avatars and outfit suggestions are produced automatically and can be wrong. Do not use the measurements for medical purposes.',
       ],
     },
     {
       id: 'ownership',
       heading: 'Ownership',
       paragraphs: [
-        'The Séréndeva name, design and code are © 2026 Séréndeva. All rights reserved.',
+        'Séréndeva’s code and design are © 2026 Séréndeva and its contributors, all rights reserved. The source code is public to read but not to reuse (see the LICENSE file). Third-party fonts, photographs and libraries keep their own licences.',
       ],
     },
     {
       id: 'changes',
       heading: 'Changes',
-      paragraphs: [
-        'When these terms change, the date at the top changes with it. Accounts that break these terms may be suspended.',
-      ],
+      paragraphs: ['When these terms change, the date at the top changes with it.'],
     },
   ],
 };

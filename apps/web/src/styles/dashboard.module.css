@@ -1,6 +1,8 @@
 /* Portal — Atelier: translucent top bar, title header, surface cards. AGENTS/DESIGN_SYSTEM.md §4.2. */
 
 .shell {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   background: var(--color-bg);
 }
@@ -19,8 +21,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
-  width: min(100%, 90rem);
-  min-height: 5.5rem;
+  width: min(100%, var(--container-wide));
+  min-height: var(--nav-height);
   margin: 0 auto;
   padding-inline: var(--gutter);
 }
@@ -45,7 +47,8 @@
 }
 
 .content {
-  width: min(100%, 90rem);
+  flex: 1;
+  width: min(100%, var(--container-wide));
   margin: 0 auto;
   padding: var(--space-12) var(--gutter) var(--space-24);
 }
@@ -204,39 +207,4 @@
   .wideGrid {
     grid-template-columns: 1fr;
   }
-}
-
-/* Portal footer: the Privacy and Terms links (N9). */
-.footer {
-  border-top: 1px solid var(--color-border);
-}
-
-.footerInner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-6);
-  width: min(100%, 90rem);
-  margin: 0 auto;
-  padding: var(--space-8) var(--gutter);
-  color: var(--color-text-secondary);
-  font-size: var(--type-body-small-size);
-  line-height: var(--type-body-small-line-height);
-}
-
-.footerLinks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-8);
-}
-
-.footerLinks a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-}
-
-.footerLinks a:hover {
-  color: var(--color-text);
 }

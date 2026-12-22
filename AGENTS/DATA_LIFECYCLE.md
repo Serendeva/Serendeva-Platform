@@ -42,19 +42,20 @@ Order matters — this sequence also fixes the DB↔R2 orphaning flaw in the old
 
 | Data | Created | Deleted / expires | Mechanism |
 |---|---|---|---|
-| Body photos | body-measure/avatar upload | ≤ minutes (worker) / ≤ 24 h (lifecycle rule) | §1 — three layers |
+| Body photos | body-measure/avatar upload | ≤ minutes (worker, self-reported `photosDeleted`; the API enforces nothing). The API deletes them when a `body:measure` job ends, **not** for `avatar:generate`, the scan the app runs (`BodyPhotoCleanupListener` filters on `body:measure`). The nightly sweep deletes objects older than 24 h, so a left-over photo can last about 48 h; the 1-day R2 lifecycle rule is a manual owner step, not in the repo (`docs/SERVER_LANDING.md`). The job payload keeps the photo keys (not the photos) for 30 days | §1 — three layers |
 | `BodyMetrics`, avatar mesh | job completion | account deletion, or user clears them | Cascade + prefix purge |
 | Garment photos + records | upload | garment delete or account deletion | API deletes R2 objects then the row |
 | Outfits, schedules, history | user/AI action | account deletion (history is user-clearable in settings) | Cascade |
 | `DataExport` rows ("download my data") | `POST /users/me/data-export` | **pruned 30 days after the request** (`jobs:prune`); the file itself goes after 7 days (see `tmp/exports/*` below); both go with the account (cascade + prefix purge) | `platform` queue job + `ON DELETE CASCADE` |
 | `ProcessingJob` rows | enqueue | **pruned after 30 days** (`jobs:prune`, nightly) — `payload`/`result` JSON can reference sensitive context; keep aggregate counts only | `platform` queue job |
 | Refresh-token rows | login | **7 d after expiry**, then pruned (revoked rows too: a revoked row is the evidence that makes a replayed rotated token revoke its whole family, so it must live as long as the token could still be presented) | `jobs:prune` |
-| `tmp/jobs/*`, `tmp/exports/*` | job/export | 7 d | R2 lifecycle rule |
+| `AuthEvent` rows | a verification or password-reset email sent, a link used, a password change | account erasure (cascade) | Cascade. The IP address and user agent are stored only for a password change and a re-sent verification email: register and forgot-password pass neither. The data export leaves both out |
+| `tmp/jobs/*`, `tmp/exports/*` | job/export | 7 d | R2 lifecycle rule (manual owner step, not in the repo; nothing in the code deletes an export file at 7 days) |
 | Push tokens (`PushToken`) | the app registers after sign-in | app sign-out, **account deletion request**, **password reset or change**, Expo reporting the phone gone, the 11th phone of an account, or account purge (cascade). The sender also skips a deactivated account, so a lost event does not leave pushes going out. A token is a credential: never logged, never returned | API + `ON DELETE CASCADE` |
 | Google OAuth tokens (`CalendarConnection`) | consent | user disconnects or account deletion → **also revoke at Google** | API call + row delete |
-| `CatalogEvent` (impressions/clicks) | recommendation serving | raw events aggregated after 90 d, then deleted; aggregates keep no user id | nightly aggregation job |
-| Logs (droplets) | runtime | 7 d rotation | Docker log opts |
-| Sentry events | error | 90 d (plan default) | Sentry retention |
+| `CatalogEvent` (impressions/clicks) | recommendation serving | raw events aggregated after 90 d, then deleted; aggregates keep no user id | nightly aggregation job. **Not built:** nothing records catalog events and no aggregation job exists; the purge only clears `userId` |
+| Logs (droplets) | runtime | overwritten as they rotate by size (`max-size 10m`, 5 files a container), with no time limit. nginx keeps its default access log (whole request line, query string included), so the one-time code in an email link reaches the logs until a `log_format` with `$uri` is set | Docker log opts (`docker-compose.prod.yml`) |
+| Sentry events | error | 30 d on the free Developer plan the project uses (90 d only on Team/Business) | Sentry retention |
 | Database backups (`pg/serendeva-*.dump.enc` in the backup bucket) | nightly `pg-backup.sh` (`OPERATIONS_AND_RELIABILITY.md` §10) | **30 days** (`BACKUP_RETENTION_DAYS`), the newest 3 always kept; encrypted (AES-256, key held offline) | the backup script; set an R2 lifecycle rule on the bucket to expire objects after 35 days as a second layer. See "Backups and erasure" below |
 
 ---

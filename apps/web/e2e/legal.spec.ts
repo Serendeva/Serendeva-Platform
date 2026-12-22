@@ -19,14 +19,34 @@ for (const { path, title } of PAGES) {
       });
     }
 
-    test('should jump to a section from the contents list', async ({ page }) => {
+    test('should jump to a section from the contents list, clear of the top bar', async ({
+      page,
+    }) => {
       await page.goto(path);
       const contents = page.getByRole('navigation', { name: 'On this page' });
-      const first = contents.getByRole('link').first();
-      const heading = (await first.textContent()) ?? '';
-      await first.click();
+      // The last section starts far below the fold, so reaching it needs a real scroll.
+      const last = contents.getByRole('link').last();
+      const name = (await last.textContent()) ?? '';
+      await last.click();
       await expect(page).toHaveURL(/#[a-z-]+$/);
-      await expect(page.getByRole('heading', { level: 2, name: heading })).toBeInViewport();
+      const heading = page.getByRole('heading', { level: 2, name });
+      await expect(heading).toBeInViewport();
+      const bar = await page.getByRole('banner').boundingBox();
+      const box = await heading.boundingBox();
+      expect(bar).not.toBeNull();
+      expect(box).not.toBeNull();
+      // Not hidden under the sticky bar.
+      expect(box?.y ?? 0).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+    });
+
+    test('should fit a 320 px screen without scrolling sideways', async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 640 });
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      expect(overflow).toBeLessThanOrEqual(0);
     });
   });
 }
@@ -52,5 +72,7 @@ test.describe('Footer links', () => {
     const footer = page.getByRole('navigation', { name: 'Footer' });
     await expect(footer.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy');
     await expect(footer.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '/terms');
+    // A footer outside any section is the page's contentinfo landmark.
+    await expect(page.getByRole('contentinfo')).toBeVisible();
   });
 });

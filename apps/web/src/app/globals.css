@@ -5,7 +5,13 @@
  */
 :root {
   --container: 80rem;
+  /* The portal's wider row (top bar and footer). */
+  --container-wide: 90rem;
   --gutter: 4rem;
+  /* The sticky top bar's height, so in-page links scroll clear of it. */
+  --nav-height: 5.5rem;
+  /* A reading column of about 70 characters a line (DESIGN_SYSTEM.md §3.2). */
+  --measure: 34rem;
 }
 
 @media (max-width: 820px) {

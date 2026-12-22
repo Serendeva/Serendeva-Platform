@@ -1,6 +1,13 @@
+import { ACCOUNT_DELETION_GRACE_DAYS, DATA_EXPORT_TTL_DAYS } from '@serendeva/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { DRAFT_NOTICE, PRIVACY_NOTICE, TERMS_OF_USE, type LegalDocument } from '@/content/legal';
+import {
+  DRAFT_NOTICE,
+  LEGAL_PAGE_COPY,
+  PRIVACY_NOTICE,
+  TERMS_OF_USE,
+  type LegalDocument,
+} from '@/content/legal';
 import { LegalLinks } from '../legal-links';
 import { LegalPage, formatUpdatedOn } from '../legal-page';
 
@@ -36,6 +43,16 @@ describe.each(DOCUMENTS)('LegalPage with the %s', (_name, document) => {
     }
   });
 
+  it('should take its interface words from the copy module', () => {
+    expect(html).toContain(LEGAL_PAGE_COPY.updated);
+    expect(html).toContain(`aria-label="${LEGAL_PAGE_COPY.contents}"`);
+    expect(html).toContain(`>${LEGAL_PAGE_COPY.draftBadge}<`);
+  });
+
+  it('should leave the sections as plain sections, not one landmark each', () => {
+    expect(html).not.toMatch(/<section[^>]*aria-labelledby/);
+  });
+
   it('should keep section anchors unique and no section empty', () => {
     const ids = document.sections.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -62,19 +79,71 @@ describe('LegalLinks', () => {
   });
 });
 
-describe('the privacy notice text', () => {
-  const text = PRIVACY_NOTICE.sections
-    .flatMap((section) => [...section.paragraphs, ...(section.items ?? [])])
-    .join(' ');
+/** Every sentence of a document, summary included, as one string. */
+function textOf(document: LegalDocument): string {
+  return [
+    document.summary,
+    ...document.sections.flatMap((section) => [...section.paragraphs, ...(section.items ?? [])]),
+  ].join(' ');
+}
 
-  // DATA_LIFECYCLE.md §1, §3 and §4: the figures the page states must stay the ones the code uses.
+describe('the privacy notice text', () => {
+  const text = textOf(PRIVACY_NOTICE);
+
+  // These figures are shared constants the API uses, so changing one there fails this test.
+  it('should state the deletion grace period the API uses', () => {
+    expect(text).toContain(`erased about ${ACCOUNT_DELETION_GRACE_DAYS} days later`);
+  });
+
+  it('should state how long the API signs new export links', () => {
+    expect(text).toContain(`you can get a new link for ${DATA_EXPORT_TTL_DAYS} days`);
+  });
+
+  // These figures live outside shared code (scripts, platform constants, the Sentry plan), so
+  // these tests pin the copy only; checking it against the code is the review's job.
   it.each([
-    ['body photos are never kept', 'never more than a day'],
-    ['the account is erased after the grace period', 'Everything is erased 30 days later'],
-    ['an export file is deleted after a week', 'the file is deleted after 7 days'],
-    ['backups are kept 30 days', 'Encrypted database backups: 30 days'],
+    ['left-over body photos go within two days', 'removed within two days'],
+    ['backups are kept about 30 days', 'Encrypted database backups: about 30 days'],
+    ['an erased account leaves the backups within 35 days', 'for up to 35 days'],
     ['signed links last an hour', 'stop working after one hour'],
+    ['error reports last 30 days on the free plan', 'Error reports: 30 days'],
   ])('should state that %s', (_claim, phrase) => {
     expect(text).toContain(phrase);
+  });
+
+  it('should name every outside service that receives data', () => {
+    for (const service of [
+      'Cloudflare R2',
+      'Resend',
+      'Google',
+      'Expo',
+      'MET Norway',
+      'Sentry',
+      'Redis hosting',
+      'server host',
+    ]) {
+      expect(text).toContain(service);
+    }
+  });
+
+  it('should keep the anchor of each section in step with its heading', () => {
+    expect(PRIVACY_NOTICE.sections.map((section) => section.id)).toContain('where-data-is-kept');
+  });
+});
+
+describe('promises the code does not keep (review of PR #302)', () => {
+  const both = `${textOf(PRIVACY_NOTICE)} ${textOf(TERMS_OF_USE)}`;
+
+  it.each([
+    ['body photos are gone within a day', 'never more than a day'],
+    ['no record points to a body photo', 'No record ever points'],
+    ['logs never hold tokens', 'never passwords, tokens or measurements'],
+    ['nobody else sees body data', 'Nobody else sees'],
+    ['a scan in progress is cancelled', 'a scan in progress is cancelled'],
+    ['vendor statistics exist', 'Vendor statistics'],
+    ['size advice exists', 'size advice'],
+    ['accounts can be suspended', 'may be suspended'],
+  ])('should not say that %s', (_claim, phrase) => {
+    expect(both).not.toContain(phrase);
   });
 });

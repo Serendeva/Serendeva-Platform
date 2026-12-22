@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { LegalLinks } from '@/components/legal/legal-links';
+import { SiteFooter } from '@/components/layout/site-footer';
 import { ButtonLink } from '@/components/ui/button';
-import { Wordmark } from '@/components/ui/wordmark';
+import { SITE_COPY } from '@/content/site';
 import styles from '@/app/landing.module.css';
 
 export function CtaFooterSection(): React.ReactNode {
@@ -28,18 +28,16 @@ export function CtaFooterSection(): React.ReactNode {
           </div>
         </div>
       </section>
-      <footer className={styles.footer}>
-        <div className={styles.footerInner}>
-          <Wordmark size="sm" />
-          <nav className={styles.footerLinks} aria-label="Footer">
+      <SiteFooter
+        links={
+          <>
             <Link href="/dashboard">Dashboard</Link>
             <Link href="/catalog">Catalog</Link>
             <Link href="/login">Sign In</Link>
-            <LegalLinks />
-          </nav>
-          <span>© 2026 SÉRÉNDEVA. Digital wardrobe curation.</span>
-        </div>
-      </footer>
+          </>
+        }
+        copyright={`${SITE_COPY.copyright}. Digital wardrobe curation.`}
+      />
     </>
   );
 }
