@@ -98,6 +98,44 @@ describe('ApiKeysPanel', () => {
     expect(await screen.findByText(/22 December 2026/)).toBeTruthy();
   });
 
+  it('should stay open while the key is being made, so the key is never lost', async () => {
+    vendorsMe.mockResolvedValue(vendor(CREATED_AT));
+    let finish: (value: unknown) => void = () => undefined;
+    createApiKey.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderPanel();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Generate a new key' }));
+    await user.click(screen.getByRole('button', { name: 'Replace key' }));
+    // Escape while the request runs: the old key may already be dead, so the new one must show.
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+
+    finish({ apiKey: NEW_KEY, createdAt: CREATED_AT });
+    const reveal = await screen.findByRole('dialog', { name: 'Your new API key' });
+    expect((within(reveal).getByLabelText('API key') as HTMLInputElement).value).toBe(NEW_KEY);
+  });
+
+  it('should keep the new key on screen when the profile cannot be read again', async () => {
+    vendorsMe
+      .mockResolvedValueOnce(vendor(null))
+      .mockRejectedValue(new ApiClientError('INTERNAL_ERROR', 'INTERNAL_ERROR', 500));
+    createApiKey.mockResolvedValue({ apiKey: NEW_KEY, createdAt: CREATED_AT });
+    renderPanel();
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole('button', { name: 'Generate a key' }));
+    await user.click(screen.getByRole('button', { name: 'Generate key' }));
+
+    const reveal = await screen.findByRole('dialog', { name: 'Your new API key' });
+    await waitFor(() => expect(vendorsMe).toHaveBeenCalledTimes(2));
+    expect((within(reveal).getByLabelText('API key') as HTMLInputElement).value).toBe(NEW_KEY);
+  });
+
   it('should copy the key and say so inside the dialog', async () => {
     vendorsMe.mockResolvedValue(vendor(null));
     createApiKey.mockResolvedValue({ apiKey: NEW_KEY, createdAt: CREATED_AT });
@@ -155,7 +193,8 @@ describe('ApiKeysPanel', () => {
   });
 
   it.each([
-    ['RATE_LIMIT_EXCEEDED', 429, /Too many attempts/],
+    // The throttler's own code (all-exceptions.filter.ts).
+    ['RATE_LIMITED', 429, /Too many attempts/],
     ['VENDOR_INACTIVE', 403, /vendor account is deactivated/],
   ])('should explain a %s refusal in the dialog', async (code, status, message) => {
     vendorsMe.mockResolvedValue(vendor(null));
@@ -169,6 +208,13 @@ describe('ApiKeysPanel', () => {
     const dialog = screen.getByRole('dialog');
     expect((await within(dialog).findByRole('alert')).textContent).toMatch(message);
     expect(dialog.textContent).not.toContain(code);
+  });
+
+  it('should say it is loading while the key status is read', async () => {
+    vendorsMe.mockReturnValue(new Promise(() => undefined));
+    renderPanel();
+
+    expect((await screen.findByRole('status')).textContent).toBe('Loading the API key');
   });
 
   it('should tell an account that is not a vendor that the page is for vendors', async () => {

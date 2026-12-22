@@ -31,8 +31,9 @@ export function useCreateApiKey(api: ApiClient) {
   return useMutation<VendorApiKeyCreated, Error, void>({
     mutationFn: () => api.vendors.createApiKey(),
     gcTime: 0,
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vendor.me() });
+    // Not awaited: the key must reach the screen at once, not after the profile is read again.
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vendor.me() });
     },
   });
 }
@@ -42,8 +43,8 @@ export function useRevokeApiKey(api: ApiClient) {
   const queryClient = useQueryClient();
   return useMutation<void, Error, void>({
     mutationFn: () => api.vendors.revokeApiKey(),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: queryKeys.vendor.me() });
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vendor.me() });
     },
   });
 }

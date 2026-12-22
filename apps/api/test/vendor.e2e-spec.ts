@@ -315,6 +315,25 @@ describe('Vendors (e2e)', () => {
       expect(profile.body.data.apiKeyCreatedAt).toBeNull();
     });
 
+    it('keeps the key and its creation time together: one without the other is refused', async () => {
+      const admin = await vendorAdmin();
+      const where = { members: { some: { userId: admin.id } } };
+      const vendorRow = await ctx.prisma.vendor.findFirstOrThrow({ where, select: { id: true } });
+
+      await expect(
+        ctx.prisma.vendor.update({
+          where: { id: vendorRow.id },
+          data: { apiKeyHash: 'f'.repeat(64) },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ctx.prisma.vendor.update({
+          where: { id: vendorRow.id },
+          data: { apiKeyCreatedAt: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
     it('is idempotent: revoking when there is no key is still 204', async () => {
       const admin = await vendorAdmin();
       await ctx.http().delete(API_KEYS).set(bearer(admin)).expect(204);

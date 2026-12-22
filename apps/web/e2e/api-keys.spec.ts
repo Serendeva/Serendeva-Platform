@@ -43,13 +43,14 @@ test.describe('API keys', () => {
     await expect(page.getByText(/No key yet/)).toBeVisible();
     await expectNoAxeViolations(page);
 
-    // Keyboard only: reach the button, open the confirm, generate.
+    // By keyboard: open the confirm, generate, and (below) close with Escape.
     await page.getByRole('button', { name: 'Generate a key' }).focus();
     await page.keyboard.press('Enter');
     const confirm = page.getByRole('dialog', { name: 'Generate an API key?' });
     await expect(confirm).toBeVisible();
     routes['/vendors/me'] = vendor(CREATED_AT);
-    await confirm.getByRole('button', { name: 'Generate key' }).click();
+    await confirm.getByRole('button', { name: 'Generate key' }).focus();
+    await page.keyboard.press('Enter');
 
     const reveal = page.getByRole('dialog', { name: 'Your new API key' });
     await expect(reveal.getByLabel('API key')).toHaveValue(NEW_KEY);
@@ -97,7 +98,7 @@ test.describe('API keys', () => {
       '/auth/refresh': RENEWS,
       '/users/me': account('VENDOR_ADMIN'),
       '/vendors/me': vendor(CREATED_AT),
-      'DELETE /vendors/me/api-keys': { data: null },
+      'DELETE /vendors/me/api-keys': { status: 204 },
     };
     const apiCalls = await mockApi(page, routes);
     await page.goto('/api-keys');
@@ -119,7 +120,7 @@ test.describe('API keys', () => {
       '/auth/refresh': RENEWS,
       '/users/me': account('VENDOR_ADMIN'),
       '/vendors/me': vendor(null),
-      'POST /vendors/me/api-keys': { status: 429, code: 'RATE_LIMIT_EXCEEDED' },
+      'POST /vendors/me/api-keys': { status: 429, code: 'RATE_LIMITED' },
     });
     await page.goto('/api-keys');
 
