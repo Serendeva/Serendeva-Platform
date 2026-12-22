@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LegalLinks } from '@/components/legal/legal-links';
 import { ButtonLink } from '@/components/ui/button';
 import { Wordmark } from '@/components/ui/wordmark';
 import styles from '@/app/landing.module.css';
@@ -34,6 +35,7 @@ export function CtaFooterSection(): React.ReactNode {
             <Link href="/dashboard">Dashboard</Link>
             <Link href="/catalog">Catalog</Link>
             <Link href="/login">Sign In</Link>
+            <LegalLinks />
           </nav>
           <span>© 2026 SÉRÉNDEVA. Digital wardrobe curation.</span>
         </div>
