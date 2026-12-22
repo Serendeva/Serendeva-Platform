@@ -1,5 +1,11 @@
 import type { ReactElement, RefObject } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ViewInstance,
+} from 'react-native';
 // Per-icon import: the package root would bundle every icon, not just this one.
 import Check from 'lucide-react-native/icons/check';
 import {
@@ -19,7 +25,7 @@ interface SortSheetProps {
   readonly onSelect: (id: SortId) => void;
   readonly onClose: () => void;
   /** The chip that opened the sheet. */
-  readonly returnFocusTo: RefObject<View | null>;
+  readonly returnFocusTo: RefObject<ViewInstance | null>;
 }
 
 const CHECK_SIZE = 20;
