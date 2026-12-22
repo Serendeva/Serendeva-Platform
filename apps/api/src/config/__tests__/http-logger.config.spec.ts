@@ -131,6 +131,39 @@ describe('redactSensitiveQuery', () => {
     expect(redactSensitiveQuery('/api/v1/jobs?status=active')).toBe('/api/v1/jobs?status=active');
   });
 
+  it('keeps the token and address of an email link out of a logged Referer (#308)', async () => {
+    const chunks: string[] = [];
+    const destination = new Writable({
+      write(chunk: Buffer, _encoding, done): void {
+        chunks.push(chunk.toString());
+        done();
+      },
+    });
+    const logger = pinoHttp({ redact: getHttpLogRedact() }, destination);
+    const server = createServer((request, response) => {
+      logger(request, response);
+      response.end('ok');
+    });
+    server.listen(0, '127.0.0.1');
+
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('test server has no TCP address');
+    await fetch(`http://127.0.0.1:${address.port}/api/v1/auth/reset-password`, {
+      headers: {
+        referer: 'https://app.example.test/reset-password?email=ana%40mail.test&token=LEAKCHECK',
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    server.close();
+    await once(server, 'close');
+
+    const output = chunks.join('');
+    expect(output).toContain('https://app.example.test/reset-password?');
+    expect(output).not.toContain('LEAKCHECK');
+    expect(output).not.toContain('ana%40mail.test');
+  });
+
   it('censors only the URL by shape; any other redacted value becomes [Redacted]', () => {
     const { censor } = getHttpLogRedact();
     expect(censor('/cb?code=abc&x=1', ['req', 'url'])).toBe('/cb?code=%5BRedacted%5D&x=1');

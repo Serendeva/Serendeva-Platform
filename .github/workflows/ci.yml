@@ -280,6 +280,19 @@ jobs:
             'https://localhost:8443/socket.io/?EIO=4&transport=websocket' | head -1 || true)
           echo "websocket: $ws"
           echo "$ws" | grep -q 101
+          # #308: the one-time token of an email link never reaches nginx's access log (URL or Referer), and
+          # the pages those links open send no Referer and still exactly one HSTS header.
+          curl -ks -o /dev/null 'https://localhost:8443/reset-password?email=a%40b.test&token=LEAKCHECK1'
+          curl -s -o /dev/null 'http://localhost:8080/verify-email?email=a%40b.test&token=LEAKCHECK2'
+          curl -ks -o /dev/null -H 'Referer: https://ci.example.test/verify-email?token=LEAKCHECK3' https://localhost:8443/login
+          sleep 1
+          if docker logs nginx 2>&1 | grep -E '^[0-9a-f.:]+ - ' | grep -q LEAKCHECK; then
+            echo "a one-time token reached the nginx access log"; exit 1
+          fi
+          token_page=$(curl -ksI 'https://localhost:8443/reset-password?token=x' | tr -d '\r')
+          echo "$token_page" | grep -qi '^referrer-policy: no-referrer$'
+          test "$(echo "$token_page" | grep -ci '^referrer-policy')" = 1
+          test "$(echo "$token_page" | grep -ci '^strict-transport-security')" = 1
       - name: Container logs
         if: failure()
         run: |
