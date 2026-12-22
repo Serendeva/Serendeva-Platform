@@ -8,7 +8,8 @@ real AI worker, not faked.
 
 ## What you need
 
-- Docker with the compose plugin, with **at least 4 GB of memory** for Docker (more if other containers are running).
+- Docker with the compose plugin, with **about 8 GB of memory** for Docker, more if other containers are running. The
+  AI repository's default background remover, BiRefNet, takes about 3.5 GB of it on its own.
 - Node 22.2 or later, pnpm, and `openssl`.
 - Both repositories side by side, each on `develop`:
 
@@ -22,7 +23,7 @@ real AI worker, not faked.
 ## Start it
 
 ```sh
-pnpm rig:up       # first run: builds the images and downloads the AI models, 20 to 30 minutes
+pnpm rig:up       # first run: builds the images and downloads the AI models (about 1.6 GB), 20 to 30 minutes
 pnpm demo:seed    # creates the demo accounts and their data, about 15 seconds
 ```
 
@@ -43,7 +44,9 @@ only talks to an API on this machine, because the demo password is public.
 **Vendor portal (browser):**
 
 ```sh
-echo 'NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1' > apps/web/.env.local   # skip if the file already has it
+# adds the line only if it is missing; never overwrite the file, it may hold other settings (the Sentry DSN)
+grep -qs '^NEXT_PUBLIC_API_URL=' apps/web/.env.local ||
+  echo 'NEXT_PUBLIC_API_URL=http://localhost:3001/api/v1' >> apps/web/.env.local
 pnpm dev:web
 ```
 
@@ -71,8 +74,8 @@ machine only (`127.0.0.1:3001`), so:
    needs the rig's port opened to the network, which is a separate decision (the rig is loopback only on purpose).
 4. **The worker stops or garments stay PROCESSING.** Usually Docker is out of memory: the worker peaks at about
    1.7 GB with the U²-Netp background remover, and the AI repository's default since 21 Dec 2026, BiRefNet, needs
-   about 3.5 GB and a 940 MB download on the first start. Stop other containers or give Docker more memory, then
-   `pnpm rig:logs` to check.
+   about 3.5 GB (and 940 MB more to download on the first start). Give Docker about 8 GB and stop other containers,
+   then `pnpm rig:logs` to check. The rig cannot switch the worker to U²-Netp yet.
 
 ## Done when
 
