@@ -5,14 +5,17 @@
 // - The API throttles every client to 100 requests a minute (and the auth routes to 5), and the rig sees one
 //   client, so this cannot push the API past about 1.5 requests a second. It measures latency at the traffic
 //   the throttle allows, not capacity. A throttled answer (429) fails the run, which keeps the rate honest.
-// - The account is new, so its lists are empty: the list numbers are a floor, not what a full wardrobe costs.
-// - Uploads, job enqueueing and queue wait are not measured here (see docs/QA_TOOLS.md).
+// - The account is created and filled by load-test.sh before k6 starts (QA_EMAIL, QA_PASSWORD, QA_ACCESS_TOKEN):
+//   a wardrobe of READY garments, so the wardrobe list answers a full page instead of an empty one. The other
+//   lists (outfits, jobs) are still empty.
+// - Uploads, job enqueueing and queue wait are measured by `pnpm qa:queue-wait` (see docs/QA_TOOLS.md).
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, fail } from 'k6';
 
 const API = __ENV.API_URL;
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
+const WARDROBE_PATH = '/api/v1/wardrobe/garments';
 
 // Requests a minute for the read scenario. Under the global 100 a minute, with room for the four sign-ins
 // and the registration below.
@@ -37,6 +40,8 @@ export const options = {
     'http_req_duration{budget:auth}': ['p(95)<250'],
     'http_req_duration{budget:simple_read}': ['p(95)<150'],
     'http_req_duration{budget:list_read}': ['p(95)<250'],
+    // The one list that holds data (seeded by load-test.sh), on its own, so it is not averaged with two empty ones.
+    [`http_req_duration{name:${WARDROBE_PATH}}`]: ['p(95)<250'],
     // Every request must be answered 200 (a 429 means the rate was too high, a 5xx means a bug).
     checks: ['rate==1'],
   },
@@ -47,23 +52,19 @@ export const options = {
 const READS = [
   { budget: 'simple_read', path: '/api/v1/users/me' },
   { budget: 'simple_read', path: '/api/v1/users/me/preferences' },
-  { budget: 'list_read', path: '/api/v1/wardrobe/garments' },
+  { budget: 'list_read', path: WARDROBE_PATH },
   { budget: 'list_read', path: '/api/v1/outfits' },
   { budget: 'list_read', path: '/api/v1/jobs' },
 ];
 
 export function setup() {
-  const credentials = {
-    email: `qa-load-${Date.now()}@example.test`,
-    password: `Qa-${Math.random().toString(36).slice(2)}-aA1`,
-  };
-  const res = http.post(
-    `${API}/api/v1/auth/register`,
-    JSON.stringify({ ...credentials, firstName: 'Qa', lastName: 'Load' }),
-    { headers: JSON_HEADERS, tags: { budget: 'setup' } },
-  );
-  if (res.status !== 201) fail(`could not register the throwaway account: HTTP ${res.status}`);
-  return { ...credentials, accessToken: res.json('data.accessToken') };
+  const { QA_EMAIL: email, QA_PASSWORD: password, QA_ACCESS_TOKEN: accessToken } = __ENV;
+  if (!email || !password || !accessToken) {
+    fail(
+      'QA_EMAIL, QA_PASSWORD and QA_ACCESS_TOKEN are set by scripts/qa/load-test.sh: run `pnpm qa:load`',
+    );
+  }
+  return { email, password, accessToken };
 }
 
 export function reads(data) {
@@ -74,6 +75,15 @@ export function reads(data) {
     tags: { budget: read.budget, name: read.path },
   });
   check(res, { [`${read.path} answers 200`]: (r) => r.status === 200 });
+  // The wardrobe was seeded: an empty page would mean the numbers measure nothing.
+  if (read.path === WARDROBE_PATH) {
+    check(res, {
+      'the wardrobe list returns garments': (r) => {
+        const { data } = r.json();
+        return Array.isArray(data) && data.length > 0;
+      },
+    });
+  }
 }
 
 export function signIn(data) {

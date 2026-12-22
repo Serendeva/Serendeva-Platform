@@ -17,7 +17,8 @@ default branch, which is `main`. Merging to `develop` changes nothing on its own
 which needs the owner's explicit ask) switches both on. The audit workflow also runs on a pull request that edits it, which
 is how it is proved before promotion.
 
-**Cost.** Dependabot PRs start CI runs (about 20 billed minutes each), hence the grouping and the caps. The audit itself
+**Cost.** Dependabot PRs start CI runs (free since the repositories became public on 2026-12-09; about 20 billed minutes
+each before that), so the grouping and the caps now protect reviewers' time, not minutes. The audit itself
 needs no install and took **19 seconds** on GitHub (job 141677034802 of PR #242). The same command took 41 minutes on the
 maintainer's workstation while it was busy, so a slow local run says nothing about the workflow.
 

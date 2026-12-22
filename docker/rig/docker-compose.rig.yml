@@ -115,6 +115,9 @@ services:
     build:
       context: ../../../Serendeva-AI
       dockerfile: Dockerfile.worker
+      args:
+        # mediapipe, for the avatar's body-photo flow (about 900 MB more image; AI decision 0002).
+        INSTALL_AI: 'true'
     restart: unless-stopped
     environment:
       APP_ENV: development
@@ -132,6 +135,11 @@ services:
       PLATFORM_API_URL: http://api:3001
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?}
       DEBUG_ROUTES_ENABLED: 'false'
+      # The local models (FashionCLIP for the garment classifier, U2-Netp for the cut-out, the MediaPipe pose model for
+      # the avatar's photo flow), read only.
+      MODEL_WEIGHTS_DIR: /opt/serendeva/weights
+    volumes:
+      - rig_model_weights:/opt/serendeva/weights:ro
     depends_on:
       redis:
         condition: service_healthy
@@ -139,8 +147,32 @@ services:
         condition: service_healthy
       api:
         condition: service_healthy
+      weights:
+        condition: service_completed_successfully
+
+  # One-shot downloader for the worker's local models (FashionCLIP 606 MB, MediaPipe pose 5.8 MB, U2-Netp 4.6 MB). The first
+  # `pnpm rig:up` downloads them into a named volume, resumable and SHA-256 checked before a file is moved
+  # into place; later starts only re-check and keep them (`pnpm rig:down -v` wipes the volume, so the next
+  # start downloads again). It builds from the same Dockerfile as the worker, and runs as root so the files are
+  # root-owned and the worker (uid 10001) can only read them. It needs internet, has no ports and no secrets.
+  weights:
+    build:
+      context: ../../../Serendeva-AI
+      dockerfile: Dockerfile.worker
+      args:
+        INSTALL_AI: 'true' # the same image as the worker, so it is built once
+    restart: 'no'
+    user: '0:0'
+    command: ['python', 'scripts/fetch_model_weights.py']
+    environment:
+      MODEL_WEIGHTS_DIR: /opt/serendeva/weights
+    healthcheck:
+      disable: true # the image's HTTP healthcheck belongs to the worker
+    volumes:
+      - rig_model_weights:/opt/serendeva/weights
 
 # Named volumes, so a restart keeps the data; `pnpm rig:down -v` wipes them.
 volumes:
   rig_postgres_data:
   rig_s3_data:
+  rig_model_weights:

@@ -27,6 +27,11 @@ async function openCapture(
     await fireEvent.press(start);
     await press('Choose front photo');
     await screen.findByLabelText('Front photo');
+    // The photo form needs a height before it lets the photos go (N4).
+    await fireEvent.changeText(
+      await screen.findByLabelText('Height (cm)'),
+      '172',
+    );
   } else {
     await press('Add garment');
     await press('Choose from gallery');
@@ -193,7 +198,9 @@ describe('local photo ownership through the real App', () => {
       const body = backend.requests('POST', path)[0]?.body as {
         readonly parts: readonly [string, unknown][];
       };
-      expect(body.parts[0]?.[1]).toMatchObject({ uri: replacement });
+      // The first part that is a photo (the body form also sends its height, as a text part).
+      const photo = body.parts.find(([field]) => field !== 'heightCm');
+      expect(photo?.[1]).toMatchObject({ uri: replacement });
       await waitFor(() => expect(localFiles().has(replacement)).toBe(false));
     },
   );

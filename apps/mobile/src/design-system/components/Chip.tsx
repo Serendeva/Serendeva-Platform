@@ -1,6 +1,6 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, type View } from 'react-native';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { fonts } from '../tokens/typography';
@@ -19,6 +19,10 @@ interface ChipProps {
   readonly count?: number;
   /** `tab` when the chips switch what is shown below them; `button` (default) otherwise. */
   readonly accessibilityRole?: 'button' | 'tab';
+  /** What a screen reader says instead of the label (and count), e.g. "Sort: Newest". */
+  readonly accessibilityLabel?: string;
+  /** The chip's view, e.g. to return a screen reader's focus to it. */
+  readonly ref?: Ref<View>;
 }
 
 const ICON_SIZE = 16;
@@ -33,15 +37,21 @@ export function Chip({
   disabled = false,
   count,
   accessibilityRole = 'button',
+  accessibilityLabel,
+  ref,
 }: ChipProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
   return (
     <Pressable
+      ref={ref}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole={accessibilityRole}
-      accessibilityLabel={count === undefined ? label : `${label}, ${count}`}
+      accessibilityLabel={
+        accessibilityLabel ??
+        (count === undefined ? label : `${label}, ${count}`)
+      }
       accessibilityState={{ selected, disabled }}
       hitSlop={compactHitSlop}
       style={({ pressed }) => [
