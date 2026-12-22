@@ -274,6 +274,13 @@ jobs:
           # exactly one HSTS header (the API's own is hidden by nginx)
           test "$(curl -ksI https://localhost:8443/health | grep -ci '^strict-transport-security')" = 1
           test "$(curl -ksI https://localhost:8443/login | grep -ci '^strict-transport-security')" = 1
+          # the web app's own copies are hidden too (BL-085): one nosniff and one referrer policy
+          for path in /health /login; do
+            test "$(curl -ksI "https://localhost:8443$path" | grep -ci '^x-content-type-options')" = 1
+            test "$(curl -ksI "https://localhost:8443$path" | grep -ci '^referrer-policy')" = 1
+          done
+          # the web app's Content-Security-Policy reaches the client
+          curl -ksI https://localhost:8443/login | grep -qi "^content-security-policy: .*frame-ancestors 'none'"
           # A real WebSocket upgrade must pass through nginx to the API (101 Switching Protocols)
           ws=$(curl -ks -i --http1.1 -m 3 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
             -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
