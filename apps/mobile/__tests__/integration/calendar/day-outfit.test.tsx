@@ -140,8 +140,127 @@ describe('plan an outfit for a day', () => {
 
     await see(/Another outfit is already planned for this day/);
     // The picker reads the plan again, so the next press swaps the outfits.
+    await press('Change outfit');
+
+    await seePlanned('Weekend look');
+    expect(writes(backend)).toEqual([
+      'POST /schedule',
+      'DELETE /schedule/sch_other',
+      'POST /schedule',
+    ]);
+  });
+
+  it('says what happened to the Change, not the earlier refusal, when the Change fails', async () => {
+    const backend = await renderSignedInApp({ prepare: keepOutfits });
+    await openCalendarOn(FREE_DAY);
+    await press('Plan outfit for this day');
+    await choose(WEEKEND);
+    const smart = outfit(backend, 'out_smart');
+    backend.state.schedule.push(
+      entryFor('sch_other', smart, dateKey(FREE_DAY), null),
+    );
+    await press('Plan outfit');
+    await see(/Another outfit is already planned for this day/);
+    backend.fail('POST /schedule', fail(500, 'INTERNAL_ERROR'));
+
+    await press('Change outfit');
+
+    await see(
+      'Couldn’t plan that outfit. Your previous outfit is still planned.',
+    );
     expect(
-      await screen.findByRole('button', { name: 'Change outfit' }),
+      screen.queryByText(/Another outfit is already planned for this day/),
+    ).toBeNull();
+  });
+
+  it.each([
+    [
+      1,
+      'Couldn’t plan that outfit. Your previous outfit is still planned.',
+      true,
+    ],
+    [
+      2,
+      'Couldn’t plan that outfit, and the previous one was taken off. Try again.',
+      false,
+    ],
+  ] as const)(
+    'when changing the day’s outfit fails after the old one went (%i failed)',
+    async (times, message, isPutBack) => {
+      const backend = await renderSignedInApp({ prepare: withDayPlan });
+      await openCalendarOn(FREE_DAY);
+      await press('Change outfit for this day');
+      await choose(WEEKEND);
+      backend.fail('POST /schedule', fail(500, 'INTERNAL_ERROR'), times);
+
+      await press('Change outfit');
+
+      // One try to put the old outfit back, as the day's own outfit (no event).
+      await see(message);
+      expect(backend.requests('POST', '/schedule').at(-1)?.body).toEqual({
+        outfitId: 'out_saved_dinner',
+        date: dateKey(FREE_DAY),
+      });
+      await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+      if (isPutBack) await seePlanned('Dinner look');
+      else await see('No outfit planned yet');
+      const dayPlans = backend.state.schedule.filter(
+        entry => entry.calendarEventId === null,
+      );
+      expect(dayPlans).toHaveLength(isPutBack ? 1 : 0);
+    },
+  );
+
+  it('asks to choose before sending anything', async () => {
+    const backend = await renderSignedInApp({ prepare: keepOutfits });
+    await openCalendarOn(FREE_DAY);
+    await press('Plan outfit for this day');
+
+    await press('Plan outfit');
+
+    await see('Choose an outfit first.');
+    expect(writes(backend)).toEqual([]);
+  });
+
+  it('keeps the day’s outfit and says why when removing it fails', async () => {
+    const backend = await renderSignedInApp({ prepare: withDayPlan });
+    await openCalendarOn(FREE_DAY);
+    backend.fail('DELETE /schedule/sch_day', 'network');
+
+    await press('Remove outfit from this day');
+
+    expect(await screen.findByRole('alert')).toBeOnTheScreen();
+    await seePlanned('Dinner look');
+  });
+
+  it('explains when the saved outfits cannot be read, and reads them again', async () => {
+    const backend = await renderSignedInApp({ prepare: keepOutfits });
+    await openCalendarOn(FREE_DAY);
+    backend.fail('GET /outfits', 'network');
+
+    await press('Plan outfit for this day');
+
+    await see('Couldn’t load your outfits');
+    await press('Try again');
+    expect(
+      await screen.findByRole('radio', { name: DINNER }),
+    ).toBeOnTheScreen();
+  });
+
+  it('with no events, says when the planned outfits cannot be read, and reads them again', async () => {
+    await renderSignedInApp({
+      prepare: b => {
+        b.state.events = [];
+        b.fail('GET /schedule', 'network');
+      },
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Calendar' }));
+
+    await see('Couldn’t load your planned outfits');
+    await press('Retry planned outfits');
+
+    expect(
+      await screen.findByRole('button', { name: 'Plan outfit for this day' }),
     ).toBeOnTheScreen();
   });
 
@@ -182,13 +301,75 @@ describe('plan an outfit for a day', () => {
     });
   });
 
+  it('waits while today’s suggestions are being made, then shows them', async () => {
+    const backend = await renderSignedInApp({
+      prepare: b => {
+        b.state.events = [];
+        b.state.suggestions.mode = 'generating';
+      },
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Calendar' }));
+    await press('Plan outfit for this day');
+
+    await see('Choosing from your wardrobe. This can take a minute.');
+    backend.state.suggestions.mode = 'ready';
+    await press('Check again');
+
+    expect(
+      await screen.findByRole('radio', { name: /^Smart casual, Work/ }),
+    ).toBeOnTheScreen();
+  });
+
+  it('says when today’s suggestions cannot be read, and reads them again', async () => {
+    // The planner is the first to ask for today's suggestions.
+    await renderSignedInApp({
+      prepare: b => {
+        b.state.events = [];
+        b.fail('GET /outfits/suggestions/daily', 'network');
+      },
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Calendar' }));
+    await press('Plan outfit for this day');
+
+    await see('Your saved outfits');
+    await press('Try suggestions again');
+
+    expect(
+      await screen.findByRole('radio', { name: /^Smart casual, Work/ }),
+    ).toBeOnTheScreen();
+  });
+
+  it('lists a suggestion that was also kept once, not twice', async () => {
+    await renderSignedInApp({
+      prepare: b => {
+        keepOutfits(b);
+        b.state.events = [];
+      },
+    });
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Calendar' }));
+    await press('Plan outfit for this day');
+
+    expect(
+      await screen.findByRole('radio', { name: /^Linen weekend/ }),
+    ).toBeOnTheScreen();
+    expect(
+      screen.getAllByRole('radio', { name: /^Smart casual, Work/ }),
+    ).toHaveLength(1);
+  });
+
   it('offers no suggestions for another day: they are made for today only', async () => {
-    await renderSignedInApp();
+    const backend = await renderSignedInApp();
     await openCalendarOn(FREE_DAY);
+    const asked = backend.requests('GET', '/outfits/suggestions/daily').length;
+
     await press('Plan outfit for this day');
 
     await see('No saved outfits yet');
     expect(screen.queryByText('Today’s suggestions')).toBeNull();
+    // Asking can start a run, which counts against the day's limit.
+    expect(backend.requests('GET', '/outfits/suggestions/daily')).toHaveLength(
+      asked,
+    );
   });
 
   it('does not offer a day outfit on a day with events', async () => {

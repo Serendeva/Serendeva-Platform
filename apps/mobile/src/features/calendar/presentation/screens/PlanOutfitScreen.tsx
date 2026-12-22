@@ -98,6 +98,9 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
     }
     isSending.current = true;
     setNotice(null);
+    // The refusal shown was for the last press: this one gets its own answer.
+    plan.reset();
+    change.reset();
     const request = {
       outfitId,
       calendarEventId: event.id,

@@ -18,15 +18,12 @@ import {
   typography,
   useTheme,
 } from '../../../../design-system';
-import {
-  describeOutfitError,
-  useDailyOutfits,
-  useSavedOutfits,
-} from '../../../outfits';
+import { describeOutfitError, useSavedOutfits } from '../../../outfits';
 import {
   OutfitPickRow,
   OutfitPickRowSkeleton,
 } from '../components/OutfitPickRow';
+import { TodaysSuggestions } from '../components/TodaysSuggestions';
 import {
   useChangePlan,
   usePlanOutfit,
@@ -92,6 +89,9 @@ export function PlanDayOutfitScreen({
     }
     isSending.current = true;
     setNotice(null);
+    // The refusal shown was for the last press: this one gets its own answer.
+    plan.reset();
+    change.reset();
     const request = {
       outfitId,
       date,
@@ -230,77 +230,6 @@ export function PlanDayOutfitScreen({
   );
 }
 
-/**
- * Today's suggestions, to plan one as they are. Mounted only for today, so planning another day
- * never asks for them (asking can start a run, which counts against the daily limit).
- */
-function TodaysSuggestions({
-  chosenId,
-  plannedId,
-  exclude,
-  onChoose,
-}: {
-  readonly chosenId: string | null;
-  readonly plannedId: string | null;
-  /** Outfits already listed as kept, so none is listed twice. */
-  readonly exclude: ReadonlySet<string>;
-  readonly onChoose: (outfitId: string) => void;
-}): ReactElement | null {
-  const styles = useStyles();
-  const daily = useDailyOutfits();
-
-  const title = (
-    <Text style={styles.sectionTitle} accessibilityRole="header">
-      Today’s suggestions
-    </Text>
-  );
-  if (daily.isPending) {
-    return (
-      <View style={styles.section}>
-        {title}
-        <OutfitPickRowSkeleton />
-      </View>
-    );
-  }
-  // Kept outfits still work when the suggestions do not: say so and go on.
-  if (daily.data === undefined) {
-    return (
-      <View style={styles.section}>
-        {title}
-        <Text style={styles.none}>{describeOutfitError(daily.error)}</Text>
-      </View>
-    );
-  }
-  if (daily.data.status === 'generating') {
-    return (
-      <View style={styles.section}>
-        {title}
-        <Text style={styles.none} accessibilityLiveRegion="polite">
-          Today’s suggestions are still being made. They will show here when
-          they are ready.
-        </Text>
-      </View>
-    );
-  }
-  const outfits = daily.data.outfits.filter(outfit => !exclude.has(outfit.id));
-  if (outfits.length === 0) return null;
-  return (
-    <View style={styles.section}>
-      {title}
-      {outfits.map(outfit => (
-        <OutfitPickRow
-          key={outfit.id}
-          outfit={outfit}
-          isSelected={outfit.id === chosenId}
-          isPlannedNow={outfit.id === plannedId}
-          isMatch={false}
-          onPress={() => onChoose(outfit.id)}
-        />
-      ))}
-    </View>
-  );
-}
-
 const useStyles = makeStyles(colours =>
   StyleSheet.create({
     body: {
@@ -317,9 +246,6 @@ const useStyles = makeStyles(colours =>
     sections: {
       gap: spacing.md,
       paddingBottom: spacing.sm,
-    },
-    section: {
-      gap: spacing.sm,
     },
     sectionTitle: {
       ...typography.label,
