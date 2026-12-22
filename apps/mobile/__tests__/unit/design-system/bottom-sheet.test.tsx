@@ -1,5 +1,5 @@
 import { createRef } from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
+import { AccessibilityInfo, Text, View, type ViewInstance } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { BottomSheet } from '../../../src/design-system';
@@ -112,7 +112,7 @@ describe('BottomSheet', () => {
     });
 
     it('returns to the control that opened it once the sheet has closed', async () => {
-      const opener = createRef<View>();
+      const opener = createRef<ViewInstance>();
       const ui = (visible: boolean) => (
         <>
           <View ref={opener} />

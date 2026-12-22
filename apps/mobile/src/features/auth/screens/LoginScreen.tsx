@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { AuthStackParamList } from '../../../core/navigation/AuthNavigator';
 import { Button, Input } from '../../../design-system';
@@ -25,7 +25,7 @@ export function LoginScreen({ navigation }: Props): ReactElement {
     password: '',
   });
   const [errors, setErrors] = useState<FieldErrors<LoginValues>>({});
-  const passwordRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
   const login = useLogin();
   const purgeAt = useAccountDeletionNotice();
 

@@ -1,5 +1,5 @@
 import type { ReactElement, RefObject } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, type ViewInstance } from 'react-native';
 import type { GarmentStyle, Season } from '@serendeva/types';
 import {
   BottomSheet,
@@ -22,7 +22,7 @@ interface FilterSheetProps {
   readonly onClear: () => void;
   readonly onClose: () => void;
   /** The chip that opened the sheet. */
-  readonly returnFocusTo: RefObject<View | null>;
+  readonly returnFocusTo: RefObject<ViewInstance | null>;
 }
 
 /**
