@@ -23,6 +23,7 @@ import {
   typography,
   useTheme,
 } from '../../../../design-system';
+import { DayOutfitCard } from '../components/DayOutfitCard';
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
 import { GoogleCalendarCard } from '../components/GoogleCalendarCard';
@@ -41,6 +42,7 @@ import {
 import { describeCalendarError } from '../utils/errors';
 
 const SKELETON_CARD_HEIGHT = 128;
+const DAY_LABEL = { weekday: 'long', day: 'numeric', month: 'long' } as const;
 const ADD_ICON_SIZE = 24;
 const ADD_ICON_STROKE = 1.5;
 
@@ -88,6 +90,10 @@ export function CalendarScreen(): ReactElement {
   const selected = chosen ?? todayKey;
   const selectedDate = days.find(date => dayKey(date) === selected) ?? today;
   const dayEvents = byDay.get(selected) ?? [];
+  // The day's own outfit (no event): one per day.
+  const dayPlan = schedule.data?.find(
+    plan => plan.calendarEventId === null && plan.date === selected,
+  );
 
   const handleRefresh = async () => {
     setIsPulling(true);
@@ -104,6 +110,26 @@ export function CalendarScreen(): ReactElement {
       },
     });
   };
+
+  // Offered on a day with no events (BL-132); a day planned before an event was added still shows it.
+  const dayOutfit =
+    dayEvents.length === 0 || dayPlan !== undefined ? (
+      <DayOutfitCard
+        dayLabel={selectedDate.toLocaleDateString('en-GB', DAY_LABEL)}
+        plan={dayPlan}
+        planState={planState}
+        onPlan={() => navigation.navigate('PlanDayOutfit', { date: selected })}
+        onChangePlan={() =>
+          navigation.navigate('PlanDayOutfit', { date: selected })
+        }
+        onRemovePlan={() => {
+          if (dayPlan !== undefined) handleRemove(dayPlan.scheduleId);
+        }}
+        isRemoving={
+          remove.isPending && remove.variables === dayPlan?.scheduleId
+        }
+      />
+    ) : null;
 
   const renderBody = () => {
     if (events.isPending) {
@@ -142,6 +168,12 @@ export function CalendarScreen(): ReactElement {
             onAction={() => navigation.navigate('EventForm', { day: selected })}
           />
           <View style={styles.footer}>
+            {remove.error ? (
+              <Text style={styles.error} accessibilityRole="alert">
+                {describeCalendarError(remove.error)}
+              </Text>
+            ) : null}
+            {dayOutfit}
             <GoogleCalendarCard />
           </View>
         </View>
@@ -184,7 +216,7 @@ export function CalendarScreen(): ReactElement {
           </Text>
         ) : null}
         {dayEvents.length === 0 ? (
-          <Text style={styles.empty}>Nothing planned for this day.</Text>
+          <Text style={styles.empty}>No events on this day.</Text>
         ) : (
           dayEvents.map(event => (
             <EventCard
@@ -224,12 +256,14 @@ export function CalendarScreen(): ReactElement {
             />
           ))
         )}
+        {dayOutfit}
         <GoogleCalendarCard />
       </ScrollView>
     );
   };
 
-  const showStrip = events.data !== undefined && events.data.length > 0;
+  // With no events at all the strip still shows, so an outfit can be planned for any day.
+  const showStrip = events.data !== undefined;
 
   return (
     <Screen edges={['top']}>
@@ -281,6 +315,7 @@ const useStyles = makeStyles(colours =>
       paddingVertical: spacing.sm,
     },
     footer: {
+      gap: spacing.md,
       padding: spacing.lg,
     },
     skeletons: {

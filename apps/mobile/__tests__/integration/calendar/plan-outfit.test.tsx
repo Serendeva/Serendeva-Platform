@@ -598,7 +598,7 @@ describe('plan an outfit for an event', () => {
       await press('Delete event');
       await confirmDelete(alert);
 
-      await see('Nothing planned for this day.');
+      await see('No events on this day.');
       expect(backend.state.schedule).toHaveLength(0);
     });
   });

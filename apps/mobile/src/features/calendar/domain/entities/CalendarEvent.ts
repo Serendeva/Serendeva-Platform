@@ -36,7 +36,8 @@ export interface PlannedOutfit {
 /** Planning an outfit for an event: `date` is one of the event's days in its own zone. */
 export interface PlanRequest {
   readonly outfitId: string;
-  readonly calendarEventId: string;
+  /** The event it is for; left out for the day's own outfit (one per day). */
+  readonly calendarEventId?: string;
   readonly date: string;
   readonly notes?: string;
 }
