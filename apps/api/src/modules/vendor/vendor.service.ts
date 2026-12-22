@@ -64,12 +64,31 @@ export class VendorService {
     if (!membership.vendor.isActive) throw new VendorInactiveException();
 
     const { apiKey, apiKeyHash } = generateVendorApiKey();
-    const { updatedAt } = await this.prisma.vendor.update({
+    const createdAt = new Date();
+    await this.prisma.vendor.update({
       where: { id: membership.vendorId },
-      data: { apiKeyHash },
-      select: { updatedAt: true },
+      data: { apiKeyHash, apiKeyCreatedAt: createdAt },
+      select: { id: true },
     });
-    return { apiKey, createdAt: updatedAt.toISOString() };
+    return { apiKey, createdAt: createdAt.toISOString() };
+  }
+
+  /**
+   * Removes the vendor's API key (BL-141): it stops working at once. Idempotent. Allowed for a
+   * deactivated vendor too, so a leaked key can always be stopped.
+   */
+  async revokeApiKey(userId: string): Promise<void> {
+    const membership = await this.prisma.vendorMember.findUnique({
+      where: { userId },
+      select: { vendorId: true },
+    });
+    if (!membership) throw new VendorNotFoundException();
+
+    await this.prisma.vendor.update({
+      where: { id: membership.vendorId },
+      data: { apiKeyHash: null, apiKeyCreatedAt: null },
+      select: { id: true },
+    });
   }
 
   private async hasMembership(userId: string): Promise<boolean> {

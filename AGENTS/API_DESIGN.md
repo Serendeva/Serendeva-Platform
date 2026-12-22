@@ -664,6 +664,9 @@ Every aggregate is a bucket that is either **visible** (`suppressed: false` plus
 ### `POST /vendors/me/api-keys`
 Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored. **Implemented (BL-056):** `VENDOR_ADMIN` only, rate limit 5/hour, `Cache-Control: no-store`; the schema holds one key per vendor, so a new key replaces the old one at once; `403 VENDOR_INACTIVE` for a deactivated vendor. Nothing verifies the key yet.
 
+### `DELETE /vendors/me/api-keys`
+Revoke the vendor's API key: it stops working at once. **Implemented (BL-141):** `VENDOR_ADMIN` only, rate limit 5/hour, `204`, idempotent, allowed for a deactivated vendor (a leaked key can always be stopped). `GET /vendors/me` carries `apiKeyCreatedAt` (ISO instant, `null` when there is no key), never the key or its hash.
+
 > **Request/response types for this section** live in `@serendeva/types` (`vendor.ts`, `size.ts`, `analytics.ts`) and are authored ahead of the endpoints: money is a decimal string (`"49.90"`), `productUrl` must be `https`, create bodies are `.strict()` (a client cannot set `vendorId` or `isVerified`), and no vendor-facing shape contains a user id or body measurement (a test walks every schema for forbidden field names). Catalog photo processing is the `catalog:process` job (`CONTRACTS_AND_EVENTS.md` §3.8).
 
 ---

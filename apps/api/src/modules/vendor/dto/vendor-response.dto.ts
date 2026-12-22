@@ -13,6 +13,7 @@ export const VENDOR_SELECT = {
   contactEmail: true,
   isVerified: true,
   isActive: true,
+  apiKeyCreatedAt: true,
 } as const;
 
 export interface VendorRow {
@@ -24,6 +25,7 @@ export interface VendorRow {
   readonly contactEmail: string;
   readonly isVerified: boolean;
   readonly isActive: boolean;
+  readonly apiKeyCreatedAt: Date | null;
 }
 
 export class VendorResponseDto {
@@ -37,6 +39,7 @@ export class VendorResponseDto {
       contactEmail: row.contactEmail,
       isVerified: row.isVerified,
       isActive: row.isActive,
+      apiKeyCreatedAt: row.apiKeyCreatedAt?.toISOString() ?? null,
     };
   }
 }
