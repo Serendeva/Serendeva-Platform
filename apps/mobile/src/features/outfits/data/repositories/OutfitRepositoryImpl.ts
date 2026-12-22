@@ -18,6 +18,13 @@ function isOutfitList(
   return Array.isArray(answer);
 }
 
+function toSuggestions(answer: DailyAnswer): DailySuggestions {
+  if (isOutfitList(answer)) {
+    return { status: 'ready', outfits: answer.map(toOutfit) };
+  }
+  return { status: 'generating', jobId: answer.jobId };
+}
+
 function toOutfit(response: OutfitResponse): Outfit {
   return {
     id: response.id,
@@ -40,11 +47,16 @@ export class OutfitRepositoryImpl implements OutfitRepository {
   constructor(private readonly remote: OutfitRemoteDataSource) {}
 
   async getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions> {
-    const answer = await this.remote.dailySuggestions(signal);
-    if (isOutfitList(answer)) {
-      return { status: 'ready', outfits: answer.map(toOutfit) };
-    }
-    return { status: 'generating', jobId: answer.jobId };
+    return toSuggestions(await this.remote.dailySuggestions(signal));
+  }
+
+  async getEventSuggestions(
+    calendarEventId: string,
+    signal?: AbortSignal,
+  ): Promise<DailySuggestions> {
+    return toSuggestions(
+      await this.remote.eventSuggestions(calendarEventId, signal),
+    );
   }
 
   async saveOutfit(outfitId: string): Promise<Outfit> {

@@ -26,6 +26,11 @@ const repository = new OutfitRepositoryImpl(new OutfitRemoteDataSource());
 /** The cache key of today's suggestions; the realtime handler refreshes it by the `outfits` prefix. */
 const dailyKey = [...queryKeys.outfits.all(), 'daily'] as const;
 
+/** The cache key of one event's suggestions; under `outfits`, so the realtime handler refreshes it too. */
+function eventSuggestionsKey(calendarEventId: string): readonly string[] {
+  return [...queryKeys.outfits.all(), 'event', calendarEventId];
+}
+
 /** The cache key of how many outfits are kept; saving one refreshes it. */
 const savedCountKey = [...queryKeys.outfits.all(), 'saved-count'] as const;
 
@@ -47,6 +52,31 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
   return useQuery({
     queryKey: dailyKey,
     queryFn: ({ signal }) => repository.getDailySuggestions(signal),
+    refetchInterval: query => {
+      if (query.state.data?.status !== 'generating') {
+        waitingSince.current = null;
+        return false;
+      }
+      waitingSince.current ??= Date.now();
+      return pollDelayWhileGenerating(Date.now() - waitingSince.current);
+    },
+  });
+}
+
+/**
+ * Suggestions for one calendar event, once `isAsked`: asking can start a run, which counts against
+ * the daily limit, so nothing is asked on its own. Polls while they are being made, up to a limit.
+ */
+export function useEventOutfits(
+  calendarEventId: string,
+  isAsked: boolean,
+): UseQueryResult<DailySuggestions> {
+  const waitingSince = useRef<number | null>(null);
+  return useQuery({
+    queryKey: eventSuggestionsKey(calendarEventId),
+    queryFn: ({ signal }) =>
+      repository.getEventSuggestions(calendarEventId, signal),
+    enabled: isAsked,
     refetchInterval: query => {
       if (query.state.data?.status !== 'generating') {
         waitingSince.current = null;

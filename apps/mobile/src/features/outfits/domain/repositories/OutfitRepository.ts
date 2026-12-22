@@ -6,6 +6,11 @@ import type {
 
 export interface OutfitRepository {
   getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions>;
+  /** Suggestions for one calendar event: ready, or still being made. */
+  getEventSuggestions(
+    calendarEventId: string,
+    signal?: AbortSignal,
+  ): Promise<DailySuggestions>;
   saveOutfit(outfitId: string): Promise<Outfit>;
   getOutfit(outfitId: string, signal?: AbortSignal): Promise<Outfit>;
   /** The outfits the person kept, newest first, a page at a time. */

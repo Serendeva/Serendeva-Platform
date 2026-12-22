@@ -27,7 +27,7 @@ export interface SavedOutfitsPage {
   readonly nextPage: number | null;
 }
 
-/** Today's suggestions are either ready, or still being made by the AI worker. */
+/** Suggestions (today's, or an event's) are either ready, or still being made by the AI worker. */
 export type DailySuggestions =
   | { readonly status: 'ready'; readonly outfits: readonly Outfit[] }
   | { readonly status: 'generating'; readonly jobId: string };

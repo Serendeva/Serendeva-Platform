@@ -20,6 +20,10 @@ import type { Garment } from '../../src/features/wardrobe/types';
 import { routeAnalysis, wearOutfit } from './backend-analysis';
 import { exportRoute } from './backend-export';
 import { SEED_SEASONS, listGarments } from './backend-garments';
+import {
+  eventSuggestionsFrom,
+  routeEventSuggestions,
+} from './backend-event-suggestions';
 import { deviceZone, routeSchedule, seedSchedule } from './backend-schedule';
 import { fail, ok, respond, type FakeResponse, type FetchMock } from './http';
 
@@ -349,6 +353,11 @@ export function fakeBackend(
       mode: 'ready' | 'generating' | 'empty';
       outfits: OutfitResponse[];
     };
+    /** `POST /outfits/suggestions/event` (see backend-event-suggestions.ts). */
+    eventSuggestions: {
+      mode: 'ready' | 'generating' | 'empty';
+      outfits: OutfitResponse[];
+    };
     /**
      * `POST /avatar/try-on`: a render that is already made answers 200, otherwise a job is
      * queued (202) and `GET /jobs/:jobId` reports `job`.
@@ -391,6 +400,10 @@ export function fakeBackend(
     refreshTokens: { seen: new Set(['refresh-1']), revoked: new Set() },
     pushTokens: new Set(),
     suggestions: { mode: 'ready', outfits: seedOutfits() },
+    eventSuggestions: {
+      mode: 'ready',
+      outfits: eventSuggestionsFrom(seedOutfits()),
+    },
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     dataExport: null,
     events: seedEvents(),
@@ -706,6 +719,8 @@ export function fakeBackend(
     }
     const scheduled = routeSchedule(state, method, path, query, body);
     if (scheduled) return scheduled;
+    const suggested = routeEventSuggestions(state, method, path, body);
+    if (suggested) return suggested;
     if (method === 'POST' && path === '/calendar/events') {
       const input = body as Partial<CalendarEvent> & {
         title: string;

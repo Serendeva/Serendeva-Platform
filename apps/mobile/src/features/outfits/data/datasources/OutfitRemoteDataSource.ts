@@ -9,13 +9,28 @@ const SAVED_PAGE_SIZE = 20;
 /** The API's largest page: one request covers the newest hundred kept outfits. */
 export const LOOKUP_PAGE_SIZE = 100;
 
-/** `GET /outfits/suggestions/daily` answers 200 with the outfits, or 202 with the job making them. */
+/**
+ * `GET /outfits/suggestions/daily` and `POST /outfits/suggestions/event` answer 200 with the outfits,
+ * or 202 with the job making them.
+ */
 export type DailyAnswer =
   readonly OutfitResponse[] | DailySuggestionsQueuedResponse;
 
 export class OutfitRemoteDataSource {
   dailySuggestions(signal?: AbortSignal): Promise<DailyAnswer> {
     return api.get<DailyAnswer>('/outfits/suggestions/daily', { signal });
+  }
+
+  /** Asking again while a run is being made reuses it; a finished set is kept for the event. */
+  eventSuggestions(
+    calendarEventId: string,
+    signal?: AbortSignal,
+  ): Promise<DailyAnswer> {
+    return api.post<DailyAnswer>(
+      '/outfits/suggestions/event',
+      { calendarEventId },
+      { signal },
+    );
   }
 
   save(outfitId: string): Promise<OutfitResponse> {
