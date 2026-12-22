@@ -178,7 +178,7 @@ export function PlanDayOutfitScreen({
                   </Text>
                 ) : null}
               </View>
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <OutfitPickRow
@@ -199,7 +199,7 @@ export function PlanDayOutfitScreen({
           ListFooterComponent={
             saved.isFetchingNextPage ? (
               <ActivityIndicator color={colours.text} />
-            ) : null
+            ) : undefined
           }
         />
         <View style={styles.footer}>
