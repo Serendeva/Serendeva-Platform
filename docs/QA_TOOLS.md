@@ -4,9 +4,10 @@ Free tools that test the platform beyond unit tests, set up so that a new team m
 tool runs in a pinned Docker image, from one `pnpm` command, on this machine. Nothing here costs money, and
 nothing here sends traffic to a deployed host.
 
-GitHub Actions stays the CI. These tools are what it (and you) run. The free plan has 2000 CI minutes a month
-and the org is already on course to pass that, so anything heavy runs locally or on a schedule, never on
-every pull request (see "CI minutes" below).
+GitHub Actions stays the CI. These tools are what it (and you) run. The repositories became public on
+2026-12-09, so Actions minutes are free; until then the free private-repository plan had 2000 a month and
+the heavy tools were kept local. The secret scan runs in CI now, as its own job; the tools that need the rig
+(fuzz, load) still run locally, and CI jobs for them come in a later pull request (see "CI" below).
 
 ## Set up (new team member)
 
@@ -28,7 +29,7 @@ time (25 to 170 MB).
 | `pnpm qa:api-fuzz [cases] [vendor]` | Schemathesis (MIT) | Routes that answer 5xx to unexpected input, found by generating requests from the OpenAPI document (`/docs-json`) | yes | not yet (local only) |
 | `pnpm qa:coverage` | V8 coverage in Vitest (MIT), Jest's built-in coverage | Code that no test runs, per app, as a text summary and an HTML report in `<app>/coverage/` | API tests need Postgres and Redis, like `pnpm test` | no (local only) |
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
-| `pnpm qa:queue-wait [bursts] [jobs]` | `rig:smoke` plus SQL on the rig database | An `outfit:recommend` job that waits 30 s or more in the queue, or takes 30 s or more in the worker | yes | no (local only) |
+| `pnpm qa:queue-wait [bursts] [jobs]` | `rig:smoke` plus SQL on the rig database | An `outfit:recommend` job that waits 30 s or more in the queue or takes 30 s or more in the worker; a garment upload that answers in 1.5 s or more; a job enqueue that answers in 300 ms or more | yes | no (local only) |
 
 Planned, not built yet: a Maestro starter for the mobile app. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
 tight). CodeQL is switched on for both repositories (free now that they are public, set up 2026-12-15).
@@ -90,19 +91,21 @@ the limit.
 
 ### Latency budgets: `pnpm qa:load`
 
-Runs k6 for about two minutes against the rig: 80 read requests a minute spread over five routes, plus four
-sign-ins, as one throwaway account. It exits 1 when a p95 budget is missed (sign-in 250 ms, simple reads
-150 ms, list reads 250 ms) or when any request is not a `200`. Run it with nothing else busy on the machine:
+Registers one throwaway account, writes 100 READY garments for it straight into the rig database, then runs
+k6 for about two minutes: 80 read requests a minute spread over five routes, plus four sign-ins. It exits 1
+when a p95 budget is missed (sign-in 250 ms, simple reads 150 ms, list reads 250 ms, and the wardrobe list on
+its own, 250 ms), when any request is not a `200`, or when the wardrobe list comes back empty. Run it with nothing else busy on the machine:
 a build or a test run slows the answers and shows up as a miss. k6 is told not to send its usage report.
 
 What it can and cannot say:
 - The API allows one client 100 requests a minute (the sign-in route 5), and the rig sees one client. So the
   test cannot push the API past about 1.5 requests a second: it measures latency at the traffic the throttle
   allows, not capacity or a breaking point. A `429` fails the run, which keeps the rate honest.
-- The account is new, so its lists are empty. The list numbers are a floor, not the cost of a full wardrobe.
-- Not measured: uploads (1.5 s budget) and job enqueueing (300 ms). Enqueueing needs garments in the READY
-  state, and on the rig only the `outfit:recommend` worker exists (`garment:process` has no handler, BL-103).
-  Queue wait is measured by `pnpm qa:queue-wait`, below.
+- The wardrobe holds 100 garments (every read checks that the list returns garments), but the outfits and
+  jobs lists are still empty, so the "list reads" line mixes one full list with two empty ones. The wardrobe
+  list has its own line. The garment rows are written by SQL, so no object exists behind their keys; the list
+  only signs their URLs, which is local crypto, so it costs what a real list costs without the object store.
+- Uploads, job enqueueing and queue wait are measured by `pnpm qa:queue-wait`, below.
 - The real-server numbers wait for a server (BL-063); these are a local baseline.
 
 ### Queue wait: `pnpm qa:queue-wait`
@@ -115,16 +118,30 @@ add to the numbers, and prints the median, p95 and maximum of the queue wait and
 time. It exits 1 when either p95 reaches 30 s: the queue-wait budget (`AGENTS/OPERATIONS_AND_RELIABILITY.md`
 section 1) and the level at which a slow `outfit:recommend` is an alert.
 
+The same runs time two requests as the smoke client saw them (`RIG_SMOKE_TIMINGS=1` makes `rig:smoke` print a
+`smoke-timings` line): each garment upload (`POST /wardrobe/garments`, answered `202`, budget 1.5 s at p95)
+and the daily-suggestions request that queues the job (`GET /outfits/suggestions/daily?refresh=true`,
+answered `202`, budget 300 ms). These are the API's answer times, which the worker does not change. The command
+exits 1 when either p95 reaches its budget.
+
 What it can and cannot say:
 - A burst holds at most 3 jobs. The rig sees one client, and the API throttles one client to 5 registrations
   and 10 photo uploads a minute (a smoke run uploads 3); the throttles are not relaxed for tests. So it can show
   three jobs queuing behind one worker, not a backlog.
 - The wardrobe has 2 garments, so the processing time is a floor, not the cost of a wardrobe of a hundred.
+- The uploaded images are 300 px solid-colour PNGs (a few hundred bytes), not a photo of several MB. The
+  budget is for up to 10 MB, so the upload number covers the API's fixed work (the type check, the re-encode
+  of a tiny image, the write to the object store, the queue) and not the transfer of a big file. Loopback
+  would hide that part anyway.
+- The upload sample is 27 requests (3 runs of 3 uploads in 3 bursts) and the enqueue sample is 9, so each p95
+  is nearly the maximum. The three runs of a burst start together, so the numbers include a little contention.
 - With 9 samples the p95 is almost the maximum. Raise the bursts for a steadier number.
 - It measures the `outfit:recommend` worker that the rig builds from the `Serendeva-AI` checkout next to this
   repository, whatever branch that is on. Write the commit next to any number you keep.
-- `garment:process` and the other job types have no worker on the rig yet (BL-103), so their queue wait is not
-  measured, and the upload and enqueue scenarios of BL-065 wait for it.
+- The rig worker now also takes `garment:process` (BL-103), but this command times only `outfit:recommend` in
+  the worker. The garment numbers (queue wait and processing, from the same database columns) and how the
+  cut-out and category come out on real photos are in "Garment processing on real photos, 2026-12-20" below.
+  The other job types (`avatar:generate`, `body:measure`, ...) still have no worker.
 - The real-server numbers wait for a server (BL-063).
 
 ## What covers what
@@ -140,8 +157,8 @@ No tool shows every edge case, so the project layers them. This is the map, with
 | Committed secrets | gitleaks | A secret that was never committed |
 | Unexpected input to the API | Schemathesis | The limits listed above |
 | Mobile screens end to end | nothing yet (Jest only; Maestro planned) | Whole-app journeys on a device |
-| Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline) | Capacity, uploads; real-server numbers |
-| Queue wait of `outfit:recommend` | `pnpm qa:queue-wait` (local baseline) | Other job types, a backlog, real-server numbers |
+| Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline, 100-garment wardrobe) | Capacity; real-server numbers |
+| Upload and enqueue answer times, queue wait of `outfit:recommend` | `pnpm qa:queue-wait` (local baseline) | Large photos, other job types, a backlog, real-server numbers |
 | Native Android code (Kotlin) | A jest drift test; CI does not compile it | Everything on a real phone |
 
 ## First run, 2026-12-08
@@ -180,10 +197,69 @@ noticeable at this size, not that a real wardrobe will. A first try with bursts 
 throttle (`429`), which is why a burst holds at most 3. With the queue-wait budget set to 0 in a copy, the
 script exited 1.
 
-## CI minutes
+## Budgets with a full wardrobe, uploads and enqueue, 2026-12-20
 
-- A job is billed in whole minutes, so a step added to a job that already runs costs nothing extra if the job
-  stays under the minute it already pays. The gitleaks scan is a step of the `changes` job for that reason.
-- Draft pull requests run nothing. Open drafts, and mark ready once local checks pass.
+`pnpm qa:load` and `pnpm qa:queue-wait` (3 bursts of 3), on the same machine as the earlier runs (Intel Core i7-13700H,
+15 GB of memory, Linux 7.0.0-48, Docker Desktop with engine 29.5.2, rig idle), API image built from `develop`
+at `ce700e2` and the worker image from `Serendeva-AI` at `ccd1792` (branch `chore/SEV-0-docker-local-models`,
+not `develop`):
+
+| Request class | n | p50 | p95 | max | Budget (p95) |
+|---|---|---|---|---|---|
+| Sign-in (`qa:load`) | 4 | 85.3 ms | 109.8 ms | 113.9 ms | 250 ms |
+| Simple reads (`qa:load`) | 48 | 12.3 ms | 16.5 ms | 16.9 ms | 150 ms |
+| List reads, three routes (`qa:load`) | 72 | 16.5 ms | 46.3 ms | 58.3 ms | 250 ms |
+| Wardrobe list alone, 100 garments (`qa:load`) | 24 | 36.9 ms | 53.7 ms | 58.3 ms | 250 ms |
+| Garment upload (`qa:queue-wait`) | 27 | 52 ms | 178 ms | 184 ms | 1.5 s |
+| Job enqueue (`qa:queue-wait`) | 9 | 45 ms | 99 ms | 99 ms | 300 ms |
+| `outfit:recommend` queue wait (`qa:queue-wait`) | 9 | 0.01 s | 0.02 s | 0.02 s | 30 s |
+| `outfit:recommend` worker processing (`qa:queue-wait`) | 9 | 0.01 s | 0.02 s | 0.02 s | 30 s |
+
+124 requests of `qa:load`, all `200`; the wardrobe list returned garments every time. The list reads of the
+first run, all empty, were p95 7 ms; the wardrobe list with 100 garments is p95 53.7 ms, which is the point of
+seeding it, and it is still far under its budget. A first version of the non-empty check read the array length
+with a path that k6 does not understand and failed every time; it was fixed before these numbers were taken.
+Every number is under its budget by a wide margin on loopback; the uploads are tiny images (see the limits above),
+and the real-server numbers wait for a server.
+
+## Garment processing on real photos, 2026-12-20
+
+BL-103's proof, run by hand on the rig (API from `develop` at `c4b789b`, worker from `Serendeva-AI` with the
+`garment:process` wiring, FashionCLIP and U2-Netp loaded from the weights volume; same machine as above, Intel
+Core i7-13700H, rig idle). Five photographs through `POST /wardrobe/garments`, then `GET /wardrobe/garments/:id`
+until `READY`. All five are CC0 on Wikimedia Commons (museum photographs of the Metropolitan Museum of Art and
+one phone photo); they are not in git, and no image from this run is committed.
+
+| Photo | Result | Category | Classifier confidence | Cut-out |
+|---|---|---|---|---|
+| Dress on a mannequin | READY in 1.9 s | `DRESS` | 0.98 | clean; the mannequin's neck and bust stay in |
+| Velvet jacket on a mannequin | READY in 1.9 s | `OUTERWEAR` | 0.99 | clean; the mannequin's head and neck stay in |
+| Trousers on a stand | READY in 2.4 s | `BOTTOM` | 0.99 | clean; a little of the stand's pole stays at the waist |
+| A folded linen cloth (a museum "shirt") | READY in 1.8 s | none | 0.52 | clean (it is flat and plain) |
+| Phone photo of a blouse on a hanger, against a door | READY in 1.8 s | `TOP` | 0.99 | usable; the hanger stays in, a soft smear at the lower left |
+
+The platform trusts a category only at confidence 0.6 or more, so the cloth was left without one for a person to
+confirm: the designed behaviour. Every result had a thumbnail, and the cut-out and thumbnail were in the assets
+bucket. A valid picture with no garment in it (a flat grey square) ends `FAILED` with `BG_REMOVAL_FAILED` and
+"The garment could not be separated from its background" in 0.26 s; a corrupt file never gets that far, the API
+refuses it at upload.
+
+Worker side, from `processing_jobs` over 14 completed `garment:process` jobs of the session (these five, the smoke
+runs' synthetic shirts and earlier runs): queue wait 0.02 s on average, processing 1.49 s on average and 1.91 s at
+most, against a 5 to 15 s target and a 60 s alert. The worker container's memory peaked at 1.65 GiB since start
+(both models loaded, all jobs run), 1.31 GiB at rest after them: much more than the 971 MB measured for FashionCLIP
+alone, which matters for any future server's size. The first `pnpm rig:up` also downloaded the models (606 MB and
+4.6 MB) into a Docker volume.
+
+What this does and does not say: the numbers are this CPU with 20 threads, not the 2 vCPU droplet the plan names,
+so they will be slower there. Five photos are not the card's 30 (at least 3 in each of the 8 categories): the
+categories footwear, accessories, activewear and innerwear were not tried, and no table of misclassifications
+exists. Cut-out quality is a visual judgement of five pictures, not a measure. That evaluation is still open under
+BL-100 (`scripts/evaluate_garment_classifier.py`).
+
+## CI
+
+- Every pull request, draft or not, and every push to `main` and `develop` runs every job in `ci.yml`. The
+  gitleaks scan is the `secrets` job.
 - Schedules (`on: schedule`) and `workflow_dispatch` only run from the default branch, `main`. Until `main` is
   promoted, a scheduled workflow does not run at all.

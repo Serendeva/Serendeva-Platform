@@ -19,12 +19,18 @@ import {
 import type { RootStackParamList } from '../../../../core/navigation/RootNavigator';
 import {
   Button,
+  Input,
   makeStyles,
   radii,
   Screen,
   spacing,
   typography,
 } from '../../../../design-system';
+import {
+  AVATAR_HEIGHT_MAX_CM,
+  AVATAR_HEIGHT_MIN_CM,
+  parseHeightCm,
+} from '../../domain/entities/Avatar';
 import { useCreateAvatar } from '../hooks/useAvatar';
 import { describeAvatarError } from '../utils/avatarErrors';
 
@@ -58,6 +64,13 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
     null,
   );
   const [busySlot, setBusySlot] = useState<Slot | null>(null);
+  // Asked before the photos go: a photo cannot show how tall someone is, and the API refuses photos without it.
+  const [heightText, setHeightText] = useState('');
+  const heightCm = parseHeightCm(heightText);
+  const heightProblem =
+    heightText.trim() !== '' && heightCm === null
+      ? `Enter a height between ${AVATAR_HEIGHT_MIN_CM} and ${AVATAR_HEIGHT_MAX_CM} cm.`
+      : undefined;
   const createAvatar = useCreateAvatar();
 
   // The screen owns drafts. On submit, ownership moves to CreateAvatarUseCase, which
@@ -103,11 +116,17 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
 
   const submit = () => {
     const { front, side } = held.current;
-    if (!front || isPreparing.current || isUploading.current) return;
+    if (
+      !front ||
+      heightCm === null ||
+      isPreparing.current ||
+      isUploading.current
+    )
+      return;
     isUploading.current = true;
     held.current = {};
     createAvatar.mutate(
-      { front, side },
+      { front, side, heightCm },
       {
         onSuccess: () => {
           setPhotos({}); // already deleted by the upload
@@ -127,6 +146,21 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
   return (
     <Screen edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.height}>
+          <Input
+            label="Height (cm)"
+            value={heightText}
+            onChangeText={setHeightText}
+            keyboardType="decimal-pad"
+            placeholder="For example 172"
+            error={heightProblem}
+            editable={!createAvatar.isPending}
+          />
+          <Text style={styles.heightNote}>
+            Photos cannot show how tall you are, so we use this to size your
+            avatar.
+          </Text>
+        </View>
         {SLOTS.map(({ slot, title, hint }) => {
           const photo = photos[slot];
           const slotProblem = problem?.slot === slot ? problem.error : null;
@@ -198,7 +232,7 @@ export function BodyScanCameraScreen({ navigation }: Props): ReactElement {
         <Button
           title="Create avatar"
           onPress={submit}
-          disabled={!photos.front || busySlot !== null}
+          disabled={!photos.front || heightCm === null || busySlot !== null}
           loading={createAvatar.isPending}
         />
       </ScrollView>
@@ -214,6 +248,13 @@ const useStyles = makeStyles(colours =>
     content: {
       padding: spacing.lg,
       gap: spacing.lg,
+    },
+    height: {
+      gap: spacing.xs,
+    },
+    heightNote: {
+      ...typography.caption,
+      color: colours.textSecondary,
     },
     slot: {
       gap: spacing.sm,

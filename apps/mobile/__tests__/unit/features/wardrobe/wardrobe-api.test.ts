@@ -57,6 +57,59 @@ describe('wardrobe API', () => {
     });
   });
 
+  describe('list search, filters and sort', () => {
+    const pagination = { page: 1, pageSize: 30, total: 0, totalPages: 1 };
+
+    it('sends the search, style, season and sort the filter carries', async () => {
+      fetchMock.mockResolvedValue(ok([], { pagination }));
+
+      await wardrobeApi.list(
+        {
+          search: 'linen',
+          style: 'CASUAL',
+          season: 'SUMMER',
+          sort: 'wearCount',
+          order: 'asc',
+        },
+        1,
+      );
+
+      expect(
+        Object.fromEntries(new URL(call(fetchMock).url).searchParams),
+      ).toEqual({
+        search: 'linen',
+        style: 'CASUAL',
+        season: 'SUMMER',
+        sort: 'wearCount',
+        order: 'asc',
+        page: '1',
+        pageSize: '30',
+      });
+    });
+
+    it('leaves out a search that is empty, because the API refuses an empty one', async () => {
+      fetchMock.mockResolvedValue(ok([], { pagination }));
+
+      await wardrobeApi.list({ search: '' }, 1);
+      await wardrobeApi.list({ search: '   ' }, 1);
+
+      for (const index of [0, 1]) {
+        expect(
+          new URL(call(fetchMock, index).url).searchParams.has('search'),
+        ).toBe(false);
+      }
+    });
+
+    it('sends a term with spaces and symbols as one encoded value', async () => {
+      fetchMock.mockResolvedValue(ok([], { pagination }));
+
+      await wardrobeApi.list({ search: '100% linen & co' }, 1);
+
+      const url = new URL(call(fetchMock).url);
+      expect(url.searchParams.getAll('search')).toEqual(['100% linen & co']);
+    });
+  });
+
   describe('create', () => {
     it('uploads the photo as a multipart file part plus the chosen fields', async () => {
       fetchMock.mockResolvedValue(
@@ -128,6 +181,18 @@ describe('wardrobe API', () => {
     fetchMock.mockResolvedValue(ok({}));
     await wardrobeApi.get('a/b?c');
     expect(call(fetchMock).url).toMatch(/\/wardrobe\/garments\/a%2Fb%3Fc$/);
+  });
+
+  it('reads the closet insights from the analysis route, with no query', async () => {
+    const analysis = { totalCount: 0, readyCount: 0, mostWorn: [] };
+    fetchMock.mockResolvedValue(ok(analysis));
+
+    await expect(wardrobeApi.analysis()).resolves.toEqual(analysis);
+
+    const { url, init } = call(fetchMock);
+    expect(new URL(url).pathname).toBe('/api/v1/wardrobe/analysis');
+    expect(new URL(url).search).toBe('');
+    expect(init.method ?? 'GET').toBe('GET');
   });
 });
 
