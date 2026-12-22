@@ -9,9 +9,11 @@ import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { VerificationService } from './verification.service';
 import {
+  AccountSuspendedException,
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
 } from '../exceptions/auth.exceptions';
+import { isSwitchedOff } from '../account-state';
 import { assertPasswordAcceptable } from '../password-policy';
 
 @Injectable()
@@ -67,12 +69,19 @@ export class AuthService {
     await this.attempts.clear(user.id);
     // An account the nightly purge has started erasing can no longer be brought back.
     if (!user.isActive && user.purgeStartedAt) throw new InvalidCredentialsException();
+    // Only a pending self-deletion is cancelled by signing in. A suspended account, or one switched off
+    // without a deletion request, stays off (#310).
+    if (isSwitchedOff(user)) throw new AccountSuspendedException();
     let updated;
     try {
       updated = await this.prisma.user.update({
-        // The condition is part of the write: a purge claiming the account between the read above and
-        // this update makes it match nothing instead of resurrecting an account being erased.
-        where: { id: user.id, ...(user.isActive ? {} : { purgeStartedAt: null }) },
+        // The conditions are part of the write: a purge claiming the account, or a suspension, landing
+        // between the read above and this update makes it match nothing instead of reactivating it.
+        where: {
+          id: user.id,
+          suspendedAt: null,
+          ...(user.isActive ? {} : { purgeStartedAt: null }),
+        },
         data: {
           lastLoginAt: new Date(),
           // Per DATA_LIFECYCLE.md §4: logging in again during the 30-day deletion grace

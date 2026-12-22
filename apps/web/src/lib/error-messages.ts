@@ -14,6 +14,7 @@ const RATE_LIMIT_MESSAGE = 'Too many attempts. Please wait a moment and try agai
 /** Keyed by the API's `error.code` (docs/API_REFERENCE.md). Add a code here when a screen can receive it. */
 export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUTH_INVALID_CREDENTIALS: "That email and password don't match. Check them and try again.",
+  ACCOUNT_SUSPENDED: 'This account is suspended, so it can’t sign in.',
   AUTH_REFRESH_TOKEN_INVALID: 'Your session has ended. Please sign in again.',
   USER_EMAIL_EXISTS: 'An account with that email already exists. Try signing in instead.',
   PASSWORD_TOO_COMMON: 'That password is too easy to guess. Choose a different one.',

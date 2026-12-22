@@ -24,6 +24,7 @@ import {
 /** Wording for the auth error codes in API_DESIGN.md §12b. */
 const AUTH_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   AUTH_INVALID_CREDENTIALS: 'Incorrect email or password.',
+  ACCOUNT_SUSPENDED: 'This account is suspended, so it can’t sign in.',
   REAUTH_FAILED: 'That password isn’t right.',
   REAUTH_RATE_LIMITED: 'Too many tries. Wait a moment and try again.',
   AUTH_RESET_TOKEN_INVALID:
