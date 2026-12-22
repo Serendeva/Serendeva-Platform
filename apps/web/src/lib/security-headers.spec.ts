@@ -20,7 +20,7 @@ function directives(policy: string): Map<string, string[]> {
 }
 
 const PRODUCTION = { nonce: 'abc123', connectOrigins: [], isDevelopment: false } as const;
-const SENTRY_DSN = 'https://publickey@o4512644623040512.ingest.us.sentry.io/4512644628217856';
+const SENTRY_DSN = 'https://publickey@o0.ingest.us.sentry.io/1';
 
 describe('buildContentSecurityPolicy', () => {
   it('should allow only scripts carrying this response nonce, and what they load, in production', () => {
@@ -74,11 +74,7 @@ describe('buildContentSecurityPolicy', () => {
       }),
     ).get('connect-src');
 
-    expect(connect).toEqual([
-      "'self'",
-      'http://localhost:3001',
-      'https://o4512644623040512.ingest.us.sentry.io',
-    ]);
+    expect(connect).toEqual(["'self'", 'http://localhost:3001', 'https://o0.ingest.us.sentry.io']);
   });
 
   it('should skip origins that are not set and list each origin once', () => {
@@ -105,7 +101,7 @@ describe('httpOriginOf', () => {
   });
 
   it('should reduce a Sentry DSN to its ingest origin, without the public key', () => {
-    expect(httpOriginOf(SENTRY_DSN)).toBe('https://o4512644623040512.ingest.us.sentry.io');
+    expect(httpOriginOf(SENTRY_DSN)).toBe('https://o0.ingest.us.sentry.io');
   });
 
   it('should give no extra origin for a same-host path such as /api/v1', () => {

@@ -1,8 +1,10 @@
 import * as Sentry from '@sentry/nextjs';
-import { SENTRY_DSN, buildSentryOptions } from '@/lib/sentry/sentry-options';
-
-/** The default integrations that start release-health sessions (the HTTP one is added back without them). */
-const SESSION_INTEGRATIONS: ReadonlySet<string> = new Set(['ProcessSession', 'Http']);
+import {
+  SENTRY_DSN,
+  SERVER_SESSION_INTEGRATIONS,
+  buildSentryOptions,
+  withoutIntegrations,
+} from '@/lib/sentry/sentry-options';
 
 /**
  * Server and Edge errors to Sentry (BL-064), scrubbed like the browser's. Next.js calls this once per
@@ -16,8 +18,9 @@ export function register(): void {
     Sentry.init({
       ...options,
       integrations: (defaults) => [
-        ...defaults.filter((integration) => !SESSION_INTEGRATIONS.has(integration.name)),
-        Sentry.httpIntegration({ sessions: false }),
+        ...withoutIntegrations(defaults, SERVER_SESSION_INTEGRATIONS),
+        // As @sentry/nextjs sets it up, minus sessions: Next.js makes its own request spans.
+        Sentry.httpIntegration({ sessions: false, disableIncomingRequestSpans: true }),
       ],
     });
   } else if (process.env.NEXT_RUNTIME === 'edge') {

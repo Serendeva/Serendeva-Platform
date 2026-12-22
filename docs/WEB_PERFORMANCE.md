@@ -53,7 +53,7 @@ median shown.
 | `/` (landing) | 92 (86, 93, 92) | 100 | 96 | 100 | 1.5 s | 3.2 s | 70 ms | 0 |
 | `/login` | 92 (91, 92, 93) | 100 | 96 | 100 | 1.5 s | 2.9 s | 190 ms | 0 |
 
-Nothing scored under 90. What costs points, and the fix for each:
+Before Sentry, nothing scored under 90 (with Sentry, see below). What costs points, and the fix for each:
 
 | Finding | Pages | Fix | State |
 |---|---|---|---|

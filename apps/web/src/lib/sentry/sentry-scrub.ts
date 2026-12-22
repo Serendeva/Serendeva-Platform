@@ -43,14 +43,35 @@ const AUTH_SCHEME = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{6,}/gi;
 const COOKIE_LINE = /\b((?:set-)?cookie)(\s*[:=]\s*)[^\r\n]+/gi;
 const SIGNED_URL_PARAM = /\b(X-Amz-[A-Za-z-]+)=[^&\s"'#]*/gi;
 const QUERY_VALUE = /([?&])([A-Za-z0-9_.%[\]-]+)=([^&#\s"']*)/g;
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
+/** Starts only at the beginning of a word and caps the local part, so a long run with no `@` stays linear. */
+const EMAIL = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g;
 const LONG_HEX = /\b[A-Fa-f0-9]{40,}\b/g;
 /** R2 object keys (CONTRACTS_AND_EVENTS.md §6): body photos, and stored user or vendor files. */
-const OBJECT_KEY = /\b(tmp\/body-photos|users|vendors)\/[A-Za-z0-9_-]+\/[^\s"'?#]+/g;
-const KEY_VALUE = new RegExp(
-  `(?<![A-Za-z0-9_])(["']?)([A-Za-z0-9_.-]*(?:${SENSITIVE_WORDS})[A-Za-z0-9_.-]*|(?:${BODY_METRIC_FIELDS.join('|')}))(["']?)(\\s*[:=]\\s*)("(?:[^"\\\\]|\\\\.)*"|'[^']*'|[^\\s,;&}"']+)`,
-  'gi',
-);
+const OBJECT_KEY = /\b(tmp\/body-photos|users|vendors)\/(?!me\/)[A-Za-z0-9_-]+\/[^\s"'?#]+/g;
+/**
+ * `key: value` / `key=value` pairs. The key is one bounded token that cannot start inside a longer
+ * one, so the regex stays linear on hostile input; whether the key is sensitive is decided in code
+ * (`isSensitiveTextKey`), not by the regex.
+ */
+const KEY_VALUE =
+  /(?<![A-Za-z0-9_.-])(["']?)([A-Za-z0-9_.-]{1,64})(["']?)(\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'[^']*'|[^\s,;&}"']+)/g;
+/** Words that make a key sensitive when they are one of its parts (`accessToken`, `x-api-key`, `user_email`). */
+const SENSITIVE_KEY_PARTS: ReadonlySet<string> = new Set([
+  'password',
+  'passwd',
+  'pwd',
+  'passphrase',
+  'token',
+  'secret',
+  'authorization',
+  'signature',
+  'credential',
+  'credentials',
+  'apikey',
+  'jwt',
+  'email',
+  'cookie',
+]);
 
 /** Removes anything in a string that looks like a credential, a key, an email or a measurement. */
 export function scrubString(input: string): string {
@@ -66,10 +87,31 @@ export function scrubString(input: string): string {
     .replace(QUERY_VALUE, `$1$2=${REDACTED}`)
     .replace(EMAIL, '[email]')
     .replace(LONG_HEX, '[hex]')
-    .replace(KEY_VALUE, (_m, q1: string, key: string, q2: string, sep: string, value: string) => {
-      const quote = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : '';
-      return `${q1}${key}${q2}${sep}${quote}${REDACTED}${quote}`;
-    });
+    .replace(
+      KEY_VALUE,
+      (match, q1: string, key: string, q2: string, sep: string, value: string) => {
+        if (!isSensitiveTextKey(key)) return match;
+        const quote = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : '';
+        return `${q1}${key}${q2}${sep}${quote}${REDACTED}${quote}`;
+      },
+    );
+}
+
+/**
+ * A key found in free text is sensitive when it is a measurement name (`height`, not `max-height`)
+ * or one of its camelCase / snake / kebab parts, alone or with the next part, is a sensitive word.
+ */
+function isSensitiveTextKey(key: string): boolean {
+  if (METRIC_KEYS.has(key.toLowerCase())) return true;
+  const parts = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .split(/[\s._-]+/)
+    .filter(Boolean);
+  return parts.some(
+    (part, i) =>
+      SENSITIVE_KEY_PARTS.has(part) || SENSITIVE_KEY_PARTS.has(part + (parts[i + 1] ?? '')),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -223,7 +265,9 @@ export function scrubEvent<T extends Event>(event: T): T {
     out.exception = { values: source.exception.values.map(scrubException) };
   }
   if (Array.isArray(source.breadcrumbs)) {
-    out.breadcrumbs = source.breadcrumbs.map((crumb: Breadcrumb) => scrubBreadcrumb(crumb));
+    const crumbs: readonly unknown[] = source.breadcrumbs;
+    // A malformed entry is skipped, so it cannot cost the whole event.
+    out.breadcrumbs = crumbs.filter(isRecord).map((crumb) => scrubBreadcrumb(crumb as Breadcrumb));
   }
   const request = scrubRequest(source.request);
   if (request !== undefined) out.request = request;

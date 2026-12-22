@@ -58,3 +58,17 @@ export function buildSentryOptions(settings: SentrySettings): SharedSentryOption
     beforeSendLog: () => null,
   };
 }
+
+/** Release health ("sessions") in the browser sends the user agent outside `beforeSend`; not needed. */
+export const BROWSER_SESSION_INTEGRATIONS: ReadonlySet<string> = new Set(['BrowserSession']);
+
+/** The server defaults that start sessions; `Http` is added back with sessions off. */
+export const SERVER_SESSION_INTEGRATIONS: ReadonlySet<string> = new Set(['ProcessSession', 'Http']);
+
+/** The default integrations minus the named ones. */
+export function withoutIntegrations<T extends { readonly name: string }>(
+  defaults: readonly T[],
+  names: ReadonlySet<string>,
+): T[] {
+  return defaults.filter((integration) => !names.has(integration.name));
+}

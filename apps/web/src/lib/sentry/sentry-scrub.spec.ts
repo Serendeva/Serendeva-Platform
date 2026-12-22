@@ -161,3 +161,53 @@ describe('scrubEventOrDrop', () => {
     expect(scrubEventOrDrop(hostile)).toBeNull();
   });
 });
+
+describe('scrubString on hostile and ordinary input', () => {
+  it('should stay fast on a long run of sensitive-looking words (no catastrophic backtracking)', () => {
+    for (const input of ['.token'.repeat(1400), '-email'.repeat(1400), 'a_password'.repeat(800)]) {
+      const started = performance.now();
+      scrubString(input);
+      expect(performance.now() - started).toBeLessThan(100);
+    }
+  });
+
+  it('should keep API routes that name the signed-in account readable', () => {
+    expect(scrubString('GET /api/v1/vendors/me/api-keys failed')).toBe(
+      'GET /api/v1/vendors/me/api-keys failed',
+    );
+    expect(scrubString('GET /api/v1/users/me/avatar failed')).toBe(
+      'GET /api/v1/users/me/avatar failed',
+    );
+  });
+
+  it('should leave a word that only contains a measurement name alone', () => {
+    expect(scrubString('max-height: 100px')).toBe('max-height: 100px');
+    expect(scrubString('height: 180')).toBe(`height: ${REDACTED}`);
+  });
+
+  it('should still scrub sensitive keys written in any case style', () => {
+    expect(scrubString('accessToken=abc123')).toBe(`accessToken=${REDACTED}`);
+    expect(scrubString('x-api-key: k-1')).toBe(`x-api-key: ${REDACTED}`);
+    expect(scrubString('passwordHash="x"')).toBe(`passwordHash="${REDACTED}"`);
+    expect(scrubString('user_email: a')).toBe(`user_email: ${REDACTED}`);
+  });
+});
+
+describe('scrubEvent and Sentry-side IP inference', () => {
+  it('should keep the SDK settings that tell Sentry never to infer the visitor IP', () => {
+    const event = scrubEvent({
+      sdk: { name: 'sentry.javascript.nextjs', version: '11.6.0', settings: { infer_ip: 'never' } },
+    });
+
+    expect(event.sdk?.settings).toEqual({ infer_ip: 'never' });
+  });
+
+  it('should drop a malformed breadcrumb instead of the whole event', () => {
+    const event = scrubEvent({
+      message: 'x',
+      breadcrumbs: [null, { message: 'ok' }] as unknown as Breadcrumb[],
+    });
+
+    expect(event.breadcrumbs).toEqual([{ message: 'ok' }]);
+  });
+});
