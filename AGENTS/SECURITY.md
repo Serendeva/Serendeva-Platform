@@ -290,7 +290,10 @@ X-XSS-Protection: 0 (deprecated, CSP preferred)
 Content-Security-Policy: default-src 'self'; ...; frame-ancestors 'none'   (API: Helmet defaults, frames refused)
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (nginx sets the one a client sees, hiding the API's; the same value as Helmet's)
 Referrer-Policy: strict-origin-when-cross-origin   (nginx; the API's own Helmet value is no-referrer)
+Referrer-Policy: no-referrer   (nginx, on /verify-email and /reset-password only: their query holds a one-time token)
 ```
+
+**One-time tokens stay out of the logs (#308).** Email links carry the address and a one-time token in the query (`/verify-email?…&token=…`, `/reset-password?…&token=…`). nginx logs the access log in its own `no_query` format (the path only, and the Referer without its query), the two pages above send `Referrer-Policy: no-referrer` so the token never leaves them as a Referer, and an upstream error on them is not written to nginx's error log (its format always includes the request line). The API's request log keeps the URL and the Referer but replaces the value of `token`, `code`, `state`, `email` and the other credential parameters (`http-logger.config.ts`). CI checks the nginx side (`docker` job).
 
 **Checked on the local rig (2026-12-14 and 2026-12-15):** the API's own headers (Helmet). What a client sees through nginx and TLS is **not** checked: no server exists yet (BL-063). The web app (Next.js) sets no headers of its own; its CSP is BL-085.
 

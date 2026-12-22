@@ -384,16 +384,16 @@ describe('AuthService', () => {
     ).rejects.toBeInstanceOf(InvalidCredentialsException);
   });
 
-  it('should trigger the initial verification email on register', async () => {
-    await service.register({
-      email: 'verify-me@b.com',
-      password: 'SecureP@ss123',
-      firstName: 'A',
-      lastName: 'B',
-    });
+  it('should trigger the initial verification email on register, recording who asked (#309)', async () => {
+    await service.register(
+      { email: 'verify-me@b.com', password: 'SecureP@ss123', firstName: 'A', lastName: 'B' },
+      { ip: '203.0.113.7', userAgent: 'Serendeva/1.0 (iOS)' },
+    );
     expect(deps.verification.requestEmailVerification).toHaveBeenCalledWith(
       'usr_1',
       'verify-me@b.com',
+      '203.0.113.7',
+      'Serendeva/1.0 (iOS)',
     );
   });
 });
