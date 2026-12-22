@@ -357,6 +357,7 @@ export function fakeBackend(
     eventSuggestions: {
       mode: 'ready' | 'generating' | 'empty';
       outfits: OutfitResponse[];
+      jobStatus: 'PROCESSING' | 'FAILED';
     };
     /**
      * `POST /avatar/try-on`: a render that is already made answers 200, otherwise a job is
@@ -403,6 +404,7 @@ export function fakeBackend(
     eventSuggestions: {
       mode: 'ready',
       outfits: eventSuggestionsFrom(seedOutfits()),
+      jobStatus: 'PROCESSING',
     },
     tryOn: { isRendered: false, job: { status: 'QUEUED', error: null } },
     dataExport: null,

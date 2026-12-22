@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { isApiError } from '../../../../core/api/errors';
 import {
@@ -48,8 +48,7 @@ export function EventSuggestions({
   onChoose,
 }: EventSuggestionsProps): ReactElement {
   const styles = useStyles();
-  const [isAsked, setIsAsked] = useState(false);
-  const suggestions = useEventOutfits(calendarEventId, isAsked);
+  const { suggestions, isAsked, ask } = useEventOutfits(calendarEventId);
 
   const renderBody = (): ReactElement => {
     if (!isAsked) {
@@ -57,7 +56,7 @@ export function EventSuggestions({
         <Button
           title="Suggest outfits for this event"
           variant="secondary"
-          onPress={() => setIsAsked(true)}
+          onPress={ask}
         />
       );
     }
@@ -72,8 +71,11 @@ export function EventSuggestions({
         </View>
       );
     }
-    // Only when there is nothing to show: a failed refresh keeps the suggestions already there.
-    if (suggestions.data === undefined) {
+    // A failed refresh keeps the suggestions already there; one that ends a wait is shown.
+    if (
+      suggestions.data === undefined ||
+      (suggestions.isError && suggestions.data.status === 'generating')
+    ) {
       return (
         <View style={styles.section}>
           <Text style={styles.note} accessibilityRole="alert">
@@ -85,7 +87,7 @@ export function EventSuggestions({
               variant="secondary"
               size="sm"
               loading={suggestions.isFetching}
-              onPress={() => void suggestions.refetch()}
+              onPress={ask}
             />
           ) : null}
         </View>
@@ -101,6 +103,16 @@ export function EventSuggestions({
             label: 'Check again',
             onPress: () => void suggestions.refetch(),
           }}
+        />
+      );
+    }
+    if (suggestions.data.status === 'failed') {
+      return (
+        <JobStatus
+          state="failed"
+          title="Suggestions for this event"
+          message="Couldn’t choose outfits this time. Trying again counts as one of today’s suggestions."
+          action={{ label: 'Try again', onPress: ask }}
         />
       );
     }

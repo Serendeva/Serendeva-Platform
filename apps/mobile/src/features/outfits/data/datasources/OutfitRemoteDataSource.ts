@@ -1,5 +1,6 @@
 import type {
   DailySuggestionsQueuedResponse,
+  JobResponse,
   OutfitResponse,
   WearEntryResponse,
 } from '@serendeva/types';
@@ -31,6 +32,13 @@ export class OutfitRemoteDataSource {
       { calendarEventId },
       { signal },
     );
+  }
+
+  /** The job a 202 named: reading it never starts a run, unlike asking for the suggestions. */
+  job(jobId: string, signal?: AbortSignal): Promise<JobResponse> {
+    return api.get<JobResponse>(`/jobs/${encodeURIComponent(jobId)}`, {
+      signal,
+    });
   }
 
   save(outfitId: string): Promise<OutfitResponse> {

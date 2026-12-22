@@ -201,14 +201,22 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
               </Text>
             </View>
           }
-          // Suggestions above can still be planned when nothing is kept.
+          // Suggestions above can still be planned when nothing is kept. Not an EmptyState: its
+          // button is black, and the footer's "Plan outfit" is this screen's one primary.
           ListEmptyComponent={
-            <EmptyState
-              title="No saved outfits yet"
-              message="Build a look on the Avatar tab, or keep one of today’s suggestions, and it will be here."
-              actionLabel="Build a look"
-              onAction={() => navigation.navigate('Main', { screen: 'TryOn' })}
-            />
+            <View style={styles.none}>
+              <Text style={styles.noneTitle}>No saved outfits yet</Text>
+              <Text style={styles.noneText}>
+                Build a look on the Avatar tab, or keep one of today’s
+                suggestions, and it will be here.
+              </Text>
+              <Button
+                title="Build a look"
+                variant="secondary"
+                size="sm"
+                onPress={() => navigation.navigate('Main', { screen: 'TryOn' })}
+              />
+            </View>
           }
           renderItem={({ item }) => (
             <OutfitPickRow
@@ -326,6 +334,18 @@ const useStyles = makeStyles(colours =>
     dayChips: {
       gap: spacing.sm,
       paddingVertical: spacing.xs,
+    },
+    none: {
+      gap: spacing.sm,
+      alignItems: 'flex-start',
+    },
+    noneTitle: {
+      ...typography.body,
+      color: colours.text,
+    },
+    noneText: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
     },
     footer: {
       gap: spacing.sm,

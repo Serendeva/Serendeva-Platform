@@ -31,3 +31,9 @@ export interface SavedOutfitsPage {
 export type DailySuggestions =
   | { readonly status: 'ready'; readonly outfits: readonly Outfit[] }
   | { readonly status: 'generating'; readonly jobId: string };
+
+/** An event's suggestions: as above, or the run making them failed (asking again starts another). */
+export type EventSuggestions = DailySuggestions | { readonly status: 'failed' };
+
+/** How a suggestion run is going: still being made, finished, failed, or no longer known. */
+export type SuggestionRunState = 'active' | 'completed' | 'failed' | 'gone';

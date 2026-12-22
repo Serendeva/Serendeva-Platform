@@ -1,6 +1,7 @@
 import {
   eventSuggestionsBodySchema,
   type CalendarEvent,
+  type JobResponse,
   type OutfitResponse,
 } from '@serendeva/types';
 import { fail, ok, respond, type FakeResponse } from './http';
@@ -9,10 +10,14 @@ import { fail, ok, respond, type FakeResponse } from './http';
 export interface EventSuggestionsWorld {
   events: CalendarEvent[];
   suggestions: { outfits: OutfitResponse[] };
-  /** The run for an event: still being made (202), finished with these, or finished and empty. */
+  /**
+   * The run for an event: still being made (202), finished with these, or finished and empty.
+   * While it is being made, `GET /jobs/:jobId` reports `jobStatus`.
+   */
   eventSuggestions: {
     mode: 'ready' | 'generating' | 'empty';
     outfits: OutfitResponse[];
+    jobStatus: 'PROCESSING' | 'FAILED';
   };
 }
 
@@ -47,13 +52,40 @@ export function eventSuggestionsFrom(
   ];
 }
 
-/** `POST /outfits/suggestions/event`; null when the request is not that route. */
+/** The run's job, as `GET /jobs/:jobId` reports it: finished once the suggestions are. */
+function eventSuggestionsJob(world: EventSuggestionsWorld): JobResponse {
+  const status =
+    world.eventSuggestions.mode === 'generating'
+      ? world.eventSuggestions.jobStatus
+      : 'COMPLETED';
+  return {
+    id: EVENT_SUGGESTIONS_JOB_ID,
+    type: 'outfit:recommend',
+    status,
+    progress: status === 'COMPLETED' ? 100 : 0,
+    entityId: 'evt_dinner',
+    entityType: 'calendar_event',
+    result: null,
+    error:
+      status === 'FAILED'
+        ? { code: 'WORKER_ERROR', message: 'The run failed.' }
+        : null,
+    queuedAt: '2026-12-22T08:00:00.000Z',
+    startedAt: null,
+    completedAt: null,
+  };
+}
+
+/** `POST /outfits/suggestions/event` and its run's job; null for any other request. */
 export function routeEventSuggestions(
   world: EventSuggestionsWorld,
   method: string,
   path: string,
   body: unknown,
 ): FakeResponse | null {
+  if (method === 'GET' && path === `/jobs/${EVENT_SUGGESTIONS_JOB_ID}`) {
+    return ok(eventSuggestionsJob(world));
+  }
   if (method !== 'POST' || path !== '/outfits/suggestions/event') return null;
   const input = eventSuggestionsBodySchema.safeParse(body);
   if (!input.success) {

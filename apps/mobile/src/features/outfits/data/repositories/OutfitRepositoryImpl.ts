@@ -1,8 +1,10 @@
 import type { OutfitResponse } from '@serendeva/types';
+import { isApiError } from '../../../../core/api/errors';
 import type {
   DailySuggestions,
   Outfit,
   SavedOutfitsPage,
+  SuggestionRunState,
 } from '../../domain/entities/Outfit';
 import type { OutfitRepository } from '../../domain/repositories/OutfitRepository';
 import {
@@ -57,6 +59,21 @@ export class OutfitRepositoryImpl implements OutfitRepository {
     return toSuggestions(
       await this.remote.eventSuggestions(calendarEventId, signal),
     );
+  }
+
+  async getSuggestionRunState(
+    jobId: string,
+    signal?: AbortSignal,
+  ): Promise<SuggestionRunState> {
+    try {
+      const job = await this.remote.job(jobId, signal);
+      if (job.status === 'COMPLETED') return 'completed';
+      if (job.status === 'FAILED') return 'failed';
+      return 'active';
+    } catch (error) {
+      if (isApiError(error, 'JOB_NOT_FOUND')) return 'gone';
+      throw error;
+    }
   }
 
   async saveOutfit(outfitId: string): Promise<Outfit> {

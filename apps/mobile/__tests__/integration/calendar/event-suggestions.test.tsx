@@ -1,12 +1,16 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderSignedInApp } from '../../helpers/app';
 import type { FakeBackend } from '../../helpers/backend';
 import { savedOutfitsFrom } from '../../helpers/backend-schedule';
 import { fail } from '../../helpers/http';
+import { acceptConnection, serverEmits } from '../../helpers/socket';
 
 const LONG = { weekday: 'long', day: 'numeric', month: 'long' } as const;
 const SUGGEST = 'Suggest outfits for this event';
 const ROUTE = '/outfits/suggestions/event';
+const JOB = '/jobs/job_evt_1';
+const MAKING =
+  'Choosing from your wardrobe for this event. This can take a minute.';
 const BLAZER = /^Navy blazer, Casual outing, 2 pieces/;
 const KNIT = /^Soft knit, Casual outing, 2 pieces/;
 const DINNER = /^Dinner look, Casual outing, 2 pieces/;
@@ -96,20 +100,84 @@ describe('suggest outfits for an event', () => {
     });
 
     await press(SUGGEST);
-    await see(
-      'Choosing from your wardrobe for this event. This can take a minute.',
-    );
+    await see(MAKING);
     backend.state.eventSuggestions.mode = 'ready';
     await press('Check again');
 
     expect(
       await screen.findByRole('radio', { name: BLAZER }),
     ).toBeOnTheScreen();
-    // Asking again reuses the run already made: never a fresh one.
-    expect(asked(backend).length).toBeGreaterThanOrEqual(2);
-    for (const body of asked(backend)) {
-      expect(body).toEqual({ calendarEventId: 'evt_dinner' });
-    }
+    // Checking reads the run's job; only once it is finished is the kept set asked for.
+    expect(backend.requests('GET', JOB)).toHaveLength(1);
+    expect(asked(backend)).toEqual([
+      { calendarEventId: 'evt_dinner' },
+      { calendarEventId: 'evt_dinner' },
+    ]);
+  });
+
+  it('only looks at the run when checking while it is still being made', async () => {
+    const backend = await openDinnerPicker(b => {
+      keepOutfits(b);
+      b.state.eventSuggestions.mode = 'generating';
+    });
+
+    await press(SUGGEST);
+    await see(MAKING);
+    await press('Check again');
+
+    await waitFor(() => expect(backend.requests('GET', JOB)).toHaveLength(1));
+    await see(MAKING);
+    expect(asked(backend)).toHaveLength(1);
+  });
+
+  it('says when the run fails, and asks for another only when the person tries again', async () => {
+    const backend = await openDinnerPicker(b => {
+      keepOutfits(b);
+      b.state.eventSuggestions.mode = 'generating';
+    });
+    await acceptConnection();
+
+    await press(SUGGEST);
+    await see(MAKING);
+    backend.state.eventSuggestions.jobStatus = 'FAILED';
+    await serverEmits('job:failed', {
+      jobId: 'job_evt_1',
+      type: 'outfit:recommend',
+      entityId: 'evt_dinner',
+      error: { code: 'WORKER_ERROR', message: 'The run failed.' },
+    });
+
+    await see(
+      'Couldn’t choose outfits this time. Trying again counts as one of today’s suggestions.',
+    );
+    // Asking again after a failed run would start another: that is the person's call.
+    expect(asked(backend)).toHaveLength(1);
+
+    backend.state.eventSuggestions.mode = 'ready';
+    await press('Try again');
+
+    expect(
+      await screen.findByRole('radio', { name: BLAZER }),
+    ).toBeOnTheScreen();
+    expect(asked(backend)).toHaveLength(2);
+  });
+
+  it('shows the suggestions asked for earlier when coming back to the event', async () => {
+    const backend = await openDinnerPicker();
+    await press(SUGGEST);
+    await choose(BLAZER);
+    await press('Plan outfit');
+    await screen.findByLabelText('Planned outfit: Navy blazer');
+
+    await press('Change outfit for Dinner with Maya');
+
+    expect(
+      await screen.findByRole('radio', {
+        name: /^Navy blazer, Casual outing, 2 pieces.*planned now/,
+      }),
+    ).toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: SUGGEST })).toBeNull();
+    expect(asked(backend)).toHaveLength(1);
   });
 
   it('says so when another run is already being made, and can try again', async () => {
@@ -149,16 +217,17 @@ describe('suggest outfits for an event', () => {
     ).toBeOnTheScreen();
   });
 
-  it('says when the event is no longer there', async () => {
+  it('says when the event is no longer there, and the screen follows', async () => {
     const backend = await openDinnerPicker();
-    backend.fail(
-      `POST ${ROUTE}`,
-      fail(404, 'CALENDAR_EVENT_NOT_FOUND', 'Calendar event not found'),
+    // Deleted on another device while this screen was open.
+    backend.state.events = backend.state.events.filter(
+      event => event.id !== 'evt_dinner',
     );
 
     await press(SUGGEST);
 
     await see('That event is no longer there.');
+    await see('Go back to your calendar to see what is coming up.');
   });
 
   it('says when there is nothing to suggest, and keeps the saved outfits', async () => {
