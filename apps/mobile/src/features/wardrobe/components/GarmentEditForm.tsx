@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -7,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import {
   updateGarmentSchema,
   type GarmentCategory,
@@ -21,6 +23,7 @@ import {
   spacing,
   typography,
 } from '../../../design-system';
+import { isApiError } from '../../../core/api/errors';
 import { useUpdateGarment } from '../hooks/useWardrobe';
 import type { Garment } from '../types';
 import {
@@ -55,6 +58,28 @@ export function GarmentEditForm({ saved, onDone }: Props): ReactElement {
   };
   const hasChanges = Object.keys(changes).length > 0;
 
+  // Leaving (the header's Back, Android back, a swipe) with edits not saved asks first. Not after
+  // a save (it leaves on purpose), and not once the item is gone, since the edits cannot be saved.
+  const navigation = useNavigation();
+  const hasSaved = useRef(false);
+  const isGone = isApiError(update.error, 'GARMENT_NOT_FOUND');
+  const shouldAsk = hasChanges && !isGone;
+  useEffect(() => {
+    if (!shouldAsk) return undefined;
+    return navigation.addListener('beforeRemove', event => {
+      if (hasSaved.current) return;
+      event.preventDefault();
+      Alert.alert('Discard your changes?', 'What you changed won’t be saved.', [
+        { text: 'Keep editing', style: 'cancel' },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => navigation.dispatch(event.data.action),
+        },
+      ]);
+    });
+  }, [navigation, shouldAsk]);
+
   const handleSubmit = (): void => {
     if (isSubmitting.current || update.isPending || !hasChanges) return;
     const input = updateGarmentSchema
@@ -73,7 +98,10 @@ export function GarmentEditForm({ saved, onDone }: Props): ReactElement {
     update.mutate(
       { id: saved.id, input: input.data },
       {
-        onSuccess: onDone,
+        onSuccess: () => {
+          hasSaved.current = true;
+          onDone();
+        },
         onSettled: () => {
           isSubmitting.current = false;
         },
