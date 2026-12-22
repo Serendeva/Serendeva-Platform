@@ -10,6 +10,7 @@ import {
   Text,
   type LayoutChangeEvent,
   View,
+  type ViewInstance,
 } from 'react-native';
 // Per-icon imports: the package root would bundle every icon, not just these.
 import ArrowUpDown from 'lucide-react-native/icons/arrow-up-down';
@@ -86,8 +87,8 @@ export function WardrobeScreen(): ReactElement {
   const [season, setSeason] = useState<Season | null>(null);
   const [sortId, setSortId] = useState<SortId>(DEFAULT_SORT_ID);
   const [openSheet, setOpenSheet] = useState<OpenSheet>(null);
-  const sortChip = useRef<View>(null);
-  const filterChip = useRef<View>(null);
+  const sortChip = useRef<ViewInstance>(null);
+  const filterChip = useRef<ViewInstance>(null);
   const [layout, setLayout] = useState<WardrobeLayout>('grid');
   const [pulling, setPulling] = useState(false);
   const [footerHeight, setFooterHeight] = useState(0);
