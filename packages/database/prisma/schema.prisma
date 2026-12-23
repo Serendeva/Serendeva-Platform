@@ -80,9 +80,9 @@ enum Occasion {
 }
 
 enum OutfitSource {
-  WARDROBE // From user's closet
-  VENDOR // From vendor catalog
-  MIXED // Combination
+  WARDROBE       // From user's closet
+  VENDOR         // From vendor catalog
+  MIXED          // Combination
 }
 
 enum JobStatus {
@@ -93,14 +93,14 @@ enum JobStatus {
 }
 
 enum DataExportStatus {
-  PENDING // requested; the user:export job has not finished (or has not started)
-  READY // the file is in R2 under objectKey; "expired" is derived from expiresAt, never stored
-  FAILED // gave up or timed out; the user may ask again
+  PENDING   // requested; the user:export job has not finished (or has not started)
+  READY     // the file is in R2 under objectKey; "expired" is derived from expiresAt, never stored
+  FAILED    // gave up or timed out; the user may ask again
 }
 
 enum CatalogEventType {
-  IMPRESSION // item shown inside a recommendation
-  CLICK // user clicked through to the vendor site
+  IMPRESSION      // item shown inside a recommendation
+  CLICK           // user clicked through to the vendor site
 }
 
 // ============================================
@@ -108,40 +108,40 @@ enum CatalogEventType {
 // ============================================
 
 model User {
-  id                  String    @id @default(cuid())
-  email               String    @unique // ALWAYS stored lowercased; case-insensitive unique index added via migration SQL (see DATA_LIFECYCLE.md §7)
-  passwordHash        String? // null for Google-only accounts — AuthService.login must guard this before PasswordService.verify
-  firstName           String
-  lastName            String
-  role                Role      @default(CONSUMER)
-  skinTone            String? // Hex color code
-  isActive            Boolean   @default(true)
-  isVerified          Boolean   @default(false)
-  lastLoginAt         DateTime?
-  deletionRequestedAt DateTime? // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
-  purgeStartedAt      DateTime? // set when the nightly user:purge claims the account; from then on sign-in cannot reactivate it (DATA_LIFECYCLE.md §4)
-  suspendedAt         DateTime? // set by an operator (account suspension command, SECURITY.md §2.5); while set the account is inactive and sign-in is refused; never set by the owner; the purge erases the account 12 months after it (#315)
-  bodyDataConsentAt   DateTime? // null = no consent to collect body metrics/photos; see user module
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  id            String    @id @default(cuid())
+  email         String    @unique   // ALWAYS stored lowercased; case-insensitive unique index added via migration SQL (see DATA_LIFECYCLE.md §7)
+  passwordHash  String?   // null for Google-only accounts — AuthService.login must guard this before PasswordService.verify
+  firstName     String
+  lastName      String
+  role          Role      @default(CONSUMER)
+  skinTone      String?   // Hex color code
+  isActive      Boolean   @default(true)
+  isVerified    Boolean   @default(false)
+  lastLoginAt   DateTime?
+  deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
+  purgeStartedAt      DateTime?  // set when the nightly user:purge claims the account; from then on sign-in cannot reactivate it (DATA_LIFECYCLE.md §4)
+  suspendedAt         DateTime?  // set by an operator (account suspension command, SECURITY.md §2.5); while set the account is inactive and sign-in is refused; never set by the owner; the purge erases the account 12 months after it (#315)
+  bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; see user module
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   // Relations
-  bodyMetrics        BodyMetrics?
-  avatar             Avatar?
-  garments           Garment[]
-  outfits            Outfit[]
-  outfitSchedules    OutfitSchedule[]
-  outfitHistory      OutfitHistory[]
-  preferences        UserPreference[]
-  calendarEvents     CalendarEvent[]
+  bodyMetrics      BodyMetrics?
+  avatar           Avatar?
+  garments         Garment[]
+  outfits          Outfit[]
+  outfitSchedules  OutfitSchedule[]
+  outfitHistory    OutfitHistory[]
+  preferences      UserPreference[]
+  calendarEvents   CalendarEvent[]
   calendarConnection CalendarConnection?
-  refreshTokens      RefreshToken[]
-  authEvents         AuthEvent[]
+  refreshTokens    RefreshToken[]
+  authEvents       AuthEvent[]
   operatorEvents   OperatorEvent[]
-  oauthAccounts      OAuthAccount[]
-  tryOnRenders       TryOnRender[]
-  pushTokens         PushToken[]
-  dataExports        DataExport[]
+  oauthAccounts    OAuthAccount[]
+  tryOnRenders     TryOnRender[]
+  pushTokens       PushToken[]
+  dataExports      DataExport[]
 
   // B2B (if vendor member)
   vendorMembership VendorMember?
@@ -161,12 +161,12 @@ model DeletedAccount {
 }
 
 model RefreshToken {
-  id        String    @id @default(cuid())
-  tokenHash String    @unique // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
-  familyId  String // rotation family: all descendants of one login share a familyId; reuse of a rotated token revokes the whole family (SECURITY.md §2.1)
+  id        String   @id @default(cuid())
+  tokenHash String   @unique   // SHA-256 of the token — NEVER store the raw token (a DB leak must not yield usable sessions)
+  familyId  String              // rotation family: all descendants of one login share a familyId; reuse of a rotated token revokes the whole family (SECURITY.md §2.1)
   userId    String
   expiresAt DateTime
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
   revokedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -237,8 +237,8 @@ enum OperatorEventAction {
 /// OAuth client and purpose.
 model OAuthAccount {
   id                String   @id @default(cuid())
-  provider          String // "google" (future: "apple")
-  providerAccountId String // Google's `sub` claim
+  provider          String   // "google" (future: "apple")
+  providerAccountId String   // Google's `sub` claim
   userId            String
   createdAt         DateTime @default(now())
 
@@ -254,12 +254,12 @@ model OAuthAccount {
 /// the export is read), deleted by the 7-day lifecycle rule on `tmp/exports/` and by account purge.
 /// At most one PENDING row per user: a partial unique index in the migration (Prisma cannot express it).
 model DataExport {
-  id          String           @id @default(cuid()) // == the BullMQ jobId of its user:export job
+  id          String           @id @default(cuid())  // == the BullMQ jobId of its user:export job
   userId      String
   status      DataExportStatus @default(PENDING)
-  objectKey   String? // tmp/exports/{userId}/{id}.json, set when READY
+  objectKey   String?          // tmp/exports/{userId}/{id}.json, set when READY
   sizeBytes   Int?
-  errorCode   String? // TIMED_OUT | ENQUEUE_FAILED | EXPORT_FAILED
+  errorCode   String?          // TIMED_OUT | ENQUEUE_FAILED | EXPORT_FAILED
   requestedAt DateTime         @default(now())
   readyAt     DateTime?
   expiresAt   DateTime?
@@ -275,30 +275,30 @@ model DataExport {
 // ============================================
 
 model BodyMetrics {
-  id     String @id @default(cuid())
-  userId String @unique
-
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  
   // Core measurements (in cm)
   height        Float?
-  weight        Float? // in kg
+  weight        Float?   // in kg
   chest         Float?
   waist         Float?
   hips          Float?
   shoulderWidth Float?
   armLength     Float?
   inseam        Float?
-  neckCirc      Float? // Neck circumference
-
+  neckCirc      Float?   // Neck circumference
+  
   // Foot
-  footLength Float? // in cm
-  footWidth  Float?
-
+  footLength    Float?   // in cm
+  footWidth     Float?
+  
   // Source
-  source     String @default("manual") // "manual" | "photo" | "scan"
-  confidence Float? // 0-1, how confident we are in the measurements
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  source        String   @default("manual") // "manual" | "photo" | "scan"
+  confidence    Float?   // 0-1, how confident we are in the measurements
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -310,31 +310,31 @@ model BodyMetrics {
 // ============================================
 
 model Avatar {
-  id     String       @id @default(cuid())
-  userId String       @unique
-  status AvatarStatus @default(PENDING)
-
+  id          String       @id @default(cuid())
+  userId      String       @unique
+  status      AvatarStatus @default(PENDING)
+  
   // 3D asset — R2 object KEYS, not URLs (signed URLs are minted at read time; see §3.6)
-  meshKey      String? // GLB object key in R2
-  thumbnailKey String? // Preview image object key
-
+  meshKey      String?     // GLB object key in R2
+  thumbnailKey String?     // Preview image object key
+  
   // NOTE: source body photos are intentionally NOT stored here. Body photos are
   // transient (tmp/body-photos/…, destroyed after processing) per SRS FR-09.
   // See DATA_LIFECYCLE.md §1 — never add a body-photo column to this model.
-
+  
   // Metadata
-  polyCount Int? // Number of polygons
-  fileSize  Int? // In bytes
-
+  polyCount   Int?         // Number of polygons
+  fileSize    Int?         // In bytes
+  
   // Processing
-  jobId        String?
+  jobId       String?
   errorMessage String?
-  processedAt  DateTime?
+  processedAt DateTime?
+  
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   tryOnRenders TryOnRender[]
 
   @@map("avatars")
@@ -345,46 +345,46 @@ model Avatar {
 // ============================================
 
 model Garment {
-  id     String        @id @default(cuid())
-  userId String
-  status GarmentStatus @default(UPLOADING)
-
+  id          String         @id @default(cuid())
+  userId      String
+  status      GarmentStatus  @default(UPLOADING)
+  
   // Basic info
-  name     String? // User-provided or AI-generated
-  category GarmentCategory?
-  style    GarmentStyle?
-  season   Season[]
-
+  name        String?        // User-provided or AI-generated
+  category    GarmentCategory?
+  style       GarmentStyle?
+  season      Season[]
+  
   // Colors (detected by AI)
-  primaryColor   String? // Hex
-  secondaryColor String? // Hex
-  colorPalette   String[] // Array of hex codes
-
+  primaryColor   String?     // Hex
+  secondaryColor String?     // Hex
+  colorPalette   String[]    // Array of hex codes
+  
   // Images — R2 object KEYS, not URLs (see §3.6)
-  originalImageKey  String // Raw upload (EXIF-stripped at ingestion — DATA_LIFECYCLE.md §2)
-  processedImageKey String? // Background removed
-  thumbnailKey      String? // Compressed thumbnail
-
+  originalImageKey  String   // Raw upload (EXIF-stripped at ingestion — DATA_LIFECYCLE.md §2)
+  processedImageKey String?  // Background removed
+  thumbnailKey      String?  // Compressed thumbnail
+  
   // AI classification
-  brand  String?
-  fabric String? // "cotton", "polyester", etc.
-  tags   String[] // Free-form tags
-
+  brand       String?
+  fabric      String?        // "cotton", "polyester", etc.
+  tags        String[]       // Free-form tags
+  
   // Processing
-  jobId        String?
+  jobId       String?
   errorMessage String?
-  processedAt  DateTime?
-
+  processedAt DateTime?
+  
   // Usage tracking
-  wearCount  Int       @default(0)
-  lastWornAt DateTime?
-  isFavorite Boolean   @default(false)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  wearCount   Int           @default(0)
+  lastWornAt  DateTime?
+  isFavorite  Boolean       @default(false)
+  
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
 
   // Relations
-  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   metadata    GarmentMetadata?
   asset3D     Garment3DAsset?
   outfitItems OutfitItem[]
@@ -396,24 +396,24 @@ model Garment {
 }
 
 model GarmentMetadata {
-  id        String @id @default(cuid())
-  garmentId String @unique
-
+  id          String   @id @default(cuid())
+  garmentId   String   @unique
+  
   // AI-detected measurements (from flat-lay photo)
   lengthCm    Float?
   widthCm     Float?
   sleeveLenCm Float?
-
+  
   // Detected size label (if visible)
-  sizeLabel String? // "M", "L", "XL", etc.
-
+  sizeLabel   String?  // "M", "L", "XL", etc.
+  
   // Fabric properties (for physics simulation)
-  fabricWeight  Float? // g/m²
-  stretchFactor Float? // 0-1
-  drapeFactor   Float? // 0-1
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  fabricWeight    Float?  // g/m²
+  stretchFactor   Float?  // 0-1
+  drapeFactor     Float?  // 0-1
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   garment Garment @relation(fields: [garmentId], references: [id], onDelete: Cascade)
 
@@ -421,18 +421,18 @@ model GarmentMetadata {
 }
 
 model Garment3DAsset {
-  id        String @id @default(cuid())
-  garmentId String @unique
-
-  meshKey      String // GLB object key in R2
-  textureKey   String? // Texture image object key
+  id          String   @id @default(cuid())
+  garmentId   String   @unique
+  
+  meshKey     String   // GLB object key in R2
+  textureKey  String?  // Texture image object key
   thumbnailKey String? // 3D preview thumbnail object key
-
-  polyCount Int?
-  fileSize  Int? // In bytes
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  
+  polyCount   Int?
+  fileSize    Int?     // In bytes
+  
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   garment Garment @relation(fields: [garmentId], references: [id], onDelete: Cascade)
 
@@ -444,34 +444,34 @@ model Garment3DAsset {
 // ============================================
 
 model Outfit {
-  id       String       @id @default(cuid())
-  userId   String
-  name     String?
-  source   OutfitSource @default(WARDROBE)
-  occasion Occasion?
-
+  id          String       @id @default(cuid())
+  userId      String
+  name        String?
+  source      OutfitSource @default(WARDROBE)
+  occasion    Occasion?
+  
   // AI-generated score
-  matchScore Float? // 0-100, how well items match
-
+  matchScore  Float?       // 0-100, how well items match
+  
   // Preview
-  previewKey String? // Composite preview image object key (see §3.6)
-
-  isGenerated Boolean @default(false) // AI-generated vs user-created
-  isSaved     Boolean @default(false) // User saved this suggestion
+  previewKey  String?      // Composite preview image object key (see §3.6)
+  
+  isGenerated Boolean      @default(false) // AI-generated vs user-created
+  isSaved     Boolean      @default(false) // User saved this suggestion
 
   // Set only on AI-generated outfits (outfit:recommend result handler)
-  reasoning    String? // Worker-written explanation (NFR-28)
-  modelVersion String? // Which model produced it
-  requestType  String? // 'DAILY' | 'EVENT' -- taken from our own job, never from the worker
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  reasoning    String?     // Worker-written explanation (NFR-28)
+  modelVersion String?     // Which model produced it
+  requestType  String?     // 'DAILY' | 'EVENT' -- taken from our own job, never from the worker
+  
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 
   // Relations
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  items        OutfitItem[]
-  schedules    OutfitSchedule[]
-  history      OutfitHistory[]
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items       OutfitItem[]
+  schedules   OutfitSchedule[]
+  history     OutfitHistory[]
   tryOnRenders TryOnRender[]
 
   @@index([userId, createdAt])
@@ -488,13 +488,13 @@ model TryOnRender {
   userId       String
   avatarId     String
   outfitId     String
-  output       String // PREVIEW | SCENE | BOTH -- the option set this render was made for
-  pose         String // FRONT_STANDING | THREE_QUARTER_STANDING
-  contentHash  String // sha256 of the canonical render input, computed when the job was requested
+  output       String   // PREVIEW | SCENE | BOTH -- the option set this render was made for
+  pose         String   // FRONT_STANDING | THREE_QUARTER_STANDING
+  contentHash  String   // sha256 of the canonical render input, computed when the job was requested
   previewKey   String
   sceneKey     String?
   thumbnailKey String?
-  jobId        String // ProcessingJob that produced this render
+  jobId        String   // ProcessingJob that produced this render
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -508,9 +508,9 @@ model TryOnRender {
 }
 
 model OutfitItem {
-  id       String @id @default(cuid())
-  outfitId String
-
+  id          String   @id @default(cuid())
+  outfitId    String
+  
   // Either from wardrobe OR vendor catalog — EXACTLY one must be set.
   // Enforced by a DB CHECK constraint added via migration SQL:
   //   CHECK ((garment_id IS NULL) <> (catalog_item_id IS NULL))
@@ -518,16 +518,16 @@ model OutfitItem {
   // NOTE: both relations cascade. SetNull would null the FK of a deleted garment/catalog item and
   // violate the XOR CHECK (a 500 on garment delete, and a failing account purge). An outfit left
   // with no items is kept; it just cannot be rendered (OUTFIT_NOT_READY).
-  garmentId     String?
-  catalogItemId String?
-
+  garmentId      String?
+  catalogItemId  String?
+  
   // Position in outfit
-  category GarmentCategory
-
+  category    GarmentCategory
+  
   // Size recommendation (for vendor items)
   sizeRecommendation SizeRecommendation?
-
-  createdAt DateTime @default(now())
+  
+  createdAt   DateTime @default(now())
 
   outfit      Outfit       @relation(fields: [outfitId], references: [id], onDelete: Cascade)
   garment     Garment?     @relation(fields: [garmentId], references: [id], onDelete: Cascade)
@@ -538,22 +538,22 @@ model OutfitItem {
 }
 
 model OutfitSchedule {
-  id       String   @id @default(cuid())
-  userId   String
-  outfitId String
-  date     DateTime @db.Date
-
+  id        String   @id @default(cuid())
+  userId    String
+  outfitId  String
+  date      DateTime @db.Date
+  
   // Optional event link
   calendarEventId String?
-
-  notes String?
-
+  
+  notes     String?
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  outfit Outfit         @relation(fields: [outfitId], references: [id], onDelete: Cascade)
-  event  CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outfit  Outfit  @relation(fields: [outfitId], references: [id], onDelete: Cascade)
+  event   CalendarEvent? @relation(fields: [calendarEventId], references: [id], onDelete: Cascade)
 
   // No plain unique(userId, date): users legitimately plan several outfits per day (gym in the
   // morning, wedding in the evening -- SRS UC-14 "events and daily activities"), one per SLOT: the
@@ -568,14 +568,14 @@ model OutfitSchedule {
 }
 
 model OutfitHistory {
-  id       String   @id @default(cuid())
-  userId   String
-  outfitId String
-  wornAt   DateTime @default(now())
-
+  id        String   @id @default(cuid())
+  userId    String
+  outfitId  String
+  wornAt    DateTime @default(now())
+  
   // Optional feedback
-  rating Int? // 1-5
-  notes  String?
+  rating    Int?     // 1-5
+  notes     String?
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   outfit Outfit @relation(fields: [outfitId], references: [id], onDelete: Cascade)
@@ -589,57 +589,57 @@ model OutfitHistory {
 // ============================================
 
 model CalendarEvent {
-  id     String @id @default(cuid())
-  userId String
-
-  title       String
-  description String?
-
+  id            String    @id @default(cuid())
+  userId        String
+  
+  title         String
+  description   String?
+  
   // When
-  startAt  DateTime
-  endAt    DateTime?
-  isAllDay Boolean   @default(false)
-
+  startAt       DateTime
+  endAt         DateTime?
+  isAllDay      Boolean   @default(false)
+  
   // Where
-  location  String?
-  latitude  Float?
-  longitude Float?
-  isIndoor  Boolean?
-
+  location      String?
+  latitude      Float?
+  longitude     Float?
+  isIndoor      Boolean?
+  
   // Context for outfit suggestions
-  occasion  Occasion?
-  dressCode String?
-
+  occasion      Occasion?
+  dressCode     String?
+  
   // External sync
-  googleEventId String? // Google Calendar event ID
-  timezone      String? // IANA tz of the event (e.g. "Asia/Colombo") — required for correct outfit-day mapping
+  googleEventId String?   // Google Calendar event ID
+  timezone      String?   // IANA tz of the event (e.g. "Asia/Colombo") — required for correct outfit-day mapping
+  
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   schedules OutfitSchedule[]
 
-  @@unique([userId, googleEventId]) // idempotent Google sync — re-syncing must upsert, not duplicate
   @@index([userId, startAt])
+  @@unique([userId, googleEventId]) // idempotent Google sync — re-syncing must upsert, not duplicate
   @@map("calendar_events")
 }
 
 model CalendarConnection {
-  id       String @id @default(cuid())
-  userId   String @unique
-  provider String @default("google")
-
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  provider     String   @default("google")
+  
   // OAuth tokens — encrypted at the application layer (AES-256-GCM, SECURITY.md §4.3)
   // before storage; these grant live access to the user's calendar.
   accessTokenEnc  String
   refreshTokenEnc String
   tokenExpiresAt  DateTime
   scope           String
-
+  
   lastSyncedAt DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -665,7 +665,7 @@ model PushToken {
   userId     String
   platform   PushPlatform
   createdAt  DateTime     @default(now())
-  lastSeenAt DateTime     @default(now()) // last registration by the app
+  lastSeenAt DateTime     @default(now())  // last registration by the app
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -678,12 +678,12 @@ model PushToken {
 // ============================================
 
 model UserPreference {
-  id     String @id @default(cuid())
-  userId String
-
-  key   String // "preferred_styles", "disliked_colors", "favorite_brands"
-  value Json // Flexible JSON storage
-
+  id        String   @id @default(cuid())
+  userId    String
+  
+  key       String   // "preferred_styles", "disliked_colors", "favorite_brands"
+  value     Json     // Flexible JSON storage
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -698,41 +698,41 @@ model UserPreference {
 // ============================================
 
 model Vendor {
-  id         String  @id @default(cuid())
-  name       String
-  slug       String  @unique
-  logoUrl    String?
-  websiteUrl String?
-
+  id            String   @id @default(cuid())
+  name          String
+  slug          String   @unique
+  logoUrl       String?
+  websiteUrl    String?
+  
   // Contact
-  contactEmail String
-
+  contactEmail  String
+  
   // Status
-  isActive   Boolean @default(true)
-  isVerified Boolean @default(false)
-
+  isActive      Boolean  @default(true)
+  isVerified    Boolean  @default(false)
+  
   // API access
-  apiKeyHash      String?   @unique
+  apiKeyHash    String?  @unique
   /// When the current key was made (BL-141); null when the vendor has no key. Shown on GET /vendors/me.
   apiKeyCreatedAt DateTime?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   // Relations
-  members      VendorMember[]
-  catalogItems CatalogItem[]
-  sizeCharts   SizeChart[]
+  members       VendorMember[]
+  catalogItems  CatalogItem[]
+  sizeCharts    SizeChart[]
 
   @@map("vendors")
 }
 
 model VendorMember {
-  id       String @id @default(cuid())
-  userId   String @unique
-  vendorId String
-  role     Role   @default(VENDOR_MEMBER)
-
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  vendorId  String
+  role      Role     @default(VENDOR_MEMBER)
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -744,46 +744,46 @@ model VendorMember {
 }
 
 model CatalogItem {
-  id       String @id @default(cuid())
-  vendorId String
-
+  id          String          @id @default(cuid())
+  vendorId    String
+  
   // Product info
   name        String
   description String?
   category    GarmentCategory
   style       GarmentStyle?
-
+  
   // Pricing — NEVER Float for money (binary floats can't represent 19.99; sums drift)
-  price    Decimal @db.Decimal(10, 2)
-  currency String  @default("USD") // ISO 4217
-
+  price       Decimal         @db.Decimal(10, 2)
+  currency    String          @default("USD") // ISO 4217
+  
   // URLs / keys
-  productUrl String // Redirect URL to the vendor's own site (external, stays a URL)
-  imageKey   String // R2 object key of the processed catalog image (see §3.6)
-
+  productUrl  String          // Redirect URL to the vendor's own site (external, stays a URL)
+  imageKey    String          // R2 object key of the processed catalog image (see §3.6)
+  
   // Colors
   primaryColor String?
-
+  
   // Availability
-  availableSizes String[] // ["XS", "S", "M", "L", "XL"]
-  inStock        Boolean  @default(true)
-
+  availableSizes String[]     // ["XS", "S", "M", "L", "XL"]
+  inStock     Boolean         @default(true)
+  
   // Delivery
-  estimatedDeliveryDays Int? // Average delivery time
-
+  estimatedDeliveryDays Int?  // Average delivery time
+  
   // Tracking — denormalized convenience counter only; the analytics source of
   // truth is CatalogEvent (impressions AND clicks), aggregated nightly.
-  clickCount Int @default(0)
-
-  isActive Boolean @default(true)
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  clickCount  Int             @default(0)
+  
+  isActive    Boolean         @default(true)
+  
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   // Relations
-  vendor        Vendor          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  asset3D       Catalog3DAsset?
-  outfitItems   OutfitItem[]
+  vendor      Vendor          @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  asset3D     Catalog3DAsset?
+  outfitItems OutfitItem[]
   catalogEvents CatalogEvent[]
 
   @@index([vendorId, category])
@@ -792,18 +792,18 @@ model CatalogItem {
 }
 
 model Catalog3DAsset {
-  id            String @id @default(cuid())
-  catalogItemId String @unique
-
-  meshKey      String
-  textureKey   String?
-  thumbnailKey String?
-
-  polyCount Int?
-  fileSize  Int?
-
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(cuid())
+  catalogItemId String   @unique
+  
+  meshKey       String
+  textureKey    String?
+  thumbnailKey  String?
+  
+  polyCount     Int?
+  fileSize      Int?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
 
@@ -818,10 +818,10 @@ model Catalog3DAsset {
 model CatalogEvent {
   id            String           @id @default(cuid())
   catalogItemId String
-  vendorId      String // denormalized for fast vendor-period aggregation
+  vendorId      String           // denormalized for fast vendor-period aggregation
   type          CatalogEventType
-  userId        String? // nulled on account purge; never vendor-visible
-  context       Json? // coarse context only: { occasion, source } — no body data, ever
+  userId        String?          // nulled on account purge; never vendor-visible
+  context       Json?            // coarse context only: { occasion, source } — no body data, ever
   occurredAt    DateTime         @default(now())
 
   catalogItem CatalogItem @relation(fields: [catalogItemId], references: [id], onDelete: Cascade)
@@ -836,14 +836,14 @@ model CatalogEvent {
 // ============================================
 
 model SizeChart {
-  id       String          @id @default(cuid())
-  vendorId String
-  category GarmentCategory
-
+  id        String   @id @default(cuid())
+  vendorId  String
+  category  GarmentCategory
+  
   // Size mappings (JSON for flexibility)
   // Example: { "S": { "chest": 88, "waist": 72 }, "M": { "chest": 96, "waist": 80 } }
-  sizeMap Json
-
+  sizeMap   Json
+  
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -854,16 +854,16 @@ model SizeChart {
 }
 
 model SizeRecommendation {
-  id           String @id @default(cuid())
-  outfitItemId String @unique
-
-  recommendedSize String // "M", "L", etc.
-  confidence      Float // 0-1
+  id            String   @id @default(cuid())
+  outfitItemId  String   @unique
+  
+  recommendedSize String  // "M", "L", etc.
+  confidence      Float   // 0-1
   fitDescription  String? // "Slightly loose", "Perfect fit", "Tight around chest"
-
+  
   // Comparison
   alternativeSize String? // Next best size
-
+  
   createdAt DateTime @default(now())
 
   outfitItem OutfitItem @relation(fields: [outfitItemId], references: [id], onDelete: Cascade)
@@ -876,40 +876,40 @@ model SizeRecommendation {
 // ============================================
 
 model ProcessingJob {
-  id     String    @id @default(cuid()) // == BullMQ jobId (CONTRACTS_AND_EVENTS.md §2.2)
-  type   String // canonical job type from the registry: "garment:process", "body:measure", …
-  status JobStatus @default(QUEUED) // terminal states are IMMUTABLE — transitions guarded (CONTRACTS_AND_EVENTS.md §4.3)
-
+  id          String    @id @default(cuid())   // == BullMQ jobId (CONTRACTS_AND_EVENTS.md §2.2)
+  type        String    // canonical job type from the registry: "garment:process", "body:measure", …
+  status      JobStatus @default(QUEUED)      // terminal states are IMMUTABLE — transitions guarded (CONTRACTS_AND_EVENTS.md §4.3)
+  
   // Contract & tracing
-  contractVersion String // contract semver the payload was written against
-  traceId         String? // requestId of the originating HTTP request
-
+  contractVersion String              // contract semver the payload was written against
+  traceId         String?             // requestId of the originating HTTP request
+  
   // Input/output — rows pruned after 30 days (DATA_LIFECYCLE.md §3); payload may
   // reference sensitive context and must never outlive its usefulness
-  payload Json // Job input data (asset references are R2 keys, never URLs)
-  result  Json? // Job output data
-
+  payload     Json      // Job input data (asset references are R2 keys, never URLs)
+  result      Json?     // Job output data
+  
   // Error tracking
-  errorCode    String? // worker error code namespace (CONTRACTS_AND_EVENTS.md §4.2)
+  errorCode    String?  // worker error code namespace (CONTRACTS_AND_EVENTS.md §4.2)
   errorMessage String?
-  attempts     Int     @default(0)
-  maxAttempts  Int     @default(3)
-
+  attempts     Int      @default(0)
+  maxAttempts  Int      @default(3)
+  
   // Timing
   queuedAt    DateTime  @default(now())
   startedAt   DateTime?
   completedAt DateTime?
-
+  
   // Reference
-  userId     String?
-  entityId   String? // garmentId, avatarId, etc.
-  entityType String? // "garment", "avatar", "outfit", "user" (body:measure: entityId is the user)
-  inputHash  String? // sha256 of the job's canonical input; lets result handlers persist caches keyed to the *requested* content
+  userId      String?
+  entityId    String?   // garmentId, avatarId, etc.
+  entityType  String?   // "garment", "avatar", "outfit", "user" (body:measure: entityId is the user)
+  inputHash   String?   // sha256 of the job's canonical input; lets result handlers persist caches keyed to the *requested* content
 
   @@index([status])
   @@index([userId, type])
   @@index([entityType, entityId]) // "what jobs touched this garment?" lookups
   @@index([userId, queuedAt(sort: Desc), id(sort: Desc)]) // GET /jobs: the caller's jobs, newest first (serves the sort)
-  @@index([userId, status]) // GET /jobs?status=active on every WebSocket reconnect
+  @@index([userId, status])                                // GET /jobs?status=active on every WebSocket reconnect
   @@map("processing_jobs")
 }
