@@ -202,7 +202,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     await h.suspension.lift(email, { reason: 'Appeal accepted', actor: 'e2e-operator' });
     await h.suspension.lift(email, { reason: 'Nothing to lift', actor: 'e2e-operator' });
 
-    const events = await h.prisma.suspensionEvent.findMany({
+    const events = await h.prisma.operatorEvent.findMany({
       where: { userId },
       orderBy: { createdAt: 'asc' },
       select: { action: true, reason: true, actor: true },
@@ -227,8 +227,10 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     expect(h.email.sendAccountSuspendedEmail).toHaveBeenCalledWith(email, {
       reason: BY.reason,
       contact: null,
+      erasureDate: expect.any(Date),
+      deletionPending: false,
     });
-    expect(h.email.sendAccountRestoredEmail).toHaveBeenCalledWith(email);
+    expect(h.email.sendAccountRestoredEmail).toHaveBeenCalledWith(email, { wasSuspended: true });
     expect(suspended.notice).toBe('sent');
     expect(lifted.notice).toBe('sent');
   });
@@ -244,6 +246,119 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     const user = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     expect(user.suspendedAt).not.toBeNull();
     await login(h, email).expect(403);
+  });
+
+  it('tells the owner the real erasure date: 365 days after the first suspension, even on a repeat', async () => {
+    const email = `dated${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    await h.suspension.suspend(email, BY);
+    const firstAt = new Date(Date.now() - 300 * 86_400_000);
+    await h.prisma.user.update({ where: { id: userId }, data: { suspendedAt: firstAt } });
+    h.email.sendAccountSuspendedEmail.mockClear();
+
+    await h.suspension.suspend(email, { reason: 'Again', actor: 'e2e-operator' });
+
+    const notice = h.email.sendAccountSuspendedEmail.mock.calls[0]?.[1] as { erasureDate: Date };
+    expect(notice.erasureDate.getTime()).toBe(firstAt.getTime() + 365 * 86_400_000);
+  });
+
+  it('tells the owner their pending deletion still runs, with its own earlier date', async () => {
+    const email = `dated-leaving${DOMAIN}`;
+    await createAccount(h, email);
+    const requestedAt = new Date(Date.now() - 10 * 86_400_000);
+    await h.prisma.user.update({
+      where: { email },
+      data: { isActive: false, deletionRequestedAt: requestedAt },
+    });
+    h.email.sendAccountSuspendedEmail.mockClear();
+
+    await h.suspension.suspend(email, BY);
+
+    const notice = h.email.sendAccountSuspendedEmail.mock.calls[0]?.[1] as {
+      erasureDate: Date;
+      deletionPending: boolean;
+    };
+    expect(notice.deletionPending).toBe(true);
+    expect(notice.erasureDate.getTime()).toBe(requestedAt.getTime() + 30 * 86_400_000);
+  });
+
+  it('refuses to suspend an account the purge has started erasing, and tells no one', async () => {
+    const email = `suspend-while-erased${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    await h.prisma.user.update({
+      where: { id: userId },
+      data: { isActive: false, deletionRequestedAt: new Date(), purgeStartedAt: new Date() },
+    });
+    h.email.sendAccountSuspendedEmail.mockClear();
+
+    await expect(h.suspension.suspend(email, BY)).rejects.toThrow(/being erased/i);
+
+    expect(h.email.sendAccountSuspendedEmail).not.toHaveBeenCalled();
+    expect(await h.prisma.operatorEvent.count({ where: { userId } })).toBe(0);
+  });
+
+  it('does not tell someone who was never suspended that a suspension was lifted', async () => {
+    const email = `hand-off-notice${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({ where: { email }, data: { isActive: false } });
+    h.email.sendAccountRestoredEmail.mockClear();
+
+    await h.suspension.lift(email, BY);
+
+    expect(h.email.sendAccountRestoredEmail).toHaveBeenCalledWith(email, { wasSuspended: false });
+  });
+
+  it('requests erasure for someone who cannot sign in, as their own deletion would (#315)', async () => {
+    const email = `erase-request${DOMAIN}`;
+    const { userId, refreshToken } = await createAccount(h, email);
+    await h.suspension.suspend(email, BY);
+
+    const first = await h.suspension.requestErasure(email, {
+      reason: 'Asked by email',
+      actor: 'ops',
+    });
+    const { deletionRequestedAt } = await h.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+    });
+    const again = await h.suspension.requestErasure(email, { reason: 'Asked twice', actor: 'ops' });
+
+    expect(first.changed).toBe(true);
+    expect(again.changed).toBe(false);
+    expect(deletionRequestedAt).not.toBeNull();
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.deletionRequestedAt).toEqual(deletionRequestedAt); // the 30-day clock never restarts
+    expect(first.erasureDate.getTime()).toBe(
+      (deletionRequestedAt?.getTime() ?? 0) + 30 * 86_400_000,
+    );
+    await refresh(h, refreshToken).expect(401);
+    const actions = await h.prisma.operatorEvent.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true },
+    });
+    expect(actions.map((row) => row.action)).toEqual([
+      'SUSPENDED',
+      'ERASURE_REQUESTED',
+      'ERASURE_REQUESTED',
+    ]);
+  });
+
+  it('exports the data of someone who cannot sign in, and records who did it and why (#315)', async () => {
+    const email = `export-request${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    await h.suspension.suspend(email, BY);
+
+    const json = await h.suspension.exportData(email, { reason: 'Access request', actor: 'ops' });
+
+    const file = JSON.parse(json) as {
+      user: { email: string };
+      operatorEvents: { action: string; reason: string }[];
+    };
+    expect(file.user.email).toBe(email);
+    expect(file.operatorEvents.map((row) => row.action)).toEqual(['SUSPENDED', 'EXPORTED']);
+    expect(json).not.toContain('e2e-operator');
+    expect(json).not.toContain('"ops"');
+    expect(await h.prisma.operatorEvent.count({ where: { userId, action: 'EXPORTED' } })).toBe(1);
   });
 
   it('refuses to lift an account the purge has started erasing (#315)', async () => {
@@ -325,7 +440,7 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
     const outcome = await h.suspension.lift(email, BY);
 
     expect(outcome).toMatchObject({ changed: true, deletionPending: true, notice: 'none' });
-    expect(h.email.sendAccountRestoredEmail).not.toHaveBeenCalledWith(email);
+    expect(h.email.sendAccountRestoredEmail).not.toHaveBeenCalledWith(email, expect.anything());
     const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user.suspendedAt).toBeNull();
     expect(user.isActive).toBe(false);

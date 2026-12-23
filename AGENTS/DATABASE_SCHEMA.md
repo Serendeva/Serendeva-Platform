@@ -174,7 +174,7 @@ model User {
   calendarConnection CalendarConnection?
   refreshTokens    RefreshToken[]
   authEvents       AuthEvent[]
-  suspensionEvents SuspensionEvent[]  // who suspended or lifted the account, when and why (#315)
+  operatorEvents   OperatorEvent[]  // what an operator did to the account (suspend, lift, erasure request, export), when, why and who (#315)
   oauthAccounts    OAuthAccount[]
 
   // B2B (if vendor member)
@@ -274,12 +274,12 @@ model AuthEvent {
   @@map("auth_events")
 }
 
-/// One row per suspension and per lift (#315, SECURITY.md §2.5), written by the operator command in the
-/// same transaction as the change. `actor` (`--by`) is staff data and stays out of the owner's export.
-model SuspensionEvent {
+/// What an operator did to an account through the `account` command (#315, SECURITY.md §2.5): suspend, lift,
+/// request erasure, export. Written with the change; `actor` (`--by`) is staff data and stays out of the owner's export.
+model OperatorEvent {
   id        String           @id @default(cuid())
   userId    String
-  action    SuspensionAction // SUSPENDED | LIFTED
+  action    OperatorEventAction // SUSPENDED | LIFTED | ERASURE_REQUESTED | EXPORTED
   reason    String           @db.VarChar(500)
   actor     String           @db.VarChar(100)
   createdAt DateTime         @default(now())
@@ -287,7 +287,7 @@ model SuspensionEvent {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
-  @@map("suspension_events")
+  @@map("operator_events")
 }
 
 /// Identity link for OAuth sign-in (Google now, Apple later per SECURITY.md §2.3).

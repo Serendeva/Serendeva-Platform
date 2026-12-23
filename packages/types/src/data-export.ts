@@ -241,13 +241,14 @@ export const dataExportFileSchema = z
         .strict(),
     ),
     /**
-     * Each suspension and lift of the account, with its reason (#315). Never the operator who acted:
+     * What an operator did to the account (suspend, lift, request erasure, export), with the reason
+     * (#315). Never the operator who acted:
      * that is staff data.
      */
-    suspensionEvents: z.array(
+    operatorEvents: z.array(
       z
         .object({
-          action: z.enum(['SUSPENDED', 'LIFTED']),
+          action: z.enum(['SUSPENDED', 'LIFTED', 'ERASURE_REQUESTED', 'EXPORTED']),
           reason: z.string(),
           createdAt: iso,
         })

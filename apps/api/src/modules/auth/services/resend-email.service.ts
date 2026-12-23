@@ -9,6 +9,7 @@ import {
 import type { EmailContent } from './email-templates';
 import {
   EmailDeliveryError,
+  type AccountRestoredNotice,
   type AccountSuspendedNotice,
   type EmailService,
 } from './email.service';
@@ -49,8 +50,8 @@ export class ResendEmailService implements EmailService {
     return this.send(to, accountSuspendedEmail(notice));
   }
 
-  sendAccountRestoredEmail(to: string): Promise<void> {
-    return this.send(to, accountRestoredEmail());
+  sendAccountRestoredEmail(to: string, notice: AccountRestoredNotice): Promise<void> {
+    return this.send(to, accountRestoredEmail(notice));
   }
 
   private async send(to: string, content: EmailContent): Promise<void> {

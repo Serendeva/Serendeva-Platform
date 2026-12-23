@@ -202,8 +202,8 @@ export class DataExportAssembler {
         ...page,
       }),
     );
-    const suspensionEvents = await rows('suspensionEvents', (page) =>
-      this.prisma.suspensionEvent.findMany({
+    const operatorEvents = await rows('operatorEvents', (page) =>
+      this.prisma.operatorEvent.findMany({
         where: { userId },
         orderBy: { id: 'asc' },
         // No actor: the operator's name is staff data (#315).
@@ -277,7 +277,7 @@ export class DataExportAssembler {
         requestedAt: iso(requestedAt),
         consumedAt: isoOrNull(consumedAt),
       })),
-      suspensionEvents: suspensionEvents.map(({ id: _id, createdAt, ...rest }) => ({
+      operatorEvents: operatorEvents.map(({ id: _id, createdAt, ...rest }) => ({
         ...rest,
         createdAt: iso(createdAt),
       })),

@@ -9,14 +9,23 @@ export interface EmailService {
   sendPasswordChangedEmail(to: string): Promise<void>;
   /** An operator suspended the account (#315): the reason, the 12-month rule, whom to ask. No link. */
   sendAccountSuspendedEmail(to: string, notice: AccountSuspendedNotice): Promise<void>;
-  /** The suspension was lifted and the account works again. No link. */
-  sendAccountRestoredEmail(to: string): Promise<void>;
+  /** An operator switched the account back on (a suspension lifted, or a hand switch-off undone). No link. */
+  sendAccountRestoredEmail(to: string, notice: AccountRestoredNotice): Promise<void>;
 }
 
 export interface AccountSuspendedNotice {
   readonly reason: string;
   /** The privacy contact address, or `null` while the project has none (`PRIVACY_CONTACT_EMAIL`). */
   readonly contact: string | null;
+  /** When the purge erases the account if nothing changes: the email states this date, not a rule. */
+  readonly erasureDate: Date;
+  /** The owner had asked for deletion: that deletion, not the 12-month rule, sets the date. */
+  readonly deletionPending: boolean;
+}
+
+export interface AccountRestoredNotice {
+  /** False for an account switched off by hand and never suspended: the email then does not say "suspension". */
+  readonly wasSuspended: boolean;
 }
 
 /**
@@ -54,7 +63,7 @@ export class LoggerEmailService implements EmailService {
     this.logger.log(`[dev email] account suspended notice for ${to}: ${notice.reason}`);
   }
 
-  async sendAccountRestoredEmail(to: string): Promise<void> {
+  async sendAccountRestoredEmail(to: string, _notice: AccountRestoredNotice): Promise<void> {
     this.logger.log(`[dev email] account restored notice for ${to}`);
   }
 }

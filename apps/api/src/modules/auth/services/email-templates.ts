@@ -1,8 +1,3 @@
-import { SUSPENSION_RETENTION_DAYS } from '@serendeva/types';
-
-/** The retention rule in the words the email uses: 365 days is 12 months. */
-const SUSPENSION_RETENTION_MONTHS = Math.round(SUSPENSION_RETENTION_DAYS / 30.4);
-
 export interface EmailContent {
   subject: string;
   html: string;
@@ -90,24 +85,41 @@ export function passwordChangedEmail(): EmailContent {
   });
 }
 
+/** "23 December 2027": the date in words, in UTC, so no reader mistakes the day for the month. */
+export function formatEmailDate(date: Date): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
+
 /**
- * The notice an operator's suspension sends (#315, SECURITY.md §2.5): the reason, what happens to the data,
- * and whom to ask. No link: nothing to sign in to, and nothing an attacker could reuse.
+ * The notice an operator's suspension sends (#315, SECURITY.md §2.5): the reason, the date the account
+ * would be erased, and whom to ask. No link: nothing to sign in to, and nothing an attacker could reuse.
  */
 export function accountSuspendedEmail({
   reason,
   contact,
+  erasureDate,
+  deletionPending,
 }: {
   reason: string;
   contact: string | null;
+  erasureDate: Date;
+  deletionPending: boolean;
 }): EmailContent {
+  const when = formatEmailDate(erasureDate);
   return render({
     subject: 'Your Séréndeva account is suspended',
     heading: 'Your account is suspended',
     paragraphs: [
       'Your Séréndeva account has been suspended, so you cannot sign in, and you were signed out everywhere.',
       `Reason: ${reason}`,
-      `Your data is kept while the account is suspended. If the suspension is not lifted within ${SUSPENSION_RETENTION_MONTHS} months, the account and its data are erased.`,
+      deletionPending
+        ? `You had asked for your account to be deleted, and that deletion still goes ahead: the account and its data are erased on or after ${when}.`
+        : `Your data is kept while the account is suspended. If the suspension is not lifted, the account and its data are erased on or after ${when}.`,
       contact
         ? `To ask about this decision, or for a copy or the deletion of your data, write to ${contact}.`
         : 'A contact address for questions about this decision and about your data will be published in the privacy notice.',
@@ -116,13 +128,15 @@ export function accountSuspendedEmail({
   });
 }
 
-/** Sent when a suspension is lifted and the account works again (not when a deletion keeps it off). */
-export function accountRestoredEmail(): EmailContent {
+/** Sent when an operator switches the account back on (not when a pending deletion keeps it off). */
+export function accountRestoredEmail({ wasSuspended }: { wasSuspended: boolean }): EmailContent {
   return render({
     subject: 'Your Séréndeva account is active again',
     heading: 'Your account is active again',
     paragraphs: [
-      'The suspension of your Séréndeva account has been lifted. You can sign in again; each device asks you to sign in afresh.',
+      wasSuspended
+        ? 'The suspension of your Séréndeva account has been lifted. You can sign in again; each device asks you to sign in afresh.'
+        : 'Your Séréndeva account has been switched back on. You can sign in again; each device asks you to sign in afresh.',
     ],
     footnote: 'This message was sent automatically; replies are not read.',
   });

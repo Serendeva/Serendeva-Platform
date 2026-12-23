@@ -110,7 +110,7 @@ describe('account command (e2e, #310)', () => {
     ).toBe(0);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL } });
-    const events = await prisma.suspensionEvent.findMany({ where: { userId: user.id } });
+    const events = await prisma.operatorEvent.findMany({ where: { userId: user.id } });
     expect(events).toMatchObject([
       { action: 'SUSPENDED', reason: 'Spam in garment names', actor: 'dimath' },
     ]);
@@ -135,7 +135,53 @@ describe('account command (e2e, #310)', () => {
 
     expect(await runAccountCommand(['lift', EMAIL, ...WHO], print)).toBe(3);
 
-    expect(lines.at(-1)).toMatch(/being erased/i);
+    expect(lines.at(-1)).toMatch(/being erased by the nightly purge; nothing was changed/);
+  });
+
+  it('says a second lift sends nothing when the "active again" email failed (#315)', async () => {
+    expect(await runAccountCommand(['suspend', EMAIL, ...WHO], print)).toBe(0);
+    const send = vi
+      .spyOn(LoggerEmailService.prototype, 'sendAccountRestoredEmail')
+      .mockRejectedValueOnce(new Error('provider down'));
+
+    expect(await runAccountCommand(['lift', EMAIL, ...WHO], print)).toBe(4);
+
+    send.mockRestore();
+    expect(lines.at(-1)).toMatch(/A second lift sends nothing: tell the owner another way/);
+  });
+
+  it('requests erasure, and says when the purge will erase the account (#315)', async () => {
+    expect(await runAccountCommand(['erase', EMAIL, ...WHO], print)).toBe(0);
+
+    expect(lines.at(-1)).toMatch(
+      /erasure requested\. It is off now and is erased on or after \d{1,2} \w+ \d{4}\./,
+    );
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: EMAIL } });
+    expect(user.isActive).toBe(false);
+    expect(user.deletionRequestedAt).not.toBeNull();
+  });
+
+  it('writes the data export, and nothing else, to the output (#315)', async () => {
+    expect(await runAccountCommand(['export', EMAIL, ...WHO], print)).toBe(0);
+
+    expect(lines).toHaveLength(1);
+    const file = JSON.parse(lines[0] ?? '') as {
+      user: { email: string };
+      operatorEvents: unknown[];
+    };
+    expect(file.user.email).toBe(EMAIL);
+    expect(file.operatorEvents).toEqual([
+      { action: 'EXPORTED', reason: 'E2E reason', createdAt: expect.any(String) },
+    ]);
+  });
+
+  it('answers 1 for erase and export of an address with no account', async () => {
+    expect(await runAccountCommand(['erase', 'nobody@e2e-account-cli.test', ...WHO], print)).toBe(
+      1,
+    );
+    expect(await runAccountCommand(['export', 'nobody@e2e-account-cli.test', ...WHO], print)).toBe(
+      1,
+    );
   });
 
   it.each([
@@ -153,6 +199,13 @@ describe('account command (e2e, #310)', () => {
     [['suspend', EMAIL, '--reason', 'Spam', '--by', 'y'.repeat(101)]],
     [['suspend', EMAIL, '--reason', 'line one\nline two', '--by', 'e2e-operator']],
     [['suspend', EMAIL, ...WHO, '--force']],
+    [['suspend', EMAIL, ...WHO, '--reason', 'A second reason']],
+    [['suspend', EMAIL, ...WHO, '--by', 'someone-else']],
+    [['suspend', EMAIL, '--reason', 'Looks fine\u202Eenil', '--by', 'e2e-operator']],
+    [['suspend', EMAIL, '--reason', 'line one\u2028line two', '--by', 'e2e-operator']],
+    [['suspend', EMAIL, '--reason', 'zero\u200Bwidth', '--by', 'e2e-operator']],
+    [['erase', EMAIL]],
+    [['export', EMAIL, '--reason', 'Access request']],
   ])('answers 2 with the usage for %j', async (argv) => {
     expect(await runAccountCommand(argv, print)).toBe(2);
     expect(lines.join('\n')).toMatch(/usage/i);

@@ -38,7 +38,7 @@ const file = {
   calendarEvents: [],
   calendarConnection: null,
   authEvents: [{ type: 'PASSWORD_CHANGE', requestedAt: NOW, consumedAt: null }],
-  suspensionEvents: [{ action: 'SUSPENDED', reason: 'Spam', createdAt: NOW }],
+  operatorEvents: [{ action: 'SUSPENDED', reason: 'Spam', createdAt: NOW }],
   processingJobs: [],
 };
 
@@ -107,7 +107,7 @@ describe('dataExportFileSchema', () => {
     ).toBe(false);
     // The operator's name is staff data, never in the owner's export (#315).
     expect(
-      dataExportFileSchema.safeParse(withExtra('suspensionEvents', { actor: 'dimath' })).success,
+      dataExportFileSchema.safeParse(withExtra('operatorEvents', { actor: 'dimath' })).success,
     ).toBe(false);
     expect(
       dataExportFileSchema.safeParse({

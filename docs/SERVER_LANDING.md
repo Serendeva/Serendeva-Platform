@@ -63,7 +63,7 @@ are revoked afterwards (#227).
 Give every production token a TTL and put the expiry date in the team calendar. Create the tokens with the Cloudflare
 dashboard and type them straight into the env files; do not paste them into a chat, an issue or a commit.
 
-Also: the Upstash Redis TLS URL (`rediss://...`), the Resend API key, and a Sentry DSN if error tracking is wanted.
+Also: the Upstash Redis TLS URL (`rediss://...`), the Resend API key, a Sentry DSN if error tracking is wanted, and the privacy contact address (`PRIVACY_CONTACT_EMAIL`, #315; the same address goes into the privacy notice's "Changes and contact" before public release).
 
 ## 4. Secrets on Droplet A `[owner]`
 1. `cp .env.prod.example /opt/serendeva/.env.prod && chmod 600 /opt/serendeva/.env.prod`. Keep it outside any checkout.

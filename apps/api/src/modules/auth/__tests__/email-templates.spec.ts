@@ -3,6 +3,7 @@ import {
   accountRestoredEmail,
   accountSuspendedEmail,
   escapeHtml,
+  formatEmailDate,
   passwordChangedEmail,
   passwordResetEmail,
   verificationEmail,
@@ -69,41 +70,58 @@ describe('email templates', () => {
 
 describe('account suspension emails (#315)', () => {
   const contact = 'privacy@serendeva.com';
+  const erasureDate = new Date('2027-12-23T10:00:00.000Z');
+  const notice = { reason: 'Spam', contact, erasureDate, deletionPending: false };
 
-  it('tells the person why, what happens to their data, and whom to ask', () => {
-    const email = accountSuspendedEmail({ reason: 'Uploaded other people’s photos', contact });
+  it('tells the person why, the date their data would be erased, and whom to ask', () => {
+    const email = accountSuspendedEmail({ ...notice, reason: 'Uploaded other people’s photos' });
     expect(email.subject).toBe('Your Séréndeva account is suspended');
     for (const body of [email.text, email.html]) {
       expect(body).toContain('Uploaded other people’s photos');
-      expect(body).toContain('12 months');
+      expect(body).toContain('erased on or after 23 December 2027');
       expect(body).toContain(contact);
     }
+    expect(email.text).toContain('Your data is kept while the account is suspended');
+  });
+
+  it('gives the deletion date, not a promise to keep the data, when a deletion is pending', () => {
+    const email = accountSuspendedEmail({ ...notice, deletionPending: true });
+    expect(email.text).toContain('You had asked for your account to be deleted');
+    expect(email.text).toContain('erased on or after 23 December 2027');
+    expect(email.text).not.toContain('Your data is kept');
   });
 
   it('says a contact address is coming when none is set, instead of inventing one', () => {
-    const email = accountSuspendedEmail({ reason: 'Spam', contact: null });
+    const email = accountSuspendedEmail({ ...notice, contact: null });
     expect(email.text).toContain('privacy notice');
     expect(email.text).not.toMatch(/@/);
   });
 
   it('escapes a reason that holds markup', () => {
-    const email = accountSuspendedEmail({ reason: '<script>alert(1)</script>', contact: null });
+    const email = accountSuspendedEmail({ ...notice, reason: '<script>alert(1)</script>' });
     expect(email.html).not.toContain('<script>');
     expect(email.html).toContain('&lt;script&gt;');
   });
 
-  it('has no link to click in either email', () => {
+  it('has no link to click in any of the three emails', () => {
     for (const email of [
-      accountSuspendedEmail({ reason: 'Spam', contact }),
-      accountRestoredEmail(),
+      accountSuspendedEmail(notice),
+      accountRestoredEmail({ wasSuspended: true }),
+      accountRestoredEmail({ wasSuspended: false }),
     ]) {
       expect(email.html).not.toContain('<a ');
     }
   });
 
-  it('tells the person when the account works again', () => {
-    const email = accountRestoredEmail();
-    expect(email.subject).toBe('Your Séréndeva account is active again');
-    expect(email.text).toContain('sign in');
+  it('says the suspension was lifted only when there was one', () => {
+    expect(accountRestoredEmail({ wasSuspended: true }).text).toContain('suspension');
+    const handOff = accountRestoredEmail({ wasSuspended: false });
+    expect(handOff.subject).toBe('Your Séréndeva account is active again');
+    expect(handOff.text).not.toContain('suspension');
+    expect(handOff.text).toContain('sign in');
+  });
+
+  it('writes dates in words, in UTC, so day and month cannot be swapped', () => {
+    expect(formatEmailDate(new Date('2027-01-02T23:30:00.000Z'))).toBe('2 January 2027');
   });
 });

@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from '@serendeva/database';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   USER_DEACTIVATED_EVENT,
@@ -9,18 +10,31 @@ import type { PrivacyConfig } from '../../config/privacy.config';
 import { isRecordNotFound } from '../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../infrastructure/database/prisma.service';
 import { isSwitchedOff } from '../auth/account-state';
-import { EMAIL_SERVICE, type EmailService } from '../auth/services/email.service';
+import { ACCOUNT_DELETION_GRACE_DAYS, SUSPENSION_RETENTION_DAYS } from '@serendeva/types';
+import {
+  EMAIL_SERVICE,
+  EmailDeliveryError,
+  type EmailService,
+} from '../auth/services/email.service';
 import { TokenService } from '../auth/services/token.service';
+import { DataExportAssembler } from '../data-export/data-export.assembler';
 import { UserNotFoundException } from '../user/exceptions/user.exceptions';
 
-/** Longest reason and operator name the record keeps (the `suspension_events` columns). */
+/** Longest reason and operator name the record keeps (the `operator_events` columns). */
 export const SUSPENSION_REASON_MAX = 500;
 export const SUSPENSION_ACTOR_MAX = 100;
 
 /** Who acted and why: every suspend and every lift that changes something is recorded with both (#315). */
-export interface OperatorAction {
+export interface OperatorInput {
   readonly reason: string;
   readonly actor: string;
+}
+
+export interface ErasureOutcome {
+  readonly userId: string;
+  /** False when a deletion was already pending (its date is kept). */
+  readonly changed: boolean;
+  readonly erasureDate: Date;
 }
 
 /** The notice email: sent, failed (the change itself stands), or not due (nothing to tell the owner). */
@@ -58,7 +72,7 @@ export class InvalidOperatorActionError extends Error {
  * A suspension is its own state (`suspendedAt`), never mixed up with a pending self-deletion: it turns
  * the account off (`isActive = false`, which the access-token check, the refresh and the realtime
  * handshake already refuse), revokes every refresh token and forgets every phone in the same
- * transaction, records who did it and why (`SuspensionEvent`), and makes sign-in answer
+ * transaction, records who did it and why (`OperatorEvent`), and makes sign-in answer
  * `ACCOUNT_SUSPENDED` instead of reactivating. The owner is told by email, with the reason. Lifting it
  * switches the account back on unless the owner had asked for deletion, which then stays pending. An
  * account left suspended for 12 months is erased by the nightly purge (`SUSPENSION_RETENTION_DAYS`).
@@ -73,21 +87,85 @@ export class AccountSuspensionService {
     private readonly events: EventEmitter2,
     private readonly config: ConfigService,
     @Inject(EMAIL_SERVICE) private readonly email: EmailService,
+    private readonly exports: DataExportAssembler,
   ) {}
 
-  async suspend(email: string, action: OperatorAction): Promise<SuspensionOutcome> {
-    const { reason, actor } = checkAction(action);
-    const done = await this.prisma.$transaction(async (tx) => {
+  /**
+   * Records an erasure request made through the privacy contact by someone who cannot sign in (a
+   * suspended account, SECURITY.md §2.5), exactly as their own `DELETE /users/me` would: the account goes
+   * off, every session ends, and the nightly purge erases it 30 days after the request. A request already
+   * pending keeps its date (the 30-day clock never restarts). Refused once the purge has claimed it.
+   */
+  async requestErasure(email: string, input: OperatorInput): Promise<ErasureOutcome> {
+    const { reason, actor } = checkAction(input);
+    return this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, email);
       const user = await tx.user.findUnique({
         where: { email: normalise(email) },
-        select: { id: true, email: true, suspendedAt: true, deletionRequestedAt: true },
+        select: { id: true, deletionRequestedAt: true, purgeStartedAt: true },
       });
       if (!user) throw new UserNotFoundException();
+      if (user.purgeStartedAt !== null) throw new AccountBeingErasedError();
+      const requestedAt = user.deletionRequestedAt ?? new Date();
+      await tx.user.update({
+        where: { id: user.id },
+        data: { isActive: false, deletionRequestedAt: requestedAt },
+      });
+      await this.tokens.revokeAllForUser(user.id, tx);
+      await tx.pushToken.deleteMany({ where: { userId: user.id } });
+      await tx.operatorEvent.create({
+        data: { userId: user.id, action: 'ERASURE_REQUESTED', reason, actor },
+      });
+      return {
+        userId: user.id,
+        changed: user.deletionRequestedAt === null,
+        erasureDate: addDays(requestedAt, ACCOUNT_DELETION_GRACE_DAYS),
+      };
+    });
+  }
+
+  /**
+   * Builds the owner's data export (the same file `GET /users/me/data-export` gives) for an operator to
+   * send to someone who cannot sign in, and records who exported it and why. The record is written
+   * first: no file leaves without one.
+   */
+  async exportData(email: string, input: OperatorInput): Promise<string> {
+    const { reason, actor } = checkAction(input);
+    const user = await this.prisma.user.findUnique({
+      where: { email: normalise(email) },
+      select: { id: true },
+    });
+    if (!user) throw new UserNotFoundException();
+    await this.prisma.operatorEvent.create({
+      data: { userId: user.id, action: 'EXPORTED', reason, actor },
+    });
+    const { json } = await this.exports.assemble(user.id, new Date());
+    return json;
+  }
+
+  async suspend(email: string, action: OperatorInput): Promise<SuspensionOutcome> {
+    const { reason, actor } = checkAction(action);
+    const done = await this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, email);
+      const user = await tx.user.findUnique({
+        where: { email: normalise(email) },
+        select: {
+          id: true,
+          email: true,
+          suspendedAt: true,
+          deletionRequestedAt: true,
+          purgeStartedAt: true,
+        },
+      });
+      if (!user) throw new UserNotFoundException();
+      // Nothing to suspend, and nothing true to tell the owner, once the purge is erasing the account.
+      if (user.purgeStartedAt !== null) throw new AccountBeingErasedError();
+      const suspendedAt = user.suspendedAt ?? new Date();
       // Always written, keeping the first timestamp (the 12-month clock runs from it): a repeat also
       // repairs a row whose isActive was flipped back by hand while suspendedAt stayed set.
       await tx.user.update({
         where: { id: user.id },
-        data: { suspendedAt: user.suspendedAt ?? new Date(), isActive: false },
+        data: { suspendedAt, isActive: false },
       });
       // Always: a repeat also ends any session issued since the first call.
       await this.tokens.revokeAllForUser(user.id, tx);
@@ -95,7 +173,7 @@ export class AccountSuspensionService {
       // hears it. As after a password reset, whoever holds those phones may not be the owner.
       await tx.pushToken.deleteMany({ where: { userId: user.id } });
       // A repeat is recorded too: it is an operator's decision, often with a new reason.
-      await tx.suspensionEvent.create({
+      await tx.operatorEvent.create({
         data: { userId: user.id, action: 'SUSPENDED', reason, actor },
       });
       return {
@@ -103,6 +181,7 @@ export class AccountSuspensionService {
         address: user.email,
         changed: user.suspendedAt === null,
         deletionPending: user.deletionRequestedAt !== null,
+        erasureDate: erasureDate(suspendedAt, user.deletionRequestedAt),
       };
     });
 
@@ -112,7 +191,12 @@ export class AccountSuspensionService {
       userId: done.userId,
     } satisfies UserDeactivatedEvent);
     const notice = await this.notify(() =>
-      this.email.sendAccountSuspendedEmail(done.address, { reason, contact: this.contact() }),
+      this.email.sendAccountSuspendedEmail(done.address, {
+        reason,
+        contact: this.contact(),
+        erasureDate: done.erasureDate,
+        deletionPending: done.deletionPending,
+      }),
     );
     return {
       userId: done.userId,
@@ -127,9 +211,10 @@ export class AccountSuspensionService {
    * pending deletion), which no sign-in can turn on. A pending deletion stays pending. Refused once
    * the purge has claimed the account.
    */
-  async lift(email: string, action: OperatorAction): Promise<SuspensionOutcome> {
+  async lift(email: string, action: OperatorInput): Promise<SuspensionOutcome> {
     const { reason, actor } = checkAction(action);
     const done = await this.prisma.$transaction(async (tx) => {
+      await lockAccount(tx, email);
       const user = await tx.user.findUnique({
         where: { email: normalise(email) },
         select: {
@@ -143,8 +228,15 @@ export class AccountSuspensionService {
       });
       if (!user) throw new UserNotFoundException();
       const deletionPending = user.deletionRequestedAt !== null;
+      const wasSuspended = user.suspendedAt !== null;
       if (!isSwitchedOff(user)) {
-        return { userId: user.id, address: user.email, changed: false, deletionPending };
+        return {
+          userId: user.id,
+          address: user.email,
+          changed: false,
+          deletionPending,
+          wasSuspended,
+        };
       }
       if (user.purgeStartedAt !== null) throw new AccountBeingErasedError();
       try {
@@ -162,17 +254,19 @@ export class AccountSuspensionService {
       // No session outlives a suspension: one issued while it was committing is revoked here, so the
       // owner signs in afresh.
       await this.tokens.revokeAllForUser(user.id, tx);
-      await tx.suspensionEvent.create({
+      await tx.operatorEvent.create({
         data: { userId: user.id, action: 'LIFTED', reason, actor },
       });
-      return { userId: user.id, address: user.email, changed: true, deletionPending };
+      return { userId: user.id, address: user.email, changed: true, deletionPending, wasSuspended };
     });
 
     // Only an account that works again hears about it: one kept off by a pending deletion has
     // nothing to sign in to, and a lift that changed nothing has nothing to say.
     const notice =
       done.changed && !done.deletionPending
-        ? await this.notify(() => this.email.sendAccountRestoredEmail(done.address))
+        ? await this.notify(() =>
+            this.email.sendAccountRestoredEmail(done.address, { wasSuspended: done.wasSuspended }),
+          )
         : 'none';
     return {
       userId: done.userId,
@@ -192,17 +286,22 @@ export class AccountSuspensionService {
       await send();
       return 'sent';
     } catch (err) {
-      // The error's name only: a provider message can echo the address.
-      this.logger.warn(
-        `Suspension notice not sent (${err instanceof Error ? err.name : 'unknown'})`,
-      );
+      // An EmailDeliveryError's message is built to be safe to log (HTTP status, provider error name);
+      // anything else gives its name only, as its message can echo the address.
+      const why =
+        err instanceof EmailDeliveryError
+          ? err.message
+          : err instanceof Error
+            ? err.name
+            : 'unknown';
+      this.logger.warn(`Suspension notice not sent (${why})`);
       return 'failed';
     }
   }
 }
 
 /** Trims both values and refuses what the record cannot keep: empty, too long, or holding control characters. */
-export function checkAction(action: OperatorAction): OperatorAction {
+export function checkAction(action: OperatorInput): OperatorInput {
   const reason = action.reason.trim();
   const actor = action.actor.trim();
   if (!isRecordable(reason, SUSPENSION_REASON_MAX)) {
@@ -218,8 +317,12 @@ export function checkAction(action: OperatorAction): OperatorAction {
   return { reason, actor };
 }
 
-/** Control characters (newlines included) are refused: the reason goes into an email and a log line. */
-const CONTROL_CHARACTER = /\p{Cc}/u;
+/**
+ * Refused: control characters (newlines included), format characters (bidi overrides, zero-width
+ * characters) and the Unicode line and paragraph separators. The reason goes into an email, the owner's
+ * export and a log line, where any of them could hide or reorder text.
+ */
+const CONTROL_CHARACTER = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 function isRecordable(value: string, max: number): boolean {
   return value.length > 0 && value.length <= max && !CONTROL_CHARACTER.test(value);
@@ -228,4 +331,28 @@ function isRecordable(value: string, max: number): boolean {
 /** Accounts are stored with a lower-cased email (RegisterDto). */
 function normalise(email: string): string {
   return email.trim().toLowerCase();
+}
+
+/**
+ * Locks the account's row for the rest of the transaction, so a suspend and a lift by two operators run
+ * one after the other instead of acting on each other's stale read. No row, no lock: the lookup after it
+ * then reports the missing account.
+ */
+async function lockAccount(tx: Prisma.TransactionClient, email: string): Promise<void> {
+  await tx.$queryRaw`SELECT "id" FROM "users" WHERE "email" = ${normalise(email)} FOR UPDATE`;
+}
+
+/**
+ * When the purge erases a suspended account: 365 days after the (first) suspension, or the end of the
+ * owner's 30-day deletion grace if they had asked for deletion and that comes first.
+ */
+export function erasureDate(suspendedAt: Date, deletionRequestedAt: Date | null): Date {
+  const bySuspension = addDays(suspendedAt, SUSPENSION_RETENTION_DAYS);
+  if (!deletionRequestedAt) return bySuspension;
+  const byDeletion = addDays(deletionRequestedAt, ACCOUNT_DELETION_GRACE_DAYS);
+  return byDeletion < bySuspension ? byDeletion : bySuspension;
+}
+
+function addDays(from: Date, days: number): Date {
+  return new Date(from.getTime() + days * 86_400_000);
 }
