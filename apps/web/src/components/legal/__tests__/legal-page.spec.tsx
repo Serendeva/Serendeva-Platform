@@ -1,4 +1,8 @@
-import { ACCOUNT_DELETION_GRACE_DAYS, DATA_EXPORT_TTL_DAYS } from '@serendeva/types';
+import {
+  ACCOUNT_DELETION_GRACE_DAYS,
+  DATA_EXPORT_TTL_DAYS,
+  SUSPENSION_RETENTION_DAYS,
+} from '@serendeva/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
@@ -166,6 +170,16 @@ describe('the terms text', () => {
   // The operator suspension command exists since #310; the terms say what it means for the account.
   it('should say that an account can be suspended, and what happens to its data', () => {
     expect(textOf(TERMS_OF_USE)).toContain('The project team can suspend an account');
-    expect(textOf(TERMS_OF_USE)).toContain('its data stays stored until the suspension is lifted');
+    expect(textOf(TERMS_OF_USE)).toContain('emails you the reason');
+    expect(textOf(TERMS_OF_USE)).toContain(
+      'if the suspension is not lifted within 12 months, the account and its data are erased',
+    );
+  });
+
+  // #315: the API's SUSPENSION_RETENTION_DAYS is 365, which the copy calls 12 months.
+  it('should state the suspension retention limit the purge applies', () => {
+    expect(SUSPENSION_RETENTION_DAYS).toBe(365);
+    expect(textOf(PRIVACY_NOTICE)).toContain('not lifted within 12 months');
+    expect(textOf(PRIVACY_NOTICE)).toContain('not the name of the team member who acted');
   });
 });
