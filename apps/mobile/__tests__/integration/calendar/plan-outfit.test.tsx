@@ -258,6 +258,30 @@ describe('plan an outfit for an event', () => {
       expect(backend.state.schedule).toHaveLength(2);
     });
 
+    it('says what happened to the Change, not the earlier refusal, when the Change fails', async () => {
+      const backend = await chooseDinner();
+      const weekend = outfit(backend, 'out_saved_weekend');
+      backend.state.schedule.push(
+        entryFor('sch_other', weekend, dateKey(localDay(1)), 'evt_dinner'),
+      );
+      await press('Plan outfit');
+      await see(
+        'Another outfit is already planned for this. Use Change to swap it.',
+      );
+      backend.fail('POST /schedule', fail(500, 'INTERNAL_ERROR'));
+
+      await press('Change outfit');
+
+      await see(
+        'Couldn’t plan that outfit. Your previous outfit is still planned.',
+      );
+      expect(
+        screen.queryByText(
+          'Another outfit is already planned for this. Use Change to swap it.',
+        ),
+      ).toBeNull();
+    });
+
     it('says another outfit is planned when a second phone got there first', async () => {
       const backend = await chooseDinner();
       const weekend = outfit(backend, 'out_saved_weekend');
@@ -598,7 +622,7 @@ describe('plan an outfit for an event', () => {
       await press('Delete event');
       await confirmDelete(alert);
 
-      await see('Nothing planned for this day.');
+      await see('No events on this day.');
       expect(backend.state.schedule).toHaveLength(0);
     });
   });

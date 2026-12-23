@@ -23,6 +23,7 @@ import {
   typography,
   useTheme,
 } from '../../../../design-system';
+import { DayOutfitCard } from '../components/DayOutfitCard';
 import { DayStrip } from '../components/DayStrip';
 import { EventCard } from '../components/EventCard';
 import { GoogleCalendarCard } from '../components/GoogleCalendarCard';
@@ -41,6 +42,7 @@ import {
 import { describeCalendarError } from '../utils/errors';
 
 const SKELETON_CARD_HEIGHT = 128;
+const DAY_LABEL = { weekday: 'long', day: 'numeric', month: 'long' } as const;
 const ADD_ICON_SIZE = 24;
 const ADD_ICON_STROKE = 1.5;
 
@@ -88,6 +90,10 @@ export function CalendarScreen(): ReactElement {
   const selected = chosen ?? todayKey;
   const selectedDate = days.find(date => dayKey(date) === selected) ?? today;
   const dayEvents = byDay.get(selected) ?? [];
+  // The day's own outfit (no event): one per day.
+  const dayPlan = schedule.data?.find(
+    plan => plan.calendarEventId === null && plan.date === selected,
+  );
 
   const handleRefresh = async () => {
     setIsPulling(true);
@@ -104,6 +110,56 @@ export function CalendarScreen(): ReactElement {
       },
     });
   };
+
+  const refreshControl = (
+    <RefreshControl
+      refreshing={isPulling}
+      onRefresh={() => void handleRefresh()}
+      tintColor={colours.text}
+    />
+  );
+  const planNotice =
+    planState === 'failed' || isPlanStale ? (
+      <View style={styles.notice}>
+        <Text style={styles.noticeText}>
+          {isPlanStale
+            ? 'Couldn’t refresh your planned outfits. Showing the last update.'
+            : 'Couldn’t load your planned outfits'}
+        </Text>
+        <Button
+          title="Try again"
+          accessibilityLabel="Retry planned outfits"
+          variant="secondary"
+          size="sm"
+          onPress={() => void schedule.refetch()}
+        />
+      </View>
+    ) : null;
+  const removeError = remove.error ? (
+    <Text style={styles.error} accessibilityRole="alert">
+      {describeCalendarError(remove.error)}
+    </Text>
+  ) : null;
+
+  // Offered on a day with no events (BL-132); a day planned before an event was added still shows it.
+  const dayOutfit =
+    dayEvents.length === 0 || dayPlan !== undefined ? (
+      <DayOutfitCard
+        dayLabel={selectedDate.toLocaleDateString('en-GB', DAY_LABEL)}
+        plan={dayPlan}
+        planState={planState}
+        onPlan={() => navigation.navigate('PlanDayOutfit', { date: selected })}
+        onChangePlan={() =>
+          navigation.navigate('PlanDayOutfit', { date: selected })
+        }
+        onRemovePlan={() => {
+          if (dayPlan !== undefined) handleRemove(dayPlan.scheduleId);
+        }}
+        isRemoving={
+          remove.isPending && remove.variables === dayPlan?.scheduleId
+        }
+      />
+    ) : null;
 
   const renderBody = () => {
     if (events.isPending) {
@@ -134,7 +190,11 @@ export function CalendarScreen(): ReactElement {
 
     if (events.data.length === 0) {
       return (
-        <View style={styles.body}>
+        // Scrolls, so the strip, the day's outfit and Google still fit a small phone or large text.
+        <ScrollView
+          contentContainerStyle={styles.emptyContent}
+          refreshControl={refreshControl}
+        >
           <EmptyState
             title="Nothing coming up"
             message="Events you add, or import from Google Calendar, will show here so outfit ideas can fit your days."
@@ -142,49 +202,27 @@ export function CalendarScreen(): ReactElement {
             onAction={() => navigation.navigate('EventForm', { day: selected })}
           />
           <View style={styles.footer}>
+            {planNotice}
+            {removeError}
+            {dayOutfit}
             <GoogleCalendarCard />
           </View>
-        </View>
+        </ScrollView>
       );
     }
 
     return (
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={
-          <RefreshControl
-            refreshing={isPulling}
-            onRefresh={() => void handleRefresh()}
-            tintColor={colours.text}
-          />
-        }
+        refreshControl={refreshControl}
       >
         <Text style={styles.dayHeading} accessibilityRole="header">
           {dayHeading(selectedDate, today)}
         </Text>
-        {planState === 'failed' || isPlanStale ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeText}>
-              {isPlanStale
-                ? 'Couldn’t refresh your planned outfits. Showing the last update.'
-                : 'Couldn’t load your planned outfits'}
-            </Text>
-            <Button
-              title="Try again"
-              accessibilityLabel="Retry planned outfits"
-              variant="secondary"
-              size="sm"
-              onPress={() => void schedule.refetch()}
-            />
-          </View>
-        ) : null}
-        {remove.error ? (
-          <Text style={styles.error} accessibilityRole="alert">
-            {describeCalendarError(remove.error)}
-          </Text>
-        ) : null}
+        {planNotice}
+        {removeError}
         {dayEvents.length === 0 ? (
-          <Text style={styles.empty}>Nothing planned for this day.</Text>
+          <Text style={styles.empty}>No events on this day.</Text>
         ) : (
           dayEvents.map(event => (
             <EventCard
@@ -224,12 +262,14 @@ export function CalendarScreen(): ReactElement {
             />
           ))
         )}
+        {dayOutfit}
         <GoogleCalendarCard />
       </ScrollView>
     );
   };
 
-  const showStrip = events.data !== undefined && events.data.length > 0;
+  // With no events at all the strip still shows, so an outfit can be planned for any day.
+  const showStrip = events.data !== undefined;
 
   return (
     <Screen edges={['top']}>
@@ -281,6 +321,7 @@ const useStyles = makeStyles(colours =>
       paddingVertical: spacing.sm,
     },
     footer: {
+      gap: spacing.md,
       padding: spacing.lg,
     },
     skeletons: {
@@ -290,6 +331,10 @@ const useStyles = makeStyles(colours =>
     content: {
       padding: spacing.lg,
       gap: spacing.md,
+    },
+    // Lets the empty state fill the screen when there is room, and scroll when there is not.
+    emptyContent: {
+      flexGrow: 1,
     },
     dayHeading: {
       ...typography.h2,

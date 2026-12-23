@@ -122,7 +122,7 @@ function patchSchedule(
   );
 }
 
-/** The plan with `planned` in place of whatever the same event had. */
+/** The plan with `planned` in place of whatever the same event, or the same day's own outfit, had. */
 function withPlan(
   rows: readonly PlannedOutfit[],
   planned: PlannedOutfit,
@@ -131,8 +131,9 @@ function withPlan(
     ...rows.filter(
       row =>
         row.scheduleId !== planned.scheduleId &&
-        (planned.calendarEventId === null ||
-          row.calendarEventId !== planned.calendarEventId),
+        (planned.calendarEventId === null
+          ? row.calendarEventId !== null || row.date !== planned.date
+          : row.calendarEventId !== planned.calendarEventId),
     ),
     planned,
   ];
@@ -149,7 +150,7 @@ function refreshAfterRefusal(queryClient: QueryClient, error: unknown): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.all() });
 }
 
-/** Plans an outfit for an event. The card shows it at once; the calendar is read again afterwards. */
+/** Plans an outfit for an event or a day. The card shows it at once; the calendar is read again afterwards. */
 export function usePlanOutfit(): UseMutationResult<
   PlannedOutfit,
   Error,
@@ -230,13 +231,14 @@ async function removeIfThere(scheduleId: string): Promise<void> {
   }
 }
 
-/** One try at putting a plan back as it was; false when that failed too. */
+/** One try at putting a plan back as it was (an event's or a day's); false when that failed too. */
 async function restore(previous: PlannedOutfit): Promise<boolean> {
-  if (previous.calendarEventId === null) return false;
   try {
     await repository.planOutfit({
       outfitId: previous.outfitId,
-      calendarEventId: previous.calendarEventId,
+      ...(previous.calendarEventId === null
+        ? {}
+        : { calendarEventId: previous.calendarEventId }),
       date: previous.date,
       ...(previous.notes === null ? {} : { notes: previous.notes }),
     });
