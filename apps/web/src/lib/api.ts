@@ -1,4 +1,5 @@
 import { createApiClient } from '@serendeva/api-client';
+import { API_URL } from './api-url';
 import { createSessionStore, crossTabExclusive, removeLegacyTokens } from './auth';
 
 const SIGN_IN_PATH = '/login';
@@ -17,7 +18,7 @@ export const session = createSessionStore({
 
 /** Shared API client for the web portal. A missing or expired token renews through the cookie. */
 export const api = createApiClient({
-  baseUrl: process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1',
+  baseUrl: API_URL,
   getToken: () => session.getAccessToken(),
   refreshAccessToken: () => session.renew(() => api.auth.refresh()),
 });
