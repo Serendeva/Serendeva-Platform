@@ -43,7 +43,7 @@ describe('google calendar', () => {
   });
 
   it('sends the person to Google to allow it, then syncs when they are back', async () => {
-    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const comeBack = captureAppStateHandler();
     const backend = await renderSignedInApp();
     await openCalendar();
@@ -66,7 +66,7 @@ describe('google calendar', () => {
   });
 
   it('says so when they come back without allowing it', async () => {
-    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const comeBack = captureAppStateHandler();
     await renderSignedInApp();
     await openCalendar();

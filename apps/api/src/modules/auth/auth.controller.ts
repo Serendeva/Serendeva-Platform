@@ -5,7 +5,7 @@ import type { Request, Response } from 'express';
 import { AuthService } from './services/auth.service';
 import { TokenService } from './services/token.service';
 import { GoogleAuthService } from './services/google-auth.service';
-import { PasswordChangeService } from './services/password-change.service';
+import { PasswordChangeService, type RequestContext } from './services/password-change.service';
 import { VerificationService } from './services/verification.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -28,6 +28,11 @@ import { InvalidRefreshTokenException } from './exceptions/auth.exceptions';
 
 type RequestWithCookies = Request & { cookies?: Record<string, string> };
 
+/** Who made the request, as recorded on the account security events (`AuthEvent`). */
+function requestContext(req: Request): RequestContext {
+  return { ip: req.ip, userAgent: req.get('user-agent') ?? undefined };
+}
+
 @Controller('auth')
 @ApiTags('Auth')
 export class AuthController {
@@ -45,9 +50,10 @@ export class AuthController {
   @ApiResponse({ status: 201, type: AuthResponseDto })
   async register(
     @Body() dto: RegisterDto,
+    @Req() req: RequestWithCookies,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
-    const result = await this.auth.register(dto);
+    const result = await this.auth.register(dto, requestContext(req));
     setRefreshCookie(res, result.refreshToken, this.tokens.refreshTokenTtlSeconds);
     return result;
   }
@@ -130,11 +136,8 @@ export class AuthController {
     @CurrentUser() user: AuthUser,
     @Req() req: RequestWithCookies,
   ): Promise<{ success: true }> {
-    await this.verification.resendEmailVerification(
-      user.id,
-      req.ip,
-      req.get('user-agent') ?? undefined,
-    );
+    const { ip, userAgent } = requestContext(req);
+    await this.verification.resendEmailVerification(user.id, ip, userAgent);
     return { success: true };
   }
 
@@ -144,8 +147,12 @@ export class AuthController {
   @ApiOperation({
     summary: 'Send a password reset email (always 200 -- never reveals account existence)',
   })
-  async forgotPassword(@Body() dto: ResetPasswordRequestDto): Promise<{ success: true }> {
-    await this.verification.requestPasswordReset(dto.email);
+  async forgotPassword(
+    @Body() dto: ResetPasswordRequestDto,
+    @Req() req: RequestWithCookies,
+  ): Promise<{ success: true }> {
+    const { ip, userAgent } = requestContext(req);
+    await this.verification.requestPasswordReset(dto.email, ip, userAgent);
     return { success: true };
   }
 
@@ -181,10 +188,7 @@ export class AuthController {
     @Req() req: RequestWithCookies,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResponseDto> {
-    const result = await this.passwordChange.change(user.id, dto, {
-      ip: req.ip,
-      userAgent: req.get('user-agent') ?? undefined,
-    });
+    const result = await this.passwordChange.change(user.id, dto, requestContext(req));
     // The old refresh token is revoked, so a browser holding it in its cookie needs the new one.
     setRefreshCookie(res, result.refreshToken, this.tokens.refreshTokenTtlSeconds);
     return result;

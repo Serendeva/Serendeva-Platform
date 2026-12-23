@@ -1,5 +1,11 @@
 import { useRef, useState, type ReactElement } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  StyleSheet,
+  TextInput,
+  View,
+  type TextInputInstance,
+} from 'react-native';
 // Per-icon imports: the package root would bundle every icon, not just these.
 import Search from 'lucide-react-native/icons/search';
 import X from 'lucide-react-native/icons/x';
@@ -43,7 +49,7 @@ export function SearchField({
 }: SearchFieldProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   const [isFocused, setIsFocused] = useState(false);
 
   const handleClear = (): void => {

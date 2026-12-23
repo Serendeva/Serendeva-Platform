@@ -1,6 +1,6 @@
 import type { ReactElement, Ref } from 'react';
 import type { LucideIcon } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, type View } from 'react-native';
+import { Pressable, StyleSheet, Text, type ViewInstance } from 'react-native';
 import { spacing } from '../tokens/spacing';
 import { radii } from '../tokens/radii';
 import { fonts } from '../tokens/typography';
@@ -22,7 +22,7 @@ interface ChipProps {
   /** What a screen reader says instead of the label (and count), e.g. "Sort: Newest". */
   readonly accessibilityLabel?: string;
   /** The chip's view, e.g. to return a screen reader's focus to it. */
-  readonly ref?: Ref<View>;
+  readonly ref?: Ref<ViewInstance>;
 }
 
 const ICON_SIZE = 16;
