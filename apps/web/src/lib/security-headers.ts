@@ -9,8 +9,11 @@
 export interface ContentSecurityPolicyOptions {
   /** The nonce for this response, from {@link createNonce}. */
   readonly nonce: string;
-  /** The API origin when the browser calls it on another origin; null when it is served on this host. */
-  readonly apiOrigin: string | null;
+  /**
+   * Other origins the browser may call: the API when it is on another host, and Sentry's ingest host
+   * when a DSN is set (BL-064). Nulls (a same-host API, no DSN) are skipped.
+   */
+  readonly connectOrigins: ReadonlyArray<string | null>;
   /** `next dev` needs `eval` for React Refresh; a production build never gets it. */
   readonly isDevelopment: boolean;
 }
@@ -23,11 +26,14 @@ export function createNonce(): string {
   return btoa(binary);
 }
 
-/** The origin of the configured API URL, or null when it is a same-host path or unusable. */
-export function apiOriginFor(apiUrl: string | undefined): string | null {
-  if (!apiUrl) return null;
+/**
+ * The http(s) origin of an absolute URL (the API URL, a Sentry DSN), or null for a same-host path or
+ * an unusable value. A DSN's public key (`https://key@host/1`) is not part of its origin.
+ */
+export function httpOriginOf(value: string | undefined): string | null {
+  if (!value) return null;
   try {
-    const url = new URL(apiUrl);
+    const url = new URL(value);
     return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null;
   } catch {
     return null;
@@ -35,7 +41,11 @@ export function apiOriginFor(apiUrl: string | undefined): string | null {
 }
 
 export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions): string {
-  const { nonce, apiOrigin, isDevelopment } = options;
+  const { nonce, connectOrigins, isDevelopment } = options;
+  const connectSources = [
+    "'self'",
+    ...new Set(connectOrigins.filter((o): o is string => o !== null)),
+  ];
   const scriptSources = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'"];
   if (isDevelopment) scriptSources.push("'unsafe-eval'");
 
@@ -48,7 +58,7 @@ export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions
     ['img-src', ["'self'", 'data:', 'blob:']],
     // next/font/local serves the two typefaces from this origin (src/app/fonts).
     ['font-src', ["'self'"]],
-    ['connect-src', apiOrigin ? ["'self'", apiOrigin] : ["'self'"]],
+    ['connect-src', connectSources],
     ['object-src', ["'none'"]],
     ['base-uri', ["'self'"]],
     ['form-action', ["'self'"]],

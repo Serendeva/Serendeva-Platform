@@ -10,7 +10,7 @@ Every page (checked with `curl -I` on `/`, `/login` and `/dashboard`, and by `ap
 
 | Header | Value | Set in |
 |---|---|---|
-| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' <API origin>; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` | `src/middleware.ts` (a new nonce per response) |
+| `Content-Security-Policy` | `default-src 'self'; script-src 'self' 'nonce-…' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' <API origin> <Sentry ingest origin>; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'` | `src/middleware.ts` (a new nonce per response) |
 | `X-Content-Type-Options` | `nosniff` | `next.config.ts` |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | `next.config.ts` |
 | `X-Frame-Options` | `DENY` | `next.config.ts` |
@@ -53,7 +53,7 @@ median shown.
 | `/` (landing) | 92 (86, 93, 92) | 100 | 96 | 100 | 1.5 s | 3.2 s | 70 ms | 0 |
 | `/login` | 92 (91, 92, 93) | 100 | 96 | 100 | 1.5 s | 2.9 s | 190 ms | 0 |
 
-Nothing scored under 90. What costs points, and the fix for each:
+Before Sentry, nothing scored under 90 (with Sentry, see below). What costs points, and the fix for each:
 
 | Finding | Pages | Fix | State |
 |---|---|---|---|
@@ -61,6 +61,17 @@ Nothing scored under 90. What costs points, and the fix for each:
 | LCP 2.9 to 3.2 s on a throttled mobile profile; on `/` the LCP element is the hero image | both | On `/`, mark the hero `<Image>` `priority` and lower its quality; check the `sizes` hint (Lighthouse estimates 23 KiB to save) | Deferred: landing-page work is outside this card |
 | Two render-blocking CSS files (about 300 ms and 150 ms) | `/` | Next inlines critical CSS only with an experimental flag; leave as is | Accepted |
 | Back/forward cache is off: pages are `Cache-Control: no-store` | both | Every page is rendered per request (the theme cookie, and now the per-response nonce), so this is expected | Accepted |
+
+### With Sentry (BL-064, 2026-12-22)
+
+The same runs on the build with `@sentry/nextjs` and a DSN set (`feature/SEV-180-web-sentry`):
+
+| Page | Performance | Accessibility | Best Practices | SEO | FCP | LCP | TBT | CLS |
+|---|---|---|---|---|---|---|---|---|
+| `/` (landing) | 87 (84, 87, 88) | 100 | 96 | 100 | 1.5 s | 3.7 s | 151 ms | 0 |
+| `/login` | 85 (87, 84, 85) | 100 | 96 | 100 | 1.5 s | 3.3 s | 312 ms | 0 |
+
+The SDK adds about 33 kB to the JavaScript every page loads (103 kB to 136 kB, after tree-shaking tracing and debug code) and starts before the page is interactive, which roughly doubles Total Blocking Time on the throttled profile. Performance drops under 90. It starts early on purpose, so errors during hydration are caught. If the score matters more, the client can load Sentry after the page is idle (a dynamic `import()` in `src/instrumentation-client.ts`), at the cost of missing errors thrown before then. That is a decision for the team, not made here.
 
 How to repeat (no dependency is added to the repository):
 

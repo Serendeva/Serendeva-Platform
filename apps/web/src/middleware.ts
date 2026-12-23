@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { API_URL } from '@/lib/api-url';
-import { apiOriginFor, buildContentSecurityPolicy, createNonce } from '@/lib/security-headers';
+import { buildContentSecurityPolicy, createNonce, httpOriginOf } from '@/lib/security-headers';
+import { SENTRY_DSN } from '@/lib/sentry/sentry-options';
 
 const CSP_HEADER = 'Content-Security-Policy';
 
@@ -13,7 +14,7 @@ const CSP_HEADER = 'Content-Security-Policy';
 export function middleware(request: NextRequest): NextResponse {
   const policy = buildContentSecurityPolicy({
     nonce: createNonce(),
-    apiOrigin: apiOriginFor(API_URL),
+    connectOrigins: [httpOriginOf(API_URL), httpOriginOf(SENTRY_DSN)],
     isDevelopment: process.env.NODE_ENV === 'development',
   });
 
