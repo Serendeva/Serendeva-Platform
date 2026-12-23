@@ -8,6 +8,7 @@ import { LoginAttemptService } from './login-attempt.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { VerificationService } from './verification.service';
+import type { RequestContext } from './password-change.service';
 import {
   EmailAlreadyRegisteredException,
   InvalidCredentialsException,
@@ -24,7 +25,8 @@ export class AuthService {
     private readonly verification: VerificationService,
   ) {}
 
-  async register(input: RegisterInput): Promise<AuthResponse> {
+  /** `context` is who asked: its IP and user agent go on the verification `AuthEvent` (#309). */
+  async register(input: RegisterInput, context: RequestContext = {}): Promise<AuthResponse> {
     // Cheap and public: settled before any lookup or hashing.
     assertPasswordAcceptable(input.password);
 
@@ -35,7 +37,12 @@ export class AuthService {
     const user = await this.createUser(input, passwordHash);
 
     const pair = await this.tokens.issueTokenPair({ id: user.id, role: user.role as Role });
-    await this.verification.requestEmailVerification(user.id, user.email);
+    await this.verification.requestEmailVerification(
+      user.id,
+      user.email,
+      context.ip,
+      context.userAgent,
+    );
     return { user: this.toPublicUser(user), ...pair };
   }
 

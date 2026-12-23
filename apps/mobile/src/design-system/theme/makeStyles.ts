@@ -8,7 +8,7 @@ import { useTheme } from './ThemeProvider';
  *
  *     const useStyles = makeStyles(colours => StyleSheet.create({ box: { backgroundColor: colours.surface } }));
  */
-export function makeStyles<T extends StyleSheet.NamedStyles<T>>(
+export function makeStyles<T extends Parameters<typeof StyleSheet.create>[0]>(
   factory: (colours: Colours) => T,
 ): () => T {
   const built = new WeakMap<Colours, T>();

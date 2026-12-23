@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactElement } from 'react';
-import type { TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../../../core/navigation/RootNavigator';
 import { Button, Input } from '../../../design-system';
@@ -31,7 +31,7 @@ export function ResetPasswordScreen({
   });
   const [errors, setErrors] = useState<FieldErrors<NewPasswordValues>>({});
   const [isDone, setIsDone] = useState(false);
-  const confirmRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInputInstance>(null);
   const reset = useResetPassword();
 
   const leave = () => leaveEmailLinkScreen(navigation, isAuthenticated);
