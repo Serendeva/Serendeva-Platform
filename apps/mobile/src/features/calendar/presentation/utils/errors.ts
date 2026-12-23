@@ -1,4 +1,4 @@
-import { describeApiError } from '../../../../core/api/errors';
+import { describeApiError, isApiError } from '../../../../core/api/errors';
 
 /**
  * Changing a plan takes the old outfit off and plans the new one. This is what is thrown when the
@@ -12,6 +12,19 @@ export class ChangePlanError extends Error {
     super('The outfit could not be changed.');
     this.name = 'ChangePlanError';
   }
+}
+
+/** The day planner's words: the day, not an event, already has an outfit. */
+export function describeDayPlanError(err: unknown): string {
+  const cause = err instanceof ChangePlanError ? err.cause : err;
+  if (isApiError(cause, 'SCHEDULE_SLOT_TAKEN')) {
+    const taken =
+      'Another outfit is already planned for this day. Use Change to swap it.';
+    return err instanceof ChangePlanError && !err.isRestored
+      ? `${taken} The previous one was taken off.`
+      : taken;
+  }
+  return describeCalendarError(err);
 }
 
 export function describeCalendarError(err: unknown): string {

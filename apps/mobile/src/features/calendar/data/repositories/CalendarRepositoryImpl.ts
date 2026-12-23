@@ -23,6 +23,7 @@ function toEvent(response: EventResponse): CalendarEvent {
     endsAt: response.endAt === null ? null : new Date(response.endAt),
     isAllDay: response.isAllDay,
     location: response.location,
+    hasPlace: response.latitude !== null && response.longitude !== null,
     occasion: response.occasion,
     dressCode: response.dressCode,
     isFromGoogle: response.source === 'GOOGLE',

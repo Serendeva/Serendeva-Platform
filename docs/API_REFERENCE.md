@@ -84,12 +84,12 @@ Errors: `409 USER_EMAIL_EXISTS`, `400 PASSWORD_TOO_COMMON`, `400 VALIDATION_ERRO
 ### `POST /auth/login`
 
 **Throttle: 5/min.** Status 200. Body: `email`, `password`. Returns `AuthResponse`.
-Errors: `401 AUTH_INVALID_CREDENTIALS`. A deletion-pending account is reactivated on successful login.
+Errors: `401 AUTH_INVALID_CREDENTIALS`, `403 ACCOUNT_SUSPENDED` (right password, but the account is suspended or was switched off without a deletion request; only said after the password checks out). A deletion-pending account is reactivated on successful login; no other inactive account is.
 
 ### `POST /auth/google`
 
 Sign in / register with a Google ID token. **Throttle: 5/min.** Status 200. Body: `idToken` (string ≥ 20 chars). Returns `AuthResponse`.
-Errors: `401 AUTH_GOOGLE_TOKEN_INVALID`.
+Errors: `401 AUTH_GOOGLE_TOKEN_INVALID`, `403 ACCOUNT_SUSPENDED` (valid token, suspended or switched-off account; it is neither linked nor changed).
 
 ### `POST /auth/refresh`
 
@@ -696,6 +696,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | --------------------------------- | ---- | -------------------------------------------------------------------------------------------- |
 | `AUTH_INVALID_CREDENTIALS`        | 401  | Wrong email or password                                                                      |
 | `AUTH_GOOGLE_TOKEN_INVALID`       | 401  | Google ID token invalid or unverified                                                        |
+| `ACCOUNT_SUSPENDED`               | 403  | Sign-in refused: the account is suspended (SECURITY.md §2.5) or switched off without a deletion request |
 | `AUTH_REFRESH_TOKEN_INVALID`      | 401  | Refresh token invalid, expired or already used                                               |
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401  | Email verification token invalid/expired                                                     |
 | `AUTH_RESET_TOKEN_INVALID`        | 401  | Password reset token invalid/expired                                                         |

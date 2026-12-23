@@ -24,6 +24,12 @@ describe('errorMessageFor', () => {
     expect(text).not.toContain('401');
   });
 
+  it('should say plainly that a suspended account cannot sign in (#310)', () => {
+    expect(errorMessageFor(apiError('ACCOUNT_SUSPENDED', 'This account is suspended.', 403))).toBe(
+      'This account is suspended, so it can’t sign in.',
+    );
+  });
+
   it('should use the generic message for a code it does not know', () => {
     expect(errorMessageFor(apiError('SOMETHING_NEW'))).toBe(FALLBACK_ERROR_MESSAGE);
   });

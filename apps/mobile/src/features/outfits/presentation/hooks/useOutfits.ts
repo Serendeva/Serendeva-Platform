@@ -16,6 +16,7 @@ import { OutfitRemoteDataSource } from '../../data/datasources/OutfitRemoteDataS
 import { OutfitRepositoryImpl } from '../../data/repositories/OutfitRepositoryImpl';
 import type {
   DailySuggestions,
+  EventSuggestions,
   Outfit,
   SavedOutfitsPage,
 } from '../../domain/entities/Outfit';
@@ -25,6 +26,11 @@ const repository = new OutfitRepositoryImpl(new OutfitRemoteDataSource());
 
 /** The cache key of today's suggestions; the realtime handler refreshes it by the `outfits` prefix. */
 const dailyKey = [...queryKeys.outfits.all(), 'daily'] as const;
+
+/** The cache key of one event's suggestions; under `outfits`, so the realtime handler refreshes it too. */
+function eventSuggestionsKey(calendarEventId: string): readonly string[] {
+  return [...queryKeys.outfits.all(), 'event', calendarEventId];
+}
 
 /** The cache key of how many outfits are kept; saving one refreshes it. */
 const savedCountKey = [...queryKeys.outfits.all(), 'saved-count'] as const;
@@ -56,6 +62,72 @@ export function useDailyOutfits(): UseQueryResult<DailySuggestions> {
       return pollDelayWhileGenerating(Date.now() - waitingSince.current);
     },
   });
+}
+
+/** One event's suggestions, and whether and how the person asked for them. */
+export interface EventOutfits {
+  readonly suggestions: UseQueryResult<EventSuggestions>;
+  /** The person asked, here or earlier (the answer is still cached): nothing is asked before. */
+  readonly isAsked: boolean;
+  /** The person asks, or tries again: the only request that may start a run. */
+  readonly ask: () => void;
+}
+
+/**
+ * Suggestions for one calendar event, once the person asks: asking can start a run, which counts
+ * against the day's limit. Polls while they are being made, up to a limit. A refresh on its own
+ * (polling, a live event, "Check again") only reads the run's job: after a failed run, asking again
+ * would start another, so only the person's press does that.
+ */
+export function useEventOutfits(calendarEventId: string): EventOutfits {
+  const queryClient = useQueryClient();
+  const queryKey = eventSuggestionsKey(calendarEventId);
+  const [isAsked, setIsAsked] = useState(
+    () => queryClient.getQueryData(queryKey) !== undefined,
+  );
+  const isPressed = useRef(false);
+  const waitingSince = useRef<number | null>(null);
+  const suggestions = useQuery({
+    queryKey,
+    queryFn: async ({ signal }): Promise<EventSuggestions> => {
+      const isByPress = isPressed.current;
+      isPressed.current = false;
+      const last = queryClient.getQueryData<EventSuggestions>(queryKey);
+      if (!isByPress && last?.status === 'failed') return last;
+      if (!isByPress && last?.status === 'generating') {
+        const run = await repository.getSuggestionRunState(last.jobId, signal);
+        if (run === 'failed') return { status: 'failed' };
+        if (run === 'active') return last;
+        // Finished (or forgotten): the API answers with the set it kept.
+      }
+      try {
+        return await repository.getEventSuggestions(calendarEventId, signal);
+      } catch (error) {
+        // Deleted, on another device: the calendar around these suggestions follows.
+        if (isApiError(error, 'CALENDAR_EVENT_NOT_FOUND')) {
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.calendar.all(),
+          });
+        }
+        throw error;
+      }
+    },
+    enabled: isAsked,
+    refetchInterval: query => {
+      if (query.state.data?.status !== 'generating') {
+        waitingSince.current = null;
+        return false;
+      }
+      waitingSince.current ??= Date.now();
+      return pollDelayWhileGenerating(Date.now() - waitingSince.current);
+    },
+  });
+  const ask = (): void => {
+    isPressed.current = true;
+    if (isAsked) void suggestions.refetch();
+    else setIsAsked(true);
+  };
+  return { suggestions, isAsked, ask };
 }
 
 /** The cache key of the kept outfits' list; saving or deleting an outfit refreshes it. */

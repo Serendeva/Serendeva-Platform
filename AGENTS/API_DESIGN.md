@@ -824,6 +824,7 @@ Pushes are sent after a job ends (avatar, try-on, a failed photo) and when daily
 |---|---|---|
 | `VALIDATION_ERROR` | 400 | Request body/query failed schema validation (with `details`) |
 | `AUTH_INVALID_CREDENTIALS` | 401 | Wrong email or password |
+| `ACCOUNT_SUSPENDED` | 403 | Sign-in refused: the account is suspended or was switched off without a deletion request (SECURITY.md §2.5); only after the password or Google token checks out |
 | `AUTH_TOKEN_EXPIRED` | 401 | JWT access token expired |
 | `AUTH_REFRESH_TOKEN_INVALID` | 401 | Refresh token revoked or expired |
 | `AUTH_GOOGLE_TOKEN_INVALID` | 401 | Google ID token invalid, expired, or unverified email |
