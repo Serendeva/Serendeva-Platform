@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { SignOutButton } from '@/components/auth/sign-out-button';
+import { SiteFooter } from '@/components/layout/site-footer';
 import { Wordmark } from '@/components/ui/wordmark';
 import styles from '@/styles/dashboard.module.css';
 
 export default function DashboardLayout({ children }: { children: ReactNode }): ReactNode {
+  // A div, not a section: inside sectioning content the header and footer lose their landmarks.
   return (
-    <section className={styles.shell}>
+    <div className={styles.shell}>
       <header className={styles.topbar}>
         <div className={styles.topbarInner}>
           <Wordmark />
@@ -21,6 +23,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }): 
         </div>
       </header>
       <div className={styles.content}>{children}</div>
-    </section>
+      <SiteFooter width="wide" />
+    </div>
   );
 }

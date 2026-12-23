@@ -362,13 +362,17 @@ apps/web/
 │   │   ├── layout/
 │   │   │   ├── sidebar.tsx
 │   │   │   ├── header.tsx
-│   │   │   └── footer.tsx
+│   │   │   └── site-footer.tsx        # The one footer: landing, portal, legal pages
 │   │   ├── catalog/
 │   │   │   ├── product-table.tsx
 │   │   │   └── product-form.tsx
 │   │   └── analytics/
 │   │       ├── chart-card.tsx
 │   │       └── metrics-grid.tsx
+│   │
+│   ├── content/                       # Copy modules: every interface string (DESIGN_SYSTEM §8)
+│   │   ├── legal.ts                   # /privacy and /terms
+│   │   └── site.ts                    # Footer words
 │   │
 │   ├── hooks/                         # Custom React hooks
 │   │   ├── use-auth.ts

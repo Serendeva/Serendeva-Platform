@@ -57,6 +57,8 @@ const routes = [
   ['/analytics', 'Analytics'],
   ['/settings', 'Settings'],
   ['/api-keys', 'API keys'],
+  ['/privacy', 'Privacy notice'],
+  ['/terms', 'Terms of use'],
 ];
 
 for (const [pathname, expectedText] of routes) {
