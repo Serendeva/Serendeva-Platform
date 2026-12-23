@@ -21,6 +21,7 @@ function makeDeps() {
       isVerified: boolean;
       isActive: boolean;
       deletionRequestedAt: Date | null;
+      suspendedAt: Date | null;
     }
   >();
   const prisma = {
@@ -40,6 +41,7 @@ function makeDeps() {
             isVerified: false,
             isActive: true,
             deletionRequestedAt: null,
+            suspendedAt: null,
             ...data,
           };
           users.set(data.email, row);
@@ -264,6 +266,28 @@ describe('AuthService', () => {
     expect(deps.password.verify).not.toHaveBeenCalled();
   });
 
+  it('answers a suspended account in its backoff window like any other: 401, never the suspension (#310)', async () => {
+    await service.register({
+      email: 'suspended-backoff@b.com',
+      password: 'SecureP@ss123',
+      firstName: 'S',
+      lastName: 'B',
+    });
+    Object.assign(deps.prisma.__users.get('suspended-backoff@b.com') ?? {}, {
+      suspendedAt: new Date(),
+      isActive: false,
+    });
+    for (let i = 0; i < 5; i += 1) {
+      await expect(
+        service.login({ email: 'suspended-backoff@b.com', password: 'wrong' }),
+      ).rejects.toThrow(InvalidCredentialsException);
+    }
+
+    await expect(
+      service.login({ email: 'suspended-backoff@b.com', password: 'SecureP@ss123' }),
+    ).rejects.toThrow(InvalidCredentialsException);
+  });
+
   it('should reactivate a deletion-pending account and clear deletionRequestedAt on successful login', async () => {
     await deps.prisma.user.create({
       data: {
@@ -316,7 +340,7 @@ describe('AuthService', () => {
     expect(deps.prisma.user.update).not.toHaveBeenCalled();
   });
 
-  it('reactivates only while the purge has not claimed the account: the write itself is conditional, so a claim landing between the read and the write wins', async () => {
+  it('reactivates only while the purge has not claimed the account and no suspension landed: the write itself is conditional, so a claim or a suspension between the read and the write wins', async () => {
     await deps.prisma.user.create({
       data: {
         email: 'race@b.com',
@@ -333,7 +357,7 @@ describe('AuthService', () => {
 
     await service.login({ email: 'race@b.com', password: 'SecureP@ss123' });
     expect(deps.prisma.user.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ where: { id: row.id, purgeStartedAt: null } }),
+      expect.objectContaining({ where: { id: row.id, suspendedAt: null, purgeStartedAt: null } }),
     );
   });
 

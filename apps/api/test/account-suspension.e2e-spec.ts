@@ -1,0 +1,281 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import cookieParser from 'cookie-parser';
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../src/app.module';
+import { PrismaService } from '../src/infrastructure/database/prisma.service';
+import { AccountSuspensionService } from '../src/modules/admin/account-suspension.service';
+import { EMAIL_SERVICE, type EmailService } from '../src/modules/auth/services/email.service';
+import { PasswordService } from '../src/modules/auth/services/password.service';
+import { TokenService } from '../src/modules/auth/services/token.service';
+
+const DOMAIN = '@e2e-suspension.test';
+const PASSWORD = 'SecureP@ss123';
+
+interface Harness {
+  readonly app: INestApplication;
+  readonly prisma: PrismaService;
+  readonly suspension: AccountSuspensionService;
+  readonly tokens: TokenService;
+  readonly passwords: PasswordService;
+}
+
+/**
+ * One app per group: sign-in is throttled per app instance (5 a minute), and one app for every case
+ * here would run out. Accounts are made directly (a real password hash and issued tokens) so only the
+ * routes under test spend the throttle.
+ */
+async function boot(): Promise<Harness> {
+  const spyEmail: EmailService = {
+    sendVerificationEmail: vi.fn(async () => undefined),
+    sendPasswordResetEmail: vi.fn(async () => undefined),
+    sendPasswordChangedEmail: vi.fn(async () => undefined),
+  };
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(EMAIL_SERVICE)
+    .useValue(spyEmail)
+    .compile();
+  const app = moduleRef.createNestApplication();
+  app.use(cookieParser());
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'health/ready'] });
+  await app.init();
+  return {
+    app,
+    prisma: moduleRef.get(PrismaService),
+    suspension: moduleRef.get(AccountSuspensionService),
+    tokens: moduleRef.get(TokenService),
+    passwords: moduleRef.get(PasswordService),
+  };
+}
+
+async function createAccount(
+  h: Harness,
+  email: string,
+): Promise<{ userId: string; accessToken: string; refreshToken: string }> {
+  const user = await h.prisma.user.create({
+    data: {
+      email,
+      passwordHash: await h.passwords.hash(PASSWORD),
+      firstName: 'A',
+      lastName: 'B',
+      isVerified: true,
+    },
+  });
+  const pair = await h.tokens.issueTokenPair({ id: user.id, role: 'CONSUMER' });
+  return { userId: user.id, ...pair };
+}
+
+function login(h: Harness, email: string) {
+  return request(h.app.getHttpServer())
+    .post('/api/v1/auth/login')
+    .send({ email, password: PASSWORD });
+}
+
+function refresh(h: Harness, refreshToken: string) {
+  return request(h.app.getHttpServer()).post('/api/v1/auth/refresh').send({ refreshToken });
+}
+
+// Requires local Postgres + Redis (docker compose up -d postgres redis).
+describe('Account suspension: sessions (e2e, #310)', () => {
+  let h: Harness;
+
+  beforeAll(async () => {
+    h = await boot();
+  });
+
+  afterAll(async () => {
+    await h?.app.close();
+  });
+
+  beforeEach(async () => {
+    await h.prisma.user.deleteMany({ where: { email: { endsWith: DOMAIN } } });
+  });
+
+  it('ends every session and refuses sign-in until the suspension is lifted', async () => {
+    const email = `suspended${DOMAIN}`;
+    const { accessToken, refreshToken } = await createAccount(h, email);
+
+    await h.suspension.suspend(email);
+
+    await request(h.app.getHttpServer())
+      .get('/api/v1/users/me')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .expect(401);
+    await refresh(h, refreshToken).expect(401);
+    const refused = await login(h, email).expect(403);
+    expect(refused.body.error.code).toBe('ACCOUNT_SUSPENDED');
+
+    await h.suspension.lift(email);
+
+    await login(h, email).expect(200);
+  });
+
+  it('revokes every refresh token and forgets every phone when it suspends', async () => {
+    const email = `revoked${DOMAIN}`;
+    const { userId, accessToken } = await createAccount(h, email);
+    await request(h.app.getHttpServer())
+      .post('/api/v1/notifications/push-tokens')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ token: 'ExponentPushToken[suspension-e2e]', platform: 'ANDROID' })
+      .expect(204);
+
+    await h.suspension.suspend(email);
+
+    expect(await h.prisma.refreshToken.count({ where: { userId, revokedAt: null } })).toBe(0);
+    expect(await h.prisma.pushToken.count({ where: { userId } })).toBe(0);
+  });
+
+  it('does not bring back a session when the suspension is lifted', async () => {
+    const email = `lifted${DOMAIN}`;
+    const { userId, refreshToken } = await createAccount(h, email);
+    await h.suspension.suspend(email);
+    // Tokens issued while the suspension was committing (a refresh or a sign-in racing it).
+    const racedA = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
+    const racedB = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
+
+    // Still suspended: the account check refuses it even though the row was never revoked.
+    await refresh(h, racedA.refreshToken).expect(401);
+
+    await h.suspension.lift(email);
+
+    await refresh(h, refreshToken).expect(401);
+    await refresh(h, racedB.refreshToken).expect(401);
+    await login(h, email).expect(200);
+  });
+
+  it('answers a wrong password on a suspended account like any wrong password', async () => {
+    const email = `wrong-password${DOMAIN}`;
+    await createAccount(h, email);
+    await h.suspension.suspend(email);
+
+    const res = await request(h.app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email, password: 'NotTheP@ss123' })
+      .expect(401);
+
+    expect(res.body.error.code).toBe('AUTH_INVALID_CREDENTIALS');
+    expect(JSON.stringify(res.body).toLowerCase()).not.toContain('suspend');
+  });
+
+  it('keeps the first date on a repeat suspension, ends sessions issued since, and repairs a hand edit', async () => {
+    const email = `twice${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    const first = await h.suspension.suspend(email);
+    const { suspendedAt } = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    const between = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
+    // Someone flips the account back on by hand, leaving suspendedAt set.
+    await h.prisma.user.update({ where: { id: userId }, data: { isActive: true } });
+
+    const second = await h.suspension.suspend(email);
+
+    expect(first.changed).toBe(true);
+    expect(second.changed).toBe(false);
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.suspendedAt).toEqual(suspendedAt);
+    expect(user.isActive).toBe(false);
+    await refresh(h, between.refreshToken).expect(401);
+  });
+
+  it('changes nothing, and ends no session, when lifting an account that is not switched off', async () => {
+    const email = `active-lift${DOMAIN}`;
+    const { refreshToken } = await createAccount(h, email);
+
+    const outcome = await h.suspension.lift(email);
+
+    expect(outcome).toMatchObject({ changed: false, deletionPending: false });
+    await refresh(h, refreshToken).expect(200);
+  });
+});
+
+describe('Account suspension: switched-off accounts and deletion (e2e, #310)', () => {
+  let h: Harness;
+
+  beforeAll(async () => {
+    h = await boot();
+  });
+
+  afterAll(async () => {
+    await h?.app.close();
+  });
+
+  beforeEach(async () => {
+    await h.prisma.user.deleteMany({ where: { email: { endsWith: DOMAIN } } });
+  });
+
+  it('does not let a sign-in switch back on an account that was switched off by hand', async () => {
+    const email = `switched-off${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({ where: { email }, data: { isActive: false } });
+
+    const refused = await login(h, email).expect(403);
+    expect(refused.body.error.code).toBe('ACCOUNT_SUSPENDED');
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.isActive).toBe(false);
+  });
+
+  it('lets an operator switch back on an account that was switched off by hand', async () => {
+    const email = `hand-off-lifted${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({ where: { email }, data: { isActive: false } });
+
+    await h.suspension.lift(email);
+
+    await login(h, email).expect(200);
+  });
+
+  it('still cancels a pending deletion when the owner signs in again', async () => {
+    const email = `pending-deletion${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({
+      where: { email },
+      data: { isActive: false, deletionRequestedAt: new Date() },
+    });
+
+    await login(h, email).expect(200);
+
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.isActive).toBe(true);
+    expect(user.deletionRequestedAt).toBeNull();
+  });
+
+  it('leaves a pending deletion pending when a suspension is lifted', async () => {
+    const email = `suspended-and-leaving${DOMAIN}`;
+    await createAccount(h, email);
+    const requestedAt = new Date();
+    await h.prisma.user.update({
+      where: { email },
+      data: { isActive: false, deletionRequestedAt: requestedAt },
+    });
+
+    await h.suspension.suspend(email);
+    await login(h, email).expect(403);
+    const outcome = await h.suspension.lift(email);
+
+    expect(outcome).toMatchObject({ changed: true, deletionPending: true });
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.suspendedAt).toBeNull();
+    expect(user.isActive).toBe(false);
+    expect(user.deletionRequestedAt).toEqual(requestedAt);
+  });
+
+  it('reports, without changing anything, a pending deletion that is not a suspension', async () => {
+    const email = `only-leaving${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({
+      where: { email },
+      data: { isActive: false, deletionRequestedAt: new Date() },
+    });
+
+    const outcome = await h.suspension.lift(email);
+
+    expect(outcome).toMatchObject({ changed: false, deletionPending: true });
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.isActive).toBe(false);
+  });
+
+  it('refuses to suspend or lift an address that has no account', async () => {
+    await expect(h.suspension.suspend(`nobody${DOMAIN}`)).rejects.toThrow();
+    await expect(h.suspension.lift(`nobody${DOMAIN}`)).rejects.toThrow();
+  });
+});
