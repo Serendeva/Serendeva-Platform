@@ -1,5 +1,6 @@
 import { WS_EVENTS, type JobResponse } from '@serendeva/types';
 import { describe, expect, it, vi } from 'vitest';
+import { RealtimeAuthService, RealtimeUnauthorizedException } from '../realtime-auth.service';
 import { JobNotFoundException } from '../../../jobs/exceptions/jobs.exceptions';
 import type { JobsService } from '../../../jobs/jobs.service';
 import type { PushNotifierService } from '../../push/push-notifier.service';
@@ -21,7 +22,7 @@ const job = (overrides: Partial<JobResponse> = {}): JobResponse => ({
   ...overrides,
 });
 
-function make(found: JobResponse | Error) {
+function make(found: JobResponse | Error, ownerActive = true) {
   const jobs = {
     get: vi.fn(async () => {
       if (found instanceof Error) throw found;
@@ -33,10 +34,16 @@ function make(found: JobResponse | Error) {
     jobEnded: vi.fn(async () => undefined),
     suggestionsReady: vi.fn(async () => undefined),
   };
+  const auth = {
+    assertActive: vi.fn(async () => {
+      if (!ownerActive) throw new RealtimeUnauthorizedException();
+    }),
+  };
   const listener = new JobEventsListener(
     jobs as unknown as JobsService,
     emitter as unknown as RealtimeEmitterService,
     pushes as unknown as PushNotifierService,
+    auth as unknown as RealtimeAuthService,
   );
   return { jobs, emitter, pushes, listener };
 }
@@ -142,6 +149,16 @@ describe('JobEventsListener.onJobEnded - push', () => {
       outfitIds: ['o_1', 'o_2'],
       requestType: 'EVENT',
     });
+    expect(pushes.suggestionsReady).not.toHaveBeenCalled();
+  });
+});
+
+describe('JobEventsListener.onJobEnded - switched-off owner (#310)', () => {
+  it('sends nothing over a socket still open for a suspended account', async () => {
+    const { emitter, pushes, listener } = make(recommended(), false);
+    await listener.onJobEnded({ jobId: 'job_1', userId: 'usr_1' });
+    expect(emitter.emitToUser).not.toHaveBeenCalled();
+    expect(pushes.jobEnded).not.toHaveBeenCalled();
     expect(pushes.suggestionsReady).not.toHaveBeenCalled();
   });
 });

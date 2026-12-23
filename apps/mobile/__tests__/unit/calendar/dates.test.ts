@@ -16,6 +16,7 @@ function event(fields: Partial<CalendarEvent>): CalendarEvent {
     endsAt: null,
     isAllDay: false,
     location: null,
+    hasPlace: false,
     occasion: null,
     dressCode: null,
     isFromGoogle: false,

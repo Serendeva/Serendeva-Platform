@@ -6,6 +6,8 @@ export interface CalendarEvent {
   readonly endsAt: Date | null;
   readonly isAllDay: boolean;
   readonly location: string | null;
+  /** Has a latitude and longitude, so suggestions for it can use the forecast there. */
+  readonly hasPlace: boolean;
   /** The API's occasion code, e.g. `WEDDING`; null when the event has none. */
   readonly occasion: string | null;
   readonly dressCode: string | null;
@@ -36,7 +38,8 @@ export interface PlannedOutfit {
 /** Planning an outfit for an event: `date` is one of the event's days in its own zone. */
 export interface PlanRequest {
   readonly outfitId: string;
-  readonly calendarEventId: string;
+  /** The event it is for; left out for the day's own outfit (one per day). */
+  readonly calendarEventId?: string;
   readonly date: string;
   readonly notes?: string;
 }

@@ -1,0 +1,56 @@
+/* Vendor portal: the API key panel (BL-141). Tokens only, AGENTS/DESIGN_SYSTEM.md §2. */
+
+.panel {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  padding: var(--space-6);
+}
+
+.status {
+  margin: 0;
+  color: var(--color-text);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.reveal {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.copyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.copyRow p {
+  margin: 0;
+}
+
+.inlineError {
+  margin: var(--space-3) 0 0;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-tint);
+  padding: var(--space-3);
+  color: var(--color-danger);
+}
+
+/* Read by screen readers, not shown (as in the kit's table). */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

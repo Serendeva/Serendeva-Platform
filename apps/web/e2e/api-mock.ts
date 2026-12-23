@@ -1,9 +1,18 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-/** Path (after /api/v1) → the `data` the API returns, or an error status and code. */
+/**
+ * Path (after /api/v1) → the `data` the API returns, or an error status and code. A key may also be
+ * `METHOD /path` (e.g. `DELETE /vendors/me/api-keys`), which wins over the bare path for that method.
+ */
 export type MockRoutes = Readonly<
-  Record<string, { readonly data: unknown } | { readonly status: number; readonly code: string }>
+  Record<
+    string,
+    | { readonly data: unknown }
+    | { readonly status: number; readonly code: string }
+    // An answer with no body, such as a DELETE's 204.
+    | { readonly status: 204 }
+  >
 >;
 
 export interface MockOptions {
@@ -40,9 +49,13 @@ export async function mockApi(
     const mock =
       options.requireToken && !isAuthRoute && !hasToken
         ? { status: 401, code: 'UNAUTHORIZED' }
-        : routes[path];
+        : (routes[`${request.method()} ${path}`] ?? routes[path]);
     if (!mock) {
       throw new Error(`Unmocked API call: ${request.method()} ${path}`);
+    }
+    if (!('code' in mock) && 'status' in mock) {
+      await route.fulfill({ status: mock.status });
+      return;
     }
     if ('data' in mock) {
       await route.fulfill({ json: { success: true, data: mock.data } });

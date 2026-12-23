@@ -12,6 +12,7 @@ describe('VendorResponseDto', () => {
       contactEmail: 'hi@atelier.example',
       isVerified: false,
       isActive: true,
+      apiKeyCreatedAt: new Date('2026-12-22T10:00:00.000Z'),
       apiKeyHash: 'a'.repeat(64),
       members: [{ userId: 'u1' }],
     } satisfies VendorRow & Record<string, unknown>;
@@ -25,6 +26,23 @@ describe('VendorResponseDto', () => {
       contactEmail: 'hi@atelier.example',
       isVerified: false,
       isActive: true,
+      apiKeyCreatedAt: '2026-12-22T10:00:00.000Z',
     });
+  });
+
+  it('says null when the vendor has no key', () => {
+    const row: VendorRow = {
+      id: 'v1',
+      name: 'Atelier',
+      slug: 'atelier',
+      logoUrl: null,
+      websiteUrl: null,
+      contactEmail: 'hi@atelier.example',
+      isVerified: false,
+      isActive: true,
+      apiKeyCreatedAt: null,
+    };
+
+    expect(VendorResponseDto.from(row).apiKeyCreatedAt).toBeNull();
   });
 });

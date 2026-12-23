@@ -210,6 +210,21 @@ describe('user:purge (e2e)', () => {
     expect(deletePrefix).not.toHaveBeenCalledWith(`users/${waiting.id}/`);
   });
 
+  it('erases a suspended account whose deletion came due, and never one with no request (#310)', async () => {
+    const leaving = await makeUser({ daysSinceRequest: 31 });
+    const suspendedOnly = await makeUser({});
+    await prisma.user.updateMany({
+      where: { id: { in: [leaving.id, suspendedOnly.id] } },
+      data: { suspendedAt: new Date() },
+    });
+
+    await expect(handler.purgeUser(leaving.id, new Date())).resolves.toBe(true);
+    await expect(handler.purgeUser(suspendedOnly.id, new Date())).resolves.toBe(false);
+
+    expect(await exists(leaving.id)).toBe(false);
+    expect(await exists(suspendedOnly.id)).toBe(true);
+  });
+
   it('finishes an account an earlier run claimed and then crashed on', async () => {
     const user = await makeUser({ daysSinceRequest: 35 });
     await prisma.user.update({

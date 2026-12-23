@@ -55,6 +55,8 @@ export const vendorResponseSchema = z.object({
   contactEmail: z.string(),
   isVerified: z.boolean(),
   isActive: z.boolean(),
+  /** When the current API key was made (BL-141); null when there is none. Never the key itself. */
+  apiKeyCreatedAt: z.string().datetime().nullable(),
 });
 export type VendorResponse = z.infer<typeof vendorResponseSchema>;
 
