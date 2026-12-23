@@ -195,13 +195,23 @@ The S3 server's data is the rig's own, so the API's orphan sweep is still set to
 is for, and `rig:down -v` wipes the buckets anyway.
 
 ## Operating notes
-- Suspend an account (#310, `SECURITY.md` §2.5): `$C exec api node dist/cli/account.js suspend someone@example.com`
-  (`lift` undoes it). It ends every session at once and refuses sign-in; no HTTP route can do this. Exit 1 means
-  no account has that address, exit 2 wrong arguments, exit 3 the command failed (the reason is printed). Open realtime connections
-  receive nothing and close when their access token expires (15 minutes by default); `lift` also switches back on an account that was switched off by hand.
+- Suspend an account, and act for someone who cannot sign in (#310, #315, `SECURITY.md` §2.5):
+  `$C exec api node dist/cli/account.js suspend someone@example.com --reason "Spam in garment names" --by dimath`
+  `lift` undoes a suspension; `erase` requests deletion for someone who asked through the privacy contact (erased 30
+  days later, as with their own request); `export` writes their data export to standard output, nothing else
+  (`$C exec -T api node dist/cli/account.js export someone@example.com --reason "Access request" --by dimath > export.json`,
+  then send the file to them securely and delete your copy). All four take both flags, once each, and record them.
+  **Every reason is shown to the owner** (a suspension's in its email, all of them in their data export), so keep
+  it factual; `--by` never is. A suspension ends every session at once and refuses sign-in, and the owner is emailed
+  the reason and the date the account would be erased (12 months after the first suspension); no HTTP route can do
+  this. Exit 1 means no account has that address, exit 2 wrong arguments, exit 3 the command failed and nothing
+  changed (also: the purge is already erasing the account), exit 4 the change was made but the email was not sent:
+  after a `suspend`, run it again to retry the email (it records again); after a `lift`, a second lift sends nothing,
+  so tell the owner another way. Open realtime connections receive nothing and close when their access token expires
+  (15 minutes by default); `lift` also switches back on an account that was switched off by hand.
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
   line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
-- Email: `RESEND_API_KEY` and `EMAIL_FROM` are required in `.env.prod` (compose and the API both refuse to start without
+- Email: `PRIVACY_CONTACT_EMAIL` (optional, #315) is the privacy contact named in the account-suspended email; set it, and put the same address in the privacy notice's "Changes and contact" (`apps/web/src/content/legal.ts`), before public release. `RESEND_API_KEY` and `EMAIL_FROM` are required in `.env.prod` (compose and the API both refuse to start without
   them). Verify the sending domain in Resend first (add its DNS records and wait for "Verified"); until then Resend only
   delivers to the account owner's address. Put them in `.env.prod` **before** deploying a build that contains the Resend
   adapter. After the first deploy, register a throwaway account and check the verification mail really arrives

@@ -105,6 +105,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         'Account security events: until your account is erased.',
         'A data export file: you can get a download link for it for 7 days. The file itself is not deleted automatically yet; it is deleted when your account is erased. Records of background tasks: 30 days.',
         'Sign-in tokens: removed 7 days after they expire.',
+        'A suspended account: kept as it is while suspended; if the suspension is not lifted within 12 months, the account and its data are erased, as for a deleted account.',
         'Error reports: 30 days. Encrypted database backups: about 30 days (never more than 35).',
         'Server logs record each request, including your IP address and the page or API path requested, without the query part of the address, so the one-time code in an email link is not kept. They never record passwords or measurements, and are overwritten as new entries arrive (rotated by size, not kept by date).',
       ],
@@ -114,8 +115,9 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: 'Export, withdraw, delete',
       paragraphs: [],
       items: [
-        'Download your data from the app at any time, up to three times a day. The file is ready within minutes. Its link works for one hour, and you can get a new link for 7 days. It holds your own data, except the IP address and device recorded with each security event. It never includes passwords or sign-in tokens.',
+        'Download your data from the app at any time, up to three times a day. The file is ready within minutes. Its link works for one hour, and you can get a new link for 7 days. It holds your own data, including the record of anything the project team did to your account (a suspension, a lift, an erasure request or an export) and its reason (not the name of the team member who acted), except the IP address and device recorded with each security event. It never includes passwords or sign-in tokens.',
         'Withdraw body-data consent in the app. No new measurements or scans can start; a scan already running may still finish. Measurements and the avatar you already have stay until you delete them.',
+        'If your account is suspended, we email you the reason. You cannot sign in while it is suspended, so you cannot download or delete your data in the app; you can ask the project team for a copy or for deletion through the contact address (see “Changes and contact”).',
         'Disconnect Google Calendar. We delete our access and the imported events (and outfits planned for them), and ask Google to revoke our access. If Google cannot be reached, you can remove Séréndeva at myaccount.google.com/permissions.',
         'Delete your account in the mobile app after confirming your password. It stops working at once, everywhere. Your data is erased about 30 days later, in the nightly clean-up after the 30th day (backups and logs age out on their own schedule, see “How long we keep it”); signing in again before then cancels the deletion.',
       ],
@@ -183,7 +185,7 @@ export const TERMS_OF_USE: LegalDocument = {
         'upload photos of other people without their permission, or anything unlawful;',
         'try to reach another person’s data, or get around the limits on requests;',
         'overload, probe or attack the service.',
-        'The project team can suspend an account that breaks these rules. A suspended account cannot sign in, and its data stays stored until the suspension is lifted or the account is deleted.',
+        'The project team can suspend an account that breaks these rules, and emails you the reason. A suspended account cannot sign in. Its data stays stored while it is suspended; if the suspension is not lifted within 12 months, the account and its data are erased.',
       ],
     },
     {

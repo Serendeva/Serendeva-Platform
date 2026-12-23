@@ -338,6 +338,7 @@ GOOGLE_CLIENT_ID=...
 # Email (auth module) — Resend; required in production, optional locally (links are logged without a key)
 RESEND_API_KEY=re_...
 EMAIL_FROM=Séréndeva <no-reply@yourdomain.com>
+PRIVACY_CONTACT_EMAIL=           # optional (#315): privacy contact named in the account-suspended email
 
 # External APIs
 WEATHER_USER_AGENT=...   # MET Norway asks for an app name plus contact; empty = weather off

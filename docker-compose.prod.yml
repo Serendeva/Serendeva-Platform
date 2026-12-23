@@ -93,6 +93,8 @@ services:
       # Required by the API itself (it refuses to start in production without them), so not defaulted here.
       RESEND_API_KEY: ${RESEND_API_KEY:?}
       EMAIL_FROM: ${EMAIL_FROM:?}
+      # Optional (#315): the privacy contact named in the account-suspended email.
+      PRIVACY_CONTACT_EMAIL: ${PRIVACY_CONTACT_EMAIL:-}
       THROTTLE_STORAGE: redis
       # Error tracking is optional: an empty SENTRY_DSN means it is off.
       SENTRY_DSN: ${SENTRY_DSN:-}

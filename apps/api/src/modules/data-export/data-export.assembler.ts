@@ -202,6 +202,15 @@ export class DataExportAssembler {
         ...page,
       }),
     );
+    const operatorEvents = await rows('operatorEvents', (page) =>
+      this.prisma.operatorEvent.findMany({
+        where: { userId },
+        orderBy: { id: 'asc' },
+        // No actor: the operator's name is staff data (#315).
+        select: pick('id', 'action', 'reason', 'createdAt'),
+        ...page,
+      }),
+    );
     const processingJobs = await rows('processingJobs', (page) =>
       this.prisma.processingJob.findMany({
         where: { userId },
@@ -267,6 +276,10 @@ export class DataExportAssembler {
         ...rest,
         requestedAt: iso(requestedAt),
         consumedAt: isoOrNull(consumedAt),
+      })),
+      operatorEvents: operatorEvents.map(({ id: _id, createdAt, ...rest }) => ({
+        ...rest,
+        createdAt: iso(createdAt),
       })),
       processingJobs: processingJobs.map((job) => ({
         ...job,

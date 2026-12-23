@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import type { INestApplication } from '@nestjs/common';
+import { SUSPENSION_RETENTION_DAYS } from '@serendeva/types';
 import { Test } from '@nestjs/testing';
 import { S3Client } from '@aws-sdk/client-s3';
 import request from 'supertest';
@@ -223,6 +224,31 @@ describe('user:purge (e2e)', () => {
 
     expect(await exists(leaving.id)).toBe(false);
     expect(await exists(suspendedOnly.id)).toBe(true);
+  });
+
+  it('erases an account suspended for more than 12 months, and keeps a younger suspension (#315)', async () => {
+    const stale = await makeUser({});
+    const recent = await makeUser({});
+    const liftedLongAgo = await makeUser({ active: true });
+    await prisma.user.update({
+      where: { id: stale.id },
+      data: { suspendedAt: new Date(Date.now() - (SUSPENSION_RETENTION_DAYS + 1) * DAY) },
+    });
+    await prisma.user.update({
+      where: { id: recent.id },
+      data: { suspendedAt: new Date(Date.now() - (SUSPENSION_RETENTION_DAYS - 1) * DAY) },
+    });
+
+    // One account at a time: the run itself (purgeDue) would also reach other suites' accounts in a
+    // shared test database. purgeUser applies the same "due" rule in its claim.
+    await expect(handler.purgeUser(stale.id, new Date())).resolves.toBe(true);
+    await expect(handler.purgeUser(recent.id, new Date())).resolves.toBe(false);
+    await expect(handler.purgeUser(liftedLongAgo.id, new Date())).resolves.toBe(false);
+
+    expect(await exists(stale.id)).toBe(false);
+    expect(await exists(recent.id)).toBe(true);
+    expect(await exists(liftedLongAgo.id)).toBe(true);
+    expect(deletePrefix).toHaveBeenCalledWith(`users/${stale.id}/`);
   });
 
   it('finishes an account an earlier run claimed and then crashed on', async () => {

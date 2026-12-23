@@ -38,6 +38,7 @@ const file = {
   calendarEvents: [],
   calendarConnection: null,
   authEvents: [{ type: 'PASSWORD_CHANGE', requestedAt: NOW, consumedAt: null }],
+  operatorEvents: [{ action: 'SUSPENDED', reason: 'Spam', createdAt: NOW }],
   processingJobs: [],
 };
 
@@ -103,6 +104,10 @@ describe('dataExportFileSchema', () => {
     );
     expect(
       dataExportFileSchema.safeParse(withExtra('authEvents', { ip: '10.0.0.1' })).success,
+    ).toBe(false);
+    // The operator's name is staff data, never in the owner's export (#315).
+    expect(
+      dataExportFileSchema.safeParse(withExtra('operatorEvents', { actor: 'dimath' })).success,
     ).toBe(false);
     expect(
       dataExportFileSchema.safeParse({

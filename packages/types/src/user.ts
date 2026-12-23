@@ -127,6 +127,12 @@ export interface UserProfileResponse {
 export const ACCOUNT_DELETION_GRACE_DAYS = 30;
 
 /**
+ * How long an account can stay suspended before the nightly purge erases it, like a deleted one, unless
+ * the suspension is lifted first (#315, SECURITY.md §2.5; storage limitation). 12 months.
+ */
+export const SUSPENSION_RETENTION_DAYS = 365;
+
+/**
  * `DELETE /users/me` body: proof it is the account holder, not just whoever holds an access token.
  * A password for accounts that have one, a fresh Google ID token for Google-only accounts.
  */
