@@ -401,6 +401,20 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
     expect(user.isActive).toBe(false);
   });
 
+  it('keeps an account switched off by hand off after an erasure request: sign-in cannot cancel it', async () => {
+    const email = `erase-hand-off${DOMAIN}`;
+    await createAccount(h, email);
+    await h.prisma.user.update({ where: { email }, data: { isActive: false } });
+
+    await h.suspension.requestErasure(email, { reason: 'Asked by email', actor: 'ops' });
+
+    const refused = await login(h, email).expect(403);
+    expect(refused.body.error.code).toBe('ACCOUNT_SUSPENDED');
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+    expect(user.isActive).toBe(false);
+    expect(user.deletionRequestedAt).not.toBeNull();
+  });
+
   it('lets an operator switch back on an account that was switched off by hand', async () => {
     const email = `hand-off-lifted${DOMAIN}`;
     await createAccount(h, email);

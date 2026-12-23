@@ -102,14 +102,28 @@ export class AccountSuspensionService {
       await lockAccount(tx, email);
       const user = await tx.user.findUnique({
         where: { email: normalise(email) },
-        select: { id: true, deletionRequestedAt: true, purgeStartedAt: true },
+        select: {
+          id: true,
+          isActive: true,
+          suspendedAt: true,
+          deletionRequestedAt: true,
+          purgeStartedAt: true,
+        },
       });
       if (!user) throw new UserNotFoundException();
       if (user.purgeStartedAt !== null) throw new AccountBeingErasedError();
       const requestedAt = user.deletionRequestedAt ?? new Date();
+      // A pending deletion is the one inactive state a sign-in undoes. An account that was already off
+      // for another reason (suspended, or switched off by hand) must stay off: a hand switch-off becomes
+      // a suspension, so sign-in keeps answering ACCOUNT_SUSPENDED until the purge erases it.
+      const keepOff = isSwitchedOff(user);
       await tx.user.update({
         where: { id: user.id },
-        data: { isActive: false, deletionRequestedAt: requestedAt },
+        data: {
+          isActive: false,
+          deletionRequestedAt: requestedAt,
+          ...(keepOff && user.suspendedAt === null ? { suspendedAt: new Date() } : {}),
+        },
       });
       await this.tokens.revokeAllForUser(user.id, tx);
       await tx.pushToken.deleteMany({ where: { userId: user.id } });
