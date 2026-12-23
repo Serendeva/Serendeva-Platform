@@ -3,7 +3,10 @@ import { Prisma } from '@serendeva/database';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GoogleAuthService } from '../services/google-auth.service';
 import { TokenService } from '../services/token.service';
-import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
+import {
+  AccountSuspendedException,
+  InvalidGoogleTokenException,
+} from '../exceptions/auth.exceptions';
 import type { PrismaService } from '../../../infrastructure/database/prisma.service';
 
 function p2002(message: string): Prisma.PrismaClientKnownRequestError {
@@ -36,6 +39,12 @@ interface UserRow {
   isActive: boolean;
   deletionRequestedAt: Date | null;
   purgeStartedAt?: Date | null;
+  suspendedAt?: Date | null;
+}
+
+/** A row as the database returns it: a nullable column the fixture left out reads as null. */
+function asStored(row: UserRow | undefined): UserRow | null {
+  return row ? { purgeStartedAt: null, suspendedAt: null, ...row } : null;
 }
 
 function makePrismaMock() {
@@ -45,9 +54,8 @@ function makePrismaMock() {
 
   const prisma = {
     user: {
-      findUnique: vi.fn(
-        async ({ where: { email } }: { where: { email: string } }) =>
-          [...users.values()].find((u) => u.email === email) ?? null,
+      findUnique: vi.fn(async ({ where: { email } }: { where: { email: string } }) =>
+        asStored([...users.values()].find((u) => u.email === email)),
       ),
       create: vi.fn(
         async ({
@@ -62,6 +70,7 @@ function makePrismaMock() {
             isVerified: false,
             isActive: true,
             deletionRequestedAt: null,
+            suspendedAt: null,
             ...data,
           };
           users.set(row.id, row);
@@ -87,7 +96,7 @@ function makePrismaMock() {
           const key = `${where.provider_providerAccountId.provider}:${where.provider_providerAccountId.providerAccountId}`;
           const link = links.get(key);
           if (!link) return null;
-          return { ...link, user: users.get(link.userId) };
+          return { ...link, user: asStored(users.get(link.userId)) };
         },
       ),
       create: vi.fn(
@@ -368,6 +377,63 @@ describe('GoogleAuthService', () => {
     expect(row?.deletionRequestedAt).toBeNull();
   });
 
+  it('refuses a suspended account on a repeat Google sign-in (#310)', async () => {
+    payload();
+    const first = await service.signIn('valid.id.token');
+    Object.assign(prisma.__users.get(first.user.id) ?? {}, {
+      suspendedAt: new Date(),
+      isActive: false,
+    });
+
+    await expect(service.signIn('valid.id.token')).rejects.toThrow(AccountSuspendedException);
+
+    expect(tokens.issueTokenPair).toHaveBeenCalledTimes(1);
+    expect(prisma.__users.get(first.user.id)?.isActive).toBe(false);
+  });
+
+  it('refuses to link a suspended account, before changing anything (#310)', async () => {
+    prisma.__users.set('usr_suspended', {
+      id: 'usr_suspended',
+      email: 'suspended@gmail.com',
+      passwordHash: 'hashed:owners-password',
+      firstName: 'S',
+      lastName: 'U',
+      role: 'CONSUMER',
+      isVerified: false,
+      isActive: false,
+      deletionRequestedAt: null,
+      suspendedAt: new Date(),
+    });
+    payload({ email: 'suspended@gmail.com', sub: 'google-sub-suspended' });
+
+    await expect(service.signIn('valid.id.token')).rejects.toThrow(AccountSuspendedException);
+
+    expect(prisma.__links.size).toBe(0);
+    expect(prisma.__users.get('usr_suspended')?.passwordHash).toBe('hashed:owners-password');
+    expect(tokens.revokeAllForUser).not.toHaveBeenCalled();
+    expect(tokens.issueTokenPair).not.toHaveBeenCalled();
+  });
+
+  it('does not switch on an account that was switched off by hand (no pending deletion) (#310)', async () => {
+    prisma.__users.set('usr_off', {
+      id: 'usr_off',
+      email: 'off@gmail.com',
+      passwordHash: null,
+      firstName: 'O',
+      lastName: 'F',
+      role: 'CONSUMER',
+      isVerified: true,
+      isActive: false,
+      deletionRequestedAt: null,
+    });
+    payload({ email: 'off@gmail.com', sub: 'google-sub-off' });
+
+    await expect(service.signIn('valid.id.token')).rejects.toThrow(AccountSuspendedException);
+
+    expect(prisma.__users.get('usr_off')?.isActive).toBe(false);
+    expect(tokens.issueTokenPair).not.toHaveBeenCalled();
+  });
+
   it('resolves via the existing OAuthAccount on repeat sign-in without duplicating rows', async () => {
     payload();
     await service.signIn('valid.id.token');
@@ -452,12 +518,14 @@ describe('GoogleAuthService', () => {
       expect(prisma.__users.get('usr_unlinked')?.passwordHash).toBe('hash');
     });
 
-    it('reactivates with a conditional write, so a purge claim landing in between wins', async () => {
+    it('reactivates with a conditional write, so a purge claim or a suspension landing in between wins', async () => {
       seedLinkedUser({ isActive: false, deletionRequestedAt: new Date('2026-10-01T00:00:00Z') });
       payload();
       await service.signIn('id-token');
       expect(prisma.user.update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'usr_linked', purgeStartedAt: null } }),
+        expect.objectContaining({
+          where: { id: 'usr_linked', purgeStartedAt: null, suspendedAt: null },
+        }),
       );
     });
 

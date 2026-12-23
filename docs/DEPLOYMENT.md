@@ -195,6 +195,10 @@ The S3 server's data is the rig's own, so the API's orphan sweep is still set to
 is for, and `rig:down -v` wipes the buckets anyway.
 
 ## Operating notes
+- Suspend an account (#310, `SECURITY.md` §2.5): `$C exec api node dist/cli/account.js suspend someone@example.com`
+  (`lift` undoes it). It ends every session at once and refuses sign-in; no HTTP route can do this. Exit 1 means
+  no account has that address, exit 2 wrong arguments, exit 3 the command failed (the reason is printed). Open realtime connections
+  receive nothing and close when their access token expires (15 minutes by default); `lift` also switches back on an account that was switched off by hand.
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
   line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.
 - Email: `RESEND_API_KEY` and `EMAIL_FROM` are required in `.env.prod` (compose and the API both refuse to start without

@@ -6,7 +6,11 @@ import type { AuthResponse, PublicUser, Role } from '@serendeva/types';
 import { isRecordNotFound } from '../../../infrastructure/database/prisma-errors';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { TokenService } from './token.service';
-import { InvalidGoogleTokenException } from '../exceptions/auth.exceptions';
+import {
+  AccountSuspendedException,
+  InvalidGoogleTokenException,
+} from '../exceptions/auth.exceptions';
+import { isSwitchedOff } from '../account-state';
 
 function isUniqueConstraintViolation(err: unknown): boolean {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -36,6 +40,7 @@ interface UserRow {
   readonly isActive: boolean;
   readonly deletionRequestedAt: Date | null;
   readonly purgeStartedAt: Date | null;
+  readonly suspendedAt: Date | null;
 }
 
 /** Verifies a Google ID token, finds-or-creates the user, issues our own token pair (SECURITY.md §2.3). */
@@ -63,6 +68,7 @@ export class GoogleAuthService {
       include: { user: true },
     });
 
+    if (existingLink && isSwitchedOff(existingLink.user)) throw new AccountSuspendedException();
     let user = existingLink?.user ?? (await this.linkOrCreateUser(payload));
     if (!user.isActive) {
       // DATA_LIFECYCLE.md §4: signing in again during the 30-day grace period cancels the deletion.
@@ -158,8 +164,10 @@ export class GoogleAuthService {
   }
 
   private async linkExistingUser(existingUser: UserRow, payload: GooglePayload): Promise<UserRow> {
-    // Before anything is changed: an account being erased gets no password wipe or session revocation.
+    // Before anything is changed: an account being erased gets no password wipe or session revocation,
+    // and a suspended one (or one switched off by hand) is not linked at all (#310).
     if (existingUser.purgeStartedAt) throw new InvalidGoogleTokenException();
+    if (isSwitchedOff(existingUser)) throw new AccountSuspendedException();
     let user = existingUser;
 
     if (!existingUser.isVerified) {
@@ -226,9 +234,12 @@ export class GoogleAuthService {
    */
   private async reactivate(user: UserRow): Promise<UserRow> {
     if (user.purgeStartedAt) throw new InvalidGoogleTokenException();
+    // Only a pending self-deletion is cancelled; the write's own condition also loses to a suspension
+    // landing after the caller's read (#310).
+    if (isSwitchedOff(user)) throw new AccountSuspendedException();
     try {
       return await this.prisma.user.update({
-        where: { id: user.id, purgeStartedAt: null },
+        where: { id: user.id, purgeStartedAt: null, suspendedAt: null },
         data: { isActive: true, deletionRequestedAt: null },
       });
     } catch (err) {

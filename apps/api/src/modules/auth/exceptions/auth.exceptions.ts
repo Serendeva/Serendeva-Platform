@@ -41,6 +41,19 @@ export class InvalidGoogleTokenException extends UnauthorizedException implement
   }
 }
 
+/**
+ * Sign-in refused for an account an operator suspended, or one switched off without a deletion request
+ * (#310). Only raised after the credentials (password or Google token) have been checked, so it tells
+ * nothing to someone who does not already hold them.
+ */
+export class AccountSuspendedException extends ForbiddenException implements HasErrorCode {
+  readonly code = 'ACCOUNT_SUSPENDED';
+
+  constructor() {
+    super('This account is suspended.');
+  }
+}
+
 export class InvalidVerificationTokenException
   extends UnauthorizedException
   implements HasErrorCode

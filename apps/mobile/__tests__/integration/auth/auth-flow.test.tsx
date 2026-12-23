@@ -138,6 +138,26 @@ describe('auth flow', () => {
       expect(screen.queryByText('Incorrect email or password.')).toBeNull();
     });
 
+    it('says plainly when the account is suspended (#310)', async () => {
+      serve(fetchMock, {
+        'POST /auth/login': () =>
+          fail(403, 'ACCOUNT_SUSPENDED', 'This account is suspended.'),
+      });
+      await render(<App />);
+      await screen.findByText('Welcome back.');
+
+      await type('Email', 'ada@example.com');
+      await type('Password', 'SecureP@ss123');
+      await press('Sign in');
+
+      expect(
+        await screen.findByText(
+          'This account is suspended, so it can’t sign in.',
+        ),
+      ).toBeOnTheScreen();
+      expect(screen.getByText('Welcome back.')).toBeOnTheScreen();
+    });
+
     it('tells the user when the server cannot be reached', async () => {
       fetchMock.mockRejectedValue(new TypeError('Network request failed'));
       await render(<App />);
