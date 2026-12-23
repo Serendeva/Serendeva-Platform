@@ -31,4 +31,8 @@ export const queryKeys = {
     schedule: (range: { from: string; to: string }) => ['calendar', 'schedule', range] as const,
     google: () => ['calendar', 'google'] as const,
   },
+  vendor: {
+    /** The caller's vendor profile. Never holds an API key: the key lives only in the create answer. */
+    me: () => ['vendor', 'me'] as const,
+  },
 } as const;

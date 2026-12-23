@@ -24,6 +24,9 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   RATE_LIMITED: RATE_LIMIT_MESSAGE,
   FILE_TOO_LARGE: 'That file is too large. Try a smaller one.',
   FILE_INVALID_TYPE: "That file type isn't supported. Use a JPG or PNG photo.",
+  VENDOR_INACTIVE: 'This vendor account is deactivated. Contact Séréndeva support.',
+  VENDOR_NOT_FOUND: 'No vendor account is linked to this sign-in.',
+  FORBIDDEN: "You don't have permission to do that.",
   SERVICE_UNAVAILABLE: 'Séréndeva is busy right now. Please try again in a moment.',
   INTERNAL_ERROR: FALLBACK_ERROR_MESSAGE,
 };

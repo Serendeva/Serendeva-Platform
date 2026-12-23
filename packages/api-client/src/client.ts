@@ -11,6 +11,9 @@ import type {
   ResetPasswordInput,
   ResetPasswordRequestInput,
   UpdateGarmentInput,
+  UserProfileResponse,
+  VendorApiKeyCreated,
+  VendorResponse,
   VerifyEmailInput,
   WardrobeStatsResponse,
 } from '@serendeva/types';
@@ -199,6 +202,17 @@ export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiCl
         return form<AvatarResponse>('/avatar', payload);
       },
       delete: (): Promise<void> => remove<void>('/avatar'),
+    },
+    users: {
+      /** The signed-in account, role included (`GET /users/me`). */
+      me: (): Promise<UserProfileResponse> => get<UserProfileResponse>('/users/me'),
+    },
+    vendors: {
+      me: (): Promise<VendorResponse> => get<VendorResponse>('/vendors/me'),
+      /** The plaintext key is in this answer only; a previous key stops working at once. */
+      createApiKey: (): Promise<VendorApiKeyCreated> =>
+        post<VendorApiKeyCreated>('/vendors/me/api-keys'),
+      revokeApiKey: (): Promise<void> => remove<void>('/vendors/me/api-keys'),
     },
   };
 }
