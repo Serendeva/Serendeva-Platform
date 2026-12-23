@@ -1,4 +1,9 @@
-import { Dimensions, StyleSheet } from 'react-native';
+import {
+  Dimensions,
+  StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { lightColours, radii } from '../../../../src/design-system';
 import { ClothingCard } from '../../../../src/features/wardrobe/components/ClothingCard';
@@ -174,10 +179,10 @@ describe('WardrobeSkeleton', () => {
   it('gives each grid card the width the real grid gives its cards', async () => {
     await render(<WardrobeSkeleton layout="grid" />);
     const card = screen.getByLabelText('Loading your wardrobe')
-      .children[0] as unknown as { props: { style: object } };
-    const style: { width?: number } = StyleSheet.flatten(card.props.style);
+      .children[0] as unknown as { props: { style: StyleProp<ViewStyle> } };
+    const style = StyleSheet.flatten(card.props.style);
 
-    expect(style.width).toBe(gridTileWidth(Dimensions.get('window').width));
+    expect(style?.width).toBe(gridTileWidth(Dimensions.get('window').width));
   });
 });
 

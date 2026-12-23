@@ -1,5 +1,6 @@
 import { queryKeys } from '@serendeva/api-client';
 import { queryClient } from '../../../src/core/infrastructure/cache/queryClient';
+import { Alert, type AlertButton } from 'react-native';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderSignedInApp } from '../../helpers/app';
 import { seedGarments, type FakeBackend } from '../../helpers/backend';
@@ -23,6 +24,16 @@ async function typeName(value: string): Promise<void> {
   await fireEvent.changeText(screen.getByLabelText('Item name'), value);
 }
 const patches = (backend: FakeBackend) => backend.requests('PATCH', ITEM);
+
+/** The buttons of the last native alert, in order. */
+function alertButtons(alert: jest.SpyInstance): AlertButton[] {
+  return (alert.mock.calls.at(-1)?.[2] ?? []) as AlertButton[];
+}
+async function choose(alert: jest.SpyInstance, text: string): Promise<void> {
+  const button = alertButtons(alert).find(b => b.text === text);
+  if (!button) throw new Error(`the alert has no "${text}" button`);
+  await act(async () => button.onPress?.());
+}
 
 describe('editing an item', () => {
   it('starts with the saved fields and disables saving without changes', async () => {
@@ -113,13 +124,103 @@ describe('editing an item', () => {
     ]);
   });
 
-  it('cancels without saving', async () => {
-    const backend = await renderSignedInApp();
-    await openEditor();
-    await typeName('Not saved');
-    await press('Back');
-    await screen.findByRole('header', { name: 'Blue Oxford Shirt' });
-    expect(patches(backend)).toHaveLength(0);
+  describe('leaving with edits not saved', () => {
+    let alert: jest.SpyInstance;
+    beforeEach(() => {
+      alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      alert.mockRestore();
+    });
+
+    it('asks first, and Keep editing stays on the form with the draft', async () => {
+      const backend = await renderSignedInApp();
+      await openEditor();
+      await typeName('Not saved');
+
+      await press('Back');
+
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(alert.mock.calls[0]?.[0]).toBe('Discard your changes?');
+      expect(alertButtons(alert).map(b => [b.text, b.style])).toEqual([
+        ['Keep editing', 'cancel'],
+        ['Discard', 'destructive'],
+      ]);
+      await choose(alert, 'Keep editing');
+      expect(screen.getByDisplayValue('Not saved')).toBeOnTheScreen();
+      expect(
+        screen.queryByRole('header', { name: 'Blue Oxford Shirt' }),
+      ).toBeNull();
+      expect(patches(backend)).toHaveLength(0);
+    });
+
+    it('cancels without saving when Discard is chosen', async () => {
+      const backend = await renderSignedInApp();
+      await openEditor();
+      await press('Formal');
+
+      await press('Back');
+      await choose(alert, 'Discard');
+
+      await screen.findByRole('header', { name: 'Blue Oxford Shirt' });
+      expect(patches(backend)).toHaveLength(0);
+    });
+
+    it('does not ask when nothing differs from the saved item', async () => {
+      await renderSignedInApp();
+      await openEditor();
+      await typeName('Changed');
+      await typeName('Blue Oxford Shirt ');
+
+      await press('Back');
+
+      await screen.findByRole('header', { name: 'Blue Oxford Shirt' });
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('does not ask after a save', async () => {
+      await renderSignedInApp();
+      await openEditor();
+      await typeName('Work shirt');
+
+      await press('Save changes');
+
+      await screen.findByRole('header', { name: 'Work shirt' });
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('does not ask once a save finds the item gone', async () => {
+      await renderSignedInApp({
+        prepare: b => b.fail(`PATCH ${ITEM}`, fail(404, 'GARMENT_NOT_FOUND')),
+      });
+      await openEditor();
+      await typeName('Work shirt');
+      await press('Save changes');
+      await screen.findByText('This item is no longer in your wardrobe.');
+
+      await press('Back');
+
+      await waitFor(() =>
+        expect(screen.queryByLabelText('Item name')).toBeNull(),
+      );
+      expect(alert).not.toHaveBeenCalled();
+    });
+
+    it('asks again when a failed save leaves the edits unsaved', async () => {
+      await renderSignedInApp({
+        prepare: b => b.fail(`PATCH ${ITEM}`, 'network'),
+      });
+      await openEditor();
+      await typeName('Work shirt');
+      await press('Save changes');
+      await screen.findByText(/Can't reach Séréndeva/);
+
+      await press('Back');
+
+      expect(alert).toHaveBeenCalledTimes(1);
+      await choose(alert, 'Keep editing');
+      expect(screen.getByDisplayValue('Work shirt')).toBeOnTheScreen();
+    });
   });
 
   it('keeps the draft on a failed save and succeeds on retry', async () => {

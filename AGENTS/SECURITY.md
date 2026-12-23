@@ -280,9 +280,12 @@ X-XSS-Protection: 0 (deprecated, CSP preferred)
 Content-Security-Policy: default-src 'self'; ...; frame-ancestors 'none'   (API: Helmet defaults, frames refused)
 Strict-Transport-Security: max-age=31536000; includeSubDomains   (nginx sets the one a client sees, hiding the API's and the web app's; the same value as Helmet's)
 Referrer-Policy: strict-origin-when-cross-origin   (nginx sets the one a client sees and hides the upstream copies; the API's own Helmet value is no-referrer)
+Referrer-Policy: no-referrer   (nginx, on /verify-email and /reset-password only: their query holds a one-time token)
 ```
 
 **Web app (Next.js, BL-085):** `apps/web/src/middleware.ts` sends an enforced Content-Security-Policy with a fresh nonce on every page: `script-src 'self' 'nonce-…' 'strict-dynamic'` (no `unsafe-inline`, no `unsafe-eval` outside `next dev`), `style-src 'self' 'unsafe-inline'` (Radix and Next set style attributes, which a nonce cannot cover), `connect-src 'self'` plus the API origin when `NEXT_PUBLIC_API_URL` is on another host, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'`. `next.config.ts` adds `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, a `Permissions-Policy` that turns off camera, microphone, geolocation, payment, USB and Topics, and HSTS (no effect over plain http). Measurements and Lighthouse scores: `docs/WEB_PERFORMANCE.md`.
+
+**One-time tokens stay out of the logs (#308).** Email links carry the address and a one-time token in the query (`/verify-email?…&token=…`, `/reset-password?…&token=…`). nginx logs the access log in its own `no_query` format (the path only, and the Referer without its query), the two pages above send `Referrer-Policy: no-referrer` so the token never leaves them as a Referer, and an upstream error on them is not written to nginx's error log (its format always includes the request line). The API's request log keeps the URL and the Referer but replaces the value of `token`, `code`, `state`, `email` and the other credential parameters (`http-logger.config.ts`). CI checks the nginx side (`docker` job).
 
 **Checked on the local rig (2026-12-14 and 2026-12-15):** the API's own headers (Helmet). **Checked 2026-12-22 on a local production build:** the web app's headers (`curl -I`, `apps/web/e2e/security-headers.spec.ts`). What a client sees through nginx and TLS is **not** checked: no server exists yet (BL-063); the CI `docker` job checks the nginx template with a self-signed certificate.
 

@@ -14,9 +14,11 @@ export const BODY_METRIC_FIELDS = [
 ] as const;
 
 /**
- * Query parameters that carry a credential. The Google consent redirect (`GET
+ * Query parameters that carry a credential or an address. The Google consent redirect (`GET
  * /calendar/sync/google/callback?code=...&state=...`) lands with a single-use authorization code and
- * the signed state; a logged URL would keep both for as long as the logs live.
+ * the signed state, and the pages an email link opens (`/verify-email`, `/reset-password`) carry the
+ * address and a one-time token, which can arrive here as the Referer (#308); a logged URL would keep
+ * them for as long as the logs live.
  */
 const SENSITIVE_QUERY_PARAMS = [
   'code',
@@ -25,7 +27,11 @@ const SENSITIVE_QUERY_PARAMS = [
   'id_token',
   'access_token',
   'refresh_token',
+  'email',
 ] as const;
+
+/** Logged values that are URLs: they keep their shape, minus the sensitive query values. */
+const URL_PATHS: ReadonlySet<string> = new Set(['req.url', 'req.headers.referer']);
 
 /** The URL with the value of every sensitive query parameter replaced by `[Redacted]`. */
 export function redactSensitiveQuery(url: string): string {
@@ -39,11 +45,12 @@ export function redactSensitiveQuery(url: string): string {
 }
 
 /**
- * What `redact` replaces a value with: the logged request URL keeps its shape (path and harmless
- * parameters) but loses the value of every credential parameter; anything else becomes `[Redacted]`.
+ * What `redact` replaces a value with: the logged request URL and Referer keep their shape (path and
+ * harmless parameters) but lose the value of every sensitive parameter; anything else becomes
+ * `[Redacted]`.
  */
 function censor(value: unknown, path: readonly string[]): unknown {
-  return path.join('.') === 'req.url' && typeof value === 'string'
+  return URL_PATHS.has(path.join('.')) && typeof value === 'string'
     ? redactSensitiveQuery(value)
     : '[Redacted]';
 }
@@ -53,7 +60,7 @@ export function getHttpLogRedact(): {
   paths: string[];
   censor: (value: unknown, path: string[]) => unknown;
 } {
-  return { paths: [...getHttpLogRedactPaths(), 'req.url'], censor };
+  return { paths: [...getHttpLogRedactPaths(), ...URL_PATHS], censor };
 }
 
 export function getHttpLogRedactPaths(): string[] {
