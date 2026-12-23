@@ -45,7 +45,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
   title: 'Privacy notice',
   summary:
     'What Séréndeva collects, where it is kept, how long, and how to export or delete it. Vendors and other users never see your body data or your wardrobe, and we never sell it.',
-  updatedOn: '2026-12-22',
+  updatedOn: '2026-12-23',
   sections: [
     {
       id: 'what-we-collect',
@@ -56,7 +56,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         'Body data, only after you agree to it: the measurements you type in or that a scan produces, the avatar made from your photos or measurements, and the try-on pictures of that avatar.',
         'Your wardrobe: garment photos and their details, outfits, what you wore and when, planned outfits, and calendar events you add or import from Google Calendar. If you connect Google Calendar, we keep an encrypted access key that lets us read your events until you disconnect.',
         'A push notification token for each phone, if you allow notifications.',
-        'Account security events: we record when a verification email or password-reset email is sent and when it is used, and when your password is changed. A password change and a re-sent verification email also record the IP address and the browser or app it came from, to spot misuse of your account.',
+        'Account security events: we record when a verification email or password-reset email is sent and when its link is used, and when your password is changed in the app. Each of these emails, whether at sign-up, on a resend or for a forgotten password, and each password change also records the IP address and the browser or app the request came from, to spot misuse of your account.',
         'For vendors: company name, contact email and catalog items. A vendor API key is stored only as a one-way hash and shown once, when it is created.',
       ],
     },
@@ -64,7 +64,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       id: 'body-photos',
       heading: 'Body photos are kept only for the scan',
       paragraphs: [
-        'A body scan uses one or two photos: one from the front, and one from the side if you add it. They are stored in a temporary folder for that one scan. The scanning service is built to delete them as soon as it has read them, and anything left over is removed within two days.',
+        'A body scan uses one or two photos: one from the front, and one from the side if you add it. They are stored in a temporary folder for that one scan. The scanning service is built to delete them as soon as it has read them, our server deletes the scan’s folder when the scan ends, whatever the outcome, and anything left over is removed within two days.',
         'No account record keeps a body photo. The record of the scan task keeps the photo’s file name, not the photo, for up to 30 days, after the photo itself has been deleted.',
         'What stays is the result: the numbers and your avatar. You can delete the measurements at any time.',
       ],
@@ -90,7 +90,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
         'Google, if you choose to sign in with Google or connect Google Calendar.',
         'Expo delivers push notifications to your phone through Apple’s or Google’s push service. A notification holds only a fixed message, such as “Your avatar is ready”, and an internal item number.',
         'MET Norway provides weather for outfit suggestions. It receives an event location rounded to about one kilometre, nothing about you.',
-        'Sentry receives reports of server errors. Before a report is sent we remove request contents, cookies, IP addresses, emails, passwords, tokens and measurement fields. A report can still include an internal account ID, the address of the request that failed, and your browser or app type.',
+        'Sentry receives reports of errors in the app’s server and in the web portal. Before a report is sent we remove request contents, cookies, IP addresses, emails, passwords, tokens and measurement fields. A report can still include an internal account ID, the address of the request that failed, and your browser or app type.',
         'Redis hosting (planned: Upstash) holds background tasks, which can include your measurements and skin tone, for up to 7 days.',
         'The server host (not chosen yet) runs the app, the database and the scanning service.',
       ],
@@ -103,10 +103,10 @@ export const PRIVACY_NOTICE: LegalDocument = {
         'Body photos: deleted when the scan ends; anything a failure leaves behind is removed within two days.',
         'Measurements, avatar, garments, outfits and calendar events: until you delete them or your account.',
         'Account security events: until your account is erased.',
-        'A data export file: the download link stops working after 7 days and the file is deleted soon after. Records of background tasks: 30 days.',
+        'A data export file: you can get a download link for it for 7 days. The file itself is not deleted automatically yet; it is deleted when your account is erased. Records of background tasks: 30 days.',
         'Sign-in tokens: removed 7 days after they expire.',
         'Error reports: 30 days. Encrypted database backups: about 30 days (never more than 35).',
-        'Server logs record each request, including your IP address and the web address requested; the address of an email link carries its one-time code. They never record passwords or measurements, and are overwritten as new entries arrive (rotated by size, not kept by date).',
+        'Server logs record each request, including your IP address and the page or API path requested, without the query part of the address, so the one-time code in an email link is not kept. They never record passwords or measurements, and are overwritten as new entries arrive (rotated by size, not kept by date).',
       ],
     },
     {
@@ -114,7 +114,7 @@ export const PRIVACY_NOTICE: LegalDocument = {
       heading: 'Export, withdraw, delete',
       paragraphs: [],
       items: [
-        'Download your data from the app at any time, up to three times a day. The file is ready within minutes. Its link works for one hour, and you can get a new link for 7 days; after that the file is deleted. It holds your own data, except the IP address and device recorded with each security event (ask us for those). It never includes passwords or sign-in tokens.',
+        'Download your data from the app at any time, up to three times a day. The file is ready within minutes. Its link works for one hour, and you can get a new link for 7 days. It holds your own data, except the IP address and device recorded with each security event. It never includes passwords or sign-in tokens.',
         'Withdraw body-data consent in the app. No new measurements or scans can start; a scan already running may still finish. Measurements and the avatar you already have stay until you delete them.',
         'Disconnect Google Calendar. We delete our access and the imported events (and outfits planned for them), and ask Google to revoke our access. If Google cannot be reached, you can remove Séréndeva at myaccount.google.com/permissions.',
         'Delete your account in the mobile app after confirming your password. It stops working at once, everywhere. Your data is erased about 30 days later, in the nightly clean-up after the 30th day (backups and logs age out on their own schedule, see “How long we keep it”); signing in again before then cancels the deletion.',
@@ -149,7 +149,7 @@ export const TERMS_OF_USE: LegalDocument = {
   title: 'Terms of use',
   summary:
     'The ground rules for using the Séréndeva app and vendor portal while the project is in development.',
-  updatedOn: '2026-12-22',
+  updatedOn: '2026-12-23',
   sections: [
     {
       id: 'the-service',
@@ -164,7 +164,7 @@ export const TERMS_OF_USE: LegalDocument = {
       paragraphs: [],
       items: [
         'Give accurate details and keep your password to yourself.',
-        'Vendor API keys are not used by any feature yet. When they are, keep them secret. A vendor admin can replace a key, and the old one stops working at once.',
+        'Vendor API keys are not used by any feature yet. When they are, keep them secret. A vendor admin can replace or revoke a key, and the old one stops working at once.',
         'You can delete your account at any time in the mobile app, as the privacy notice describes. If you are a vendor admin, deleting your account does not delete your company’s vendor profile or its catalog.',
       ],
     },
@@ -183,6 +183,7 @@ export const TERMS_OF_USE: LegalDocument = {
         'upload photos of other people without their permission, or anything unlawful;',
         'try to reach another person’s data, or get around the limits on requests;',
         'overload, probe or attack the service.',
+        'The project team can suspend an account that breaks these rules. A suspended account cannot sign in, and its data stays stored until the suspension is lifted or the account is deleted.',
       ],
     },
     {

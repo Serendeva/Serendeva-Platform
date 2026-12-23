@@ -107,6 +107,14 @@ describe('the privacy notice text', () => {
     ['an erased account leaves the backups within 35 days', 'for up to 35 days'],
     ['signed links last an hour', 'stop working after one hour'],
     ['error reports last 30 days on the free plan', 'Error reports: 30 days'],
+    [
+      "the API deletes a scan's photos when it ends (#311)",
+      'deletes the scan’s folder when the scan ends',
+    ],
+    [
+      'sign-up and forgot-password record the IP address (#309)',
+      'whether at sign-up, on a resend or for a forgotten password',
+    ],
   ])('should state that %s', (_claim, phrase) => {
     expect(text).toContain(phrase);
   });
@@ -137,13 +145,27 @@ describe('promises the code does not keep (review of PR #302)', () => {
   it.each([
     ['body photos are gone within a day', 'never more than a day'],
     ['no record points to a body photo', 'No record ever points'],
-    ['logs never hold tokens', 'never passwords, tokens or measurements'],
+    ["an email link's one-time code is logged", 'carries its one-time code'],
+    [
+      'only some security events record the IP address',
+      'A password change and a re-sent verification email also record',
+    ],
+    ['the export file is deleted after 7 days', 'the file is deleted soon after'],
+    ['the export file is deleted when its links end', 'after that the file is deleted'],
+    ['the IP address of a security event can be asked for', 'ask us for those'],
     ['nobody else sees body data', 'Nobody else sees'],
     ['a scan in progress is cancelled', 'a scan in progress is cancelled'],
     ['vendor statistics exist', 'Vendor statistics'],
     ['size advice exists', 'size advice'],
-    ['accounts can be suspended', 'may be suspended'],
   ])('should not say that %s', (_claim, phrase) => {
     expect(both).not.toContain(phrase);
+  });
+});
+
+describe('the terms text', () => {
+  // The operator suspension command exists since #310; the terms say what it means for the account.
+  it('should say that an account can be suspended, and what happens to its data', () => {
+    expect(textOf(TERMS_OF_USE)).toContain('The project team can suspend an account');
+    expect(textOf(TERMS_OF_USE)).toContain('its data stays stored until the suspension is lifted');
   });
 });
