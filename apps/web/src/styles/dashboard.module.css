@@ -1,6 +1,8 @@
 /* Portal — Atelier: translucent top bar, title header, surface cards. AGENTS/DESIGN_SYSTEM.md §4.2. */
 
 .shell {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   background: var(--color-bg);
 }
@@ -19,8 +21,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
-  width: min(100%, 90rem);
-  min-height: 5.5rem;
+  width: min(100%, var(--container-wide));
+  min-height: var(--nav-height);
   margin: 0 auto;
   padding-inline: var(--gutter);
 }
@@ -45,7 +47,8 @@
 }
 
 .content {
-  width: min(100%, 90rem);
+  flex: 1;
+  width: min(100%, var(--container-wide));
   margin: 0 auto;
   padding: var(--space-12) var(--gutter) var(--space-24);
 }
