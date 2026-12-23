@@ -36,3 +36,5 @@ dbeecef8be1f797954b6f05aee826044cc0eacf6:apps/mobile/__tests__/unit/core/api-cli
 # apps/web/src/lib/sentry/sentry-scrub.spec.ts: fixture or sentinel value that the scrub tests must find or remove, not a real credential
 5a366a30d5caa491b4eae180ba5939b6fc29fe24:apps/web/src/lib/sentry/sentry-scrub.spec.ts:jwt:11
 5a366a30d5caa491b4eae180ba5939b6fc29fe24:apps/web/src/lib/sentry/sentry-scrub.spec.ts:generic-api-key:12
+70d17efb216f951965b3165fbd295dbf2d083606:apps/web/src/lib/sentry/sentry-scrub.spec.ts:jwt:11
+70d17efb216f951965b3165fbd295dbf2d083606:apps/web/src/lib/sentry/sentry-scrub.spec.ts:generic-api-key:12
