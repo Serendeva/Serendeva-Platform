@@ -11,7 +11,11 @@ import {
   GarmentDetailScreen,
   InsightsScreen,
 } from '../../features/wardrobe';
-import { EventFormScreen, PlanOutfitScreen } from '../../features/calendar';
+import {
+  EventFormScreen,
+  PlanDayOutfitScreen,
+  PlanOutfitScreen,
+} from '../../features/calendar';
 import {
   NotificationBanner,
   PushBridge,
@@ -82,6 +86,8 @@ export type RootStackParamList = {
   EventForm: { eventId?: string; day?: string };
   /** Choosing a kept outfit for an event; `date` is the day being looked at (`YYYY-MM-DD`). */
   PlanOutfit: { calendarEventId: string; date: string };
+  /** Choosing the outfit for a day with no event (`YYYY-MM-DD`): one per day. */
+  PlanDayOutfit: { date: string };
   /** Where the emailed reset link lands; its query carries `email` and `token`. */
   ResetPassword: { email?: string; token?: string } | undefined;
   /** Where the emailed verification link lands; its query carries `email` and `token`. */
@@ -162,6 +168,10 @@ export function RootNavigator(): ReactElement {
             <Stack.Screen name="AddClothing" component={AddClothingScreen} />
             <Stack.Screen name="EventForm" component={EventFormScreen} />
             <Stack.Screen name="PlanOutfit" component={PlanOutfitScreen} />
+            <Stack.Screen
+              name="PlanDayOutfit"
+              component={PlanDayOutfitScreen}
+            />
             <Stack.Screen
               name="DeleteAccount"
               component={DeleteAccountScreen}

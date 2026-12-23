@@ -67,8 +67,11 @@ server {
   ssl_session_timeout 1d;
   ssl_session_tickets off;
 
-  # The API (helmet) sends its own HSTS; hide it so every response carries exactly one, from here.
+  # The API (helmet) and the web app send their own copies of these three; hide them so every
+  # response carries exactly one of each, from here.
   proxy_hide_header Strict-Transport-Security;
+  proxy_hide_header X-Content-Type-Options;
+  proxy_hide_header Referrer-Policy;
   add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header Referrer-Policy "strict-origin-when-cross-origin" always;
@@ -126,11 +129,13 @@ server {
 
   # The pages an email link opens carry a one-time token in the query (#308). No Referer leaves them, so
   # the token reaches no log (here, the API's or anyone else's), and an upstream error on them is not
-  # written to the error log, whose format always includes the request line. add_header here replaces
-  # the server's, so HSTS and nosniff are repeated.
+  # written to the error log, whose format always includes the request line. add_header and
+  # proxy_hide_header here replace the server's, so both lists are repeated in full.
   location ~ ^/(verify-email|reset-password)$ {
     limit_req zone=api burst=60 nodelay;
     error_log /var/log/nginx/error.log crit;
+    proxy_hide_header Strict-Transport-Security;
+    proxy_hide_header X-Content-Type-Options;
     proxy_hide_header Referrer-Policy;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
     add_header X-Content-Type-Options "nosniff" always;
