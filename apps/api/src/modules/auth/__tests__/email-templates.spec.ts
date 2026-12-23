@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accountRestoredEmail,
+  accountSuspendedEmail,
   escapeHtml,
   passwordChangedEmail,
   passwordResetEmail,
@@ -62,5 +64,46 @@ describe('email templates', () => {
     const { html, text } = passwordChangedEmail();
     expect(html).not.toContain('href=');
     expect(text).not.toMatch(/https?:\/\//);
+  });
+});
+
+describe('account suspension emails (#315)', () => {
+  const contact = 'privacy@serendeva.com';
+
+  it('tells the person why, what happens to their data, and whom to ask', () => {
+    const email = accountSuspendedEmail({ reason: 'Uploaded other people’s photos', contact });
+    expect(email.subject).toBe('Your Séréndeva account is suspended');
+    for (const body of [email.text, email.html]) {
+      expect(body).toContain('Uploaded other people’s photos');
+      expect(body).toContain('12 months');
+      expect(body).toContain(contact);
+    }
+  });
+
+  it('says a contact address is coming when none is set, instead of inventing one', () => {
+    const email = accountSuspendedEmail({ reason: 'Spam', contact: null });
+    expect(email.text).toContain('privacy notice');
+    expect(email.text).not.toMatch(/@/);
+  });
+
+  it('escapes a reason that holds markup', () => {
+    const email = accountSuspendedEmail({ reason: '<script>alert(1)</script>', contact: null });
+    expect(email.html).not.toContain('<script>');
+    expect(email.html).toContain('&lt;script&gt;');
+  });
+
+  it('has no link to click in either email', () => {
+    for (const email of [
+      accountSuspendedEmail({ reason: 'Spam', contact }),
+      accountRestoredEmail(),
+    ]) {
+      expect(email.html).not.toContain('<a ');
+    }
+  });
+
+  it('tells the person when the account works again', () => {
+    const email = accountRestoredEmail();
+    expect(email.subject).toBe('Your Séréndeva account is active again');
+    expect(email.text).toContain('sign in');
   });
 });

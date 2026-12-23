@@ -157,7 +157,7 @@ model User {
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
   purgeStartedAt      DateTime?  // set when the nightly user:purge claims the account; sign-in can no longer reactivate it (DATA_LIFECYCLE.md §4)
-  suspendedAt         DateTime?  // set by an operator (account suspension command, SECURITY.md §2.5); while set the account is inactive and sign-in is refused; never set by the owner
+  suspendedAt         DateTime?  // set by an operator (account suspension command, SECURITY.md §2.5); while set the account is inactive and sign-in is refused; never set by the owner; the purge erases the account 12 months after it (#315)
   bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; set via PUT /users/me/consents/body-data
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -174,6 +174,7 @@ model User {
   calendarConnection CalendarConnection?
   refreshTokens    RefreshToken[]
   authEvents       AuthEvent[]
+  suspensionEvents SuspensionEvent[]  // who suspended or lifted the account, when and why (#315)
   oauthAccounts    OAuthAccount[]
 
   // B2B (if vendor member)
@@ -271,6 +272,22 @@ model AuthEvent {
 
   @@index([userId, type])
   @@map("auth_events")
+}
+
+/// One row per suspension and per lift (#315, SECURITY.md §2.5), written by the operator command in the
+/// same transaction as the change. `actor` (`--by`) is staff data and stays out of the owner's export.
+model SuspensionEvent {
+  id        String           @id @default(cuid())
+  userId    String
+  action    SuspensionAction // SUSPENDED | LIFTED
+  reason    String           @db.VarChar(500)
+  actor     String           @db.VarChar(100)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("suspension_events")
 }
 
 /// Identity link for OAuth sign-in (Google now, Apple later per SECURITY.md §2.3).

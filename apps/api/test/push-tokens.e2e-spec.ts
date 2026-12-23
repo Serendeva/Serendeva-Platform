@@ -26,6 +26,8 @@ describe('Push token registry and sending (e2e)', () => {
     sendVerificationEmail: vi.fn(async () => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
     sendPasswordChangedEmail: vi.fn(async () => undefined),
+    sendAccountSuspendedEmail: vi.fn(async () => undefined),
+    sendAccountRestoredEmail: vi.fn(async () => undefined),
   };
   let nextTickets: (envelopes: readonly PushEnvelope[]) => { ok: boolean; error?: string }[] = (
     envelopes,

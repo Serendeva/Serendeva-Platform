@@ -195,9 +195,14 @@ The S3 server's data is the rig's own, so the API's orphan sweep is still set to
 is for, and `rig:down -v` wipes the buckets anyway.
 
 ## Operating notes
-- Suspend an account (#310, `SECURITY.md` §2.5): `$C exec api node dist/cli/account.js suspend someone@example.com`
-  (`lift` undoes it). It ends every session at once and refuses sign-in; no HTTP route can do this. Exit 1 means
-  no account has that address, exit 2 wrong arguments, exit 3 the command failed (the reason is printed). Open realtime connections
+- Suspend an account (#310, #315, `SECURITY.md` §2.5):
+  `$C exec api node dist/cli/account.js suspend someone@example.com --reason "Spam in garment names" --by dimath`
+  (`lift` undoes it and takes the same two flags). Both flags are required: each action is recorded with them, and a
+  suspension's reason is emailed to the owner (keep it factual; `--by` is never shown to them). It ends every session at
+  once and refuses sign-in; no HTTP route can do this. An account still suspended after 12 months is erased by the
+  nightly purge. Exit 1 means no account has that address, exit 2 wrong arguments, exit 3 the command failed and nothing
+  changed (a lift of an account the purge is erasing also ends here), exit 4 the change was made but the notice email
+  was not sent (run the same command again to retry it). Open realtime connections
   receive nothing and close when their access token expires (15 minutes by default); `lift` also switches back on an account that was switched off by hand.
 - Logs: `$C logs -f api` (JSON). The final failure of a platform job logs a line ending `-- giving up`; that
   line is not sent to Sentry (only HTTP-request failures are), so alert on it in the logs.

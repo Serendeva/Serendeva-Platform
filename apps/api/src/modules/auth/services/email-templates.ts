@@ -1,3 +1,8 @@
+import { SUSPENSION_RETENTION_DAYS } from '@serendeva/types';
+
+/** The retention rule in the words the email uses: 365 days is 12 months. */
+const SUSPENSION_RETENTION_MONTHS = Math.round(SUSPENSION_RETENTION_DAYS / 30.4);
+
 export interface EmailContent {
   subject: string;
   html: string;
@@ -80,6 +85,44 @@ export function passwordChangedEmail(): EmailContent {
     paragraphs: [
       'The password of your Séréndeva account was just changed, and you were signed out on your other devices.',
       'If this was you, there is nothing more to do. If it was not, open the app and use "Forgot password" to take your account back.',
+    ],
+    footnote: 'This message was sent automatically; replies are not read.',
+  });
+}
+
+/**
+ * The notice an operator's suspension sends (#315, SECURITY.md §2.5): the reason, what happens to the data,
+ * and whom to ask. No link: nothing to sign in to, and nothing an attacker could reuse.
+ */
+export function accountSuspendedEmail({
+  reason,
+  contact,
+}: {
+  reason: string;
+  contact: string | null;
+}): EmailContent {
+  return render({
+    subject: 'Your Séréndeva account is suspended',
+    heading: 'Your account is suspended',
+    paragraphs: [
+      'Your Séréndeva account has been suspended, so you cannot sign in, and you were signed out everywhere.',
+      `Reason: ${reason}`,
+      `Your data is kept while the account is suspended. If the suspension is not lifted within ${SUSPENSION_RETENTION_MONTHS} months, the account and its data are erased.`,
+      contact
+        ? `To ask about this decision, or for a copy or the deletion of your data, write to ${contact}.`
+        : 'A contact address for questions about this decision and about your data will be published in the privacy notice.',
+    ],
+    footnote: 'This message was sent automatically; replies are not read.',
+  });
+}
+
+/** Sent when a suspension is lifted and the account works again (not when a deletion keeps it off). */
+export function accountRestoredEmail(): EmailContent {
+  return render({
+    subject: 'Your Séréndeva account is active again',
+    heading: 'Your account is active again',
+    paragraphs: [
+      'The suspension of your Séréndeva account has been lifted. You can sign in again; each device asks you to sign in afresh.',
     ],
     footnote: 'This message was sent automatically; replies are not read.',
   });

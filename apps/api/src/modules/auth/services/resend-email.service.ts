@@ -1,7 +1,17 @@
 import type { EmailConfig } from '../../../config/email.config';
-import { passwordChangedEmail, passwordResetEmail, verificationEmail } from './email-templates';
+import {
+  accountRestoredEmail,
+  accountSuspendedEmail,
+  passwordChangedEmail,
+  passwordResetEmail,
+  verificationEmail,
+} from './email-templates';
 import type { EmailContent } from './email-templates';
-import { EmailDeliveryError, type EmailService } from './email.service';
+import {
+  EmailDeliveryError,
+  type AccountSuspendedNotice,
+  type EmailService,
+} from './email.service';
 
 const RESEND_ENDPOINT = 'https://api.resend.com/emails';
 /** A mail provider that does not answer must not hold a request for long; the caller decides what a failure means. */
@@ -33,6 +43,14 @@ export class ResendEmailService implements EmailService {
 
   sendPasswordChangedEmail(to: string): Promise<void> {
     return this.send(to, passwordChangedEmail());
+  }
+
+  sendAccountSuspendedEmail(to: string, notice: AccountSuspendedNotice): Promise<void> {
+    return this.send(to, accountSuspendedEmail(notice));
+  }
+
+  sendAccountRestoredEmail(to: string): Promise<void> {
+    return this.send(to, accountRestoredEmail());
   }
 
   private async send(to: string, content: EmailContent): Promise<void> {

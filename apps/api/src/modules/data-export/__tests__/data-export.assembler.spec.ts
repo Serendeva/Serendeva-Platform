@@ -66,6 +66,7 @@ describe('DataExportAssembler', () => {
     outfitSchedule: { findMany: vi.fn() },
     calendarEvent: { findMany: vi.fn() },
     authEvent: { findMany: vi.fn() },
+    suspensionEvent: { findMany: vi.fn() },
     processingJob: { findMany: vi.fn() },
   };
   let assembler: DataExportAssembler;
@@ -84,6 +85,7 @@ describe('DataExportAssembler', () => {
       m.outfitSchedule,
       m.calendarEvent,
       m.authEvent,
+      m.suspensionEvent,
       m.processingJob,
     ]) {
       delegate.findMany.mockResolvedValue([]);
@@ -138,9 +140,10 @@ describe('DataExportAssembler', () => {
       m.outfitSchedule.findMany,
       m.calendarEvent.findMany,
       m.authEvent.findMany,
+      m.suspensionEvent.findMany,
       m.processingJob.findMany,
     ].flatMap((fn) => fn.mock.calls.map((call) => call[0] as Record<string, unknown>));
-    expect(calls).toHaveLength(12);
+    expect(calls).toHaveLength(13);
     for (const query of calls) {
       expect(query.select, 'no query may fetch whole rows').toBeDefined();
       const where = query.where as Record<string, unknown>;
@@ -176,6 +179,22 @@ describe('DataExportAssembler', () => {
     expect(file.authEvents).toEqual([
       { type: 'PASSWORD_RESET', requestedAt: T.toISOString(), consumedAt: null },
     ]);
+  });
+
+  it('gives the owner their suspension history, without the operator who acted (#315)', async () => {
+    m.suspensionEvent.findMany.mockResolvedValueOnce([
+      { id: 's1', action: 'SUSPENDED', reason: 'Spam', createdAt: T },
+    ]);
+
+    const file = dataExportFileSchema.parse(
+      JSON.parse((await assembler.assemble('usr_1', NOW)).json),
+    );
+
+    expect(file.suspensionEvents).toEqual([
+      { action: 'SUSPENDED', reason: 'Spam', createdAt: T.toISOString() },
+    ]);
+    const query = m.suspensionEvent.findMany.mock.calls[0]?.[0] as { select: object };
+    expect(query.select).not.toHaveProperty('actor');
   });
 
   it('reads a long section page by page, continuing after the last id it saw', async () => {

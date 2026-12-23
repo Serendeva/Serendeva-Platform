@@ -16,6 +16,8 @@ const spyEmail = {
   sendVerificationEmail: vi.fn(async () => undefined),
   sendPasswordResetEmail: vi.fn(async () => undefined),
   sendPasswordChangedEmail: vi.fn(async (_to: string): Promise<void> => undefined),
+  sendAccountSuspendedEmail: vi.fn(async () => undefined),
+  sendAccountRestoredEmail: vi.fn(async () => undefined),
 } satisfies EmailService;
 
 async function bootApp(options: { throttle: boolean }): Promise<{

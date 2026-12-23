@@ -127,17 +127,27 @@ describe('UserPurgeHandler.purgeUser', () => {
     expect(calendar.disconnectForErasure).not.toHaveBeenCalled();
   });
 
-  it('claims only a deactivated account whose 30-day grace has passed, and a stale or absent claim', async () => {
+  it('claims only a deactivated account whose 30-day grace has passed or that was suspended 12 months ago, and a stale or absent claim', async () => {
     const { handler, prisma } = setup();
     await handler.purgeUser('usr_1', NOW);
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'usr_1',
         isActive: false,
-        deletionRequestedAt: { lte: new Date(NOW.getTime() - 30 * DAY) },
-        OR: [
-          { purgeStartedAt: null },
-          { purgeStartedAt: { lt: new Date(NOW.getTime() - PURGE_CLAIM_STALE_MS) } },
+        AND: [
+          {
+            OR: [
+              { deletionRequestedAt: { lte: new Date(NOW.getTime() - 30 * DAY) } },
+              // Suspended for 12 months and never lifted (#315).
+              { suspendedAt: { lte: new Date(NOW.getTime() - 365 * DAY) } },
+            ],
+          },
+          {
+            OR: [
+              { purgeStartedAt: null },
+              { purgeStartedAt: { lt: new Date(NOW.getTime() - PURGE_CLAIM_STALE_MS) } },
+            ],
+          },
         ],
       },
       data: { purgeStartedAt: expect.any(Date) },
@@ -282,16 +292,26 @@ describe('UserPurgeHandler.purgeDue', () => {
     });
   });
 
-  it('looks only at deactivated accounts past the 30-day grace, oldest request first', async () => {
+  it('looks only at deactivated accounts past the 30-day grace or suspended for 12 months, oldest request first', async () => {
     const { handler, prisma } = setup();
     await handler.purgeDue(NOW);
     expect(prisma.user.findMany).toHaveBeenCalledWith({
       where: {
         isActive: false,
-        deletionRequestedAt: { lte: new Date(NOW.getTime() - 30 * DAY) },
-        OR: [
-          { purgeStartedAt: null },
-          { purgeStartedAt: { lt: new Date(NOW.getTime() - PURGE_CLAIM_STALE_MS) } },
+        AND: [
+          {
+            OR: [
+              { deletionRequestedAt: { lte: new Date(NOW.getTime() - 30 * DAY) } },
+              // Suspended for 12 months and never lifted (#315).
+              { suspendedAt: { lte: new Date(NOW.getTime() - 365 * DAY) } },
+            ],
+          },
+          {
+            OR: [
+              { purgeStartedAt: null },
+              { purgeStartedAt: { lt: new Date(NOW.getTime() - PURGE_CLAIM_STALE_MS) } },
+            ],
+          },
         ],
       },
       select: { id: true },

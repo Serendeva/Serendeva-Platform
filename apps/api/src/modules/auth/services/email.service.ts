@@ -7,6 +7,16 @@ export interface EmailService {
   sendPasswordResetEmail(to: string, link: string): Promise<void>;
   /** "Your password was changed" notice: no link and no secret, so it is safe to send to a mailbox the thief may read. */
   sendPasswordChangedEmail(to: string): Promise<void>;
+  /** An operator suspended the account (#315): the reason, the 12-month rule, whom to ask. No link. */
+  sendAccountSuspendedEmail(to: string, notice: AccountSuspendedNotice): Promise<void>;
+  /** The suspension was lifted and the account works again. No link. */
+  sendAccountRestoredEmail(to: string): Promise<void>;
+}
+
+export interface AccountSuspendedNotice {
+  readonly reason: string;
+  /** The privacy contact address, or `null` while the project has none (`PRIVACY_CONTACT_EMAIL`). */
+  readonly contact: string | null;
 }
 
 /**
@@ -38,5 +48,13 @@ export class LoggerEmailService implements EmailService {
 
   async sendPasswordChangedEmail(to: string): Promise<void> {
     this.logger.log(`[dev email] password changed notice for ${to}`);
+  }
+
+  async sendAccountSuspendedEmail(to: string, notice: AccountSuspendedNotice): Promise<void> {
+    this.logger.log(`[dev email] account suspended notice for ${to}: ${notice.reason}`);
+  }
+
+  async sendAccountRestoredEmail(to: string): Promise<void> {
+    this.logger.log(`[dev email] account restored notice for ${to}`);
   }
 }

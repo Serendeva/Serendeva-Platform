@@ -19,6 +19,8 @@ describe('Account security events record who asked (e2e, #309)', () => {
     sendVerificationEmail: vi.fn(async () => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
     sendPasswordChangedEmail: vi.fn(async () => undefined),
+    sendAccountSuspendedEmail: vi.fn(async () => undefined),
+    sendAccountRestoredEmail: vi.fn(async () => undefined),
   };
 
   beforeAll(async () => {

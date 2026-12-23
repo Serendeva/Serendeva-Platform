@@ -240,6 +240,19 @@ export const dataExportFileSchema = z
         })
         .strict(),
     ),
+    /**
+     * Each suspension and lift of the account, with its reason (#315). Never the operator who acted:
+     * that is staff data.
+     */
+    suspensionEvents: z.array(
+      z
+        .object({
+          action: z.enum(['SUSPENDED', 'LIFTED']),
+          reason: z.string(),
+          createdAt: iso,
+        })
+        .strict(),
+    ),
     /** What ran and how it ended; never the payload or result. */
     processingJobs: z.array(
       z

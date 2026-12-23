@@ -2,7 +2,11 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Job } from 'bullmq';
-import { ACCOUNT_DELETION_GRACE_DAYS, JOB_TYPES } from '@serendeva/types';
+import {
+  ACCOUNT_DELETION_GRACE_DAYS,
+  JOB_TYPES,
+  SUSPENSION_RETENTION_DAYS,
+} from '@serendeva/types';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
 import { PrismaService } from '../../../infrastructure/database/prisma.service';
 import { StorageService } from '../../../infrastructure/storage/storage.service';
@@ -32,7 +36,8 @@ const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 
 /**
  * `user:purge` (nightly): the second half of account deletion (DATA_LIFECYCLE.md §4). It finds every
- * account that asked to be deleted more than 30 days ago and erases it. The scan is the source of
+ * account that asked to be deleted more than 30 days ago, and every account suspended for more than
+ * 12 months (#315, SECURITY.md §2.5), and erases it. The scan is the source of
  * truth, never a queued per-user job, so a lost job costs one night, not an erasure.
  *
  * Per account, in order: claim it (from then on signing in cannot bring it back), revoke the Google
@@ -101,11 +106,7 @@ export class UserPurgeHandler implements PlatformJobHandler {
       }
     }
     const pending = await this.prisma.user.count({
-      where: {
-        isActive: false,
-        deletionRequestedAt: { lte: this.graceEnd(now) },
-        purgeStartedAt: { not: null },
-      },
+      where: { isActive: false, OR: this.dueReasons(now), purgeStartedAt: { not: null } },
     });
     return { purged, skipped, failed: failedIds.size, pending };
   }
@@ -152,18 +153,34 @@ export class UserPurgeHandler implements PlatformJobHandler {
     return true;
   }
 
-  private graceEnd(now: Date): Date {
-    return new Date(now.getTime() - ACCOUNT_DELETION_GRACE_DAYS * MS_PER_DAY);
+  /**
+   * Why an inactive account is due: its owner asked for deletion more than 30 days ago, or an operator
+   * suspended it more than 12 months ago and never lifted it (storage limitation, #315). A lift clears
+   * `suspendedAt` and turns the account back on, so a lifted account never matches.
+   */
+  private dueReasons(now: Date) {
+    return [
+      { deletionRequestedAt: { lte: daysBefore(now, ACCOUNT_DELETION_GRACE_DAYS) } },
+      { suspendedAt: { lte: daysBefore(now, SUSPENSION_RETENTION_DAYS) } },
+    ];
   }
 
   private dueWhere(now: Date) {
     return {
       isActive: false,
-      deletionRequestedAt: { lte: this.graceEnd(now) },
-      OR: [
-        { purgeStartedAt: null },
-        { purgeStartedAt: { lt: new Date(now.getTime() - PURGE_CLAIM_STALE_MS) } },
+      AND: [
+        { OR: this.dueReasons(now) },
+        {
+          OR: [
+            { purgeStartedAt: null },
+            { purgeStartedAt: { lt: new Date(now.getTime() - PURGE_CLAIM_STALE_MS) } },
+          ],
+        },
       ],
     };
   }
+}
+
+function daysBefore(now: Date, days: number): Date {
+  return new Date(now.getTime() - days * MS_PER_DAY);
 }

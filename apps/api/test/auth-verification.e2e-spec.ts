@@ -21,6 +21,8 @@ describe('Auth verification + password reset (e2e)', () => {
     sendVerificationEmail: vi.fn(async () => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
     sendPasswordChangedEmail: vi.fn(async () => undefined),
+    sendAccountSuspendedEmail: vi.fn(async () => undefined),
+    sendAccountRestoredEmail: vi.fn(async () => undefined),
   };
 
   beforeAll(async () => {

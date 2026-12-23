@@ -12,6 +12,8 @@ import { TokenService } from '../src/modules/auth/services/token.service';
 
 const DOMAIN = '@e2e-suspension.test';
 const PASSWORD = 'SecureP@ss123';
+/** Who and why, as the operator command passes them (#315). */
+const BY = { reason: 'Broke the fair-use terms', actor: 'e2e-operator' };
 
 interface Harness {
   readonly app: INestApplication;
@@ -19,6 +21,7 @@ interface Harness {
   readonly suspension: AccountSuspensionService;
   readonly tokens: TokenService;
   readonly passwords: PasswordService;
+  readonly email: Record<keyof EmailService, ReturnType<typeof vi.fn>>;
 }
 
 /**
@@ -31,6 +34,8 @@ async function boot(): Promise<Harness> {
     sendVerificationEmail: vi.fn(async () => undefined),
     sendPasswordResetEmail: vi.fn(async () => undefined),
     sendPasswordChangedEmail: vi.fn(async () => undefined),
+    sendAccountSuspendedEmail: vi.fn(async () => undefined),
+    sendAccountRestoredEmail: vi.fn(async () => undefined),
   };
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(EMAIL_SERVICE)
@@ -46,6 +51,7 @@ async function boot(): Promise<Harness> {
     suspension: moduleRef.get(AccountSuspensionService),
     tokens: moduleRef.get(TokenService),
     passwords: moduleRef.get(PasswordService),
+    email: spyEmail as unknown as Harness['email'],
   };
 }
 
@@ -96,7 +102,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     const email = `suspended${DOMAIN}`;
     const { accessToken, refreshToken } = await createAccount(h, email);
 
-    await h.suspension.suspend(email);
+    await h.suspension.suspend(email, BY);
 
     await request(h.app.getHttpServer())
       .get('/api/v1/users/me')
@@ -106,7 +112,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     const refused = await login(h, email).expect(403);
     expect(refused.body.error.code).toBe('ACCOUNT_SUSPENDED');
 
-    await h.suspension.lift(email);
+    await h.suspension.lift(email, BY);
 
     await login(h, email).expect(200);
   });
@@ -120,7 +126,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
       .send({ token: 'ExponentPushToken[suspension-e2e]', platform: 'ANDROID' })
       .expect(204);
 
-    await h.suspension.suspend(email);
+    await h.suspension.suspend(email, BY);
 
     expect(await h.prisma.refreshToken.count({ where: { userId, revokedAt: null } })).toBe(0);
     expect(await h.prisma.pushToken.count({ where: { userId } })).toBe(0);
@@ -129,7 +135,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
   it('does not bring back a session when the suspension is lifted', async () => {
     const email = `lifted${DOMAIN}`;
     const { userId, refreshToken } = await createAccount(h, email);
-    await h.suspension.suspend(email);
+    await h.suspension.suspend(email, BY);
     // Tokens issued while the suspension was committing (a refresh or a sign-in racing it).
     const racedA = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
     const racedB = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
@@ -137,7 +143,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     // Still suspended: the account check refuses it even though the row was never revoked.
     await refresh(h, racedA.refreshToken).expect(401);
 
-    await h.suspension.lift(email);
+    await h.suspension.lift(email, BY);
 
     await refresh(h, refreshToken).expect(401);
     await refresh(h, racedB.refreshToken).expect(401);
@@ -147,7 +153,7 @@ describe('Account suspension: sessions (e2e, #310)', () => {
   it('answers a wrong password on a suspended account like any wrong password', async () => {
     const email = `wrong-password${DOMAIN}`;
     await createAccount(h, email);
-    await h.suspension.suspend(email);
+    await h.suspension.suspend(email, BY);
 
     const res = await request(h.app.getHttpServer())
       .post('/api/v1/auth/login')
@@ -161,13 +167,13 @@ describe('Account suspension: sessions (e2e, #310)', () => {
   it('keeps the first date on a repeat suspension, ends sessions issued since, and repairs a hand edit', async () => {
     const email = `twice${DOMAIN}`;
     const { userId } = await createAccount(h, email);
-    const first = await h.suspension.suspend(email);
+    const first = await h.suspension.suspend(email, BY);
     const { suspendedAt } = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const between = await h.tokens.issueTokenPair({ id: userId, role: 'CONSUMER' });
     // Someone flips the account back on by hand, leaving suspendedAt set.
     await h.prisma.user.update({ where: { id: userId }, data: { isActive: true } });
 
-    const second = await h.suspension.suspend(email);
+    const second = await h.suspension.suspend(email, BY);
 
     expect(first.changed).toBe(true);
     expect(second.changed).toBe(false);
@@ -181,10 +187,76 @@ describe('Account suspension: sessions (e2e, #310)', () => {
     const email = `active-lift${DOMAIN}`;
     const { refreshToken } = await createAccount(h, email);
 
-    const outcome = await h.suspension.lift(email);
+    const outcome = await h.suspension.lift(email, BY);
 
     expect(outcome).toMatchObject({ changed: false, deletionPending: false });
     await refresh(h, refreshToken).expect(200);
+  });
+
+  it('records who suspended and lifted the account, when and why (#315)', async () => {
+    const email = `audited${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+
+    await h.suspension.suspend(email, BY);
+    await h.suspension.suspend(email, { reason: 'Kept on uploading', actor: 'second-operator' });
+    await h.suspension.lift(email, { reason: 'Appeal accepted', actor: 'e2e-operator' });
+    await h.suspension.lift(email, { reason: 'Nothing to lift', actor: 'e2e-operator' });
+
+    const events = await h.prisma.suspensionEvent.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'asc' },
+      select: { action: true, reason: true, actor: true },
+    });
+    // The second lift changed nothing, so it leaves no record.
+    expect(events).toEqual([
+      { action: 'SUSPENDED', reason: BY.reason, actor: BY.actor },
+      { action: 'SUSPENDED', reason: 'Kept on uploading', actor: 'second-operator' },
+      { action: 'LIFTED', reason: 'Appeal accepted', actor: 'e2e-operator' },
+    ]);
+  });
+
+  it('emails the reason when it suspends, and says so when the account is back on (#315)', async () => {
+    const email = `noticed${DOMAIN}`;
+    await createAccount(h, email);
+    h.email.sendAccountSuspendedEmail.mockClear();
+    h.email.sendAccountRestoredEmail.mockClear();
+
+    const suspended = await h.suspension.suspend(email, BY);
+    const lifted = await h.suspension.lift(email, BY);
+
+    expect(h.email.sendAccountSuspendedEmail).toHaveBeenCalledWith(email, {
+      reason: BY.reason,
+      contact: null,
+    });
+    expect(h.email.sendAccountRestoredEmail).toHaveBeenCalledWith(email);
+    expect(suspended.notice).toBe('sent');
+    expect(lifted.notice).toBe('sent');
+  });
+
+  it('keeps the suspension when the notice email fails, and says the email was not sent', async () => {
+    const email = `notice-failed${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    h.email.sendAccountSuspendedEmail.mockRejectedValueOnce(new Error('provider down'));
+
+    const outcome = await h.suspension.suspend(email, BY);
+
+    expect(outcome.notice).toBe('failed');
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.suspendedAt).not.toBeNull();
+    await login(h, email).expect(403);
+  });
+
+  it('refuses to lift an account the purge has started erasing (#315)', async () => {
+    const email = `being-erased${DOMAIN}`;
+    const { userId } = await createAccount(h, email);
+    await h.suspension.suspend(email, BY);
+    await h.prisma.user.update({ where: { id: userId }, data: { purgeStartedAt: new Date() } });
+
+    await expect(h.suspension.lift(email, BY)).rejects.toThrow(/being erased/i);
+
+    const user = await h.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.suspendedAt).not.toBeNull();
+    expect(user.isActive).toBe(false);
   });
 });
 
@@ -219,7 +291,7 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
     await createAccount(h, email);
     await h.prisma.user.update({ where: { email }, data: { isActive: false } });
 
-    await h.suspension.lift(email);
+    await h.suspension.lift(email, BY);
 
     await login(h, email).expect(200);
   });
@@ -248,11 +320,12 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
       data: { isActive: false, deletionRequestedAt: requestedAt },
     });
 
-    await h.suspension.suspend(email);
+    await h.suspension.suspend(email, BY);
     await login(h, email).expect(403);
-    const outcome = await h.suspension.lift(email);
+    const outcome = await h.suspension.lift(email, BY);
 
-    expect(outcome).toMatchObject({ changed: true, deletionPending: true });
+    expect(outcome).toMatchObject({ changed: true, deletionPending: true, notice: 'none' });
+    expect(h.email.sendAccountRestoredEmail).not.toHaveBeenCalledWith(email);
     const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
     expect(user.suspendedAt).toBeNull();
     expect(user.isActive).toBe(false);
@@ -267,7 +340,7 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
       data: { isActive: false, deletionRequestedAt: new Date() },
     });
 
-    const outcome = await h.suspension.lift(email);
+    const outcome = await h.suspension.lift(email, BY);
 
     expect(outcome).toMatchObject({ changed: false, deletionPending: true });
     const user = await h.prisma.user.findUniqueOrThrow({ where: { email } });
@@ -275,7 +348,7 @@ describe('Account suspension: switched-off accounts and deletion (e2e, #310)', (
   });
 
   it('refuses to suspend or lift an address that has no account', async () => {
-    await expect(h.suspension.suspend(`nobody${DOMAIN}`)).rejects.toThrow();
-    await expect(h.suspension.lift(`nobody${DOMAIN}`)).rejects.toThrow();
+    await expect(h.suspension.suspend(`nobody${DOMAIN}`, BY)).rejects.toThrow();
+    await expect(h.suspension.lift(`nobody${DOMAIN}`, BY)).rejects.toThrow();
   });
 });

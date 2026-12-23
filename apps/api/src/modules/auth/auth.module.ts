@@ -30,6 +30,6 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     { provide: EMAIL_SERVICE, inject: [ConfigService], useFactory: createEmailService },
     JwtStrategy,
   ],
-  exports: [TokenService, ReauthService],
+  exports: [TokenService, ReauthService, EMAIL_SERVICE],
 })
 export class AuthModule {}
