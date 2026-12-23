@@ -98,6 +98,9 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
     }
     isSending.current = true;
     setNotice(null);
+    // The refusal shown was for the last press: this one gets its own answer.
+    plan.reset();
+    change.reset();
     const request = {
       outfitId,
       calendarEventId: event.id,
@@ -179,7 +182,7 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
           ListHeaderComponent={
             days.length > 1 ? (
               <DayChoice days={days} chosen={day} onChoose={setPickedDay} />
-            ) : null
+            ) : undefined
           }
           renderItem={({ item }) => (
             <OutfitPickRow
@@ -206,7 +209,7 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
           ListFooterComponent={
             saved.isFetchingNextPage ? (
               <ActivityIndicator color={colours.text} />
-            ) : null
+            ) : undefined
           }
         />
         <View style={styles.footer}>

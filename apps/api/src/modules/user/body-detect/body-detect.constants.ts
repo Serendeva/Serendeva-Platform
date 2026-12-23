@@ -2,6 +2,16 @@ import { JOB_TYPES } from '@serendeva/types';
 
 export const BODY_MEASURE_JOB_TYPE = JOB_TYPES.BODY_MEASURE;
 
+/**
+ * Every job type that can stage body photos under `bodyPhotoFolder(userId, jobId)`: a body scan
+ * (`POST /users/me/body-metrics/detect`) and a photo avatar (`POST /avatar` with photos). Their photos
+ * are deleted when the job ends (`BodyPhotoCleanupListener`).
+ */
+export const JOB_TYPES_WITH_BODY_PHOTOS: readonly string[] = [
+  JOB_TYPES.BODY_MEASURE,
+  JOB_TYPES.AVATAR_GENERATE,
+];
+
 /** What the 202 tells the client to expect (OPERATIONS_AND_RELIABILITY.md §1: a scan takes 10-30 s). */
 export const BODY_DETECT_ESTIMATED_SECONDS = 20;
 

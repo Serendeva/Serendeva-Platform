@@ -601,7 +601,7 @@ this order, tied to when each piece is actually needed:
 
 ### 9.1 Scaffold
 
-The app is an **Expo** project (SDK 57) using the **prebuild** workflow.
+The app is an **Expo** project (SDK 58) using the **prebuild** workflow.
 It is created once with `create-expo-app`, then wired into the pnpm
 workspace:
 
@@ -612,8 +612,8 @@ cd ..
 ```
 
 Fix `apps/mobile/package.json` to match the workspace (keep `expo` /
-`react` / `react-native` at the versions the SDK pins — SDK 57 →
-`expo ~57`, `react-native 0.86`, `react 19.2`):
+`react` / `react-native` at the versions the SDK pins — SDK 58 →
+`expo ~58`, `react-native 0.88`, `react 19.3`):
 
 ```json
 {

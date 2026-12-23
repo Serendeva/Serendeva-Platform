@@ -232,7 +232,7 @@ describe('calendar events', () => {
       await confirmDelete(alert);
 
       expect(
-        await screen.findByText('Nothing planned for this day.'),
+        await screen.findByText('No events on this day.'),
       ).toBeOnTheScreen();
       expect(
         backend.requests('DELETE', '/calendar/events/evt_offsite'),

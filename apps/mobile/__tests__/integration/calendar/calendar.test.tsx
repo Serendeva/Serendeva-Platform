@@ -123,7 +123,7 @@ describe('calendar', () => {
       await fireEvent.press(afterTomorrow);
 
       expect(
-        await screen.findByText('Nothing planned for this day.'),
+        await screen.findByText('No events on this day.'),
       ).toBeOnTheScreen();
     });
   });
