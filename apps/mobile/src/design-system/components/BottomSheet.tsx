@@ -14,6 +14,8 @@ import {
   Text,
   View,
   findNodeHandle,
+  type TextInstance,
+  type ViewInstance,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
@@ -34,13 +36,14 @@ interface BottomSheetProps {
   readonly onClose: () => void;
   readonly children: ReactNode;
   /** The control that opened the sheet: a screen reader's focus goes back to it on close. */
-  readonly returnFocusTo?: RefObject<View | null>;
+  readonly returnFocusTo?: RefObject<ViewInstance | null>;
 }
 
 /** Moves a screen reader's focus to `node` (a no-op where it has no native view). */
-function focusOn(node: View | Text | null | undefined): void {
+function focusOn(node: ViewInstance | TextInstance | null | undefined): void {
   const handle = node ? findNodeHandle(node) : null;
-  if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
+  if (typeof handle === 'number')
+    AccessibilityInfo.setAccessibilityFocus(handle);
 }
 
 const CLOSE_ICON_SIZE = 24;
@@ -67,7 +70,7 @@ export function BottomSheet({
   const { colours } = useTheme();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const titleRef = useRef<Text>(null);
+  const titleRef = useRef<TextInstance>(null);
   const wasVisible = useRef(false);
 
   useEffect(() => {

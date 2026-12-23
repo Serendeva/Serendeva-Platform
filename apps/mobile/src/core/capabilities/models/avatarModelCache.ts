@@ -151,7 +151,7 @@ function isCompleteGlb(file: File): boolean {
   try {
     const handle = file.open(FileMode.ReadOnly);
     try {
-      const bytes = handle.readBytes(12);
+      const bytes = handle.readBytesSync(12);
       if (bytes.byteLength !== 12) return false;
       const header = new DataView(
         bytes.buffer,
