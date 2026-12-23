@@ -22,6 +22,7 @@ import {
 } from '../../../../design-system';
 import { describeOutfitError, useSavedOutfits } from '../../../outfits';
 import type { CalendarEvent } from '../../domain/entities/CalendarEvent';
+import { EventSuggestions } from '../components/EventSuggestions';
 import {
   OutfitPickRow,
   OutfitPickRowSkeleton,
@@ -49,7 +50,10 @@ function chipLabel(day: string): string {
   return parseDayKey(day).toLocaleDateString('en-GB', CHIP_FORMAT);
 }
 
-/** Choosing one of the kept outfits for an event: new, or in place of the one planned. */
+/**
+ * Choosing an outfit for an event, new or in place of the one planned: one of the kept outfits, or
+ * one the AI suggests for the event when asked.
+ */
 export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
   const { calendarEventId, date: lookedAt } = route.params;
   const styles = useStyles();
@@ -84,7 +88,16 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
   const outfitId = pickedId ?? current?.outfitId ?? null;
   const isPending = plan.isPending || change.isPending;
   const outfits = saved.data?.pages.flatMap(page => page.outfits) ?? [];
+  const savedIds = new Set(outfits.map(outfit => outfit.id));
   const error = plan.error ?? change.error;
+
+  const handlePick = (id: string): void => {
+    setPickedId(id);
+    setNotice(null);
+    // A refusal was about the outfit chosen before.
+    plan.reset();
+    change.reset();
+  };
 
   const handleSubmit = async () => {
     if (isSending.current || event === undefined) return;
@@ -163,16 +176,6 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
         />
       );
     }
-    if (outfits.length === 0) {
-      return (
-        <EmptyState
-          title="No saved outfits yet"
-          message="Build a look on the Avatar tab, or keep one of today’s suggestions, and it will be here."
-          actionLabel="Build a look"
-          onAction={() => navigation.navigate('Main', { screen: 'TryOn' })}
-        />
-      );
-    }
     return (
       <>
         <FlatList
@@ -180,9 +183,40 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
           keyExtractor={outfit => outfit.id}
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            days.length > 1 ? (
-              <DayChoice days={days} chosen={day} onChoose={setPickedDay} />
-            ) : undefined
+            <View style={styles.sections}>
+              {days.length > 1 ? (
+                <DayChoice days={days} chosen={day} onChoose={setPickedDay} />
+              ) : null}
+              <EventSuggestions
+                calendarEventId={event.id}
+                hasPlace={event.hasPlace}
+                chosenId={outfitId}
+                plannedId={current?.outfitId ?? null}
+                exclude={savedIds}
+                isMatch={occasion => isMatch(event, occasion)}
+                onChoose={handlePick}
+              />
+              <Text style={styles.dayTitle} accessibilityRole="header">
+                Your saved outfits
+              </Text>
+            </View>
+          }
+          // Suggestions above can still be planned when nothing is kept. Not an EmptyState: its
+          // button is black, and the footer's "Plan outfit" is this screen's one primary.
+          ListEmptyComponent={
+            <View style={styles.none}>
+              <Text style={styles.noneTitle}>No saved outfits yet</Text>
+              <Text style={styles.noneText}>
+                Build a look on the Avatar tab, or keep one of today’s
+                suggestions, and it will be here.
+              </Text>
+              <Button
+                title="Build a look"
+                variant="secondary"
+                size="sm"
+                onPress={() => navigation.navigate('Main', { screen: 'TryOn' })}
+              />
+            </View>
           }
           renderItem={({ item }) => (
             <OutfitPickRow
@@ -190,13 +224,7 @@ export function PlanOutfitScreen({ navigation, route }: Props): ReactElement {
               isSelected={item.id === outfitId}
               isPlannedNow={item.id === current?.outfitId}
               isMatch={isMatch(event, item.occasion)}
-              onPress={() => {
-                setPickedId(item.id);
-                setNotice(null);
-                // A refusal was about the outfit chosen before.
-                plan.reset();
-                change.reset();
-              }}
+              onPress={() => handlePick(item.id)}
             />
           )}
           // Load the next page a screen-height before the end, so scrolling rarely waits.
@@ -291,9 +319,12 @@ const useStyles = makeStyles(colours =>
       padding: spacing.lg,
       gap: spacing.sm,
     },
+    sections: {
+      gap: spacing.md,
+      paddingBottom: spacing.sm,
+    },
     days: {
       gap: spacing.sm,
-      paddingBottom: spacing.sm,
     },
     dayTitle: {
       ...typography.label,
@@ -303,6 +334,18 @@ const useStyles = makeStyles(colours =>
     dayChips: {
       gap: spacing.sm,
       paddingVertical: spacing.xs,
+    },
+    none: {
+      gap: spacing.sm,
+      alignItems: 'flex-start',
+    },
+    noneTitle: {
+      ...typography.body,
+      color: colours.text,
+    },
+    noneText: {
+      ...typography.bodySmall,
+      color: colours.textSecondary,
     },
     footer: {
       gap: spacing.sm,
