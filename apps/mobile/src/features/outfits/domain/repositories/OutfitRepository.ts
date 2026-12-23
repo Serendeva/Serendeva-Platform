@@ -2,10 +2,21 @@ import type {
   DailySuggestions,
   Outfit,
   SavedOutfitsPage,
+  SuggestionRunState,
 } from '../entities/Outfit';
 
 export interface OutfitRepository {
   getDailySuggestions(signal?: AbortSignal): Promise<DailySuggestions>;
+  /** Suggestions for one calendar event: ready, or still being made. */
+  getEventSuggestions(
+    calendarEventId: string,
+    signal?: AbortSignal,
+  ): Promise<DailySuggestions>;
+  /** How a suggestion run is going, read without asking for suggestions (which can start a run). */
+  getSuggestionRunState(
+    jobId: string,
+    signal?: AbortSignal,
+  ): Promise<SuggestionRunState>;
   saveOutfit(outfitId: string): Promise<Outfit>;
   getOutfit(outfitId: string, signal?: AbortSignal): Promise<Outfit>;
   /** The outfits the person kept, newest first, a page at a time. */

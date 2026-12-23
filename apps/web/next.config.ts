@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 import { STATIC_SECURITY_HEADERS } from './src/lib/security-headers';
 
@@ -23,4 +24,13 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+// Sentry (BL-064). The SDK starts in src/instrumentation*.ts; this wrapper only shapes the build. Nothing
+// is sent from the build itself: no telemetry, and no release or source-map upload (there is no auth
+// token, so stack traces point at minified files). Tracing and debug code are stripped from the bundle.
+export default withSentryConfig(nextConfig, {
+  silent: true,
+  telemetry: false,
+  sourcemaps: { disable: true },
+  release: { create: false, finalize: false },
+  webpack: { treeshake: { removeTracing: true, removeDebugLogging: true } },
+});

@@ -16,6 +16,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }): 
             <Link href="/dashboard">Dashboard</Link>
             <Link href="/catalog">Catalog</Link>
             <Link href="/analytics">Analytics</Link>
+            <Link href="/api-keys">API keys</Link>
             <Link href="/settings">Settings</Link>
             <SignOutButton />
           </nav>

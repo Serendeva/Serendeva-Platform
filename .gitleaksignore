@@ -32,3 +32,7 @@ aa82f96bcbd4878e19d128c8b80f7624739333de:.github/workflows/ci.yml:generic-api-ke
 # apps/mobile/__tests__/unit/core/api-client.test.ts: test fixture (made-up key or token), not a real credential
 81493d57b93174329d96ad1d04d6f1ed62050c03:apps/mobile/__tests__/unit/core/api-client.test.ts:generic-api-key:57
 dbeecef8be1f797954b6f05aee826044cc0eacf6:apps/mobile/__tests__/unit/core/api-client.test.ts:generic-api-key:57
+
+# apps/web/src/lib/sentry/sentry-scrub.spec.ts: fixture or sentinel value that the scrub tests must find or remove, not a real credential
+5a366a30d5caa491b4eae180ba5939b6fc29fe24:apps/web/src/lib/sentry/sentry-scrub.spec.ts:jwt:11
+5a366a30d5caa491b4eae180ba5939b6fc29fe24:apps/web/src/lib/sentry/sentry-scrub.spec.ts:generic-api-key:12

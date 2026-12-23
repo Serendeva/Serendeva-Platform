@@ -5,6 +5,7 @@ import { DAILY_ENTITY_ID } from '../../outfit/recommendation/recommendation.cons
 import { JOB_ENDED_EVENT, type JobEndedEvent } from '../../../infrastructure/queue/job-ended.event';
 import { JobsService } from '../../jobs/jobs.service';
 import { PushNotifierService } from '../push/push-notifier.service';
+import { RealtimeAuthService } from './realtime-auth.service';
 import { RealtimeEmitterService } from './realtime-emitter.service';
 
 const UNKNOWN_FAILURE = { code: 'UNKNOWN', message: 'Processing failed. Please try again.' };
@@ -21,11 +22,15 @@ export class JobEventsListener {
     private readonly jobs: JobsService,
     private readonly emitter: RealtimeEmitterService,
     private readonly pushes: PushNotifierService,
+    private readonly auth: RealtimeAuthService,
   ) {}
 
   @OnEvent(JOB_ENDED_EVENT)
   async onJobEnded({ jobId, userId }: JobEndedEvent): Promise<void> {
     try {
+      // An account switched off since its socket connected (a suspension run from the command line
+      // reaches no socket) gets nothing: not over a socket still open, not as a push (#310).
+      await this.auth.assertActive(userId);
       const job = await this.jobs.get(userId, jobId);
       if (job.status === 'COMPLETED') {
         this.emitter.emitToUser(userId, WS_EVENTS.JOB_COMPLETED, {
@@ -46,7 +51,8 @@ export class JobEventsListener {
         await this.pushes.jobEnded(userId, job);
       }
     } catch (err) {
-      // Not found (deleted/not owned) or a transient failure: nothing to push, nothing to break.
+      // Owner switched off, not found (deleted/not owned) or a transient failure: nothing to push,
+      // nothing to break.
       this.logger.warn(`Could not announce job ${jobId}: ${String(err)}`);
     }
   }

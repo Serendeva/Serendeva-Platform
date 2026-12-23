@@ -265,6 +265,7 @@ describe('Route inventory (e2e)', () => {
       [
         'GET /vendors/me',
         'POST /vendors/me/api-keys',
+        'DELETE /vendors/me/api-keys',
         'POST /vendors/register',
         'POST /vendors/me/catalog',
         'GET /vendors/me/catalog',

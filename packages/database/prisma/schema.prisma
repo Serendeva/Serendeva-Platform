@@ -120,6 +120,7 @@ model User {
   lastLoginAt   DateTime?
   deletionRequestedAt DateTime?  // set by DELETE /users/me; purge after 30-day grace (DATA_LIFECYCLE.md §4)
   purgeStartedAt      DateTime?  // set when the nightly user:purge claims the account; from then on sign-in cannot reactivate it (DATA_LIFECYCLE.md §4)
+  suspendedAt         DateTime?  // set by an operator (account suspension command, SECURITY.md §2.5); while set the account is inactive and sign-in is refused; never set by the owner
   bodyDataConsentAt   DateTime?  // null = no consent to collect body metrics/photos; see user module
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -686,6 +687,8 @@ model Vendor {
   
   // API access
   apiKeyHash    String?  @unique
+  /// When the current key was made (BL-141); null when the vendor has no key. Shown on GET /vendors/me.
+  apiKeyCreatedAt DateTime?
   
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

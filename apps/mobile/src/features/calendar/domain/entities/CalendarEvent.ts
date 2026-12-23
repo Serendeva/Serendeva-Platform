@@ -6,6 +6,8 @@ export interface CalendarEvent {
   readonly endsAt: Date | null;
   readonly isAllDay: boolean;
   readonly location: string | null;
+  /** Has a latitude and longitude, so suggestions for it can use the forecast there. */
+  readonly hasPlace: boolean;
   /** The API's occasion code, e.g. `WEDDING`; null when the event has none. */
   readonly occasion: string | null;
   readonly dressCode: string | null;

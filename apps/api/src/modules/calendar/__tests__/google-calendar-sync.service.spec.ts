@@ -52,6 +52,7 @@ function googleEvent(overrides: Partial<GoogleCalendarEvent> = {}): GoogleCalend
 function makeDeps() {
   const events = new Map<string, EventRow>();
   const connections = new Map<string, ConnectionRow>();
+  const switchedOff = new Set<string>();
   let seq = 0;
 
   const prisma = {
@@ -164,6 +165,12 @@ function makeDeps() {
         },
       ),
     },
+    // Every account is active unless a test switches it off (suspended, or a deletion requested).
+    user: {
+      findUnique: vi.fn(async ({ where: { id } }: { where: { id: string } }) =>
+        switchedOff.has(id) ? { isActive: false } : { isActive: true },
+      ),
+    },
     $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
 
@@ -178,7 +185,7 @@ function makeDeps() {
     listEvents: vi.fn(async () => ({ events: [] as GoogleCalendarEvent[], complete: true })),
   };
 
-  return { prisma, google, events, connections };
+  return { prisma, google, events, connections, switchedOff };
 }
 
 describe('GoogleCalendarSyncService', () => {
@@ -590,6 +597,18 @@ describe('GoogleCalendarSyncService', () => {
       ['a forged state', { code: 'c', state: 'forged.signature' }],
     ])('rejects %s without contacting Google', async (_label, params) => {
       const url = await service.completeAuthorization(params);
+      expect(url).toBe('serendeva://calendar/google?status=error&reason=invalid_state');
+      expect(deps.google.exchangeCode).not.toHaveBeenCalled();
+      expect(deps.connections.size).toBe(0);
+    });
+
+    it('refuses an account switched off after the consent started, before contacting Google (#310)', async () => {
+      const state = await issueState('usr_1');
+      deps.switchedOff.add('usr_1');
+      deps.google.exchangeCode.mockResolvedValue(tokens);
+
+      const url = await service.completeAuthorization({ code: 'c', state });
+
       expect(url).toBe('serendeva://calendar/google?status=error&reason=invalid_state');
       expect(deps.google.exchangeCode).not.toHaveBeenCalled();
       expect(deps.connections.size).toBe(0);

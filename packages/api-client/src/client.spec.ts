@@ -90,6 +90,39 @@ describe('createApiClient', () => {
     );
   });
 
+  it('exposes the vendor profile and api key methods, and the own account (BL-141)', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: { id: 'u1', role: 'VENDOR_ADMIN' } }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'v1' } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          success: true,
+          data: { apiKey: 'srd_x', createdAt: '2026-12-22T10:00:00.000Z' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    expect(await api.users.me()).toEqual({ id: 'u1', role: 'VENDOR_ADMIN' });
+    expect(await api.vendors.me()).toEqual({ id: 'v1' });
+    expect(await api.vendors.createApiKey()).toEqual({
+      apiKey: 'srd_x',
+      createdAt: '2026-12-22T10:00:00.000Z',
+    });
+    expect(await api.vendors.revokeApiKey()).toBeUndefined();
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`);
+    expect(calls).toEqual([
+      'GET http://localhost:3001/api/v1/users/me',
+      'GET http://localhost:3001/api/v1/vendors/me',
+      'POST http://localhost:3001/api/v1/vendors/me/api-keys',
+      'DELETE http://localhost:3001/api/v1/vendors/me/api-keys',
+    ]);
+  });
+
   it('can send a JSON body with DELETE (account deletion confirms with the password)', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')

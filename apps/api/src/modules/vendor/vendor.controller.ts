@@ -1,8 +1,19 @@
-import { Body, Controller, Get, Header, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -64,5 +75,16 @@ export class VendorController {
   })
   async createApiKey(@CurrentUser() user: AuthUser): Promise<VendorApiKeyCreated> {
     return this.vendors.createApiKey(user.id);
+  }
+
+  @Delete('me/api-keys')
+  @Roles(ROLES.VENDOR_ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Throttle({ default: { limit: 5, ttl: ONE_HOUR_MS } })
+  @ApiOperation({ summary: 'Revoke the API key: it stops working at once (idempotent)' })
+  @ApiNoContentResponse({ description: 'No key is stored any more' })
+  @ApiForbiddenResponse({ description: 'The caller is not a vendor admin' })
+  async revokeApiKey(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.vendors.revokeApiKey(user.id);
   }
 }

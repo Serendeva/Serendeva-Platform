@@ -136,6 +136,13 @@ export class GoogleCalendarSyncService {
 
     const userId = params.state ? secrets.state.verify(params.state) : null;
     if (!userId) return this.returnUrl('invalid_state');
+    // No JWT reaches this route, so it checks the account itself (DATA_LIFECYCLE.md §4): one suspended
+    // or awaiting deletion since the consent started gets no Google grant and no import (#310).
+    const owner = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isActive: true },
+    });
+    if (!owner?.isActive) return this.returnUrl('invalid_state');
     if (params.error === 'access_denied') return this.returnUrl('access_denied');
     if (params.error || !params.code) return this.returnUrl('invalid_request');
 

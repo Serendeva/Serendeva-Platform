@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   STATIC_SECURITY_HEADERS,
-  apiOriginFor,
   buildContentSecurityPolicy,
   createNonce,
+  httpOriginOf,
 } from './security-headers';
 
 function directives(policy: string): Map<string, string[]> {
@@ -19,7 +19,8 @@ function directives(policy: string): Map<string, string[]> {
   );
 }
 
-const PRODUCTION = { nonce: 'abc123', apiOrigin: null, isDevelopment: false } as const;
+const PRODUCTION = { nonce: 'abc123', connectOrigins: [], isDevelopment: false } as const;
+const SENTRY_DSN = 'https://publickey@o0.ingest.us.sentry.io/1';
 
 describe('buildContentSecurityPolicy', () => {
   it('should allow only scripts carrying this response nonce, and what they load, in production', () => {
@@ -59,32 +60,58 @@ describe('buildContentSecurityPolicy', () => {
 
   it('should let the browser call the API when it lives on another origin', () => {
     const connect = directives(
-      buildContentSecurityPolicy({ ...PRODUCTION, apiOrigin: 'http://localhost:3001' }),
+      buildContentSecurityPolicy({ ...PRODUCTION, connectOrigins: ['http://localhost:3001'] }),
     ).get('connect-src');
 
     expect(connect).toEqual(["'self'", 'http://localhost:3001']);
   });
 
-  it('should keep the API on this origin only when it is served behind the same host', () => {
+  it('should let the browser report to the Sentry ingest host of the DSN (BL-064)', () => {
+    const connect = directives(
+      buildContentSecurityPolicy({
+        ...PRODUCTION,
+        connectOrigins: [httpOriginOf('http://localhost:3001/api/v1'), httpOriginOf(SENTRY_DSN)],
+      }),
+    ).get('connect-src');
+
+    expect(connect).toEqual(["'self'", 'http://localhost:3001', 'https://o0.ingest.us.sentry.io']);
+  });
+
+  it('should skip origins that are not set and list each origin once', () => {
+    const connect = directives(
+      buildContentSecurityPolicy({
+        ...PRODUCTION,
+        connectOrigins: [null, 'http://localhost:3001', 'http://localhost:3001'],
+      }),
+    ).get('connect-src');
+
+    expect(connect).toEqual(["'self'", 'http://localhost:3001']);
+  });
+
+  it('should keep calls on this origin only when nothing else is configured', () => {
     expect(directives(buildContentSecurityPolicy(PRODUCTION)).get('connect-src')).toEqual([
       "'self'",
     ]);
   });
 });
 
-describe('apiOriginFor', () => {
+describe('httpOriginOf', () => {
   it('should reduce the configured API URL to its origin', () => {
-    expect(apiOriginFor('http://localhost:3001/api/v1')).toBe('http://localhost:3001');
+    expect(httpOriginOf('http://localhost:3001/api/v1')).toBe('http://localhost:3001');
+  });
+
+  it('should reduce a Sentry DSN to its ingest origin, without the public key', () => {
+    expect(httpOriginOf(SENTRY_DSN)).toBe('https://o0.ingest.us.sentry.io');
   });
 
   it('should give no extra origin for a same-host path such as /api/v1', () => {
-    expect(apiOriginFor('/api/v1')).toBeNull();
+    expect(httpOriginOf('/api/v1')).toBeNull();
   });
 
   it.each([undefined, '', 'not a url', 'javascript:alert(1)'])(
     'should give no extra origin for the unusable value %j',
     (value) => {
-      expect(apiOriginFor(value)).toBeNull();
+      expect(httpOriginOf(value)).toBeNull();
     },
   );
 });

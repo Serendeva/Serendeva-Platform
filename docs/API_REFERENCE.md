@@ -84,12 +84,12 @@ Errors: `409 USER_EMAIL_EXISTS`, `400 PASSWORD_TOO_COMMON`, `400 VALIDATION_ERRO
 ### `POST /auth/login`
 
 **Throttle: 5/min.** Status 200. Body: `email`, `password`. Returns `AuthResponse`.
-Errors: `401 AUTH_INVALID_CREDENTIALS`. A deletion-pending account is reactivated on successful login.
+Errors: `401 AUTH_INVALID_CREDENTIALS`, `403 ACCOUNT_SUSPENDED` (right password, but the account is suspended or was switched off without a deletion request; only said after the password checks out). A deletion-pending account is reactivated on successful login; no other inactive account is.
 
 ### `POST /auth/google`
 
 Sign in / register with a Google ID token. **Throttle: 5/min.** Status 200. Body: `idToken` (string ≥ 20 chars). Returns `AuthResponse`.
-Errors: `401 AUTH_GOOGLE_TOKEN_INVALID`.
+Errors: `401 AUTH_GOOGLE_TOKEN_INVALID`, `403 ACCOUNT_SUSPENDED` (valid token, suspended or switched-off account; it is neither linked nor changed).
 
 ### `POST /auth/refresh`
 
@@ -575,13 +575,17 @@ One transaction creates the vendor, makes the caller its `VENDOR_ADMIN` member a
 
 ### `GET /vendors/me` 🔒
 
-Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). The caller's own vendor. Errors: `404 VENDOR_NOT_FOUND` (a vendor role with no vendor behind it).
+Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). The caller's own vendor: `id`, `name`, `slug`, `logoUrl`, `websiteUrl`, `contactEmail`, `isVerified`, `isActive` and `apiKeyCreatedAt` (when the current API key was made, an ISO instant, or `null` when the vendor has no key; the key and its hash are never returned). Errors: `404 VENDOR_NOT_FOUND` (a vendor role with no vendor behind it).
 
 ### `POST /vendors/me/api-keys` 🔒
 
 **Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **201**: `{ "apiKey": "srd_…", "createdAt": "<ISO instant>" }`, with `Cache-Control: no-store`.
 
-The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. `createdAt` is the instant `GET /vendors/me` then shows as `apiKeyCreatedAt`. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+
+### `DELETE /vendors/me/api-keys` 🔒
+
+**Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **204**. Revokes the vendor's key: it stops working at once, and `GET /vendors/me` then shows `apiKeyCreatedAt: null`. **Idempotent** (no key is still `204`). Allowed for a **deactivated** vendor too, so a leaked key can always be stopped. Errors: `404 VENDOR_NOT_FOUND`.
 
 ### Catalog
 
@@ -692,6 +696,7 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | --------------------------------- | ---- | -------------------------------------------------------------------------------------------- |
 | `AUTH_INVALID_CREDENTIALS`        | 401  | Wrong email or password                                                                      |
 | `AUTH_GOOGLE_TOKEN_INVALID`       | 401  | Google ID token invalid or unverified                                                        |
+| `ACCOUNT_SUSPENDED`               | 403  | Sign-in refused: the account is suspended (SECURITY.md §2.5) or switched off without a deletion request |
 | `AUTH_REFRESH_TOKEN_INVALID`      | 401  | Refresh token invalid, expired or already used                                               |
 | `AUTH_VERIFICATION_TOKEN_INVALID` | 401  | Email verification token invalid/expired                                                     |
 | `AUTH_RESET_TOKEN_INVALID`        | 401  | Password reset token invalid/expired                                                         |

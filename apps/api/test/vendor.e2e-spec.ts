@@ -81,7 +81,9 @@ describe('Vendors (e2e)', () => {
         isActive: true,
       });
       expect(res.body.data.slug).toMatch(/^atelier-nine(-[0-9a-f]{6})?$/);
+      expect(res.body.data.apiKeyCreatedAt).toBeNull();
       expect(Object.keys(res.body.data).sort()).toEqual([
+        'apiKeyCreatedAt',
         'contactEmail',
         'id',
         'isActive',
@@ -239,6 +241,9 @@ describe('Vendors (e2e)', () => {
       expect(apiKey).toMatch(/^srd_[A-Za-z0-9_-]{43}$/);
       expect(new Date(createdAt).toISOString()).toBe(createdAt);
       expect(res.headers['cache-control']).toBe('no-store');
+      // The profile reports the same creation time, so the portal can show the key's age.
+      const profile = await ctx.http().get(ME).set(bearer(admin)).expect(200);
+      expect(profile.body.data.apiKeyCreatedAt).toBe(createdAt);
 
       const hash = await storedKeyHash(admin.id);
       expect(hash).toBe(sha256(apiKey));
@@ -258,7 +263,11 @@ describe('Vendors (e2e)', () => {
       const text = JSON.stringify(profile.body);
       expect(text).not.toContain(apiKey);
       expect(text).not.toContain(hash);
-      expect(text.toLowerCase()).not.toContain('apikey');
+      // Only the key's age is shown (BL-141), never the key or its hash.
+      const keyFields = Object.keys(profile.body.data).filter((k) =>
+        k.toLowerCase().includes('apikey'),
+      );
+      expect(keyFields).toEqual(['apiKeyCreatedAt']);
     });
 
     it('replaces the previous key: the old hash is gone', async () => {
@@ -286,6 +295,81 @@ describe('Vendors (e2e)', () => {
       const res = await ctx.http().post(API_KEYS).set(bearer(admin)).expect(403);
       expect(res.body.error.code).toBe('VENDOR_INACTIVE');
       expect(await storedKeyHash(admin.id)).toBe(before);
+    });
+  });
+
+  describe('DELETE /vendors/me/api-keys (BL-141)', () => {
+    it('revokes the key: no hash is stored and the profile says there is no key', async () => {
+      const admin = await vendorAdmin();
+      const minted = await ctx.http().post(API_KEYS).set(bearer(admin)).expect(201);
+
+      const res = await ctx.http().delete(API_KEYS).set(bearer(admin)).expect(204);
+      expect(res.text).toBe('');
+
+      expect(await storedKeyHash(admin.id)).toBeNull();
+      const holders = await ctx.prisma.vendor.count({
+        where: { apiKeyHash: sha256(minted.body.data.apiKey) },
+      });
+      expect(holders).toBe(0);
+      const profile = await ctx.http().get(ME).set(bearer(admin)).expect(200);
+      expect(profile.body.data.apiKeyCreatedAt).toBeNull();
+    });
+
+    it('keeps the key and its creation time together: one without the other is refused', async () => {
+      const admin = await vendorAdmin();
+      const where = { members: { some: { userId: admin.id } } };
+      const vendorRow = await ctx.prisma.vendor.findFirstOrThrow({ where, select: { id: true } });
+
+      await expect(
+        ctx.prisma.vendor.update({
+          where: { id: vendorRow.id },
+          data: { apiKeyHash: 'f'.repeat(64) },
+        }),
+      ).rejects.toThrow();
+      await expect(
+        ctx.prisma.vendor.update({
+          where: { id: vendorRow.id },
+          data: { apiKeyCreatedAt: new Date() },
+        }),
+      ).rejects.toThrow();
+    });
+
+    it('is idempotent: revoking when there is no key is still 204', async () => {
+      const admin = await vendorAdmin();
+      await ctx.http().delete(API_KEYS).set(bearer(admin)).expect(204);
+      await ctx.http().delete(API_KEYS).set(bearer(admin)).expect(204);
+      expect(await storedKeyHash(admin.id)).toBeNull();
+    });
+
+    it('refuses a consumer and a plain vendor member with 403 and keeps the key', async () => {
+      const admin = await vendorAdmin('Revoke Vendor');
+      await ctx.http().post(API_KEYS).set(bearer(admin)).expect(201);
+      const before = await storedKeyHash(admin.id);
+      const vendorId = (await ctx.http().get(ME).set(bearer(admin)).expect(200)).body.data.id;
+      const member = await verifiedUser('member');
+      await ctx.prisma.$transaction([
+        ctx.prisma.user.update({ where: { id: member.id }, data: { role: 'VENDOR_MEMBER' } }),
+        ctx.prisma.vendorMember.create({
+          data: { userId: member.id, vendorId, role: 'VENDOR_MEMBER' },
+        }),
+      ]);
+      const consumer = await verifiedUser();
+
+      await ctx.http().delete(API_KEYS).set(bearer(member)).expect(403);
+      await ctx.http().delete(API_KEYS).set(bearer(consumer)).expect(403);
+      expect(await storedKeyHash(admin.id)).toBe(before);
+    });
+
+    it('lets a deactivated vendor revoke its key, so a leaked key can always be stopped', async () => {
+      const admin = await vendorAdmin();
+      await ctx.http().post(API_KEYS).set(bearer(admin)).expect(201);
+      await ctx.prisma.vendor.updateMany({
+        where: { members: { some: { userId: admin.id } } },
+        data: { isActive: false },
+      });
+
+      await ctx.http().delete(API_KEYS).set(bearer(admin)).expect(204);
+      expect(await storedKeyHash(admin.id)).toBeNull();
     });
   });
 
