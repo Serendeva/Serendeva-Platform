@@ -638,7 +638,7 @@ Remove a catalog item. **Implemented (BL-057).**
 Upload size chart for a category.
 
 ### `GET /vendors/me/analytics`
-Get vendor analytics dashboard data. Query: `period` = `YYYY-MM` (default: current month). Types: `vendorAnalyticsResponseSchema` in `@serendeva/types`.
+Get vendor analytics dashboard data. Query: `period` = `YYYY-MM` (default: current month). Types: `vendorAnalyticsResponseSchema` in `@serendeva/types`. **Implemented (BL-060):** `VENDOR_MEMBER` and `VENDOR_ADMIN`, 30/min, `Cache-Control: no-store`. The same aggregates are served to a vendor's own server at `GET /vendor-api/analytics` with its API key in `X-Api-Key`; events come from the shopper app through `POST /catalog/events` (strict `trackCatalogEventSchema`, user from the token, vendor from the item, `204` whatever happened). Details: `docs/API_REFERENCE.md`.
 
 Every aggregate is a bucket that is either **visible** (`suppressed: false` plus its counts) or **suppressed** (`suppressed: true` and *no numbers*): a bucket derived from fewer than `ANALYTICS_K_ANONYMITY_MIN` (20) distinct users never carries a count (`DATA_LIFECYCLE.md` §6). Totals can be suppressed too.
 
@@ -662,7 +662,7 @@ Every aggregate is a bucket that is either **visible** (`suppressed: false` plus
 ```
 
 ### `POST /vendors/me/api-keys`
-Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored. **Implemented (BL-056):** `VENDOR_ADMIN` only, rate limit 5/hour, `Cache-Control: no-store`; the schema holds one key per vendor, so a new key replaces the old one at once; `403 VENDOR_INACTIVE` for a deactivated vendor. Nothing verifies the key yet.
+Generate API key for FIM access. The plaintext `apiKey` is returned once, in this response only (`vendorApiKeyCreatedSchema`); only its hash is stored. **Implemented (BL-056):** `VENDOR_ADMIN` only, rate limit 5/hour, `Cache-Control: no-store`; the schema holds one key per vendor, so a new key replaces the old one at once; `403 VENDOR_INACTIVE` for a deactivated vendor. **Update (BL-060):** `GET /vendor-api/analytics` verifies it (`X-Api-Key`); no other route does yet.
 
 ### `DELETE /vendors/me/api-keys`
 Revoke the vendor's API key: it stops working at once. **Implemented (BL-141):** `VENDOR_ADMIN` only, rate limit 5/hour, `204`, idempotent, allowed for a deactivated vendor (a leaked key can always be stopped). `GET /vendors/me` carries `apiKeyCreatedAt` (ISO instant, `null` when there is no key), never the key or its hash.

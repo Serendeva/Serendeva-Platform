@@ -558,7 +558,7 @@ Query: `from` and `to` (**both required**, `YYYY-MM-DD`, inclusive, `to` ≥ `fr
 
 ## Vendors
 
-B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor manages its own catalog (below); size charts and analytics are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
+B2B vendor accounts. The signed-in user registers a vendor and becomes its admin; the vendor manages its own catalog (below); analytics is below; size charts are not built yet (§12). Only the vendor's own profile is ever returned: no user id, no email of a member, no body measurement, and never the API key or its hash.
 
 ```json
 { "id": "…", "name": "Atelier Nine", "slug": "atelier-nine", "logoUrl": null, "websiteUrl": "https://atelier.example/" | null,
@@ -581,7 +581,7 @@ Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (any other role is `403 FORBIDDEN`). Th
 
 **Throttle: 5/hour.** Role `VENDOR_ADMIN` only (`403 FORBIDDEN` for a member or a consumer). No body. Status **201**: `{ "apiKey": "srd_…", "createdAt": "<ISO instant>" }`, with `Cache-Control: no-store`.
 
-The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. `createdAt` is the instant `GET /vendors/me` then shows as `apiKeyCreatedAt`. Nothing accepts the key yet (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
+The key is 256 random bits behind the `srd_` prefix, **shown in this response only**: the database keeps a SHA-256 hash, so it cannot be shown again. A vendor has one key: a new call **replaces the previous key, which stops working at once**. `createdAt` is the instant `GET /vendors/me` then shows as `apiKeyCreatedAt`. Only `GET /vendor-api/analytics` accepts the key so far (the FIM-facing routes are not built). Errors: `403 VENDOR_INACTIVE` (the vendor is deactivated; the stored key is left as it was) · `404 VENDOR_NOT_FOUND`.
 
 ### `DELETE /vendors/me/api-keys` 🔒
 
@@ -628,6 +628,29 @@ JSON with **at least one** stored item field (an empty body, or one with only `g
 ### `DELETE /vendors/me/catalog/:id` 🔒
 
 Status **204**. The item's photos are deleted from R2 first, then the row. Deleting is permanent and also removes the item from consumers' saved outfits and its analytics events (database cascade). Errors: `404 CATALOG_ITEM_NOT_FOUND`.
+
+### `GET /vendors/me/analytics` 🔒
+
+**Throttle: 30/min.** Roles `VENDOR_MEMBER` and `VENDOR_ADMIN` (`403 FORBIDDEN` for anyone else; `404 VENDOR_NOT_FOUND` for a vendor role with no vendor). Query: `period` = `YYYY-MM` (UTC, default the current month; anything else is `400 VALIDATION_ERROR`). Status 200, `Cache-Control: no-store`. Three widgets, each a list of **buckets** that are either visible (`suppressed: false` plus counts) or suppressed (`suppressed: true` and no number at all):
+
+```json
+{ "period": "2026-12",
+  "totals": { "suppressed": false, "impressions": 15420, "clicks": 892, "clickThroughRate": 5.78 },
+  "topCategories": [ { "category": "TOP", "suppressed": false, "impressions": 6200, "clicks": 412 },
+                     { "category": "DRESS", "suppressed": true } ],
+  "sizeDistribution": [ { "size": "M", "suppressed": false, "share": 35 },
+                        { "size": "XXL", "suppressed": true } ] }
+```
+
+A bucket is suppressed when **fewer than 20 distinct accounts** contributed to it in the month. When the visible buckets add up to a visible total (the categories to the totals, the size shares to 100), the hidden buckets together must stand for at least 20 distinct accounts, because the total minus the visible parts gives their sum; when they do not, the **smallest visible bucket is hidden as well**. `share` is a whole percent of the month's size recommendations on the vendor's items; `clickThroughRate` is a percent with two decimals. Nothing in the response names or hashes a user, and a vendor's own staff are not counted. Numbers are computed when asked, from raw events: there is no nightly roll-up yet (DATA_LIFECYCLE.md §3).
+
+### `GET /vendor-api/analytics`
+
+The same aggregates, for a vendor's own server. **Not behind a sign-in**: the credential is the vendor's API key in the **`X-Api-Key`** header (`Authorization` is not read). **Throttle: 30/min.** Same query, response and `Cache-Control: no-store`. A missing, malformed, unknown or revoked key all answer `401 INVALID_API_KEY` alike; a key of a deactivated vendor answers `403 VENDOR_INACTIVE`. A key is found by its hash, so revoking it (`DELETE /vendors/me/api-keys`) stops it at once.
+
+### `POST /catalog/events` 🔒
+
+The shopper app reports what a shopper did with a vendor's item. **Throttle: 120/min.** Requires a verified email. Body (strict, nothing else is accepted): `{ "catalogItemId": "cat_1", "type": "IMPRESSION" | "CLICK", "context": { "occasion"?: Occasion, "source"?: "RECOMMENDATION" | "TRY_ON" | "BROWSE" } }`. The vendor is taken from the item and the user from the token, so a body that names either (or any body data) is `400 VALIDATION_ERROR`. Status **204** in every other case, including an unknown or switched-off item, a vendor's own staff and a repeat of the same event inside a minute: tracking is best effort and its answer reveals nothing. A `CLICK` also moves the item's `clickCount`.
 
 `isActive` is not a field a vendor sets: a new item is active once its photo is stored. An item whose create failed half-way and could not be cleaned up stays inactive with `imageUrl: null`; the `isActive=false` list filter finds it, and a `PUT` with a photo makes it active (or `DELETE` it).
 
@@ -742,10 +765,11 @@ Generic (by status, when no specific code applies): `400 VALIDATION_ERROR` · `4
 | `VENDOR_ALREADY_REGISTERED`       | 409  | The account already belongs to a vendor, or is not a plain consumer account                   |
 | `VENDOR_INACTIVE`                 | 403  | The vendor is deactivated; an API key cannot be minted and the catalog cannot be changed     |
 | `CATALOG_ITEM_NOT_FOUND`          | 404  | Catalog item missing or another vendor's                                                     |
+| `INVALID_API_KEY`                 | 401  | `X-Api-Key` is missing, malformed, unknown or revoked (`/vendor-api` routes)                  |
 | `CATALOG_ITEM_CHANGED`            | 409  | Another request changed the item's photo during this `PUT`; nothing was saved, load it and retry |
 
 ---
 
 ## 12. Documented but not implemented yet
 
-Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · vendor size charts, analytics, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).
+Designed in `AGENTS/API_DESIGN.md` but **not available**: Socket.io `job:progress` and `notification` events (only `job:completed`, `job:failed` and `outfit:suggested` are live) and push receipts (a send is checked when it is made, not later) · vendor size charts, size-recommendation and admin APIs (vendor registration, the profile, the API key and the vendor's own catalog exist; catalog photo processing, `catalog:process`, does not) · `Idempotency-Key` on other routes (only garment upload, avatar create, outfit create and body-metrics detect accept it today) · 3D garment generation (`GET /wardrobe/garments/:id/3d` is a stub).

@@ -1,7 +1,7 @@
 // B2B analytics types — HTTP shapes for the vendor dashboard and event ingest.
 // Aggregates are k-anonymized (k >= 20) before leaving the platform (DATA_LIFECYCLE.md §6): a bucket
 // below the floor is `suppressed` and carries no numbers at all. The types cannot stop differencing
-// (a visible total minus the visible parts gives a lone hidden part): the analytics module must
+// (a visible total minus the visible parts gives the hidden parts): the analytics module must
 // also apply complementary suppression, see DATA_LIFECYCLE.md §6.
 import { z } from 'zod';
 import { CATALOG_EVENT_TYPE, GARMENT_CATEGORY, OCCASION } from './enums';
