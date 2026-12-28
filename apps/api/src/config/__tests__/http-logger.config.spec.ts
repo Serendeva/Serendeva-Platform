@@ -115,6 +115,40 @@ describe('HTTP logger body-metric redaction', () => {
   });
 });
 
+describe('HTTP logger credential headers', () => {
+  it("keeps a vendor's X-Api-Key out of real pino-http request logs (BL-060)", async () => {
+    const chunks: string[] = [];
+    const destination = new Writable({
+      write(chunk: Buffer, _encoding, done): void {
+        chunks.push(chunk.toString());
+        done();
+      },
+    });
+    const logger = pinoHttp({ redact: getHttpLogRedact() }, destination);
+    const server = createServer((request, response) => {
+      logger(request, response);
+      response.end('ok');
+    });
+    server.listen(0, '127.0.0.1');
+
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('test server has no TCP address');
+    await fetch(`http://127.0.0.1:${address.port}/api/v1/vendor-api/analytics`, {
+      headers: { 'X-Api-Key': 'srd_vendor-key-secret', Authorization: 'Bearer jwt-secret' },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    server.close();
+    await once(server, 'close');
+
+    const output = chunks.join('');
+    expect(output).toContain('vendor-api/analytics');
+    expect(output).not.toContain('vendor-key-secret');
+    expect(output).not.toContain('jwt-secret');
+    expect(output).toContain('[Redacted]');
+  });
+});
+
 describe('redactSensitiveQuery', () => {
   it('replaces the OAuth code and state and keeps the other parameters', () => {
     const out = redactSensitiveQuery(

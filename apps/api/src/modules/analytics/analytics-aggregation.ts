@@ -48,23 +48,28 @@ export const clickThroughRate = (impressions: number, clicks: number): number =>
 
 interface Candidate {
   readonly key: string;
-  readonly users: number;
-  /** Used only to pick which visible bucket goes next when a lone hidden one must be covered. */
+  /** The distinct accounts behind the bucket, kept so the hidden buckets can be counted together. */
+  readonly userIds: ReadonlySet<string>;
+  /** Used only to pick which visible bucket goes next when the hidden ones must be covered. */
   readonly weight: number;
 }
 
 /**
  * The keys to hide. Every bucket below `k` users goes. When the buckets add up to a total that stays
- * visible, a lone hidden bucket could be recovered by subtraction (`total - sum of the visible`), so the
- * smallest visible bucket is hidden too and the hidden part is never a single bucket.
+ * visible, `total - sum of the visible` gives the sum of the hidden ones, so that sum must stand for at
+ * least `k` distinct accounts as well: one hidden bucket, or several that share the same few people, would
+ * otherwise hand over a count that fewer than `k` people made. When the hidden buckets together fall short,
+ * the smallest visible bucket (at least `k` accounts by itself) is hidden too, which settles it.
  */
 export function keysToHide(
   candidates: readonly Candidate[],
   k: number,
   addsUpToAVisibleTotal: boolean,
 ): Set<string> {
-  const hidden = new Set(candidates.filter((c) => c.users < k).map((c) => c.key));
-  if (addsUpToAVisibleTotal && hidden.size === 1) {
+  const hiddenCandidates = candidates.filter((c) => c.userIds.size < k);
+  const hidden = new Set(hiddenCandidates.map((c) => c.key));
+  const hiddenPeople = new Set(hiddenCandidates.flatMap((c) => [...c.userIds]));
+  if (addsUpToAVisibleTotal && hidden.size > 0 && hiddenPeople.size < k) {
     const smallestVisible = candidates
       .filter((c) => !hidden.has(c.key))
       .sort((a, b) => a.weight - b.weight || a.key.localeCompare(b.key))[0];
@@ -108,7 +113,7 @@ function buildCategories(
   const hidden = keysToHide(
     categories.map(({ category, tally }) => ({
       key: category,
-      users: tally.users.size,
+      userIds: tally.users,
       weight: tally.impressions,
     })),
     k,
@@ -139,7 +144,7 @@ function buildSizes(
     .sort((a, b) => b.count - a.count || a.size.localeCompare(b.size));
   // The shares add up to 100, so they always count as adding up to a visible total.
   const hidden = keysToHide(
-    rows.map((row) => ({ key: row.size, users: row.users.size, weight: row.count })),
+    rows.map((row) => ({ key: row.size, userIds: row.users, weight: row.count })),
     k,
     true,
   );

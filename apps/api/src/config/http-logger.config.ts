@@ -66,6 +66,8 @@ export function getHttpLogRedact(): {
 export function getHttpLogRedactPaths(): string[] {
   return [
     'req.headers.authorization',
+    // A vendor's API key (BL-060): a credential in a header the logger would otherwise write out whole.
+    'req.headers["x-api-key"]',
     'req.headers.cookie',
     'res.headers.set-cookie',
     'req.body.password',

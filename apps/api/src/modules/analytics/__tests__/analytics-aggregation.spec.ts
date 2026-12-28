@@ -128,10 +128,34 @@ describe('top categories', () => {
     ]);
   });
 
-  it('leaves two hidden categories as they are: a hidden pair is not a single hidden bucket', () => {
+  it('hides the smallest visible category when the hidden ones together are still fewer than 20 people', () => {
+    // total - TOP would be BOTTOM + DRESS: the events of 8 people, so TOP goes too.
     const events = [...shoppers('TOP', 40), ...shoppers('BOTTOM', 4), ...shoppers('DRESS', 4)];
-    expect(build(events).topCategories.filter((c) => c.suppressed)).toHaveLength(2);
-    expect(build(events).topCategories[0]).toMatchObject({ category: 'TOP', suppressed: false });
+    const { totals, topCategories } = build(events);
+    expect(totals.suppressed).toBe(false);
+    expect(topCategories.every((c) => c.suppressed)).toBe(true);
+  });
+
+  it('counts the same people once across hidden categories, so overlap does not reach the floor', () => {
+    // BOTTOM and DRESS are 12 people each, but the same 12: together still 12 people.
+    const same = { prefix: 'same' };
+    const events = [
+      ...shoppers('TOP', 40),
+      ...shoppers('BOTTOM', 12, same),
+      ...shoppers('DRESS', 12, same),
+    ];
+    expect(build(events).topCategories.every((c) => c.suppressed)).toBe(true);
+  });
+
+  it('leaves two hidden categories as they are once together they stand for 20 people', () => {
+    // BOTTOM and DRESS are 12 different people each: 24 together, so their sum reveals no small group.
+    const events = [...shoppers('TOP', 40), ...shoppers('BOTTOM', 12), ...shoppers('DRESS', 12)];
+    const { topCategories } = build(events);
+    expect(topCategories.filter((c) => c.suppressed).map((c) => c.category)).toEqual([
+      'BOTTOM',
+      'DRESS',
+    ]);
+    expect(topCategories[0]).toMatchObject({ category: 'TOP', suppressed: false });
   });
 
   it('has nothing to difference against when the totals are hidden, and then hides everything', () => {
@@ -173,6 +197,22 @@ describe('size distribution', () => {
     expect(build([], sizes).sizeDistribution).toEqual([
       { suppressed: false, size: 'M', share: 62 },
       { suppressed: true, size: 'L' },
+      { suppressed: true, size: 'XXL' },
+    ]);
+  });
+
+  it('hides the smallest visible size when the hidden ones are fewer than 20 people between them', () => {
+    const sizes = [
+      ...sizeRows('M', 40),
+      ...sizeRows('L', 22),
+      ...sizeRows('XL', 4, 'x'),
+      ...sizeRows('XXL', 4, 'y'),
+    ];
+    // XL and XXL are 8 people between them: L, the smaller visible size, is covered; M can stay.
+    expect(build([], sizes).sizeDistribution).toEqual([
+      { suppressed: false, size: 'M', share: 57 },
+      { suppressed: true, size: 'L' },
+      { suppressed: true, size: 'XL' },
       { suppressed: true, size: 'XXL' },
     ]);
   });
@@ -219,7 +259,12 @@ describe('what leaves the module', () => {
 });
 
 describe('keysToHide', () => {
-  const bucket = (key: string, users: number, weight: number) => ({ key, users, weight });
+  /** `people` names the pool the bucket's users come from: the same pool means the same people. */
+  const bucket = (key: string, users: number, weight: number, people = key) => ({
+    key,
+    userIds: new Set(Array.from({ length: users }, (_, i) => `${people}_u${i}`)),
+    weight,
+  });
 
   it('hides nothing when every bucket reaches the floor', () => {
     expect(keysToHide([bucket('a', 20, 5), bucket('b', 30, 9)], 20, true)).toEqual(new Set());
@@ -238,6 +283,18 @@ describe('keysToHide', () => {
     );
     expect(forward).toEqual(new Set(['c', 'a']));
     expect(backward).toEqual(forward);
+  });
+
+  it('adds nothing once the hidden buckets together reach the floor with different people', () => {
+    expect(
+      keysToHide([bucket('a', 30, 9), bucket('b', 12, 3, 'p'), bucket('c', 12, 2, 'q')], 20, true),
+    ).toEqual(new Set(['b', 'c']));
+  });
+
+  it('adds the smallest visible bucket when the hidden ones are the same few people', () => {
+    expect(
+      keysToHide([bucket('a', 30, 9), bucket('b', 12, 3, 'p'), bucket('c', 12, 2, 'p')], 20, true),
+    ).toEqual(new Set(['b', 'c', 'a']));
   });
 
   it('does not add a second bucket when the buckets do not add up to a visible total', () => {

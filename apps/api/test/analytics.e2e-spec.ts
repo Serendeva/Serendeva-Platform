@@ -52,7 +52,10 @@ describe('Vendor analytics (e2e)', () => {
     return member.vendorId;
   }
 
-  const newItem = (category: 'TOP' | 'DRESS' | 'ACCESSORY', over: { isActive?: boolean } = {}) =>
+  const newItem = (
+    category: 'TOP' | 'BOTTOM' | 'DRESS' | 'ACCESSORY',
+    over: { isActive?: boolean } = {},
+  ) =>
     ctx.prisma.catalogItem
       .create({
         data: {
@@ -253,7 +256,7 @@ describe('Vendor analytics (e2e)', () => {
       });
     });
 
-    it('shows a bucket of 20 people, hides a bucket of 19, and covers a lone hidden category', async () => {
+    it('shows a bucket of 20 people, hides a bucket of 19, and covers the visible category beside a small hidden one', async () => {
       await seedEvents(topItem, shoppers.slice(0, 20));
       await seedEvents(dressItem, shoppers.slice(0, 5));
       const res = await ctx
@@ -289,28 +292,35 @@ describe('Vendor analytics (e2e)', () => {
       await seedEvents(topItem, [shopperAt(19), shopperAt(5)]);
     });
 
-    it('shows a visible category beside two hidden ones', async () => {
+    it('covers the smallest visible category while the hidden ones stand for fewer than 20 people', async () => {
       const accessory = await newItem('ACCESSORY');
       await seedEvents(accessory, shoppers.slice(0, 3));
+      // DRESS (5 people) and ACCESSORY (3, among the same 5) are hidden and together are 5 people: the totals
+      // minus TOP would hand their sum over, so TOP, the only visible category, is hidden too.
+      const covered = await ctx
+        .http()
+        .get(`${ANALYTICS}?period=${period}`)
+        .set(bearer(admin))
+        .expect(200);
+      expect(covered.body.data.totals.suppressed).toBe(false);
+      expect(
+        covered.body.data.topCategories.every((b: { suppressed: boolean }) => b.suppressed),
+      ).toBe(true);
+
+      // A second visible category lets TOP stay: only the smaller of the two is covered (the tie goes to the name).
+      const bottom = await newItem('BOTTOM');
+      await seedEvents(bottom, shoppers.slice(1, 21));
       const res = await ctx
         .http()
         .get(`${ANALYTICS}?period=${period}`)
         .set(bearer(admin))
         .expect(200);
-      const byName = Object.fromEntries(
-        (res.body.data.topCategories as { category: string; suppressed: boolean }[]).map((b) => [
-          b.category,
-          b,
-        ]),
-      );
-      expect(byName.TOP).toEqual({
-        suppressed: false,
-        category: 'TOP',
-        impressions: 20,
-        clicks: 20,
-      });
-      expect(byName.DRESS).toEqual({ suppressed: true, category: 'DRESS' });
-      expect(byName.ACCESSORY).toEqual({ suppressed: true, category: 'ACCESSORY' });
+      expect(res.body.data.topCategories).toEqual([
+        { suppressed: true, category: 'BOTTOM' },
+        { suppressed: false, category: 'TOP', impressions: 20, clicks: 20 },
+        { suppressed: true, category: 'DRESS' },
+        { suppressed: true, category: 'ACCESSORY' },
+      ]);
     });
 
     it('computes the size shares from the recommendations on the vendor’s items', async () => {

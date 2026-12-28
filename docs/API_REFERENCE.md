@@ -642,7 +642,7 @@ Status **204**. The item's photos are deleted from R2 first, then the row. Delet
                         { "size": "XXL", "suppressed": true } ] }
 ```
 
-A bucket is suppressed when **fewer than 20 distinct accounts** contributed to it in the month. When hiding one bucket would let the rest give it away (the categories add up to the totals, the size shares add up to 100), the **smallest visible bucket is hidden as well**, so the hidden part is never a single bucket. `share` is a whole percent of the month's size recommendations on the vendor's items; `clickThroughRate` is a percent with two decimals. Nothing in the response names or hashes a user, and a vendor's own staff are not counted. Numbers are computed when asked, from raw events: there is no nightly roll-up yet (DATA_LIFECYCLE.md §3).
+A bucket is suppressed when **fewer than 20 distinct accounts** contributed to it in the month. When the visible buckets add up to a visible total (the categories to the totals, the size shares to 100), the hidden buckets together must stand for at least 20 distinct accounts, because the total minus the visible parts gives their sum; when they do not, the **smallest visible bucket is hidden as well**. `share` is a whole percent of the month's size recommendations on the vendor's items; `clickThroughRate` is a percent with two decimals. Nothing in the response names or hashes a user, and a vendor's own staff are not counted. Numbers are computed when asked, from raw events: there is no nightly roll-up yet (DATA_LIFECYCLE.md §3).
 
 ### `GET /vendor-api/analytics`
 
