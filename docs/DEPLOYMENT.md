@@ -168,6 +168,15 @@ server is stopped for the drill and started again, also on failure) ends in Bull
 attempts, with a reason that names the job type and no key. The jobs are raw BullMQ jobs with no database row, so the
 API ignores them; the drills do not show the API marking a real job FAILED (that is covered by its own tests).
 
+**What `pnpm rig:restore-drill` proves** (BL-068; needs the rig's `postgres` and `s3` up and its database migrated, about
+20 seconds): a real backup of the rig database is made with the production image and script (`pg-backup.sh`: dump, AES-256
+encryption, upload with a checksum), a brand-new empty Postgres is started in place of the lost one, and the newest backup
+is restored into it with the production drill (`pg-restore-drill.sh`) and the row counts compared. It prints the data
+size, the backup size and time, and the restore time. `DRILL_SEED_USERS=2000 DRILL_SEED_GARMENTS=50 pnpm rig:restore-drill`
+adds that many synthetic rows first (removed again afterwards) to measure at a larger size. The rig's S3 server stands in
+for R2 and everything runs on one machine, so the times are "seconds on one machine", not production figures. The results
+are recorded in `docs/GO_NO_GO_2027-01.md`.
+
 **The AI models.** The worker needs its local models, so the first `pnpm rig:up` also runs a one-shot `weights`
 service that downloads them into a named volume (FashionCLIP, 606 MB, the MediaPipe pose model, 5.8 MB, and U2-Netp,
 4.6 MB: SHA-256 checked, resumable)
