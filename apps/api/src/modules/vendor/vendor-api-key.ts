@@ -24,3 +24,14 @@ export function generateVendorApiKey(): GeneratedVendorApiKey {
   const apiKey = `${VENDOR_API_KEY_PREFIX}${randomBytes(VENDOR_API_KEY_BYTES).toString('base64url')}`;
   return { apiKey, apiKeyHash: hashVendorApiKey(apiKey) };
 }
+
+/** A key is the prefix plus 32 random bytes in base64url (43 characters). */
+const WELL_FORMED_KEY = /^srd_[A-Za-z0-9_-]{43}$/;
+
+/**
+ * Cheap shape check done before hashing, so a request with a huge or obviously wrong header never reaches
+ * the hash or the database. It says nothing about whether the key is valid.
+ */
+export function isWellFormedVendorApiKey(value: string): boolean {
+  return WELL_FORMED_KEY.test(value);
+}

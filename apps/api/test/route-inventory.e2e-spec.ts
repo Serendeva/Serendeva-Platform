@@ -15,6 +15,7 @@ import { ROLES_KEY } from '../src/common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../src/common/guards/jwt-auth.guard';
 import { RolesGuard } from '../src/common/guards/roles.guard';
 import { RefreshCsrfGuard } from '../src/modules/auth/guards/refresh-csrf.guard';
+import { VendorApiKeyGuard } from '../src/modules/analytics/guards/vendor-api-key.guard';
 import { InternalCallbackGuard } from '../src/modules/jobs/guards/internal-callback.guard';
 
 /**
@@ -59,6 +60,10 @@ const PUBLIC_ROUTES: Readonly<Record<string, PublicRoute>> = {
     reason: 'worker result callback, authenticated by the HMAC signature',
     guard: InternalCallbackGuard,
     defaultThrottle: 'service-to-service; the signature is the credential',
+  },
+  'GET /vendor-api/analytics': {
+    reason: "a vendor's own server, authenticated by its API key",
+    guard: VendorApiKeyGuard,
   },
 };
 
@@ -264,6 +269,7 @@ describe('Route inventory (e2e)', () => {
     expect(vendorRoutes.map((r) => r.key)).toEqual(
       [
         'GET /vendors/me',
+        'GET /vendors/me/analytics',
         'POST /vendors/me/api-keys',
         'DELETE /vendors/me/api-keys',
         'POST /vendors/register',
@@ -322,13 +328,14 @@ describe('Route inventory (e2e)', () => {
     expect(Object.keys(document.paths).length).toBeGreaterThan(30);
   });
 
-  it('serves no analytics, admin, size or public catalog routes yet: those modules are stubs', () => {
+  it('serves no admin, size or public catalog routes yet, and only the shopper event ingest under /catalog', () => {
     // SECURITY.md §3.2's RBAC matrix and §4.2's vendor isolation have nothing to enforce until one
     // exists. The day a route appears here, it needs @Roles + RolesGuard and a data-isolation test.
-    // (The vendor routes, /vendors/me/catalog included, are covered by the test above and by
-    // data-isolation.e2e-spec.ts.)
+    // (The vendor routes, /vendors/me/catalog and /vendors/me/analytics included, are covered by the test
+    // above and by data-isolation.e2e-spec.ts.) `POST /catalog/events` is a shopper's own write: it takes the
+    // user from the token and the vendor from the item, and answers the same whatever happened.
     const stub = routes.filter((r) => /^\/(analytics|admin|size|b2b|catalog)(\/|$)/.test(r.path));
-    expect(stub.map((r) => r.key)).toEqual([]);
+    expect(stub.map((r) => r.key)).toEqual(['POST /catalog/events']);
   });
 
   describe('tokens the JWT guard must refuse', () => {

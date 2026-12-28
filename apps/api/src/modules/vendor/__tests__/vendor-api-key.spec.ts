@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { VENDOR_API_KEY_PREFIX, generateVendorApiKey, hashVendorApiKey } from '../vendor-api-key';
+import {
+  VENDOR_API_KEY_PREFIX,
+  generateVendorApiKey,
+  hashVendorApiKey,
+  isWellFormedVendorApiKey,
+} from '../vendor-api-key';
 
 describe('vendor API keys', () => {
   it('makes a prefixed key of 256 random bits and returns the hash of exactly that key', () => {
@@ -21,5 +26,23 @@ describe('vendor API keys', () => {
     expect(hashVendorApiKey('srd_example')).toMatch(/^[0-9a-f]{64}$/);
     expect(hashVendorApiKey('srd_example')).toBe(hashVendorApiKey('srd_example'));
     expect(hashVendorApiKey('srd_example')).not.toBe(hashVendorApiKey('srd_Example'));
+  });
+});
+
+describe('isWellFormedVendorApiKey', () => {
+  it('accepts a key we generated', () => {
+    expect(isWellFormedVendorApiKey(generateVendorApiKey().apiKey)).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['no prefix', 'x'.repeat(47)],
+    ['too short', `srd_${'a'.repeat(42)}`],
+    ['too long', `srd_${'a'.repeat(44)}`],
+    ['a character outside base64url', `srd_${'a'.repeat(42)}+`],
+    ['padding', `srd_${'a'.repeat(42)}=`],
+    ['a newline', `srd_${'a'.repeat(42)}\n`],
+  ])('rejects %s', (_name, value) => {
+    expect(isWellFormedVendorApiKey(value)).toBe(false);
   });
 });
