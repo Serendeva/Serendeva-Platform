@@ -342,8 +342,9 @@ apps/web/
 │   │   │   ├── layout.tsx             # Dashboard layout with sidebar
 │   │   │   ├── page.tsx               # Dashboard overview
 │   │   │   ├── catalog/
-│   │   │   │   ├── page.tsx           # Product catalog list
-│   │   │   │   └── [id]/page.tsx      # Product detail
+│   │   │   │   ├── page.tsx           # The vendor's catalog: table, pagination, row menu (BL-142)
+│   │   │   │   ├── new/page.tsx       # Add an item with its photo
+│   │   │   │   └── [id]/page.tsx      # Edit or delete an item
 │   │   │   ├── analytics/
 │   │   │   │   └── page.tsx           # Analytics dashboard
 │   │   │   ├── settings/
@@ -371,6 +372,7 @@ apps/web/
 │   │       └── metrics-grid.tsx
 │   │
 │   ├── content/                       # Copy modules: every interface string (DESIGN_SYSTEM §8)
+│   │   ├── catalog.ts                 # Catalog pages: labels, messages, field limits
 │   │   ├── legal.ts                   # /privacy and /terms
 │   │   └── site.ts                    # Footer words
 │   │

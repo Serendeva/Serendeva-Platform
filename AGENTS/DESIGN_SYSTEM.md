@@ -290,7 +290,7 @@ Grid of `GarmentCard`s (2 columns on phone, 12 gap), filter `Chip` row (category
 
 ### 7.5 Vendor catalog (portal)
 
-Table + detail drawer; upload with drag-drop (keyboard-operable alternative), per-item `JobStatus`, size-chart upload with inline validation, one-time API key shown once with a copy button and an unmissable "You won't see this again" notice.
+`Table` with a row `Menu` (Edit; Delete behind a confirm `Dialog`) and `Pagination`; adding and editing are pages (`/catalog/new`, `/catalog/[id]`, §13.1) sharing one form, with the photo beside the fields through a native file input (keyboard-operable; drag-drop is not built). Per-item `JobStatus` once `catalog:process` exists; size-chart upload with inline validation (not built). One-time API key shown once with a copy button and an unmissable "You won't see this again" notice.
 
 ### 7.6 Account deletion & destructive flows
 
@@ -392,15 +392,16 @@ Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the ru
 
 ### 13.1 Web (`apps/web`)
 
-> Audience (2026-11-14): `/` is marketing; the other routes are the vendor portal, for vendors only. `/dashboard` and `/catalog` currently read the signed-in user's own wardrobe and avatar (built before the `vendor` module); that is interim and must move to vendor catalog data.
+> Audience (2026-11-14): `/` is marketing; the other routes are the vendor portal, for vendors only. `/dashboard` still reads the signed-in user's own wardrobe and avatar (built before the `vendor` module); that is interim and must move to vendor data. `/catalog` reads the vendor's own catalog (BL-142, 2026-12-29).
 
 | Route | Layout | Kit |
 |---|---|---|
 | `/` Landing | §4.3, section by section | `SiteNav`, `Button`, `Eyebrow`, `GlassCard`, `BentoCard`, `CtaBand`, `SiteFooter` |
 | `/login`, `/register` | Two columns. Left: `inverse` panel, wordmark top, `display`-size "Welcome back." + `onInverseMuted` line bottom. Right: `bg`, centred `Card` (max 28rem, 20 px, level 1): `title2` heading, `textSecondary` line, `FormField`s (stacked, 16 gap), one black full-width `Button`, inline `ErrorState`/success note, switch link in `accentText` (underline on hover). Stacks on phones with the panel shortened to 12rem | `Card`, `FormField`, `Input`, `Button` |
 | `/dashboard` | Page header `title1` "Dashboard" + one-liner + black "Open catalog". Row of three `Stat` cards (Garments, Ready items, Avatar status) with `metric` numbers. Below: `Table` of recent garments (2/3) + `Card` "Categories" list (1/3) | `Stat`, `Table`, `Badge`, `Card` |
-| `/catalog` | Header + filter `Chip`s, `Table` (name, style, favourite, status `Badge`), pagination, row → detail | `Table`, `Chip`, `Pagination`, `JobStatus` |
-| `/catalog/[id]` | Back link, `title1` garment name, `Badge` status, two columns: image on `surfaceMuted` (4:5, 20 px) / details `Card` | `Card`, `Badge` |
+| `/catalog` | Header with one-liner and black "Add item", `Table` "Your items, newest first" (photo 4:5, name → item page, category, price, stock `Badge`, status `Badge`, row `Menu`: Edit, Delete with a confirm `Dialog` and a `Toast`), `Pagination` with the page in the URL. Category filter `Chip`s and the `JobStatus` of `catalog:process` come later (the API filter exists; the job does not) | `Table`, `Badge`, `Menu`, `Dialog`, `Toast`, `Pagination` |
+| `/catalog/new` | Back link, `title1` "Add an item", two columns: photo preview on `surfaceMuted` (4:5, 20 px) above the file field / the fields (`Input`, `Select`, `TextArea`, `Checkbox`), error summary above them for more than three problems, Cancel + "Add item" | `Input`, `Select`, `TextArea`, `Checkbox`, `FormErrorSummary` |
+| `/catalog/[id]` | Back link, `title1` item name with "Delete item" (`danger`, confirm `Dialog`), then the same form filled from the item (a save replaces every field); a 409 offers "Reload item" | as `/catalog/new`, `Dialog` |
 | `/analytics` | Placeholder today: `EmptyState` ("Analytics arrive with the brand tools") inside a `Card`. Target: `Stat` row, charts in `Card`s, suppressed-bucket state (§5.3) | `EmptyState` → `Stat`, charts |
 | `/api-keys` | Placeholder today (`EmptyState`). Target: key `Table`; one-time reveal `Dialog` with copy button and "You won't see this again" | `Table`, `Dialog` |
 | `/settings` | Placeholder today (`EmptyState`). Target: sectioned `Card`s (Account, Brand, Danger zone) | `Card`, `Switch` |
