@@ -14,6 +14,11 @@ export interface ContentSecurityPolicyOptions {
    * when a DSN is set (BL-064). Nulls (a same-host API, no DSN) are skipped.
    */
   readonly connectOrigins: ReadonlyArray<string | null>;
+  /**
+   * Other origins images may come from: the object storage that signed catalog photo links point at
+   * (BL-142). Nulls are skipped.
+   */
+  readonly imageOrigins?: ReadonlyArray<string | null>;
   /** `next dev` needs `eval` for React Refresh; a production build never gets it. */
   readonly isDevelopment: boolean;
 }
@@ -40,12 +45,14 @@ export function httpOriginOf(value: string | undefined): string | null {
   }
 }
 
+function uniqueOrigins(origins: ReadonlyArray<string | null>): string[] {
+  return [...new Set(origins.filter((origin): origin is string => origin !== null))];
+}
+
 export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions): string {
-  const { nonce, connectOrigins, isDevelopment } = options;
-  const connectSources = [
-    "'self'",
-    ...new Set(connectOrigins.filter((o): o is string => o !== null)),
-  ];
+  const { nonce, connectOrigins, imageOrigins = [], isDevelopment } = options;
+  const connectSources = ["'self'", ...uniqueOrigins(connectOrigins)];
+  const imageSources = ["'self'", 'data:', 'blob:', ...uniqueOrigins(imageOrigins)];
   const scriptSources = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'"];
   if (isDevelopment) scriptSources.push("'unsafe-eval'");
 
@@ -55,7 +62,8 @@ export function buildContentSecurityPolicy(options: ContentSecurityPolicyOptions
     // Inline style attributes are set by the Radix primitives (Dialog, Menu) and by Next's route
     // announcer; a nonce cannot cover an attribute, so styles stay 'unsafe-inline'. Scripts do not.
     ['style-src', ["'self'", "'unsafe-inline'"]],
-    ['img-src', ["'self'", 'data:', 'blob:']],
+    // blob: shows a photo chosen for upload before it is sent.
+    ['img-src', imageSources],
     // next/font/local serves the two typefaces from this origin (src/app/fonts).
     ['font-src', ["'self'"]],
     ['connect-src', connectSources],

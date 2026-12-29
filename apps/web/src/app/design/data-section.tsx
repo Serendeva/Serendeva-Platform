@@ -4,6 +4,7 @@ import { useState, type FormEvent, type ReactElement } from 'react';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary, type FormError } from '@/components/ui/form-error-summary';
 import { Input } from '@/components/ui/input';
+import { Pagination } from '@/components/ui/pagination';
 import { Table, type TableColumn } from '@/components/ui/table';
 import { useToast } from '@/components/ui/toast';
 import { errorMessageFor } from '@/lib/error-messages';
@@ -131,6 +132,7 @@ export function DataSection(): ReactElement {
           empty={EMPTY}
           error={{ message: errorMessageFor(undefined), onRetry: noop }}
         />
+        <Pagination page={2} totalPages={3} hrefFor={(page) => `/design?page=${page}`} />
       </section>
 
       <section className={styles.section}>

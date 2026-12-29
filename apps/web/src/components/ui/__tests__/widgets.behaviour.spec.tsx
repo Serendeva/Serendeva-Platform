@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from '../button';
@@ -61,6 +61,32 @@ describe('Dialog behaviour', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('should open without a trigger of its own and give focus back where it is told', async () => {
+    const user = userEvent.setup();
+    const handleOpenChange = vi.fn();
+    const view = (isOpen: boolean): React.ReactElement => (
+      <>
+        <Button>Actions</Button>
+        <Dialog
+          open={isOpen}
+          onOpenChange={handleOpenChange}
+          returnFocusTo={() => screen.getByRole('button', { name: 'Actions' })}
+          title="Delete this item?"
+        />
+      </>
+    );
+    const { rerender } = render(view(false));
+    const opener = screen.getByRole('button', { name: 'Actions' });
+    rerender(view(true));
+
+    expect(screen.getByRole('dialog', { name: 'Delete this item?' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(handleOpenChange).toHaveBeenCalledWith(false);
+    rerender(view(false));
+    // Radix moves focus on the tick after the content unmounts.
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
 
