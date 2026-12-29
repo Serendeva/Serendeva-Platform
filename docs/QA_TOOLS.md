@@ -31,7 +31,8 @@ time (25 to 170 MB).
 | `pnpm qa:load` | k6 (AGPL-3.0, only run, not shipped) | A p95 latency budget of `AGENTS/OPERATIONS_AND_RELIABILITY.md` section 1 that the API misses | yes | no (local only) |
 | `pnpm qa:queue-wait [bursts] [jobs]` | `rig:smoke` plus SQL on the rig database | An `outfit:recommend` job that waits 30 s or more in the queue or takes 30 s or more in the worker; a garment upload that answers in 1.5 s or more; a job enqueue that answers in 300 ms or more | yes | no (local only) |
 
-Planned, not built yet: a Maestro starter for the mobile app. Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
+Written, not run on a device yet: Maestro journeys for the mobile app (`apps/mobile/.maestro/`, how to run them in
+`apps/mobile/README.md`). Deliberately left out for now: OWASP ZAP (the image is 1.1 GB and the disk is
 tight). CodeQL is switched on for both repositories (free now that they are public, set up 2026-12-15).
 
 ### Secrets: `pnpm qa:secrets`
@@ -156,7 +157,7 @@ No tool shows every edge case, so the project layers them. This is the map, with
 | Contract between this repo and the AI repo | Schema drift checks in CI | Behaviour of the real worker (only `outfit:recommend` exists) |
 | Committed secrets | gitleaks | A secret that was never committed |
 | Unexpected input to the API | Schemathesis | The limits listed above |
-| Mobile screens end to end | nothing yet (Jest only; Maestro planned) | Whole-app journeys on a device |
+| Mobile screens end to end | Maestro journey 1 (`apps/mobile/.maestro/`, written 2026-12-29, not run on a device yet) | Anything until it has passed on a device |
 | Latency at the allowed traffic | k6, `pnpm qa:load` (local baseline, 100-garment wardrobe) | Capacity; real-server numbers |
 | Upload and enqueue answer times, queue wait of `outfit:recommend` | `pnpm qa:queue-wait` (local baseline) | Large photos, other job types, a backlog, real-server numbers |
 | Native Android code (Kotlin) | A jest drift test; CI does not compile it | Everything on a real phone |

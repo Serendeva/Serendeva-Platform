@@ -1,0 +1,20 @@
+# Picks the newest photo in the system photo picker, which `addMedia` has just put there.
+# The picker belongs to the phone, not the app, so these selectors depend on the OS version:
+# the Android one is the Android 13+ photo picker (Google's module or AOSP's), the iOS one is the
+# iOS 14+ picker, whose grid order is not checked yet.
+appId: com.serendeva.mobile.dev
+---
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: 'com\.(google\.)?android\.providers\.media\.module:id/icon_thumbnail'
+          index: 0
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: 'Photo, .*'
+          index: 0

@@ -54,6 +54,31 @@ pnpm --filter @serendeva/mobile bundle:check
 
 Tests are Jest + React Native Testing Library. Most of them drive the whole app (`__tests__/integration`) against a fake backend (`__tests__/helpers/backend.ts`), so the network, keychain, file system, photo picker, Socket.io server and GPU scene are the only things faked (`jest.setup.ts`).
 
+## End-to-end journeys (Maestro)
+
+`.maestro/` holds [Maestro](https://docs.maestro.dev) flows that drive the installed dev client the way a person would. **Journey 1** (`journey-1-wardrobe-to-calendar.yaml`): sign in, add a garment from the gallery, wait until the worker has made it ready, see it in the wardrobe, plan an outfit for today and see the plan in the calendar. Try-on is left out (deferred, decision 0001). Every step waits for something on screen, never for a fixed time.
+
+**Status: written 2026-12-29, not run on a device yet.** The least certain parts are the phone's photo picker, the dev-client link (iOS may ask before opening it), and a dev build's warning toasts, which can cover the tab bar or a footer button.
+
+What a run needs:
+
+- The dev client installed on an emulator or simulator (`android` / `ios` under "Run it"), with Metro running on port 8081 (`pnpm --filter @serendeva/mobile dev`). The flows target `com.serendeva.mobile.dev`. Each run clears the app's state, which also makes the dev client forget its server, so `subflows/sign-in.yaml` opens it again with a dev-client link. The default link is Metro as the Android emulator sees it (`10.0.2.2`); on the iOS simulator add `-e DEV_SERVER_LINK='exp+serendeva-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081&disableOnboarding=1'`, and on a phone put the computer's address in its place (a phone also needs `EXPO_PUBLIC_API_URL`, see "Talking to the API").
+- The API and the AI worker (`serendeva-ai`): a garment is ready only once the worker has removed its background, and today's suggestions come from the worker too.
+- A verified test account with no calendar event today and a few ready garments, so the worker can suggest an outfit. Registering needs the e-mail link, which Maestro cannot open: create and verify the account first (the link is in the API log on the rig).
+- One photo of a single garment laid flat, at `apps/mobile/.maestro/assets/garment.jpg` (that folder is git-ignored). Maestro reads this path while loading the flow, so it cannot be changed with `-e`.
+- The Maestro CLI ([install guide](https://docs.maestro.dev/getting-started/installing-maestro); it needs Java).
+
+Run it from the repo root, with the account in shell variables (Maestro reads the ones that start with `MAESTRO_`; never write them into a flow):
+
+```sh
+export MAESTRO_EMAIL='<test account>' MAESTRO_PASSWORD='<its password>'
+maestro test apps/mobile/.maestro/
+```
+
+- The journey waits until the calendar knows whether today has a plan and removes one an earlier run left, so that it can run twice in a row (not yet seen on a device). Each run adds one more garment, named "Maestro top" and the time, so each run checks its own garment.
+- The gallery step taps the phone's own photo picker, which is not part of the app: the selectors in `subflows/choose-newest-photo.yaml` are for the Android 13+ picker and the iOS 14+ picker and may need changing for another OS version.
+- The flows find ambiguous controls by `testID`. `__tests__/unit/e2e/maestro-flows.test.ts` fails, naming the id, when a flow uses one the app no longer sets. The words the flows look for ("Plan outfit for this day", "Selected photo") are not checked by it: a change of copy shows up only on a device.
+
 ## Integration status
 
 - **Try-on:** saves a built look through `POST /outfits`, then requests `POST /avatar/try-on` and reads job status. The preview resets when the avatar model changes; refreshing a signed URL keeps it. After the preview is ready, View in 3D explicitly requests the full scene (`output: BOTH`). Native scene/texture verification remains pending.
