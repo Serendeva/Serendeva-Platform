@@ -180,6 +180,7 @@ export function DesignGallery(): ReactNode {
         <div className={styles.rowTop}>
           <Stat label="Items viewed" value="1,204" delta="+12% this month" />
           <Stat label="Fit match" value="98%" />
+          <Stat label="Clicks" isSuppressed />
         </div>
       </Section>
       <WidgetsSection />

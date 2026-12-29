@@ -305,6 +305,23 @@
   letter-spacing: var(--type-label-tracking);
 }
 
+/* A number withheld by k-anonymity (DESIGN_SYSTEM.md §5.3): words on hatched surfaceMuted. */
+.suppressed {
+  display: inline-block;
+  border-radius: var(--radius-md);
+  padding: var(--space-1) var(--space-2);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--color-surface-muted) 0 0.375rem,
+    var(--color-surface) 0.375rem 0.75rem
+  );
+  color: var(--color-text-secondary);
+  font-size: var(--type-body-small-size);
+  line-height: var(--type-body-small-line-height);
+  /* One line: in a narrow table the table scrolls sideways rather than stacking the words. */
+  white-space: nowrap;
+}
+
 .statValue {
   font-family: var(--font-display);
   font-size: var(--type-metric-size);
