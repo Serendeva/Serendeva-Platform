@@ -186,6 +186,13 @@ export function ProfileScreen(): ReactElement {
             label="Download my data"
             onPress={() => navigation.navigate('DataExport')}
           />
+          {/* Development builds only: the route does not exist in production. */}
+          {__DEV__ ? (
+            <SettingRow
+              label="Design gallery"
+              onPress={() => navigation.navigate('DesignGallery')}
+            />
+          ) : null}
           {withdraw.isError ? (
             <Text style={styles.noticeError} accessibilityRole="alert">
               {describeApiError(withdraw.error)}

@@ -46,3 +46,4 @@ export {
 export { Wordmark } from './components/Wordmark';
 export { TabBar, type TabBarItem } from './components/TabBar';
 export { useAppFonts } from './useAppFonts';
+export { DesignGalleryScreen } from './gallery/DesignGalleryScreen';
