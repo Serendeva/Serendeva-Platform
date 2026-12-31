@@ -22,6 +22,11 @@ export { BottomSheet } from './components/BottomSheet';
 export { Card } from './components/Card';
 export { Badge } from './components/Badge';
 export { Chip } from './components/Chip';
+export {
+  GarmentCard,
+  type GarmentCardProps,
+  type GarmentCardStatus,
+} from './components/GarmentCard';
 export { EmptyState } from './components/EmptyState';
 export { Eyebrow } from './components/Eyebrow';
 export { Input } from './components/Input';
