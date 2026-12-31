@@ -1,5 +1,5 @@
 import { useRef, type ReactElement } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import Constants from 'expo-constants';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -12,8 +12,8 @@ import type { RootStackParamList } from '../../../core/navigation/RootNavigator'
 import {
   Button,
   Card,
+  fonts,
   makeStyles,
-  radii,
   Screen,
   ScreenHeader,
   spacing,
@@ -37,7 +37,7 @@ import { AppearanceRow } from '../components/AppearanceRow';
 import { NotificationsRow } from '../components/NotificationsRow';
 import { ProfileHeader } from '../components/ProfileHeader';
 import { SettingRow } from '../components/SettingRow';
-import { StatsRow, type Stat } from '../components/StatsRow';
+import { StatsRow, type StatFigure } from '../components/StatsRow';
 import { useAccount } from '../hooks/useAccount';
 
 const WITHDRAW_MESSAGE =
@@ -74,7 +74,7 @@ export function ProfileScreen(): ReactElement {
       : avatar.data === null
         ? 'None'
         : AVATAR_LABELS[avatar.data.status];
-  const stats: Stat[] = [
+  const stats: StatFigure[] = [
     {
       label: 'Garments',
       value: wardrobeStats.data ? String(wardrobeStats.data.totalCount) : null,
@@ -201,8 +201,10 @@ export function ProfileScreen(): ReactElement {
         </Card>
 
         {user && !user.isVerified ? (
-          <View style={styles.notice}>
-            <Text style={styles.noticeTitle}>Confirm your email</Text>
+          <Card style={styles.notice}>
+            <Text style={styles.noticeTitle} accessibilityRole="header">
+              Confirm your email
+            </Text>
             <Text style={styles.noticeBody}>
               {resend.isSuccess
                 ? `We sent a new link to ${user.email}.`
@@ -220,7 +222,7 @@ export function ProfileScreen(): ReactElement {
               loading={resend.isPending}
               disabled={resend.isSuccess}
             />
-          </View>
+          </Card>
         ) : null}
 
         <Button
@@ -258,15 +260,10 @@ const useStyles = makeStyles(colours =>
     },
     notice: {
       gap: spacing.sm,
-      padding: spacing.md,
-      borderWidth: 1,
-      borderColor: colours.border,
-      borderRadius: radii.md,
-      backgroundColor: colours.surface,
     },
     noticeTitle: {
       ...typography.body,
-      fontWeight: '600',
+      fontFamily: fonts.semiBold,
       color: colours.text,
     },
     noticeBody: {

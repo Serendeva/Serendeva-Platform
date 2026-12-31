@@ -159,6 +159,10 @@ function Gallery({
               <Stat label="Worn in 30 days" value="6" detail="of 10" />
               <Stat label="Favourites" value="3" />
             </View>
+            <View style={styles.row}>
+              <Stat label="Not known" value={null} />
+              <Stat label="Opens" value="Ready" onPress={noop} />
+            </View>
           </Section>
 
           <Section name="PrivacyNote">
