@@ -9,6 +9,7 @@ import {
   CONTRACT_VERSION,
   garmentGenerate3dDataSchema,
   garmentGenerate3dResultSchema,
+  jobEnvelopeSchema,
 } from '../contracts';
 
 describe('garmentGenerate3dDataSchema', () => {
@@ -140,8 +141,28 @@ describe('avatarRenderTryOnResultSchema', () => {
 });
 
 describe('CONTRACT_VERSION', () => {
-  it('is 1.3.0 once avatar:generate carries declaredHeightCm', () => {
-    expect(CONTRACT_VERSION).toBe('1.3.0');
+  it('is 2.0.0 after tightening the required job envelope traceId', () => {
+    expect(CONTRACT_VERSION).toBe('2.0.0');
+  });
+});
+
+describe('jobEnvelopeSchema traceId', () => {
+  const envelope = {
+    contractVersion: CONTRACT_VERSION,
+    jobId: 'job_1',
+    traceId: 'trace_1',
+    userId: null,
+    enqueuedAt: '2026-12-31T12:00:00.000Z',
+    data: {},
+  };
+
+  it('accepts and preserves a nonblank traceId', () => {
+    const traceId = '  trace_1  ';
+    expect(jobEnvelopeSchema.parse({ ...envelope, traceId }).traceId).toBe(traceId);
+  });
+
+  it.each(['', ' \t\n '])('rejects a blank traceId (%j)', (traceId) => {
+    expect(() => jobEnvelopeSchema.parse({ ...envelope, traceId })).toThrow();
   });
 });
 
