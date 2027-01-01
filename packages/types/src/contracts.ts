@@ -10,7 +10,7 @@ import { TRY_ON_OUTPUT, TRY_ON_POSE } from './try-on';
  * bumping CONTRACT_VERSION (additive = minor, breaking = major) and updating that
  * doc in the same PR. See REPOSITORY_MANAGEMENT.md §6.
  */
-export const CONTRACT_VERSION = '1.3.0' as const;
+export const CONTRACT_VERSION = '2.0.0' as const;
 
 // ── Queues & job types (registry §2) ────────────────────────────────────────
 export const QUEUE_NAMES = {
@@ -77,7 +77,7 @@ export type WorkerErrorCode = (typeof WORKER_ERROR_CODES)[number];
 export const jobEnvelopeSchema = z.object({
   contractVersion: z.string(),
   jobId: z.string(),
-  traceId: z.string(),
+  traceId: z.string().min(1).regex(/\S/),
   userId: z.string().nullable(),
   enqueuedAt: z.string().datetime(),
   data: z.unknown(),

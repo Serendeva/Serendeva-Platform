@@ -63,7 +63,7 @@ const DEFAULT_JOB_OPTIONS = {
 
 ```jsonc
 {
-  "contractVersion": "1.3.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
+  "contractVersion": "2.0.0",       // semver of the whole contract package (REPOSITORY_MANAGEMENT.md §6)
   "jobId": "job_cm3x…",             // == ProcessingJob.id == BullMQ jobId
   "traceId": "req_9f2c…",           // correlation id from the originating HTTP request
   "userId": "usr_cm3x…",            // owner; null only for system jobs
@@ -71,6 +71,8 @@ const DEFAULT_JOB_OPTIONS = {
   "data": { /* job-type-specific, defined below */ }
 }
 ```
+
+`traceId` must contain at least one non-whitespace character. Contract 2.0.0 rejects empty and whitespace-only IDs; valid IDs are preserved exactly. This is a breaking tightening: update and deploy the AI consumer to accept contract 2.0.0 before the API begins emitting it.
 
 **Hard rules:**
 - Assets are referenced by **R2 object key**, never by signed URL. A signed URL expires while the job waits in a backlog; a key never does. The worker holds its own scoped R2 credentials (`SECURITY.md` §6.2).
@@ -290,7 +292,7 @@ A vendor catalog photo → cut-out + classification, and optionally a 3D asset. 
 
 ```jsonc
 {
-  "contractVersion": "1.2.0",
+  "contractVersion": "2.0.0",
   "jobId": "job_cm3x…",
   "type": "garment:process",
   "status": "COMPLETED",                      // "COMPLETED" | "FAILED"

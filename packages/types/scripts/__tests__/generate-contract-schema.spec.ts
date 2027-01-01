@@ -10,7 +10,18 @@ describe('buildContractSchemaDocument', () => {
   const doc = buildContractSchemaDocument();
 
   it('carries the current contract version', () => {
-    expect(doc.contractVersion).toBe('1.3.0');
+    expect(doc.contractVersion).toBe('2.0.0');
+  });
+
+  it('exports the nonblank traceId constraints for job envelopes', () => {
+    const envelope = doc.schemas.jobEnvelope as {
+      properties: { traceId: { type: string; minLength?: number; pattern?: string } };
+    };
+    expect(envelope.properties.traceId).toMatchObject({
+      type: 'string',
+      minLength: 1,
+      pattern: '\\S',
+    });
   });
 
   it('every zod-derived schema is a structurally valid draft-07 JSON Schema', () => {
