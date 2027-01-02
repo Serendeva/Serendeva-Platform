@@ -2,14 +2,19 @@ import type {
   ApiResponse,
   AuthResponse,
   AvatarResponse,
+  CatalogItemResponse,
+  CreateCatalogItemInput,
   CreateGarmentInput,
   GarmentResponse,
+  ListCatalogQuery,
   ListGarmentsQuery,
   LoginInput,
+  PaginationMeta,
   RefreshInput,
   RegisterInput,
   ResetPasswordInput,
   ResetPasswordRequestInput,
+  SuccessResponse,
   UpdateGarmentInput,
   UserProfileResponse,
   VendorApiKeyCreated,
@@ -60,6 +65,12 @@ export class ApiClientError extends Error {
 
 type RequestBody = FormData | unknown;
 
+/** One page of a list route: its items and `meta.pagination` (API_REFERENCE.md, Pagination). */
+export interface PagedResult<T> {
+  readonly items: readonly T[];
+  readonly pagination: PaginationMeta;
+}
+
 function buildQuery(params?: Record<string, unknown>): string {
   if (!params) return '';
 
@@ -92,14 +103,42 @@ function appendGarmentFields(
 }
 
 /**
+ * A catalog item as multipart fields. An optional field left empty is left out, so the API stores
+ * null (a `PUT` replaces every field). `generate3d` is sent only when asked for.
+ */
+function catalogItemForm(input: CreateCatalogItemInput, image?: Blob): FormData {
+  const form = new FormData();
+  form.set('name', input.name);
+  form.set('category', input.category);
+  form.set('price', input.price);
+  form.set('currency', input.currency);
+  form.set('productUrl', input.productUrl);
+  form.set('inStock', String(input.inStock));
+  if (input.description !== undefined) form.set('description', input.description);
+  if (input.style !== undefined) form.set('style', input.style);
+  if (input.primaryColor !== undefined) form.set('primaryColor', input.primaryColor);
+  if (input.estimatedDeliveryDays !== undefined) {
+    form.set('estimatedDeliveryDays', String(input.estimatedDeliveryDays));
+  }
+  input.availableSizes.forEach((size) => form.append('availableSizes', size));
+  if (input.generate3d) form.set('generate3d', 'true');
+  if (image) form.set('image', image);
+  return form;
+}
+
+/** Path to one catalog item. The id is encoded so a slash or `?` in it cannot reach another route; ids come from the server. */
+const catalogItemPath = (id: string): string => `/vendors/me/catalog/${encodeURIComponent(id)}`;
+
+/**
  * Thin fetch wrapper that unwraps the standard response envelope
  * ({ success, data } | { success, error }) and attaches the bearer token.
  */
 export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiClientOptions) {
-  async function request<T>(
+  /** The success envelope's `data` and `meta`; an error envelope throws `ApiClientError`. */
+  async function exchange<T>(
     path: string,
     init?: Omit<RequestInit, 'body'> & { readonly body?: RequestBody },
-  ): Promise<T> {
+  ): Promise<Pick<SuccessResponse<T>, 'data' | 'meta'>> {
     const body = init?.body;
     const isFormData = body instanceof FormData;
     const send = (token: string | null | undefined): Promise<Response> =>
@@ -130,13 +169,28 @@ export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiCl
       const next = current && current !== token ? current : await renew();
       if (next && next !== token) res = await send(next);
     }
-    if (res.status === 204) return undefined as T;
+    if (res.status === 204) return { data: undefined as T };
 
     const responseBody = (await res.json()) as ApiResponse<T>;
     if (!responseBody.success) {
       throw new ApiClientError(responseBody.error.code, responseBody.error.message, res.status);
     }
-    return responseBody.data;
+    return { data: responseBody.data, meta: responseBody.meta };
+  }
+
+  async function request<T>(
+    path: string,
+    init?: Omit<RequestInit, 'body'> & { readonly body?: RequestBody },
+  ): Promise<T> {
+    return (await exchange<T>(path, init)).data;
+  }
+
+  /** A list route's page. A list sent without pagination is read as one whole page. */
+  async function getPage<T>(path: string): Promise<PagedResult<T>> {
+    const { data, meta } = await exchange<readonly T[]>(path, { method: 'GET' });
+    const total = data.length;
+    const pagination = meta?.pagination ?? { page: 1, pageSize: total, total, totalPages: 1 };
+    return { items: data, pagination };
   }
 
   const get = <T>(path: string): Promise<T> => request<T>(path, { method: 'GET' });
@@ -213,6 +267,28 @@ export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiCl
       createApiKey: (): Promise<VendorApiKeyCreated> =>
         post<VendorApiKeyCreated>('/vendors/me/api-keys'),
       revokeApiKey: (): Promise<void> => remove<void>('/vendors/me/api-keys'),
+      /** The vendor's own catalog, newest first (BL-057). */
+      listCatalog: (query?: Partial<ListCatalogQuery>): Promise<PagedResult<CatalogItemResponse>> =>
+        getPage<CatalogItemResponse>(`/vendors/me/catalog${buildQuery(query)}`),
+      getCatalogItem: (id: string): Promise<CatalogItemResponse> =>
+        get<CatalogItemResponse>(catalogItemPath(id)),
+      /** The photo is required here. */
+      createCatalogItem: (
+        input: CreateCatalogItemInput,
+        image: Blob,
+      ): Promise<CatalogItemResponse> =>
+        form<CatalogItemResponse>('/vendors/me/catalog', catalogItemForm(input, image)),
+      /** Replaces every field; without `image` the stored photo is kept. */
+      replaceCatalogItem: (
+        id: string,
+        input: CreateCatalogItemInput,
+        image?: Blob,
+      ): Promise<CatalogItemResponse> =>
+        request<CatalogItemResponse>(catalogItemPath(id), {
+          method: 'PUT',
+          body: catalogItemForm(input, image),
+        }),
+      deleteCatalogItem: (id: string): Promise<void> => remove<void>(catalogItemPath(id)),
     },
   };
 }

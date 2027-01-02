@@ -34,5 +34,12 @@ export const queryKeys = {
   vendor: {
     /** The caller's vendor profile. Never holds an API key: the key lives only in the create answer. */
     me: () => ['vendor', 'me'] as const,
+    catalog: {
+      all: () => ['vendor', 'catalog'] as const,
+      lists: () => ['vendor', 'catalog', 'list'] as const,
+      list: (query: { readonly page: number; readonly pageSize: number }) =>
+        ['vendor', 'catalog', 'list', query] as const,
+      item: (id: string) => ['vendor', 'catalog', 'item', id] as const,
+    },
   },
 } as const;

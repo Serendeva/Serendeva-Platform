@@ -6,6 +6,9 @@ import { SENTRY_DSN } from '@/lib/sentry/sentry-options';
 
 const CSP_HEADER = 'Content-Security-Policy';
 
+/** Where signed photo links point: the API's `R2_ENDPOINT`. Inlined at build time. */
+const STORAGE_URL = process.env.NEXT_PUBLIC_STORAGE_URL;
+
 /**
  * A Content-Security-Policy with a fresh nonce on every page (BL-085). Next.js reads the nonce from
  * the request's CSP header and adds it to the scripts it renders, so the policy can refuse every
@@ -15,6 +18,7 @@ export function middleware(request: NextRequest): NextResponse {
   const policy = buildContentSecurityPolicy({
     nonce: createNonce(),
     connectOrigins: [httpOriginOf(API_URL), httpOriginOf(SENTRY_DSN)],
+    imageOrigins: [httpOriginOf(STORAGE_URL)],
     isDevelopment: process.env.NODE_ENV === 'development',
   });
 
