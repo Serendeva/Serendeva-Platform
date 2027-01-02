@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CreateCatalogItemInput } from '@serendeva/types';
 import { createApiClient } from './client.js';
 
 const jsonResponse = (data: unknown, init?: ResponseInit): Response =>
@@ -120,6 +121,105 @@ describe('createApiClient', () => {
       'GET http://localhost:3001/api/v1/vendors/me',
       'POST http://localhost:3001/api/v1/vendors/me/api-keys',
       'DELETE http://localhost:3001/api/v1/vendors/me/api-keys',
+    ]);
+  });
+
+  it('lists the vendor catalog with its pagination, never the wardrobe (BL-142)', async () => {
+    const pagination = { page: 2, pageSize: 20, total: 41, totalPages: 3 };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        jsonResponse({ success: true, data: [{ id: 'cat_1' }], meta: { pagination } }),
+      );
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    expect(await api.vendors.listCatalog({ page: 2, pageSize: 20 })).toEqual({
+      items: [{ id: 'cat_1' }],
+      pagination,
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'http://localhost:3001/api/v1/vendors/me/catalog?page=2&pageSize=20',
+    );
+  });
+
+  it('sends a catalog item as multipart: POST to add, PUT to replace every field', async () => {
+    const item = { id: 'cat_1' };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: item }, { status: 201 }))
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: item }));
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+    const input: CreateCatalogItemInput = {
+      name: 'Linen shirt',
+      category: 'TOP',
+      price: '49.90',
+      currency: 'USD',
+      productUrl: 'https://shop.example/linen',
+      availableSizes: ['S', 'M'],
+      inStock: false,
+      estimatedDeliveryDays: 5,
+      generate3d: false,
+    };
+    const photo = new Blob(['img'], { type: 'image/png' });
+
+    await api.vendors.createCatalogItem(input, photo);
+    await api.vendors.replaceCatalogItem('cat_1', { ...input, description: 'Soft' });
+
+    const [createUrl, createInit] = fetchMock.mock.calls[0] ?? [];
+    expect(`${createInit?.method} ${String(createUrl)}`).toBe(
+      'POST http://localhost:3001/api/v1/vendors/me/catalog',
+    );
+    const created = createInit?.body as FormData;
+    expect(created.get('image')).toBeInstanceOf(Blob);
+    expect(created.getAll('availableSizes')).toEqual(['S', 'M']);
+    expect(created.get('inStock')).toBe('false');
+    expect(created.get('estimatedDeliveryDays')).toBe('5');
+    // Left out, not sent as "undefined": the API then stores null.
+    expect(created.has('description')).toBe(false);
+    expect(created.has('generate3d')).toBe(false);
+
+    const [replaceUrl, replaceInit] = fetchMock.mock.calls[1] ?? [];
+    expect(`${replaceInit?.method} ${String(replaceUrl)}`).toBe(
+      'PUT http://localhost:3001/api/v1/vendors/me/catalog/cat_1',
+    );
+    const replaced = replaceInit?.body as FormData;
+    expect(replaced.get('description')).toBe('Soft');
+    // No new photo: the stored one stays.
+    expect(replaced.has('image')).toBe(false);
+  });
+
+  it('reads one month of vendor analytics, suppressed buckets passed on without numbers (BL-143)', async () => {
+    const data = {
+      period: '2026-11',
+      totals: { suppressed: true },
+      topCategories: [{ category: 'TOP', suppressed: false, impressions: 40, clicks: 4 }],
+      sizeDistribution: [],
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data }));
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    expect(await api.vendors.analytics({ period: '2026-11' })).toEqual(data);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'http://localhost:3001/api/v1/vendors/me/analytics?period=2026-11',
+    );
+  });
+
+  it('reads and deletes one catalog item, with the id kept inside its path segment', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data: { id: 'cat_1' } }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    expect(await api.vendors.getCatalogItem('cat_1')).toEqual({ id: 'cat_1' });
+    expect(await api.vendors.deleteCatalogItem('../api-keys')).toBeUndefined();
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => `${init?.method} ${String(url)}`);
+    expect(calls).toEqual([
+      'GET http://localhost:3001/api/v1/vendors/me/catalog/cat_1',
+      'DELETE http://localhost:3001/api/v1/vendors/me/catalog/..%2Fapi-keys',
     ]);
   });
 

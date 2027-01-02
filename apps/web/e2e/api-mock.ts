@@ -8,7 +8,8 @@ import { expect, type Page } from '@playwright/test';
 export type MockRoutes = Readonly<
   Record<
     string,
-    | { readonly data: unknown }
+    // `meta` carries a list's pagination, as the real envelope does.
+    | { readonly data: unknown; readonly meta?: unknown }
     | { readonly status: number; readonly code: string }
     // An answer with no body, such as a DELETE's 204.
     | { readonly status: 204 }
@@ -24,6 +25,8 @@ export interface MockOptions {
 export interface ApiCall {
   readonly call: string;
   readonly authorization: string | undefined;
+  /** The raw request body (multipart included), or null when there is none. */
+  readonly body: string | null;
 }
 
 /**
@@ -43,6 +46,7 @@ export async function mockApi(
     calls.push({
       call: `${request.method()} ${path}`,
       authorization: request.headers().authorization,
+      body: request.postData(),
     });
     const isAuthRoute = path.startsWith('/auth/');
     const hasToken = request.headers().authorization === `Bearer ${options.requireToken}`;
@@ -58,7 +62,8 @@ export async function mockApi(
       return;
     }
     if ('data' in mock) {
-      await route.fulfill({ json: { success: true, data: mock.data } });
+      const meta = 'meta' in mock ? { meta: mock.meta } : {};
+      await route.fulfill({ json: { success: true, data: mock.data, ...meta } });
       return;
     }
     await route.fulfill({
@@ -77,8 +82,26 @@ export async function mockApi(
   return calls;
 }
 
-/** Fails on any WCAG 2.2 AA violation axe can detect. */
+/**
+ * Fails on any WCAG 2.2 AA violation axe can detect. Waits first for the animations that end (a
+ * dialog fading in) to finish: mid-fade, text and its background are blended and measure too low.
+ * Endless ones, such as a skeleton's pulse, are not waited for.
+ */
 export async function expectNoAxeViolations(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map(async (animation) => {
+          try {
+            await animation.finished;
+          } catch {
+            // Cancelled because the element left the page: nothing to wait for.
+          }
+        }),
+    ),
+  );
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();

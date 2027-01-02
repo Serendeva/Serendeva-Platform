@@ -26,6 +26,9 @@ export const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   FILE_INVALID_TYPE: "That file type isn't supported. Use a JPG or PNG photo.",
   VENDOR_INACTIVE: 'This vendor account is deactivated. Contact Séréndeva support.',
   VENDOR_NOT_FOUND: 'No vendor account is linked to this sign-in.',
+  CATALOG_ITEM_NOT_FOUND: 'This item no longer exists. It may have been deleted elsewhere.',
+  CATALOG_ITEM_CHANGED:
+    'This item was changed elsewhere while you were editing. Reload it, then make your change again.',
   FORBIDDEN: "You don't have permission to do that.",
   SERVICE_UNAVAILABLE: 'Séréndeva is busy right now. Please try again in a moment.',
   INTERNAL_ERROR: FALLBACK_ERROR_MESSAGE,

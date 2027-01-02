@@ -6,8 +6,11 @@ import { CloseIcon } from './icons';
 import styles from './widgets.module.css';
 
 interface DialogProps {
-  /** The button that opens it. Focus returns here when it closes. */
-  readonly trigger: ReactElement;
+  /**
+   * The button that opens it. Focus returns here when it closes. Leave it out for a dialog opened
+   * from elsewhere (a row's menu): then pass `open`, `onOpenChange` and `returnFocusTo`.
+   */
+  readonly trigger?: ReactElement;
   readonly title: string;
   readonly description?: string;
   readonly children?: ReactNode;
@@ -16,6 +19,8 @@ interface DialogProps {
   /** Pass with `onOpenChange` to control it, e.g. to close after saving. */
   readonly open?: boolean;
   readonly onOpenChange?: (open: boolean) => void;
+  /** Where focus goes on close when the opener is gone or is not `trigger`. */
+  readonly returnFocusTo?: () => HTMLElement | null;
 }
 
 /** A modal panel: focus is trapped inside, Escape or the scrim closes it (DESIGN_SYSTEM.md §5.1). */
@@ -27,15 +32,24 @@ export function Dialog({
   actions,
   open,
   onOpenChange,
+  returnFocusTo,
 }: DialogProps): ReactElement {
+  const handleCloseAutoFocus = (event: Event): void => {
+    const target = returnFocusTo?.();
+    if (!target) return;
+    event.preventDefault();
+    target.focus();
+  };
+
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger>
+      {trigger ? <RadixDialog.Trigger asChild>{trigger}</RadixDialog.Trigger> : null}
       <RadixDialog.Portal>
         <RadixDialog.Overlay className={styles.scrim} />
         {/* Radix warns unless a dialog with no description says so explicitly. */}
         <RadixDialog.Content
           className={styles.dialog}
+          onCloseAutoFocus={handleCloseAutoFocus}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <div className={styles.dialogHeader}>

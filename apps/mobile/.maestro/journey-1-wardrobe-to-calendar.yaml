@@ -1,0 +1,83 @@
+# Journey 1 (BL-072): sign in, add a garment, wait until the worker has made it ready, see it in
+# the wardrobe, plan an outfit for today and see the plan in the calendar. Try-on is left out.
+# Needs the API, the AI worker and a verified test account: apps/mobile/README.md says how.
+# Every step waits for something on screen; none waits for a fixed time.
+appId: com.serendeva.mobile.dev
+name: 'Journey 1: wardrobe to calendar'
+---
+# Maestro reads this path while it loads the flow, before any variable is filled in.
+- addMedia:
+    - assets/garment.jpg
+- runFlow: subflows/sign-in.yaml
+# A new name each run, so the steps below find this run's garment and not an earlier one.
+- evalScript: ${output.garmentName = 'Maestro top ' + Date.now()}
+
+# Add a garment from the gallery.
+- tapOn: 'Add garment'
+- tapOn: 'Choose from gallery'
+- runFlow: subflows/choose-newest-photo.yaml
+- extendedWaitUntil:
+    visible: 'Selected photo'
+    timeout: 30000
+- tapOn:
+    id: garment-name
+- inputText: ${output.garmentName}
+- hideKeyboard
+# The photo preview fills the screen, so the chips and the button are further down.
+- scrollUntilVisible:
+    element: 'Tops'
+    direction: DOWN
+- tapOn: 'Tops'
+- scrollUntilVisible:
+    element:
+      id: garment-submit
+    direction: DOWN
+- tapOn:
+    id: garment-submit
+
+# The "Adding now" list appears once the upload is done (the form closes, so it fits on screen).
+# Background removal and analysis run on the worker; a slow CPU host can take minutes. The row
+# under "Adding now" is read as "<name>, <message>".
+- extendedWaitUntil:
+    visible: 'Adding now'
+    timeout: 120000
+- extendedWaitUntil:
+    visible: '${output.garmentName}, Your .* is ready\.'
+    timeout: 300000
+
+# The wardrobe lists it as ready: a garment still being made adds its state after the category.
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: '${output.garmentName}, [A-Za-z]+'
+    timeout: 30000
+
+# Plan today's outfit. Wait until the day card knows whether today has a plan (it shows a
+# placeholder while loading), and remove a plan an earlier run left, so the journey repeats.
+- tapOn: 'Calendar'
+- scrollUntilVisible:
+    element: '(Plan outfit for|Remove outfit from) this day'
+    direction: DOWN
+- runFlow:
+    when:
+      visible: 'Remove outfit from this day'
+    commands:
+      - tapOn: 'Remove outfit from this day'
+- extendedWaitUntil:
+    visible: 'Plan outfit for this day'
+    timeout: 30000
+- tapOn: 'Plan outfit for this day'
+# Today's suggestions come from the worker; saved outfits are listed under them.
+- extendedWaitUntil:
+    visible:
+      id: outfit-pick-row
+    timeout: 180000
+- tapOn:
+    id: outfit-pick-row
+    index: 0
+- tapOn:
+    id: day-outfit-submit
+
+# Back on the calendar, the day shows the planned outfit.
+- extendedWaitUntil:
+    visible: 'Planned outfit: .*'
+    timeout: 30000

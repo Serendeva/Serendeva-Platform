@@ -28,6 +28,8 @@ interface ButtonProps {
   readonly size?: 'md' | 'sm';
   /** What a screen reader says, when the visible title alone is ambiguous on the screen. */
   readonly accessibilityLabel?: string;
+  /** For the end-to-end journeys (`.maestro/`), where the title alone is ambiguous. */
+  readonly testID?: string;
   readonly children?: ReactNode;
 }
 
@@ -39,6 +41,7 @@ export function Button({
   loading,
   size = 'md',
   accessibilityLabel,
+  testID,
 }: ButtonProps): ReactElement {
   const styles = useStyles();
   const { colours } = useTheme();
@@ -54,6 +57,7 @@ export function Button({
       hitSlop={size === 'sm' ? compactHitSlop : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
+      testID={testID}
       accessibilityState={{
         disabled: Boolean(inactive),
         busy: Boolean(loading),

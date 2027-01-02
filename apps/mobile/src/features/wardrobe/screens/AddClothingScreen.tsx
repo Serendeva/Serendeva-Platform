@@ -253,6 +253,7 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
             <>
               <Input
                 label="Name (optional)"
+                testID="garment-name"
                 value={name}
                 onChangeText={text => {
                   setName(text);
@@ -307,6 +308,7 @@ export function AddClothingScreen({ navigation }: Props): ReactElement {
 
               <Button
                 title="Add garment"
+                testID="garment-submit"
                 onPress={() => void handleSubmit()}
                 disabled={isPreparing}
                 loading={addGarment.isPending}

@@ -97,7 +97,7 @@ describe('click-through rate', () => {
 });
 
 describe('top categories', () => {
-  it('orders by impressions, then clicks, then name, and hides the small ones', () => {
+  it('lists the visible ones by impressions, then clicks, then name, and the hidden ones after them', () => {
     const events = [
       ...shoppers('BOTTOM', 25),
       ...shoppers('TOP', 30, { clicks: false }),
@@ -105,15 +105,32 @@ describe('top categories', () => {
       ...shoppers('FOOTWEAR', 6),
     ];
     const { topCategories } = build(events);
-    expect(topCategories.map((c) => c.category)).toEqual(['TOP', 'BOTTOM', 'FOOTWEAR', 'DRESS']);
+    expect(topCategories.map((c) => c.category)).toEqual(['TOP', 'BOTTOM', 'DRESS', 'FOOTWEAR']);
     expect(topCategories[0]).toEqual({
       suppressed: false,
       category: 'TOP',
       impressions: 30,
       clicks: 0,
     });
-    expect(topCategories[2]).toEqual({ suppressed: true, category: 'FOOTWEAR' });
-    expect(topCategories[3]).toEqual({ suppressed: true, category: 'DRESS' });
+    expect(topCategories[2]).toEqual({ suppressed: true, category: 'DRESS' });
+    expect(topCategories[3]).toEqual({ suppressed: true, category: 'FOOTWEAR' });
+  });
+
+  it('puts a hidden category after the visible ones, by name, so its place gives no count away', () => {
+    // DRESS is 5 people with 50 impressions: in count order it would come first and show that it
+    // was seen more than TOP. BOTTOM is covered because DRESS stands for fewer than 20 people.
+    const heavy = Array.from({ length: 5 }, (_, i): EventGroup => ({
+      category: 'DRESS',
+      type: 'IMPRESSION',
+      userId: `d${i}`,
+      count: 10,
+    }));
+    const events = [...shoppers('TOP', 30), ...shoppers('BOTTOM', 25), ...heavy];
+    expect(build(events).topCategories).toEqual([
+      { suppressed: false, category: 'TOP', impressions: 30, clicks: 30 },
+      { suppressed: true, category: 'BOTTOM' },
+      { suppressed: true, category: 'DRESS' },
+    ]);
   });
 
   it('also hides the next smallest category when exactly one is hidden and the totals are visible', () => {
@@ -213,6 +230,21 @@ describe('size distribution', () => {
       { suppressed: false, size: 'M', share: 57 },
       { suppressed: true, size: 'L' },
       { suppressed: true, size: 'XL' },
+      { suppressed: true, size: 'XXL' },
+    ]);
+  });
+
+  it('puts a hidden size after the visible ones, by name, so its place gives no share away', () => {
+    // XXL is 5 people with 100 recommendations: in count order it would come first.
+    const heavy = Array.from({ length: 5 }, (_, i): SizeGroup => ({
+      size: 'XXL',
+      userId: `x${i}`,
+      count: 20,
+    }));
+    const sizes = [...sizeRows('M', 30), ...sizeRows('L', 25), ...heavy];
+    expect(build([], sizes).sizeDistribution).toEqual([
+      { suppressed: false, size: 'M', share: 19 },
+      { suppressed: true, size: 'L' },
       { suppressed: true, size: 'XXL' },
     ]);
   });

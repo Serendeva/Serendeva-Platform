@@ -8,9 +8,12 @@ import { JobStatus } from '../job-status';
 import { PrivacyNote } from '../privacy-note';
 import { Skeleton } from '../skeleton';
 import { Stat } from '../stat';
+import { SuppressedValue } from '../suppressed-value';
+import { SUPPRESSED_COPY } from '@/content/kit';
 
 const render = (element: React.ReactElement): string => renderToStaticMarkup(element);
 const noop = (): void => undefined;
+const textOf = (html: string): string => html.replace(/<[^>]+>/g, '');
 
 describe('JobStatus', () => {
   const base = { title: 'Linen shirt', message: 'Removing the background…' } as const;
@@ -128,6 +131,20 @@ describe('Stat', () => {
     expect(html).toContain('1,204');
     expect(html).toContain('+12% this month');
     expect(render(<Stat label="Items viewed" value="1,204" />)).not.toContain('this month');
+  });
+
+  it('should show words in place of a suppressed number, and never a change', () => {
+    // @ts-expect-error: the type refuses a change on a suppressed value; the render must drop it too.
+    const text = textOf(render(<Stat label="Clicks" isSuppressed delta="+12% this month" />));
+    expect(text).toBe(`Clicks${SUPPRESSED_COPY}`);
+  });
+});
+
+describe('SuppressedValue', () => {
+  it('should say there is not enough data and hold no number (k-anonymity, §5.3)', () => {
+    const text = textOf(render(<SuppressedValue />));
+    expect(text).toBe(SUPPRESSED_COPY);
+    expect(text).not.toMatch(/\d/);
   });
 });
 

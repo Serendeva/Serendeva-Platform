@@ -302,15 +302,19 @@ describe('wardrobe', () => {
       ).toBeSelected();
     });
 
-    it('says what the API cannot tell yet, instead of inventing it', async () => {
+    it('shows only facts the API gives: no fabric, added date or season rows', async () => {
       await renderSignedInApp();
 
       await fireEvent.press(await card('Blue Oxford Shirt, Tops, favourite'));
       await screen.findByRole('header', { name: 'Blue Oxford Shirt' });
 
-      expect(screen.getByText('Season not set')).toBeOnTheScreen();
-      // Fabric and Added: no field for either yet.
-      expect(screen.getAllByText('Not recorded yet')).toHaveLength(2);
+      expect(screen.getByText('Colour')).toBeOnTheScreen();
+      expect(screen.getByText('Last worn')).toBeOnTheScreen();
+      // GarmentResponse has no fabric, createdAt or season (DESIGN_SYSTEM.md §7.7).
+      expect(screen.queryByText('Fabric')).toBeNull();
+      expect(screen.queryByText('Added')).toBeNull();
+      expect(screen.queryByText('Not recorded yet')).toBeNull();
+      expect(screen.queryByText('Season not set')).toBeNull();
     });
 
     it('holds the item’s place while it loads, with a way back', async () => {

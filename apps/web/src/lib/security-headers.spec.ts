@@ -88,6 +88,25 @@ describe('buildContentSecurityPolicy', () => {
     expect(connect).toEqual(["'self'", 'http://localhost:3001']);
   });
 
+  it('should show catalog photos from the storage origin their signed links point at (BL-142)', () => {
+    const images = directives(
+      buildContentSecurityPolicy({
+        ...PRODUCTION,
+        imageOrigins: [httpOriginOf('http://localhost:9000'), null],
+      }),
+    ).get('img-src');
+
+    expect(images).toEqual(["'self'", 'data:', 'blob:', 'http://localhost:9000']);
+  });
+
+  it('should keep images on this origin, data: and blob: when no storage origin is set', () => {
+    expect(directives(buildContentSecurityPolicy(PRODUCTION)).get('img-src')).toEqual([
+      "'self'",
+      'data:',
+      'blob:',
+    ]);
+  });
+
   it('should keep calls on this origin only when nothing else is configured', () => {
     expect(directives(buildContentSecurityPolicy(PRODUCTION)).get('connect-src')).toEqual([
       "'self'",
