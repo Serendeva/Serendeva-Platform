@@ -4,7 +4,11 @@ import {
   type LinkingOptions,
   type NavigatorScreenParams,
 } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import {
+  createNativeStackNavigator,
+  type NativeStackScreenProps,
+} from '@react-navigation/native-stack';
+import { DesignGalleryScreen } from '../../design-system';
 import {
   AddClothingScreen,
   EditGarmentScreen,
@@ -82,6 +86,8 @@ export type RootStackParamList = {
   StylePreferences: undefined;
   /** Name and skin tone; opened from the Profile header. */
   EditProfile: undefined;
+  /** Every kit piece in light and dark; registered only in development builds. */
+  DesignGallery: undefined;
   /** Adding an event on `day` (`YYYY-MM-DD`), or changing `eventId`. */
   EventForm: { eventId?: string; day?: string };
   /** Choosing a kept outfit for an event; `date` is the day being looked at (`YYYY-MM-DD`). */
@@ -95,6 +101,13 @@ export type RootStackParamList = {
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+/** The kit's gallery knows nothing of navigation; this gives it its way back. */
+function DesignGalleryRoute({
+  navigation,
+}: NativeStackScreenProps<RootStackParamList, 'DesignGallery'>): ReactElement {
+  return <DesignGalleryScreen onBack={() => navigation.goBack()} />;
+}
 
 /**
  * The emailed links open the app. Their secret rides in the URL, so production opens only the
@@ -182,6 +195,12 @@ export function RootNavigator(): ReactElement {
             />
             <Stack.Screen name="DataExport" component={DataExportScreen} />
             <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+            {__DEV__ ? (
+              <Stack.Screen
+                name="DesignGallery"
+                component={DesignGalleryRoute}
+              />
+            ) : null}
             <Stack.Screen
               name="Onboarding"
               component={OnboardingScreen}
