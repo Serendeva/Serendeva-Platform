@@ -43,6 +43,53 @@ The app calls the NestJS API (`apps/api`, port 3001 by default):
 
 Live updates connect to the same host over Socket.io. Existing feature polling remains the fallback when the connection is unavailable.
 
+## Android builds
+
+Android only: iOS needs an Apple Developer account, which the team does not have yet (see `docs/decisions/no-apple-developer-account-yet.md`). The three EAS profiles are in `eas.json`:
+
+| Profile | What it builds | Use it for |
+|---|---|---|
+| `development` | Debug dev client (APK), loads JavaScript from Metro | Daily work and device tests against the rig. Install it once; rebuild only when a native module or `app.config.ts` plugin changes. |
+| `preview` | Release APK with the JavaScript built in, `APP_ENV=staging` | A stand-alone install to pass around. |
+| `production` | Release app bundle (AAB) for Google Play, version code raised on each build | The recorded production build. An AAB does not install on a phone directly. |
+
+### On EAS (free plan)
+
+The app belongs to the Expo project in `app.config.ts` (`extra.eas.projectId`), so your Expo account must be a member of it. The free plan gives 15 Android builds a month in a low-priority queue (waits of 90 minutes or more at busy times).
+
+```sh
+npm install -g eas-cli
+eas login
+cd apps/mobile
+eas build -p android --profile development   # the dev client
+eas build -p android --profile preview       # an installable APK
+eas build -p android --profile production    # the AAB to record
+```
+
+Each build ends with a link. Open it on the phone (or scan its QR code), download the APK and install it (Android asks to allow installs from the browser once). A build made before a React Native or native-module upgrade has to be rebuilt.
+
+### Connecting a build to the rig
+
+- **Dev client (use this for the rig):** start the API (`pnpm rig:up`), set `EXPO_PUBLIC_API_URL=http://<your-lan-ip>:3001/api/v1` in `apps/mobile/.env`, run `pnpm --filter @serendeva/mobile dev`, then open the dev client on the phone (same Wi-Fi) and pick the server it lists, or scan the QR code.
+- **Preview and production:** `EXPO_PUBLIC_*` values are built into the JavaScript, and `.env` is git-ignored, so it is not uploaded to EAS. Without one of those values these builds call `staging-api.serendeva.com`, which does not exist yet. An address set for them must be `https`: Android refuses plain `http` in a release build, so a preview APK cannot reach the rig on `http://<lan-ip>:3001`.
+
+### Building on this computer instead
+
+Free and not limited, but it needs JDK 17 (the version React Native's Android setup guide names), the Android SDK with `ANDROID_HOME` set (usually `~/Library/Android/sdk` on a Mac) and about 15 GB of free disk:
+
+```sh
+pnpm --filter @serendeva/mobile android                           # debug build, installs on the emulator or a USB phone
+cd apps/mobile && eas build -p android --profile preview --local  # the same build as EAS, on this computer
+```
+
+### Build record
+
+| Date | Profile | Version | Where | Result |
+|---|---|---|---|---|
+| none yet | | | | |
+
+Problems met so far (2 Jan 2027, on the mobile developer's Mac): 1.9 GB of free disk, so no local build can run; JDK 21 installed instead of 17; `ANDROID_HOME` not set although the SDK is in `~/Library/Android/sdk`; `eas-cli` not installed. No EAS build has been run yet, because it needs an Expo login.
+
 ## Checks
 
 ```sh
