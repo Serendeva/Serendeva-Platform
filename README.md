@@ -128,4 +128,5 @@ Needs Docker with the compose plugin, Node 22.2 or later and `openssl`. The free
 
 ### Known limits
 
+- **The B2B side is a minimal slice.** A vendor can register, keep one API key, manage its catalog and read k = 20 analytics. What is not built, with what each piece needs: [`docs/B2B_BACKLOG.md`](./docs/B2B_BACKLOG.md).
 - **2D try-on pictures are off.** `TRY_ON_ENABLED=false` (the default) makes `POST /avatar/try-on` answer `503 TRY_ON_UNAVAILABLE`, and the app says "Try-on pictures are not available yet." No worker renders them yet; turn the setting on only together with a worker handler for `avatar:render-try-on`.
