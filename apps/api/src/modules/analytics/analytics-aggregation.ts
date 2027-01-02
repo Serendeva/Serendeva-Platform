@@ -78,6 +78,14 @@ export function keysToHide(
   return hidden;
 }
 
+/**
+ * The hidden buckets, by name. They follow the visible ones: placed among them in count order, a hidden
+ * bucket's position would bound its number (DESIGN_SYSTEM.md §5.3 allows no hint of one).
+ */
+function withheldLast<Key extends string>(keys: readonly Key[]): Key[] {
+  return [...keys].sort((a, b) => a.localeCompare(b));
+}
+
 function buildTotals(events: readonly EventGroup[], k: number): VendorAnalyticsResponse['totals'] {
   const tally = newTally();
   for (const group of events) addEvents(tally, group);
@@ -103,7 +111,8 @@ function buildCategories(
   }
   const categories = [...byCategory.entries()]
     .map(([category, tally]) => ({ category, tally }))
-    // Most shown first; the name settles a tie so the order never depends on the database.
+    // Most shown first; the name settles a tie so the order never depends on the database. Hidden
+    // ones are moved after the visible ones below.
     .sort(
       (a, b) =>
         b.tally.impressions - a.tally.impressions ||
@@ -119,11 +128,18 @@ function buildCategories(
     k,
     totalsVisible,
   );
-  return categories.map(({ category, tally }) =>
-    hidden.has(category)
-      ? { suppressed: true, category }
-      : { suppressed: false, category, impressions: tally.impressions, clicks: tally.clicks },
-  );
+  const visible: VendorAnalyticsResponse['topCategories'] = categories
+    .filter(({ category }) => !hidden.has(category))
+    .map(({ category, tally }) => ({
+      suppressed: false,
+      category,
+      impressions: tally.impressions,
+      clicks: tally.clicks,
+    }));
+  const withheld: VendorAnalyticsResponse['topCategories'] = withheldLast(
+    categories.map(({ category }) => category).filter((category) => hidden.has(category)),
+  ).map((category) => ({ suppressed: true, category }));
+  return [...visible, ...withheld];
 }
 
 function buildSizes(
@@ -148,11 +164,17 @@ function buildSizes(
     k,
     true,
   );
-  return rows.map((row) =>
-    hidden.has(row.size)
-      ? { suppressed: true, size: row.size }
-      : { suppressed: false, size: row.size, share: Math.round((row.count / total) * 100) },
-  );
+  const visible: VendorAnalyticsResponse['sizeDistribution'] = rows
+    .filter((row) => !hidden.has(row.size))
+    .map((row) => ({
+      suppressed: false,
+      size: row.size,
+      share: Math.round((row.count / total) * 100),
+    }));
+  const withheld: VendorAnalyticsResponse['sizeDistribution'] = withheldLast(
+    rows.map((row) => row.size).filter((size) => hidden.has(size)),
+  ).map((size) => ({ suppressed: true, size }));
+  return [...visible, ...withheld];
 }
 
 export function buildVendorAnalytics(input: {

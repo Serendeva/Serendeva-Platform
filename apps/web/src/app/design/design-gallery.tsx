@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button, type ButtonVariant } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
@@ -12,8 +13,10 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Input } from '@/components/ui/input';
 import { JobStatus } from '@/components/ui/job-status';
 import { PrivacyNote } from '@/components/ui/privacy-note';
+import { Select } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Stat } from '@/components/ui/stat';
+import { TextArea } from '@/components/ui/text-area';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { errorMessageFor } from '@/lib/error-messages';
 import { DataSection } from './data-section';
@@ -32,6 +35,11 @@ function Section({ title, children }: { title: string; children: ReactNode }): R
 }
 
 const noop = (): void => undefined;
+
+const GALLERY_OPTIONS = [
+  { value: 'TOP', label: 'Top' },
+  { value: 'DRESS', label: 'Dress' },
+] as const;
 
 export function DesignGallery(): ReactNode {
   return (
@@ -118,6 +126,11 @@ export function DesignGallery(): ReactNode {
           <Input label="With helper" helper="We never share it." />
           <Input label="With error" error={errorMessageFor(undefined)} defaultValue="oops" />
           <Input label="Disabled" disabled defaultValue="Read only" />
+          <Select label="Category" placeholder="Choose a category" options={GALLERY_OPTIONS} />
+          <Select label="With error" options={GALLERY_OPTIONS} error="Choose a category." />
+          <TextArea label="Description" helper="Up to 2000 characters." />
+          <Checkbox label="In stock" helper="Shoppers see it as available." defaultChecked />
+          <Checkbox label="Disabled" disabled />
         </div>
       </Section>
 
@@ -167,6 +180,7 @@ export function DesignGallery(): ReactNode {
         <div className={styles.rowTop}>
           <Stat label="Items viewed" value="1,204" delta="+12% this month" />
           <Stat label="Fit match" value="98%" />
+          <Stat label="Clicks" isSuppressed />
         </div>
       </Section>
       <WidgetsSection />

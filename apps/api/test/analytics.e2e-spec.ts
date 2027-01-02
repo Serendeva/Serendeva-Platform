@@ -272,9 +272,10 @@ describe('Vendor analytics (e2e)', () => {
         clicks: 25,
         clickThroughRate: 100,
       });
+      // Hidden buckets come after the visible ones, by name, so their place gives no count away.
       expect(res.body.data.topCategories).toEqual([
-        { suppressed: true, category: 'TOP' },
         { suppressed: true, category: 'DRESS' },
+        { suppressed: true, category: 'TOP' },
       ]);
 
       // One person fewer and the totals themselves drop below the floor.
@@ -316,10 +317,10 @@ describe('Vendor analytics (e2e)', () => {
         .set(bearer(admin))
         .expect(200);
       expect(res.body.data.topCategories).toEqual([
-        { suppressed: true, category: 'BOTTOM' },
         { suppressed: false, category: 'TOP', impressions: 20, clicks: 20 },
-        { suppressed: true, category: 'DRESS' },
         { suppressed: true, category: 'ACCESSORY' },
+        { suppressed: true, category: 'BOTTOM' },
+        { suppressed: true, category: 'DRESS' },
       ]);
     });
 

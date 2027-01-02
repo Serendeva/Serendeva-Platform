@@ -342,10 +342,11 @@ apps/web/
 │   │   │   ├── layout.tsx             # Dashboard layout with sidebar
 │   │   │   ├── page.tsx               # Dashboard overview
 │   │   │   ├── catalog/
-│   │   │   │   ├── page.tsx           # Product catalog list
-│   │   │   │   └── [id]/page.tsx      # Product detail
+│   │   │   │   ├── page.tsx           # The vendor's catalog: table, pagination, row menu (BL-142)
+│   │   │   │   ├── new/page.tsx       # Add an item with its photo
+│   │   │   │   └── [id]/page.tsx      # Edit or delete an item
 │   │   │   ├── analytics/
-│   │   │   │   └── page.tsx           # Analytics dashboard
+│   │   │   │   └── page.tsx           # One month of k = 20 aggregates: totals, categories, sizes (BL-143)
 │   │   │   ├── settings/
 │   │   │   │   └── page.tsx           # Vendor settings
 │   │   │   └── api-keys/
@@ -366,12 +367,14 @@ apps/web/
 │   │   ├── catalog/
 │   │   │   ├── product-table.tsx
 │   │   │   └── product-form.tsx
-│   │   └── analytics/
-│   │       ├── chart-card.tsx
-│   │       └── metrics-grid.tsx
+│   │   └── dashboard/
+│   │       └── analytics-*.tsx        # /analytics: panel, month nav, totals, categories, sizes
 │   │
 │   ├── content/                       # Copy modules: every interface string (DESIGN_SYSTEM §8)
+│   │   ├── analytics.ts               # The analytics page
+│   │   ├── catalog.ts                 # Catalog pages: labels, messages, field limits
 │   │   ├── legal.ts                   # /privacy and /terms
+│   │   ├── kit.ts                     # Words the kit shows itself (pagination, withheld numbers)
 │   │   └── site.ts                    # Footer words
 │   │
 │   ├── hooks/                         # Custom React hooks
@@ -379,12 +382,14 @@ apps/web/
 │   │   └── use-vendor.ts
 │   │
 │   ├── lib/                           # Utilities
+│   │   ├── analytics-period.ts        # The analytics month: ?period, steps, labels (UTC)
 │   │   ├── api.ts                     # Fetch wrapper
 │   │   └── auth.ts                    # Auth helpers
 │   │
 │   └── styles/                        # CSS modules
 │       ├── dashboard.module.css
-│       └── catalog.module.css
+│       ├── catalog.module.css
+│       └── analytics.module.css
 │
 ├── public/                            # Static assets
 ├── .env.local

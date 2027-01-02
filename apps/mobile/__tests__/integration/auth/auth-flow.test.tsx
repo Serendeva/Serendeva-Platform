@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import * as SecureStore from 'expo-secure-store';
-import { Alert, type AlertButton } from 'react-native';
+import { Alert, StyleSheet, type AlertButton } from 'react-native';
 import App from '../../../App';
+import { fonts } from '../../../src/design-system';
 import { resetAuthForTests } from '../../../src/features/auth/store/auth.store';
 import { fakeBackend } from '../../helpers/backend';
 import {
@@ -354,7 +355,16 @@ describe('auth flow', () => {
       await render(<App />);
       await wardrobeScreen();
       await fireEvent.press(screen.getByText('Profile'));
-      await screen.findByText('Confirm your email');
+      const title = await screen.findByRole('header', {
+        name: 'Confirm your email',
+      });
+      // The kit's semibold face, not a weight the loaded Inter files cannot draw.
+      expect(StyleSheet.flatten(title.props.style)).toMatchObject({
+        fontFamily: fonts.semiBold,
+      });
+      expect(StyleSheet.flatten(title.props.style)).not.toHaveProperty(
+        'fontWeight',
+      );
 
       await press('Resend email');
 
