@@ -236,7 +236,8 @@ Props use `readonly`, explicit return types, no `any`. Variants are **closed uni
 | `Table` (portal) | In a `Card`; header row `label` token in `textSecondary`; hairline row dividers; sticky header; sortable (`aria-sort`); right-aligned tabular numbers; row hover `surfaceMuted`; density prop; empty/loading/error states; server pagination (≤ 100/page) |
 | `JobStatus` | The async pattern component (§7.1) |
 | `PrivacyNote` | Lock icon + one line "why we ask / how it's used" on `surfaceMuted`, `md` radius |
-| `Stat` | `label` caption + `metric` value + optional delta; portal analytics and dashboard. **Mobile `Stat`** (`label`, `value`, optional `detail`): a tile on `surface` with a hairline `border` and `lg` radius; the `metric` figure (tabular; one line, shrinks to half size to stay inside a narrow tile) over a `caption` `detail` ("of 10") over the `caption` label in `textSecondary`, which wraps; one accessibility element read as "label, value detail". Tiles share a row with `flex: 1` |
+| `SuppressedValue` (portal) | A bucket withheld by k-anonymity (§5.3): "Not enough data to show" in `bodySmall` `textSecondary` on hatched `surfaceMuted`, `md` radius; no number. Its words are `SUPPRESSED_COPY` (`content/kit.ts`) |
+| `Stat` | `label` caption + `metric` value + optional delta; portal analytics and dashboard. With `isSuppressed` it shows `SuppressedValue` in place of the figure and no delta (§5.3). **Mobile `Stat`** (`label`, `value`, optional `detail`): a tile on `surface` with a hairline `border` and `lg` radius; the `metric` figure (tabular; one line, shrinks to half size to stay inside a narrow tile) over a `caption` `detail` ("of 10") over the `caption` label in `textSecondary`, which wraps; one accessibility element read as "label, value detail". Tiles share a row with `flex: 1` |
 | `GarmentCard`, `OutfitCard` | `Card` with 4:5 image on `surfaceMuted`, name `heading`-sized-down (16/24 600 Inter), meta `bodySmall` `textSecondary`; skeleton twin |
 | `SiteNav`, `SiteFooter`, `CtaBand`, `Eyebrow` | Landing/portal frame parts (§4.3); `Eyebrow` = `label` in `accentText` |
 
@@ -246,7 +247,7 @@ Label = verb + object, ≤ 3 words: "Add garment", "Create avatar", "Save outfit
 
 ### 5.3 Tables & data (portal)
 
-Default sort stated visibly; filters above the table as `Chip`s/`Select`; bulk actions appear in a bar when rows are selected; rows link to detail where applicable. **Analytics buckets suppressed by k-anonymity** (`ANALYTICS_K_ANONYMITY_MIN = 20`) render as a hatched `surfaceMuted` cell/bar with the text "Not enough data to show" and **no number** (the API sends no number; never infer one, never render complementary hints). Charts: Recharts themed from `chart` tokens; every chart has a text summary or table alternative.
+Default sort stated visibly; filters above the table as `Chip`s/`Select`; bulk actions appear in a bar when rows are selected; rows link to detail where applicable. **Analytics buckets suppressed by k-anonymity** (`ANALYTICS_K_ANONYMITY_MIN = 20`) render as a hatched `surfaceMuted` cell/bar with the text "Not enough data to show" and **no number** (`SuppressedValue` on the portal; the API sends no number; never infer one, never render complementary hints, a place among the counts included: the API lists withheld buckets after the visible ones, by name). Charts: Recharts themed from `chart` tokens; every chart has a text summary or table alternative.
 
 ---
 
@@ -391,7 +392,7 @@ Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the ru
 
 ### 13.1 Web (`apps/web`)
 
-> Audience (2026-11-14): `/` is marketing; the other routes are the vendor portal, for vendors only. `/dashboard` still reads the signed-in user's own wardrobe and avatar (built before the `vendor` module); that is interim and must move to vendor data. `/catalog` reads the vendor's own catalog (BL-142, 2026-12-29).
+> Audience (2026-11-14): `/` is marketing; the other routes are the vendor portal, for vendors only. `/dashboard` still reads the signed-in user's own wardrobe and avatar (built before the `vendor` module); that is interim and must move to vendor data. `/catalog` reads the vendor's own catalog (BL-142, 2026-12-29); `/analytics` reads the vendor's own aggregates (BL-143, 2026-12-29).
 
 | Route | Layout | Kit |
 |---|---|---|
@@ -401,7 +402,7 @@ Each screen is the existing/planned screen from `PROGRESS.md`, drawn with the ru
 | `/catalog` | Header with one-liner and black "Add item", `Table` "Your items, newest first" (photo 4:5, name → item page, category, price, stock `Badge`, status `Badge`, row `Menu`: Edit, Delete with a confirm `Dialog` and a `Toast`), `Pagination` with the page in the URL. Category filter `Chip`s and the `JobStatus` of `catalog:process` come later (the API filter exists; the job does not) | `Table`, `Badge`, `Menu`, `Dialog`, `Toast`, `Pagination` |
 | `/catalog/new` | Back link, `title1` "Add an item", two columns: photo preview on `surfaceMuted` (4:5, 20 px) above the file field / the fields (`Input`, `Select`, `TextArea`, `Checkbox`), error summary above them for more than three problems, Cancel + "Add item" | `Input`, `Select`, `TextArea`, `Checkbox`, `FormErrorSummary` |
 | `/catalog/[id]` | Back link, `title1` item name with "Delete item" (`danger`, confirm `Dialog`), then the same form filled from the item (a save replaces every field); a 409 offers "Reload item" | as `/catalog/new`, `Dialog` |
-| `/analytics` | Placeholder today: `EmptyState` ("Analytics arrive with the brand tools") inside a `Card`. Target: `Stat` row, charts in `Card`s, suppressed-bucket state (§5.3) | `EmptyState` → `Stat`, charts |
+| `/analytics` | Page header `title1` "Analytics" + one-liner. One UTC month (`?period=YYYY-MM`; the current month when absent, invalid, in the future or before January 2026): `title2` month heading with `secondary` "Previous month" / "Next month" links, each a disabled button where there is no month that way (focus moves to the heading after a step), a `PrivacyNote` on the 20-shopper rule, a `Card` "Totals" (`heading`) with three `Stat`s (Impressions, Clicks, Click-through rate to 2 decimals), then two `Table`s side by side (one column under 960 px), in the API's order: categories (impressions, clicks) and sizes recommended on the vendor's items (whole-percent share), the visible rows first and the withheld ones after them, as the privacy note says. A suppressed bucket or total is `SuppressedValue` (§5.3). Loading: busy tables and skeleton stats with "Loading the month"; a month with nothing: `EmptyState` naming it; a non-vendor account (403) or a vendor role with no vendor (404): words, no retry; other errors: `ErrorState` + "Try again". No charts yet (Recharts is not installed): the tables are the figures | `Stat`, `Table`, `SuppressedValue`, `PrivacyNote`, `EmptyState`, `ErrorState`, `ButtonLink` |
 | `/api-keys` | Placeholder today (`EmptyState`). Target: key `Table`; one-time reveal `Dialog` with copy button and "You won't see this again" | `Table`, `Dialog` |
 | `/settings` | Placeholder today (`EmptyState`). Target: sectioned `Card`s (Account, Brand, Danger zone) | `Card`, `Switch` |
 

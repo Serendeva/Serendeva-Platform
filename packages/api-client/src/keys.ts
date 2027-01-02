@@ -41,5 +41,7 @@ export const queryKeys = {
         ['vendor', 'catalog', 'list', query] as const,
       item: (id: string) => ['vendor', 'catalog', 'item', id] as const,
     },
+    /** One month of aggregates, `YYYY-MM`. */
+    analytics: (period: string) => ['vendor', 'analytics', period] as const,
   },
 } as const;

@@ -14,6 +14,20 @@ export function formatMoney(amount: number | string, currency = 'USD', locale = 
   return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(value);
 }
 
+/** A whole count for display, grouped for the locale: 15420 → "15,420". */
+export function formatCount(value: number, locale = 'en-US'): string {
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
+}
+
+/** A value that is already a percent (5.78 means 5.78 %), with a fixed number of decimals. */
+export function formatPercent(value: number, decimals = 0, locale = 'en-US'): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'percent',
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value / 100);
+}
+
 /** Exhaustiveness helper for discriminated unions. */
 export function assertNever(value: never, message = 'Unexpected value'): never {
   throw new Error(`${message}: ${String(value)}`);

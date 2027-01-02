@@ -17,6 +17,8 @@ import type {
   SuccessResponse,
   UpdateGarmentInput,
   UserProfileResponse,
+  VendorAnalyticsQuery,
+  VendorAnalyticsResponse,
   VendorApiKeyCreated,
   VendorResponse,
   VerifyEmailInput,
@@ -289,6 +291,9 @@ export function createApiClient({ baseUrl, getToken, refreshAccessToken }: ApiCl
           body: catalogItemForm(input, image),
         }),
       deleteCatalogItem: (id: string): Promise<void> => remove<void>(catalogItemPath(id)),
+      /** One month's k = 20 aggregates (BL-060); a suppressed bucket carries no number. */
+      analytics: (query?: VendorAnalyticsQuery): Promise<VendorAnalyticsResponse> =>
+        get<VendorAnalyticsResponse>(`/vendors/me/analytics${buildQuery(query)}`),
     },
   };
 }

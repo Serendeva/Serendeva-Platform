@@ -12,6 +12,7 @@ import type {
   CatalogItemResponse,
   CreateCatalogItemInput,
   UserProfileResponse,
+  VendorAnalyticsResponse,
   VendorApiKeyCreated,
   VendorResponse,
 } from '@serendeva/types';
@@ -59,6 +60,17 @@ export function useRevokeApiKey(api: ApiClient) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.vendor.me() });
     },
+  });
+}
+
+/** One month (`YYYY-MM`) of the vendor's k = 20 aggregates (BL-143). */
+export function useVendorAnalytics(
+  api: ApiClient,
+  period: string,
+): UseQueryResult<VendorAnalyticsResponse> {
+  return useQuery<VendorAnalyticsResponse>({
+    queryKey: queryKeys.vendor.analytics(period),
+    queryFn: () => api.vendors.analytics({ period }),
   });
 }
 

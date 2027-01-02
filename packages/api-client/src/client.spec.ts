@@ -188,6 +188,24 @@ describe('createApiClient', () => {
     expect(replaced.has('image')).toBe(false);
   });
 
+  it('reads one month of vendor analytics, suppressed buckets passed on without numbers (BL-143)', async () => {
+    const data = {
+      period: '2026-11',
+      totals: { suppressed: true },
+      topCategories: [{ category: 'TOP', suppressed: false, impressions: 40, clicks: 4 }],
+      sizeDistribution: [],
+    };
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ success: true, data }));
+    const api = createApiClient({ baseUrl: 'http://localhost:3001/api/v1', getToken: () => 't' });
+
+    expect(await api.vendors.analytics({ period: '2026-11' })).toEqual(data);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      'http://localhost:3001/api/v1/vendors/me/analytics?period=2026-11',
+    );
+  });
+
   it('reads and deletes one catalog item, with the id kept inside its path segment', async () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
