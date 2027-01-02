@@ -11,7 +11,12 @@ import {
 import { queryClient } from './core/infrastructure/cache/queryClient';
 import { BootSplash } from './core/navigation/BootSplash';
 import { RootNavigator } from './core/navigation/RootNavigator';
-import { ThemeProvider, useAppFonts, useTheme } from './design-system';
+import {
+  ThemeProvider,
+  ToastProvider,
+  useAppFonts,
+  useTheme,
+} from './design-system';
 
 /** Status-bar text must contrast with the page: dark text on light, light text on dark. */
 function ThemedStatusBar(): ReactElement {
@@ -36,7 +41,13 @@ export default function App(): ReactElement {
         <SafeAreaProvider>
           <ThemeProvider preference={preference}>
             <ThemedStatusBar />
-            {fontsReady && appearanceReady ? <RootNavigator /> : <BootSplash />}
+            <ToastProvider>
+              {fontsReady && appearanceReady ? (
+                <RootNavigator />
+              ) : (
+                <BootSplash />
+              )}
+            </ToastProvider>
           </ThemeProvider>
         </SafeAreaProvider>
       </QueryClientProvider>

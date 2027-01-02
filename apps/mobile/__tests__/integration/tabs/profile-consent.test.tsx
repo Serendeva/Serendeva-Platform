@@ -146,7 +146,7 @@ describe('Profile: body data & consent', () => {
     await act(async () => lastAlertButtons(alert)[1]?.onPress?.());
     await row('Not allowed');
 
-    await fireEvent.press(await screen.findByLabelText('Avatar: None'));
+    await fireEvent.press(await screen.findByLabelText('Avatar, None'));
     const start = await screen.findByRole('button', { name: 'Start' });
     await waitFor(() => expect(start).toBeEnabled());
     await fireEvent.press(start);
