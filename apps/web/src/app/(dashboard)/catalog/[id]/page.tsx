@@ -1,8 +1,18 @@
-import { CatalogDetail } from '@/components/dashboard/catalog-detail';
+import type { Metadata } from 'next';
+import type { ReactElement } from 'react';
+import { CatalogEditItem } from '@/components/dashboard/catalog-edit-item';
 
-export const dynamic = 'force-dynamic';
+export const metadata: Metadata = { title: 'Catalog item — Séréndeva' };
 
-export default async function CatalogItemPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function CatalogItemPage({
+  params,
+}: {
+  readonly params: Promise<{ id: string }>;
+}): Promise<ReactElement> {
   const { id } = await params;
-  return <CatalogDetail id={id} />;
+  return (
+    <main>
+      <CatalogEditItem id={id} />
+    </main>
+  );
 }
