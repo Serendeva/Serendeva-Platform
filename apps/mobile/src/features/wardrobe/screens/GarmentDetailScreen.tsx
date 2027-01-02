@@ -31,7 +31,6 @@ import {
   useGarment,
   useToggleFavorite,
 } from '../hooks/useWardrobe';
-import { GARMENT_PLACEHOLDERS } from '../placeholders';
 import type { Garment } from '../types';
 import { describeWardrobeError } from '../utils/errors';
 import {
@@ -201,7 +200,6 @@ export function GarmentDetailScreen({
           {item.style ? (
             <Badge label={STYLE_LABELS[item.style]} tone="neutral" />
           ) : null}
-          <Badge label={GARMENT_PLACEHOLDERS.season} tone="neutral" />
           {statusLabel ? (
             <Badge
               label={statusLabel}
@@ -235,17 +233,11 @@ export function GarmentDetailScreen({
               <Text style={styles.factText}>Not detected yet</Text>
             )}
           </Fact>
-          <Fact label="Fabric">
-            <Text style={styles.factText}>{GARMENT_PLACEHOLDERS.fabric}</Text>
-          </Fact>
           <Fact label="Worn">
             <Text style={styles.factText}>{wearSummary(item.wearCount)}</Text>
           </Fact>
           <Fact label="Last worn">
             <Text style={styles.factText}>{formatDate(item.lastWornAt)}</Text>
-          </Fact>
-          <Fact label="Added">
-            <Text style={styles.factText}>{GARMENT_PLACEHOLDERS.added}</Text>
           </Fact>
         </Card>
 
