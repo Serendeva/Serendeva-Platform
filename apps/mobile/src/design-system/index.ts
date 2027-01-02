@@ -22,6 +22,11 @@ export { BottomSheet } from './components/BottomSheet';
 export { Card } from './components/Card';
 export { Badge } from './components/Badge';
 export { Chip } from './components/Chip';
+export {
+  GarmentCard,
+  type GarmentCardProps,
+  type GarmentCardStatus,
+} from './components/GarmentCard';
 export { EmptyState } from './components/EmptyState';
 export { Eyebrow } from './components/Eyebrow';
 export { Input } from './components/Input';
@@ -32,6 +37,13 @@ export { SearchField } from './components/SearchField';
 export { ScreenHeader } from './components/ScreenHeader';
 export { Skeleton } from './components/Skeleton';
 export { Stat } from './components/Stat';
+export {
+  ToastProvider,
+  useToast,
+  TOAST_VISIBLE_MS,
+  type ToastMessage,
+} from './components/Toast';
 export { Wordmark } from './components/Wordmark';
 export { TabBar, type TabBarItem } from './components/TabBar';
 export { useAppFonts } from './useAppFonts';
+export { DesignGalleryScreen } from './gallery/DesignGalleryScreen';

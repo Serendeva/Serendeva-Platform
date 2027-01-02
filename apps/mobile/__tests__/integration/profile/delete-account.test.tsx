@@ -90,7 +90,7 @@ describe('delete account', () => {
       screen.getByRole('button', { name: 'Keep my account' }),
     );
 
-    expect(await screen.findByLabelText('Garments: 14')).toBeOnTheScreen();
+    expect(await screen.findByLabelText('Garments, 14')).toBeOnTheScreen();
     expect(backend.requests('DELETE', '/users/me')).toHaveLength(0);
   });
 });

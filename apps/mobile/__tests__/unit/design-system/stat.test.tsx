@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Stat, fonts } from '../../../src/design-system';
 
 describe('Stat', () => {
@@ -44,5 +44,25 @@ describe('Stat', () => {
     expect(figure.props.adjustsFontSizeToFit).toBe(true);
     expect(figure.props.minimumFontScale).toBeGreaterThan(0);
     expect(figure.props.minimumFontScale).toBeLessThan(1);
+  });
+
+  it('shows a dash for a figure that is not known, and says "unknown"', async () => {
+    await render(<Stat label="Garments" value={null} />);
+
+    expect(screen.getByText('—')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Garments, unknown')).toBeOnTheScreen();
+  });
+
+  it('is a button with the same phrase when it opens something', async () => {
+    const onPress = jest.fn();
+    const { rerender } = await render(<Stat label="Avatar" value="Ready" />);
+    expect(screen.queryByRole('button')).toBeNull();
+
+    await rerender(<Stat label="Avatar" value="Ready" onPress={onPress} />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Avatar, Ready' }),
+    );
+
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 });

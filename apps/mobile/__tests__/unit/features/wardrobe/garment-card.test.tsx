@@ -5,11 +5,16 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { lightColours, radii } from '../../../../src/design-system';
-import { ClothingCard } from '../../../../src/features/wardrobe/components/ClothingCard';
+import {
+  GarmentCard,
+  lightColours,
+  radii,
+} from '../../../../src/design-system';
+import { GarmentImage } from '../../../../src/features/wardrobe/components/GarmentImage';
 import { WardrobeSkeleton } from '../../../../src/features/wardrobe/components/WardrobeSkeleton';
 import { gridTileWidth } from '../../../../src/features/wardrobe/utils/layout';
 import type { Garment } from '../../../../src/features/wardrobe/types';
+import { garmentCardProps } from '../../../../src/features/wardrobe/utils/card';
 
 const READY: Garment = {
   id: 'gar_oxford',
@@ -25,7 +30,33 @@ const READY: Garment = {
   status: 'READY',
 };
 
-describe('ClothingCard', () => {
+/** The card exactly as the Wardrobe screen draws it for one garment. */
+function ClothingCard({
+  garment,
+  onPress,
+  layout,
+}: {
+  readonly garment: Garment;
+  readonly onPress: (garment: Garment) => void;
+  readonly layout?: 'grid' | 'list';
+}) {
+  return (
+    <GarmentCard
+      {...garmentCardProps(garment)}
+      image={
+        <GarmentImage
+          garment={garment}
+          shape="portrait"
+          showStatusText={false}
+        />
+      }
+      layout={layout}
+      onPress={() => onPress(garment)}
+    />
+  );
+}
+
+describe('a wardrobe GarmentCard', () => {
   it('is one button that speaks the name and category, and opens the garment', async () => {
     const onPress = jest.fn();
     await render(<ClothingCard garment={READY} onPress={onPress} />);
