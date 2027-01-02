@@ -26,6 +26,8 @@ const ICON_SIZE = 24;
 const ICON_STROKE = 1.5;
 /** Tall enough for icon, label and dot, and over the 44 pt touch minimum. */
 const ITEM_MIN_HEIGHT = 56;
+/** How far the bar rises above the bottom safe area; floating things (a toast) sit above it. */
+export const TAB_BAR_HEIGHT = ITEM_MIN_HEIGHT;
 const DOT_SIZE = 4;
 /** The dot of a tab that is not open: still laid out, but not drawn. */
 const DOT_HIDDEN = 'transparent';

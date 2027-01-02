@@ -31,7 +31,6 @@ import {
 } from '../../../body-scan';
 import { useTodaysOutfit } from '../../../outfits';
 import { useGarments } from '../../../wardrobe';
-import { TRY_ON_PLACEHOLDERS } from '../../placeholders';
 import { ChosenOutfit } from '../components/ChosenOutfit';
 import { LookPicker } from '../components/LookPicker';
 import { YourLook } from '../components/YourLook';
@@ -73,7 +72,6 @@ export function TryOnScreen(): ReactElement {
   const header = (
     <ScreenHeader
       title="Today’s outfit"
-      subtitle={TRY_ON_PLACEHOLDERS.weather}
       action={
         <Pressable
           onPress={refresh}

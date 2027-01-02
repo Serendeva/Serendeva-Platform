@@ -328,8 +328,8 @@ describe('avatar and try-on', () => {
       expect(
         screen.getByLabelText('Pieces: Blue Oxford Shirt, Camel Chinos'),
       ).toBeOnTheScreen();
-      // The design has a weather line; there is no weather source, so it says so.
-      expect(screen.getByText('Weather isn’t connected yet')).toBeOnTheScreen();
+      // The design has a weather line; with no weather source there is no line at all.
+      expect(screen.queryByText(/weather/i)).toBeNull();
       expect(screen.getByRole('button', { name: 'Try on' })).toBeEnabled();
       // The avatar stage says where the avatar is.
       expect(screen.getByText('Ready')).toBeOnTheScreen();

@@ -115,13 +115,16 @@ it('offers a fresh scene request after a model download failure', async () => {
   );
 });
 
-it('clears downloaded outfit scenes on sign-out', async () => {
+// Both meshes are body-shaped and private: the next person to sign in on this phone must find
+// neither the avatar nor the outfit scene of the account that just ended (issue #26).
+it('clears the downloaded avatar model and outfit scenes on sign-out', async () => {
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  const stored = (folder: string): string[] =>
+    [...localFiles()].filter(uri => uri.includes(`/${folder}/`));
   await openScene();
   await screen.findByLabelText('Smart casual in 3D. Drag sideways to turn it.');
-  expect([...localFiles()].some(uri => uri.includes('try-on-models'))).toBe(
-    true,
-  );
+  expect(stored('avatar-models')).not.toEqual([]);
+  expect(stored('try-on-models')).not.toEqual([]);
   await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
   await press('Sign out');
   const buttons = alert.mock.calls.at(-1)?.[2] as
@@ -132,11 +135,10 @@ it('clears downloaded outfit scenes on sign-out', async () => {
   if (!confirm) throw new Error('No sign-out confirmation');
   await act(async () => confirm());
   await screen.findByText('Welcome back.');
-  await waitFor(() =>
-    expect(
-      [...localFiles()].filter(uri => uri.includes('try-on-models')),
-    ).toEqual([]),
-  );
+  await waitFor(() => {
+    expect(stored('avatar-models')).toEqual([]);
+    expect(stored('try-on-models')).toEqual([]);
+  });
 });
 
 it('recovers from a GPU/parse failure with a new local file even when the signed URL is unchanged', async () => {
