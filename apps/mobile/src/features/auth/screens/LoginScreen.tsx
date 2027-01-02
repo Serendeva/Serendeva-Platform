@@ -68,6 +68,7 @@ export function LoginScreen({ navigation }: Props): ReactElement {
     >
       <Input
         label="Email"
+        testID="sign-in-email"
         value={values.email}
         onChangeText={setField('email')}
         error={errors.email}
@@ -84,6 +85,7 @@ export function LoginScreen({ navigation }: Props): ReactElement {
       <Input
         ref={passwordRef}
         label="Password"
+        testID="sign-in-password"
         value={values.password}
         onChangeText={setField('password')}
         error={errors.password}

@@ -1,0 +1,28 @@
+# Opens the dev client signed out and signs in with the test account from MAESTRO_EMAIL and
+# MAESTRO_PASSWORD (Maestro reads shell variables that start with MAESTRO_). Never write them here.
+appId: com.serendeva.mobile.dev
+env:
+  # Clearing the app's state also forgets which dev server it loads from, so it is opened again by
+  # link. The default is Metro on the Android emulator's host; on the iOS simulator pass
+  # -e DEV_SERVER_LINK with 127.0.0.1 (a plain value here would replace the one passed with -e).
+  # disableOnboarding=1 skips the dev menu's first-run sheet.
+  DEV_SERVER_LINK: ${DEV_SERVER_LINK || 'exp+serendeva-mobile://expo-development-client/?url=http%3A%2F%2F10.0.2.2%3A8081&disableOnboarding=1'}
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- openLink: ${DEV_SERVER_LINK}
+- extendedWaitUntil:
+    visible: 'Welcome back.'
+    timeout: 120000
+- tapOn:
+    id: sign-in-email
+- inputText: ${MAESTRO_EMAIL}
+- tapOn:
+    id: sign-in-password
+- inputText: ${MAESTRO_PASSWORD}
+- hideKeyboard
+- tapOn: 'Sign in'
+- extendedWaitUntil:
+    visible: 'Wardrobe'
+    timeout: 30000

@@ -59,6 +59,7 @@ export function OutfitPickRow({
   return (
     <Pressable
       onPress={onPress}
+      testID="outfit-pick-row"
       accessibilityRole="radio"
       accessibilityLabel={label}
       accessibilityState={{ selected: isSelected }}

@@ -1,0 +1,5 @@
+# Maestro workspace (BL-072). `maestro test apps/mobile/.maestro/` runs the journeys listed here;
+# the files under subflows/ are steps the journeys share and do not run on their own.
+# How to run them: apps/mobile/README.md, "End-to-end journeys (Maestro)".
+flows:
+  - 'journey-*.yaml'

@@ -210,6 +210,7 @@ export function PlanDayOutfitScreen({
           ) : null}
           <Button
             title={current ? 'Change outfit' : 'Plan outfit'}
+            testID="day-outfit-submit"
             onPress={() => void handleSubmit()}
             loading={isPending}
           />
