@@ -37,13 +37,14 @@ import {
   SearchField,
   compactHitSlop,
   fonts,
+  GarmentCard,
   spacing,
   typography,
   useTheme,
 } from '../../../design-system';
 import { CategoryFilter } from '../components/CategoryFilter';
-import { ClothingCard } from '../components/ClothingCard';
 import { FilterSheet } from '../components/FilterSheet';
+import { GarmentImage } from '../components/GarmentImage';
 import { SortSheet } from '../components/SortSheet';
 import { ViewToggle } from '../components/ViewToggle';
 import { WardrobeSkeleton } from '../components/WardrobeSkeleton';
@@ -51,6 +52,7 @@ import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useGarments, useWardrobeStats } from '../hooks/useWardrobe';
 import type { Garment, WardrobeLayout } from '../types';
 import { describeWardrobeError } from '../utils/errors';
+import { garmentCardProps } from '../utils/card';
 import { activeFilterCount, searchTermOf, toListQuery } from '../utils/filters';
 import { pieceCount } from '../utils/insights';
 import { CATEGORY_LABELS } from '../utils/labels';
@@ -239,10 +241,18 @@ export function WardrobeScreen(): ReactElement {
         ]}
         renderItem={({ item }) => (
           <View style={isGrid ? { width: tileWidth } : undefined}>
-            <ClothingCard
-              garment={item}
+            <GarmentCard
+              {...garmentCardProps(item)}
+              // The status badge says it; a caption on the picture would say it twice.
+              image={
+                <GarmentImage
+                  garment={item}
+                  shape="portrait"
+                  showStatusText={false}
+                />
+              }
               layout={layout}
-              onPress={openGarment}
+              onPress={() => openGarment(item)}
             />
           </View>
         )}

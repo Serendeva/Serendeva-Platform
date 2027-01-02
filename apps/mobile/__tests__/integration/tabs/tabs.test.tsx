@@ -59,9 +59,9 @@ describe('tabs', () => {
       expect(await screen.findByText('Ada Lovelace')).toBeOnTheScreen();
       expect(screen.getByText('ada@example.com')).toBeOnTheScreen();
       // The seed wardrobe has 14 pieces and no outfit kept yet.
-      expect(await screen.findByLabelText('Garments: 14')).toBeOnTheScreen();
-      expect(await screen.findByLabelText('Outfits: 0')).toBeOnTheScreen();
-      expect(await screen.findByLabelText('Avatar: None')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Garments, 14')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Outfits, 0')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Avatar, None')).toBeOnTheScreen();
       expect(screen.getByText('Séréndeva 0.1.0')).toBeOnTheScreen();
     });
 
@@ -85,7 +85,7 @@ describe('tabs', () => {
 
       await openTab('Profile');
 
-      expect(await screen.findByLabelText('Outfits: 1')).toBeOnTheScreen();
+      expect(await screen.findByLabelText('Outfits, 1')).toBeOnTheScreen();
     });
 
     it('opens avatar creation when there is no avatar yet', async () => {
@@ -93,7 +93,7 @@ describe('tabs', () => {
       await openTab('Profile');
 
       await fireEvent.press(
-        await screen.findByRole('button', { name: 'Avatar: None' }),
+        await screen.findByRole('button', { name: 'Avatar, None' }),
       );
 
       expect(
@@ -106,7 +106,7 @@ describe('tabs', () => {
       await openTab('Profile');
 
       await fireEvent.press(
-        await screen.findByRole('button', { name: 'Avatar: Ready' }),
+        await screen.findByRole('button', { name: 'Avatar, Ready' }),
       );
 
       expect(
@@ -121,7 +121,7 @@ describe('tabs', () => {
       await openTab('Profile');
 
       expect(
-        await screen.findByLabelText('Garments: unknown'),
+        await screen.findByLabelText('Garments, unknown'),
       ).toBeOnTheScreen();
     });
   });
