@@ -8,12 +8,12 @@ const APPEARANCE_KEY = 'serendeva.appearance';
 
 async function openProfile(): Promise<void> {
   await fireEvent.press(await screen.findByRole('tab', { name: 'Profile' }));
-  await screen.findByLabelText('Garments: 14');
+  await screen.findByLabelText('Garments, 14');
 }
 
 /** The figures' cell, which is drawn on the theme's `surface`. */
 function figureBackground(): unknown {
-  return StyleSheet.flatten(screen.getByLabelText('Garments: 14').props.style)
+  return StyleSheet.flatten(screen.getByLabelText('Garments, 14').props.style)
     .backgroundColor;
 }
 
